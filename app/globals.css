@@ -4226,3 +4226,9 @@ body main.dj-tools-measurements .dj-glass-card {min-width:0!important;overflow-w
 body main.dj-tools-measurements .dj-glass-card svg {max-width:100%;height:auto}
 body main.dj-tools-measurements .dj-segmented-control+div {grid-template-columns:minmax(0,1fr)!important}
 }
+
+/* Mobile staff menu: expandable tools, desktop library unchanged */
+.dj-mobile-menu .dj-mobile-tools-toggle{display:flex;width:100%;align-items:center;justify-content:space-between;text-align:left;min-height:44px;padding:12px 14px;border:0;border-bottom:1px solid rgba(112,190,239,.22);background:transparent;color:inherit;font:inherit;cursor:pointer}
+.dj-mobile-menu .dj-mobile-tool-links{padding-left:14px;border-left:2px solid rgba(112,190,239,.45);margin:4px 12px 8px}
+.dj-mobile-menu .dj-mobile-tool-links a{min-height:44px}
+@media(max-width:899px){body .dj-glass-home .dj-glass-cards>a[href="/units"],body .dj-mobile-tools-hub a[href="/units"],body .dj-mobile-menu a[href="/units"],body .dj-mobile-tabs a[href="/units"]{display:none!important}.dj-mobile-tabs-v5{grid-template-columns:repeat(4,minmax(0,1fr))!important}}

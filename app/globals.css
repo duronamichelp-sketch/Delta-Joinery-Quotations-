@@ -4262,3 +4262,15 @@ body main.dj-tools-addresses .dj-address-group button[aria-expanded]{border:0!im
  body .dj-mobile-menu .dj-mobile-tool-links>a:is(:hover,:focus-visible,[aria-current="page"]){background:#e8eee8!important}
  body .dj-mobile-menu .dj-mobile-tools-toggle{font-weight:600!important;border-bottom-color:#d6e0d8!important}
 }
+
+
+/* Shared mobile bottom navigation: consistent vector icons and compact active state */
+@media(max-width:899px){
+ body .dj-mobile-tabs.dj-mobile-tabs-v5{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px!important;height:calc(70px + env(safe-area-inset-bottom))!important;box-sizing:border-box!important;padding:7px 12px calc(7px + env(safe-area-inset-bottom))!important;background:#fffefa!important;border-top:1px solid #dfe5df!important;box-shadow:0 -4px 20px #102d2010!important}
+ body .dj-mobile-tabs.dj-mobile-tabs-v5>a,body .dj-mobile-tabs.dj-mobile-tabs-v5>button{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:3px!important;padding:3px 0!important;min-height:48px!important;border-radius:12px!important;background:transparent!important;color:#65756c!important}
+ body .dj-mobile-tabs.dj-mobile-tabs-v5 .dj-tab-icon{display:flex!important;align-items:center!important;justify-content:center!important;width:44px!important;height:30px!important;border-radius:10px!important;line-height:1!important;color:inherit!important}
+ body .dj-mobile-tabs.dj-mobile-tabs-v5 .dj-tab-icon svg{display:block;width:23px;height:23px;flex-shrink:0}
+ body .dj-mobile-tabs.dj-mobile-tabs-v5 small{font-size:11px!important;line-height:14px!important;font-weight:600!important;letter-spacing:0!important;color:inherit!important}
+ body .dj-mobile-tabs.dj-mobile-tabs-v5>.active{color:#174c37!important}
+ body .dj-mobile-tabs.dj-mobile-tabs-v5>.active .dj-tab-icon{background:#e3eee6!important;color:#174c37!important}
+}

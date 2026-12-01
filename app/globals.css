@@ -4235,3 +4235,20 @@ body main.dj-tools-measurements .dj-segmented-control+div {grid-template-columns
 
 /* Hide quotation-related navigation on mobile only. */
 @media(max-width:899px){body a:is([href="/accepted-jobs"],[href^="/accepted-jobs?"],[href="/quotes"],[href^="/quotes?"],[href="/finished-quotes"],[href^="/finished-quotes?"],[href="/preview"],[href^="/preview?"],[href="/units"],[href^="/units?"]){display:none!important}}
+
+
+/* Staff tools: readable addresses and single-column navigation */
+body main.dj-tools-page .dj-mobile-tools-grid{grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
+body main.dj-tools-page .dj-mobile-tools-card{display:grid!important;grid-template-columns:42px minmax(0,1fr);align-items:center;column-gap:12px;min-height:74px!important;padding:14px!important;background:#102b3d!important;color:#fff!important;border:1px solid #536a79!important}
+body main.dj-tools-page .dj-mobile-tools-card>span{grid-row:1/3;margin:0!important;background:#253d4d!important;color:#fff!important}
+body main.dj-tools-page .dj-mobile-tools-card>b{color:#fff!important;font-size:15px!important}
+body main.dj-tools-page .dj-mobile-tools-card>small{color:#d9e3ea!important;margin:0!important;font-size:12px!important}
+body main.dj-tools-addresses .dj-address-page :is(h3,label,strong,p,small){color:#f4f8fb!important}
+body main.dj-tools-addresses .dj-address-page input{background:#102b3d!important;color:#fff!important;border:1px solid #8496a3!important;-webkit-text-fill-color:#fff!important}
+body main.dj-tools-addresses .dj-address-page input::placeholder{color:#c6d3dc!important;-webkit-text-fill-color:#c6d3dc!important;opacity:1}
+body main.dj-tools-addresses .dj-address-group,body main.dj-tools-addresses .dj-address-group-body{background:#102b3d!important;color:#fff!important;border-color:#536a79!important}
+body main.dj-tools-addresses .dj-address-group :is(span,strong),body main.dj-tools-addresses .dj-address-row div{color:#f1f5f8!important}
+body main.dj-tools-addresses .dj-address-group button,body main.dj-tools-addresses .dj-address-group a{background:#253d4d!important;color:#fff!important;border:1px solid #8496a3!important;border-radius:9px!important;box-shadow:none!important}
+body main.dj-tools-addresses .dj-address-group button span[aria-hidden="true"]{background:transparent!important;color:#fff!important}
+body main.dj-tools-addresses .dj-address-group button[aria-expanded]{border:0!important;background:transparent!important}
+@media(max-width:899px){body main.dj-tools-addresses .dj-address-group-body form{grid-template-columns:minmax(0,1fr)!important}body main.dj-tools-addresses .dj-address-group>div:first-child{gap:8px!important}body main.dj-tools-addresses .dj-address-group button[aria-expanded]{flex-basis:100%!important}}

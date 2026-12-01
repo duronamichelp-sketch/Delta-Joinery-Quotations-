@@ -4210,3 +4210,19 @@ body main.dj-quote-page .dj-price-analysis-metrics{display:grid!important;grid-t
 body main.dj-quote-page .dj-price-analysis-metrics span{font-size:10px!important;color:#a5becc!important;min-width:0!important}
 body main.dj-quote-page .dj-price-analysis-metrics strong{display:block!important;margin-top:3px!important;font-size:12px!important;color:#f2fafc!important;overflow-wrap:anywhere!important}
 body main.dj-quote-page .dj-price-analysis-foot{display:block!important;font-size:10px!important;color:#91adbe!important;line-height:1.55!important}
+
+/* Staff mobile workspace and readable measurement results */
+body main.dj-tools-page .dj-glass-card {color:#f4f8fb!important}
+body main.dj-tools-page .dj-glass-card :is(p,small,label,span) {color:#d5e5f1!important}
+body main.dj-tools-measurements .dj-glass-card h2 {color:#f4f8fb!important}
+body main.dj-tools-page input::placeholder,body main.dj-hours-page input::placeholder {color:#a9bfd0!important;opacity:1}
+body main.dj-tools-page input,body main.dj-hours-page input {color-scheme:dark}
+@media(max-width:899px){
+body .dj-glass-home .dj-glass-cards>a[href="/quotes"],body .dj-glass-home #upcoming-quotations,body .dj-glass-home #quotation-overview,
+body a[href="/quote"],body a[href^="/quote?"],body a[href="/bulk-quotation"],body .dj-app-mobile-newquote {display:none!important}
+body main.dj-tools-page .dj-segmented-control {display:flex!important;flex-wrap:wrap!important;width:100%!important}
+body main.dj-tools-page .dj-segment-btn {flex:1 1 135px;white-space:normal;min-height:44px!important}
+body main.dj-tools-measurements .dj-glass-card {min-width:0!important;overflow-wrap:anywhere}
+body main.dj-tools-measurements .dj-glass-card svg {max-width:100%;height:auto}
+body main.dj-tools-measurements .dj-segmented-control+div {grid-template-columns:minmax(0,1fr)!important}
+}

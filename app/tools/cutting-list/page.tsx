@@ -41,7 +41,7 @@ function SheetDrawing({sheet,settings,label}:{sheet:Placement[];settings:Setting
    const x=left+(trim+part.x)*scale,y=top+(trim+part.y)*scale;
    const w=part.w*scale,h=part.h*scale;
    return <g key={index}>
-    <rect x={x} y={y} width={w} height={h} fill={index%2?'#e4be8d':'#d6a674'} stroke="#423a31"/>
+    <rect x={x} y={y} width={w} height={h} fill="#e4be8d" stroke="#423a31"/>
     {part.grain&&<rect x={x} y={y} width={w} height={h} fill={`url(#${grainPattern})`}/>}
     {w>44&&h>22&&<text x={x+w/2} y={y+h/2} textAnchor="middle" dominantBaseline="central" fontSize="12" fontWeight="600" fill="#1b241a" paintOrder="stroke" stroke="#f1d8b8" strokeWidth="2.5">{part.name.slice(0,Math.max(3,Math.floor(w/7)))}</text>}
    </g>;

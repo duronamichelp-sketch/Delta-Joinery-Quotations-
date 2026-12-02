@@ -296,3 +296,18 @@
     font-weight: 600;
   }
 }
+
+@media screen {
+  .dj-cut-interactive-sheet {
+    touch-action: none;
+  }
+
+  .dj-cut-draggable {
+    cursor: grab;
+    user-select: none;
+  }
+
+  .dj-cut-draggable:active {
+    cursor: grabbing;
+  }
+}

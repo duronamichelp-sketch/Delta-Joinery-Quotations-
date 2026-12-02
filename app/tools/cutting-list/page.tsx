@@ -1,10 +1,10 @@
 'use client';
-import React,{useEffect,useId,useMemo,useState} from 'react';
+import React,{useEffect,useId,useMemo,useRef,useState} from 'react';
 import Link from 'next/link';
 import {usePathname} from 'next/navigation';
 import {isTeamRoute, teamHref} from '../../../lib/workspaceRoutes';
 import DesktopSidebar from '../../DesktopSidebar';
-import { fmt, optimize, ticks, type Part, type Placement, type Settings } from '../../../lib/cuttingList';
+import { fmt, optimize, restorePositions, snapPosition, ticks, type Part, type Placement, type Position, type Settings } from '../../../lib/cuttingList';
 import './cutting-list.css';
 
 const initial:Settings={project:'New Project',material:'18mm MFC',length:'2440',width:'1220',kerf:'3.20',trim:'5'};
@@ -18,7 +18,12 @@ const sheetSizes = [
 const sheetSizeKey=(size:{length:string;width:string})=>Number(size.length)+'x'+Number(size.width);
 const grainOption=(part:Part)=>part.grain?(part.grainAxis==='width'?'width':'length'):'none';
 
-function SheetDrawing({sheet,settings,label}:{sheet:Placement[];settings:Settings;label:string}){
+type MovePanel=(id:string,position:Position)=>void;
+type Drag={piece:Placement;pointerId:number;clientX:number;clientY:number};
+
+function SheetDrawing({sheet,settings,label,onMove}:{sheet:Placement[];settings:Settings;label:string;onMove?:MovePanel}){
+ const drag=useRef<Drag|null>(null);
+ const [draft,setDraft]=useState<{id:string;position:Position}|null>(null);
  const grainPattern=useId();
  const grainEnabled=settings.grainEnabled!==false;
  const length=ticks(settings.length),width=ticks(settings.width),trim=ticks(settings.trim);
@@ -26,7 +31,38 @@ function SheetDrawing({sheet,settings,label}:{sheet:Placement[];settings:Setting
  const drawingWidth=length*scale,drawingHeight=width*scale;
  const left=(600-drawingWidth)/2,top=48+(300-drawingHeight)/2;
  const right=left+drawingWidth,grainY=top-13;
- return <svg className="dj-cut-sheet-drawing" viewBox="0 0 600 384" width="100%" role="img" aria-label={grainEnabled?label+' with grain running left to right':label+' without grain'}>
+ const bounds={usableL:length-2*trim,usableW:width-2*trim,kerf:ticks(settings.kerf)};
+ const start=(event:React.PointerEvent<SVGGElement>,piece:Placement)=>{
+  if(!onMove||event.button!==0||drag.current)return;
+  event.preventDefault();
+  event.currentTarget.setPointerCapture(event.pointerId);
+  drag.current={piece,pointerId:event.pointerId,clientX:event.clientX,clientY:event.clientY};
+ };
+ const positionFor=(event:React.PointerEvent<SVGSVGElement>,active:Drag)=>{
+  const matrix=event.currentTarget.getScreenCTM();
+  if(!matrix)return null;
+  const dx=event.clientX-active.clientX,dy=event.clientY-active.clientY;
+  if(Math.hypot(dx,dy)<2)return null;
+  const inverse=matrix.inverse();
+  const delta=new DOMPoint(dx,dy,0,0).matrixTransform(inverse);
+  return snapPosition(active.piece,{x:active.piece.x+delta.x/scale,y:active.piece.y+delta.y/scale},sheet,bounds,8*Math.hypot(inverse.a,inverse.b)/scale);
+ };
+ const move=(event:React.PointerEvent<SVGSVGElement>)=>{
+  const active=drag.current;
+  if(!active||active.pointerId!==event.pointerId)return;
+  const position=positionFor(event,active);
+  setDraft(position?{id:active.piece.id,position}:null);
+ };
+ const finish=(event:React.PointerEvent<SVGSVGElement>)=>{
+  const active=drag.current;
+  if(!active||active.pointerId!==event.pointerId)return;
+  const position=event.type==='pointerup'?positionFor(event,active):null;
+  drag.current=null;
+  setDraft(null);
+  if(position)onMove?.(active.piece.id,position);
+ };
+
+ return <svg className={onMove?'dj-cut-sheet-drawing dj-cut-interactive-sheet':'dj-cut-sheet-drawing'} viewBox="0 0 600 384" width="100%" onPointerMove={move} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} role="img" aria-label={grainEnabled?label+' with grain running left to right':label+' without grain'}>
   <rect x="0" y="0" width="600" height="384" rx="8" fill="#f7f5ef"/>
   {grainEnabled&&<defs>
    <pattern id={grainPattern} width="160" height="52" patternUnits="userSpaceOnUse">
@@ -39,11 +75,13 @@ function SheetDrawing({sheet,settings,label}:{sheet:Placement[];settings:Setting
   <rect x={left} y={top} width={drawingWidth} height={drawingHeight} fill="#ddd9d0" stroke="#263d2e" strokeWidth="2"/>
   <rect x={left+trim*scale} y={top+trim*scale} width={(length-2*trim)*scale} height={(width-2*trim)*scale} fill="#f3e4cd"/>
   {grainEnabled&&<rect x={left} y={top} width={drawingWidth} height={drawingHeight} fill={`url(#${grainPattern})`}/>}
-  {sheet.map((part,index)=>{
-   const x=left+(trim+part.x)*scale,y=top+(trim+part.y)*scale;
+  {sheet.map(part=>{
+   const moving=draft?.id===part.id;
+   const position=moving?draft.position:part;
+   const x=left+(trim+position.x)*scale,y=top+(trim+position.y)*scale;
    const w=part.w*scale,h=part.h*scale;
-   return <g key={index}>
-    <rect x={x} y={y} width={w} height={h} fill="#e4be8d" stroke="#423a31"/>
+   return <g key={part.id} className={onMove?'dj-cut-draggable':undefined} onPointerDown={event=>start(event,part)}>
+    <rect x={x} y={y} width={w} height={h} fill="#e4be8d" stroke={moving?'#17668d':'#423a31'} strokeWidth={moving?2:1}/>
     {grainEnabled&&part.grain&&<rect x={x} y={y} width={w} height={h} fill={`url(#${grainPattern})`}/>}
     {w>44&&h>22&&<text x={x+w/2} y={y+h/2} textAnchor="middle" dominantBaseline="central" fontSize="12" fontWeight="600" fill="#1b241a" paintOrder="stroke" stroke="#f1d8b8" strokeWidth="2.5">{part.name.slice(0,Math.max(3,Math.floor(w/7)))}</text>}
    </g>;
@@ -59,16 +97,26 @@ export default function CuttingList(){
  const team=isTeamRoute(usePathname());
  const [settings,setSettings]=useState<Settings>(initial);
  const [customSheet,setCustomSheet]=useState(false);
- const [parts,setParts]=useState<Part[]>([{id:'starter',name:'Side panel',length:'720',width:'550',qty:'2',grain:true,rotate:false}]);
+ const [parts,setParts]=useState<Part[]>([]);
+ const [positions,setPositions]=useState<Record<string,Position>>({});
  const [selected,setSelected]=useState(0);
  const [saved,setSaved]=useState<string[]>([]);
  const [notice,setNotice]=useState('');
  useEffect(()=>{const refresh=()=>{try{const all=JSON.parse(localStorage.getItem('dj_cutting_projects')||'{}');setSaved(Object.keys(all));}catch{setSaved([])}};refresh();const onSync=(e:Event)=>{if((e as CustomEvent).detail==='dj_cutting_projects')refresh()};window.addEventListener('dj-cloud-received',onSync);return()=>window.removeEventListener('dj-cloud-received',onSync)},[]);
  const grainEnabled=settings.grainEnabled!==false;
- const data=useMemo(()=>optimize(settings,parts),[settings,parts]);
- const changeSetting=(key:Exclude<keyof Settings,'grainEnabled'>,value:string)=>setSettings(s=>({...s,[key]:value}));
- const changePart=(id:string,key:'name'|'length'|'width'|'qty'|'rotate',value:string|boolean)=>setParts(ps=>ps.map(p=>p.id===id?{...p,[key]:value}:p));
- const changeGrain=(id:string,option:string)=>setParts(items=>items.map(part=>part.id===id?{
+ const automatic=useMemo(()=>optimize(settings,parts),[settings,parts]);
+ const sheets=useMemo(()=>automatic.sheets.map(sheet=>restorePositions(sheet,positions,{...automatic,kerf:ticks(settings.kerf)})),[automatic,positions,settings.kerf]);
+ const movePanel:MovePanel=(id,position)=>setPositions(previous=>({...previous,[id]:position}));
+ const updateParts=(update:(items:Part[])=>Part[])=>{
+  setPositions({});
+  setParts(update);
+ };
+ const changeSetting=(key:Exclude<keyof Settings,'grainEnabled'>,value:string)=>{
+  if(key!=='project'&&key!=='material')setPositions({});
+  setSettings(previous=>({...previous,[key]:value}));
+ };
+ const changePart=(id:string,key:'name'|'length'|'width'|'qty'|'rotate',value:string|boolean)=>(key==='name'?setParts:updateParts)(ps=>ps.map(p=>p.id===id?{...p,[key]:value}:p));
+ const changeGrain=(id:string,option:string)=>updateParts(items=>items.map(part=>part.id===id?{
   ...part,
   grain:option!=='none',
   grainAxis:option==='width'?'width':undefined,
@@ -78,16 +126,19 @@ export default function CuttingList(){
  const selectSheet=(value:string)=>{
   const size=sheetSizes.find(item=>sheetSizeKey(item)===value);
   setCustomSheet(!size);
-  if(size)setSettings(current=>({...current,...size}));
+  if(size){
+   setPositions({});
+   setSettings(current=>({...current,...size}));
+  }
  };
- const save=()=>{const n=settings.project.trim();if(!n){setNotice('Enter a project name');return}try{const all=JSON.parse(localStorage.getItem('dj_cutting_projects')||'{}');all[n]={settings,parts};localStorage.setItem('dj_cutting_projects',JSON.stringify(all));setSaved(Object.keys(all));setNotice('Saved — syncing with your cloud account')}catch{setNotice('Unable to save project')}};
- const load=(name:string)=>{try{const all=JSON.parse(localStorage.getItem('dj_cutting_projects')||'{}');const obj=all[name];if(obj?.settings&&Array.isArray(obj.parts)){setSettings(obj.settings);setCustomSheet(false);setParts(obj.parts);setSelected(0);setNotice('Loaded '+name)}}catch{setNotice('Unable to load project')}};
+ const save=()=>{const n=settings.project.trim();if(!n){setNotice('Enter a project name');return}try{const all=JSON.parse(localStorage.getItem('dj_cutting_projects')||'{}');all[n]={settings,parts,positions};localStorage.setItem('dj_cutting_projects',JSON.stringify(all));setSaved(Object.keys(all));setNotice('Saved — syncing with your cloud account')}catch{setNotice('Unable to save project')}};
+ const load=(name:string)=>{try{const all=JSON.parse(localStorage.getItem('dj_cutting_projects')||'{}');const obj=all[name];if(obj?.settings&&Array.isArray(obj.parts)){setSettings(obj.settings);setCustomSheet(false);setParts(obj.parts);setPositions(obj.positions&&typeof obj.positions==='object'?obj.positions:{});setSelected(0);setNotice('Loaded '+name)}}catch{setNotice('Unable to load project')}};
  const count=parts.reduce((a,p)=>a+(Number(p.qty)||0),0);
- const actual=data.sheets.flat().reduce((a,p)=>a+p.w*p.h,0);
+ const actual=sheets.flat().reduce((a,p)=>a+p.w*p.h,0);
  const sheetArea=ticks(settings.length)*ticks(settings.width);
- const waste=data.sheets.length*sheetArea?100*(1-actual/(data.sheets.length*sheetArea)):0;
- const selectedSheetIndex=Math.min(selected,Math.max(0,data.sheets.length-1));
- const selectedSheet=data.sheets[selectedSheetIndex];
+ const waste=sheets.length*sheetArea?100*(1-actual/(sheets.length*sheetArea)):0;
+ const selectedSheetIndex=Math.min(selected,Math.max(0,sheets.length-1));
+ const selectedSheet=sheets[selectedSheetIndex];
  const field=(title:string,key:Exclude<keyof Settings,'grainEnabled'>)=>{
   const numeric=key!=='project'&&key!=='material';
   return <label className="dj-cut-field">
@@ -121,7 +172,7 @@ export default function CuttingList(){
     <section className="dj-cut-panel">
      <div className="dj-cut-section-header">
       <h2>Cutting list items</h2>
-      <button className="dj-cut-button" type="button" onClick={()=>setParts(items=>[...items,{id:crypto.randomUUID(),name:'New piece',length:'500',width:'300',qty:'1',grain:false,rotate:true}])}>Add piece</button>
+      <button className="dj-cut-button" type="button" onClick={()=>updateParts(items=>[...items,{id:crypto.randomUUID(),name:'New piece',length:'500',width:'300',qty:'1',grain:false,rotate:true}])}>Add piece</button>
      </div>
      <p className="dj-cut-help">{grainEnabled?'Sheet grain runs left to right. Choose which side of each piece follows the grain.':'Grain is off. Pieces can rotate when Allow rotation is selected.'}</p>
      <div className="dj-cut-table-wrap">
@@ -149,30 +200,32 @@ export default function CuttingList(){
           <input aria-label={'Allow rotation for '+name} type="checkbox" checked={!grainLocked&&part.rotate} disabled={grainLocked} onChange={event=>changePart(part.id,'rotate',event.target.checked)}/>
           <span className="dj-cut-field-label">Allow rotation</span>
          </label></td>
-         <td><button className="dj-cut-button dj-cut-remove" type="button" onClick={()=>setParts(items=>items.filter(item=>item.id!==part.id))} aria-label={'Remove '+name}>Remove</button></td>
+         <td><button className="dj-cut-button dj-cut-remove" type="button" onClick={()=>updateParts(items=>items.filter(item=>item.id!==part.id))} aria-label={'Remove '+name}>Remove</button></td>
         </tr>;
        })}</tbody>
       </table>
      </div>
      <dl className="dj-cut-metrics">
-      {([['Sheets required',data.sheets.length],['Pieces requested',count],['Estimated waste',waste.toFixed(1)+'%']] as const).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+      {([['Sheets required',sheets.length],['Pieces requested',count],['Estimated waste',waste.toFixed(1)+'%']] as const).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
      </dl>
-     {data.missing.length>0&&<div className="dj-cut-warning"><strong>Pieces that could not be placed</strong><ul>{data.missing.map((issue,index)=><li key={index}>{issue}</li>)}</ul></div>}
+     {automatic.missing.length>0&&<div className="dj-cut-warning"><strong>Pieces that could not be placed</strong><ul>{automatic.missing.map((issue,index)=><li key={index}>{issue}</li>)}</ul></div>}
      <p className="dj-cut-help">Check the kerf, trim and cutting order before cutting.</p>
     </section>
     <section className="dj-cut-panel">
      <div className="dj-cut-section-header">
       <h2>Sheet layout</h2>
       <div className="dj-cut-actions">
-       <button className="dj-cut-button dj-cut-grain-toggle" type="button" role="switch" aria-label="Sheet grain" aria-checked={grainEnabled} onClick={()=>setSettings(previous=>({...previous,grainEnabled:!grainEnabled}))}>
+       <button className="dj-cut-button dj-cut-grain-toggle" type="button" role="switch" aria-label="Sheet grain" aria-checked={grainEnabled} onClick={()=>{setPositions({});setSettings(previous=>({...previous,grainEnabled:!grainEnabled}));}}>
         Sheet grain <span>{grainEnabled?'On':'Off'}</span>
        </button>
        {selectedSheet&&<select className="dj-cut-sheet-select" aria-label="Sheet to preview" value={selectedSheetIndex} onChange={event=>setSelected(Number(event.target.value))}>
-        {data.sheets.map((_,index)=><option value={index} key={index}>Sheet {index+1} of {data.sheets.length}</option>)}
+        {sheets.map((_,index)=><option value={index} key={index}>Sheet {index+1} of {sheets.length}</option>)}
        </select>}
       </div>
      </div>
-     {selectedSheet?<SheetDrawing sheet={selectedSheet} settings={settings} label="Cutting plan for selected sheet"/>:<p className="dj-cut-help">No pieces fit on the sheet yet.</p>}
+     {automatic.usableL>0&&<SheetDrawing key={selectedSheetIndex} sheet={selectedSheet??[]} settings={settings} label={selectedSheet?'Cutting plan for selected sheet':'Blank sheet'} onMove={selectedSheet?movePanel:undefined}/>}
+     {selectedSheet&&<p className="dj-cut-help">Drag pieces to move them. Nearby edges snap together with room for the blade kerf.</p>}
+     {!selectedSheet&&parts.length>0&&<p className="dj-cut-help">No pieces fit on the sheet yet.</p>}
      {selectedSheet&&<>
       <h3>Sheet breakdown</h3>
       <p className="dj-cut-help">Dimensions along × across the sheet</p>
@@ -191,12 +244,12 @@ export default function CuttingList(){
  <div className="dj-cut-print">
  <div className="dj-print-head"><div><strong>DELTA JOINERY</strong><small>BESPOKE INTERIORS · WORKSHOP CUTTING PLAN</small></div><div>Project: <b>{settings.project}</b></div></div>
  <h1>Cutting List</h1>
- <div className="dj-print-metrics"><span>Material <b>{settings.material}</b></span><span>Sheet <b>{settings.length} × {settings.width} mm</b></span><span>Sheet grain <b>{grainEnabled?'On':'Off'}</b></span><span>Blade kerf <b>{settings.kerf} mm</b></span><span>Trim per edge <b>{settings.trim} mm</b></span><span>Sheets <b>{data.sheets.length}</b></span><span>Pieces <b>{count}</b></span></div>
+ <div className="dj-print-metrics"><span>Material <b>{settings.material}</b></span><span>Sheet <b>{settings.length} × {settings.width} mm</b></span><span>Sheet grain <b>{grainEnabled?'On':'Off'}</b></span><span>Blade kerf <b>{settings.kerf} mm</b></span><span>Trim per edge <b>{settings.trim} mm</b></span><span>Sheets <b>{sheets.length}</b></span><span>Pieces <b>{count}</b></span></div>
  <h2>Parts schedule</h2>
  <table className="dj-print-table"><thead><tr><th>Part</th><th>Length (mm)</th><th>Width (mm)</th><th>Qty</th><th>Part grain</th></tr></thead><tbody>{parts.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.length}</td><td>{p.width}</td><td>{p.qty}</td><td>{grainEnabled&&p.grain?(p.grainAxis==='width'?'Along width':'Along length'):'No grain'}</td></tr>)}</tbody></table>
- {data.missing.length>0&&<p style={{color:'#963d25'}}>Unplaced pieces: {data.missing.join('; ')}</p>}
+ {automatic.missing.length>0&&<p style={{color:'#963d25'}}>Unplaced pieces: {automatic.missing.join('; ')}</p>}
  <div className="dj-print-note">Measurements calculated in 0.05 mm increments. Confirm the sheet size, kerf and cutting order before cutting. Check grain direction when grain is enabled.</div>
- {data.sheets.map((sheet,index)=><section className={index===0&&parts.length<=6&&sheet.length<=8?"dj-print-sheet dj-first-sheet":"dj-print-sheet"} key={index}><div className="dj-print-sheet-header"><b>Sheet {index+1} of {data.sheets.length}</b><span>{settings.length} × {settings.width} mm · {settings.material}</span></div>
+ {sheets.map((sheet,index)=><section className={index===0&&parts.length<=6&&sheet.length<=8?"dj-print-sheet dj-first-sheet":"dj-print-sheet"} key={index}><div className="dj-print-sheet-header"><b>Sheet {index+1} of {sheets.length}</b><span>{settings.length} × {settings.width} mm · {settings.material}</span></div>
  <SheetDrawing sheet={sheet} settings={settings} label={'Sheet '+(index+1)+' cutting layout'}/>
  <table className="dj-print-table"><thead><tr><th>Piece</th><th>Along sheet</th><th>Across sheet</th></tr></thead><tbody>{sheet.map((p,i)=><tr key={i}><td>{p.name}</td><td>{fmt(p.w)} mm</td><td>{fmt(p.h)} mm</td></tr>)}</tbody></table>
  </section>)}

@@ -525,7 +525,7 @@ button.rev-tile{cursor:pointer;text-align:left;display:block;width:100%}
  @page{size:A4 portrait;margin:12mm}
  body:has(.dj-cutting-page){background:#fff!important;color:#172d21!important;margin:0!important}
  body:has(.dj-cutting-page) .dj-mobile-header,
- body:has(.dj-cutting-page) .dj-mobile-tabs,
+ body:has(.dj-cutting-page) nav.dj-mobile-tabs,
  body:has(.dj-cutting-page) .dj-shared-sidebar{display:none!important}
  .dj-cutting-page{display:block!important;position:static!important;width:100%!important;max-width:none!important;min-height:0!important;height:auto!important;overflow:visible!important;background:#fff!important;padding:0!important;margin:0!important;box-shadow:none!important}
  .dj-cutting-page .rev-phone{display:block!important;position:static!important;width:100%!important;max-width:none!important;min-width:0!important;height:auto!important;min-height:0!important;overflow:visible!important;box-shadow:none!important;border:none!important;padding:0!important;margin:0!important;background:#fff!important}

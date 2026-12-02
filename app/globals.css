@@ -4300,3 +4300,14 @@ body main.dj-tools-addresses .dj-address-group button[aria-expanded]{border:0!im
  body .dj-mobile-menu .dj-drawer-profile p{font-size:12px!important;line-height:1.45!important;overflow-wrap:anywhere!important;margin:0!important;min-width:0!important;color:#244437!important}
  body .dj-mobile-menu .dj-mobile-account>button{display:block!important;width:100%!important;min-height:42px!important;border:1px solid #d4dfd5!important;border-radius:8px!important;background:#fff!important;color:#244437!important;font-size:13px!important;font-weight:600!important}
 }
+
+
+/* Three equal mobile tabs and pull-to-refresh feedback */
+.dj-pull-refresh{display:none}
+@media(max-width:899px){
+ body .dj-mobile-tabs.dj-mobile-tabs-v5{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ .dj-pull-refresh{display:flex;position:fixed;top:64px;left:50%;z-index:89;align-items:center;justify-content:center;gap:8px;pointer-events:none;padding:10px 15px;border:1px solid #dfe6df;border-radius:24px;background:#fffefa;color:#174c37;box-shadow:0 4px 16px #102d2026;font-size:12px;font-weight:600;white-space:nowrap}
+ .dj-pull-spinning{animation:dj-pull-spin .8s linear infinite}
+}
+@keyframes dj-pull-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.dj-pull-spinning{animation:none}}

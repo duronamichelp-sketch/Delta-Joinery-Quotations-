@@ -1,5 +1,5 @@
 export type Part={id:string;name:string;length:string;width:string;qty:string;grain:boolean;grainAxis?:'width';rotate:boolean};
-export type Settings={project:string;material:string;length:string;width:string;kerf:string;trim:string};
+export type Settings={project:string;material:string;length:string;width:string;kerf:string;trim:string;grainEnabled?:boolean};
 export type Placement={name:string;x:number;y:number;w:number;h:number;sheet:number;grain:boolean};
 const T=20; // 0.05 mm exact integer ticks
 export const ticks=(x:string)=>Math.round(Number(x)*T);
@@ -15,10 +15,11 @@ export function optimize(settings:Settings,parts:Part[]){
    missing.push(p.name+': invalid size or quantity');continue;
   }
   if(expanded.length+quantity>3000){missing.push('Maximum 3000 pieces per project');break}
-  // The packing x-axis follows the sheet length, which is drawn top to bottom.
-  const acrossPartLength=p.grain&&p.grainAxis==='width';
+  // The packing x-axis follows the sheet grain from left to right.
+  const grain=settings.grainEnabled!==false&&p.grain;
+  const acrossPartLength=grain&&p.grainAxis==='width';
   const w=acrossPartLength?width:length,h=acrossPartLength?length:width;
-  for(let i=0;i<quantity;i++)expanded.push({name:p.name||'Unnamed',w,h,rotate:p.rotate&&!p.grain,grain:p.grain});
+  for(let i=0;i<quantity;i++)expanded.push({name:p.name||'Unnamed',w,h,rotate:p.rotate&&!grain,grain});
  }
  expanded.sort((a,b)=>Math.max(b.w,b.h)-Math.max(a.w,a.h)||b.w*b.h-a.w*a.h);
  type Shelf={y:number;height:number;nextX:number;items:Placement[]};

@@ -1,19 +1,264 @@
-.dj-cut-sheet-size {
-  display: grid;
-  gap: 5px;
-  min-width: 0;
-  font-size: 12px;
-  font-weight: 600;
+@media screen {
+  .dj-cutting-page .dj-cut-heading,
+  .dj-cut-section-header,
+  .dj-cut-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .dj-cutting-page .dj-cut-heading,
+  .dj-cut-section-header {
+    justify-content: space-between;
+  }
+
+  .dj-cutting-page .dj-cut-heading h1 {
+    margin: 0;
+  }
+
+  .dj-cutting-page .dj-cut-panel {
+    min-width: 0;
+    padding: clamp(14px, 2vw, 22px);
+    border: 1px solid #49667a;
+    border-radius: 14px;
+    background: #102837;
+    color: #f5f8fc;
+  }
+
+  .dj-cut-panel h2,
+  .dj-cut-panel h3 {
+    margin: 0;
+    font-size: 1.125rem;
+    line-height: 1.35;
+    font-weight: 700;
+  }
+
+  .dj-cut-panel h3 {
+    margin-top: 16px;
+  }
+
+  body main.dj-cutting-page .dj-cut-help {
+    margin: 10px 0;
+    color: #d3e2ed !important;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+  }
+
+  .dj-cut-settings,
+  .dj-cut-workspace,
+  .dj-cut-metrics {
+    display: grid;
+    gap: 14px;
+  }
+
+  .dj-cut-settings {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+    margin-bottom: 14px;
+  }
+
+  .dj-cut-workspace {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr));
+    align-items: start;
+  }
+
+  .dj-cut-field {
+    display: grid;
+    min-width: 0;
+    gap: 6px;
+    font-size: 0.875rem;
+    font-weight: 650;
+    align-content: start;
+  }
+
+  body main.dj-cutting-page .dj-cut-panel :is(input:not([type="checkbox"]), select) {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    min-height: 44px !important;
+    padding: 8px 10px;
+    border: 1px solid #6b879b !important;
+    border-radius: 8px;
+    background: #0a1f2c;
+    color: #f5f8fc;
+    font: inherit;
+    font-size: 0.9375rem;
+    color-scheme: dark;
+  }
+
+  .dj-cutting-page .dj-cut-panel select:disabled {
+    opacity: 0.8;
+  }
+
+  body main.dj-cutting-page .dj-cut-panel .dj-cut-sheet-select {
+    width: auto !important;
+  }
+
+  body main.dj-cutting-page .dj-cut-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 13px;
+    border: 1px solid #7790a3 !important;
+    border-radius: 8px;
+    background: #1b3b50 !important;
+    color: #f6f9fc !important;
+    font: inherit;
+    font-size: 0.9375rem;
+    line-height: 1.25;
+    font-weight: 650;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  body main.dj-cutting-page .dj-cut-button.dj-cut-primary {
+    background: #17668d !important;
+    border-color: #8ed3f0 !important;
+  }
+
+  body main.dj-cutting-page .dj-cut-button:hover {
+    background: #285671 !important;
+  }
+
+  body main.dj-cutting-page .dj-unified-content :is(.dj-cut-button, input, select):focus-visible {
+    outline: 2px solid #a6e2fc !important;
+    outline-offset: 2px;
+  }
+
+  .dj-cut-grain-toggle span {
+    display: inline-grid;
+    place-items: center;
+    min-width: 2.4em;
+    padding: 3px 6px;
+    border-radius: 5px;
+    background: #354c5c;
+  }
+
+  .dj-cut-grain-toggle[aria-checked="true"] span {
+    background: #285b45;
+  }
+
+  .dj-cut-table-wrap {
+    container-type: inline-size;
+    overflow-x: auto;
+  }
+
+  .dj-cut-parts {
+    width: 100%;
+    min-width: 650px;
+    border-collapse: separate;
+    border-spacing: 0 6px;
+    font-size: 0.875rem;
+  }
+
+  .dj-cut-parts th,
+  .dj-cut-parts td {
+    padding: 4px;
+    text-align: left;
+  }
+
+  .dj-cut-parts :is(th, td):first-child { min-width: 110px; }
+  .dj-cut-parts td:nth-child(4) { width: 64px; }
+  .dj-cut-parts .dj-cut-grain-field { min-width: 126px; }
+
+  .dj-cut-rotate {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 44px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+
+  .dj-cut-rotate input {
+    width: 18px;
+    height: 18px;
+    accent-color: #76c5e9;
+  }
+
+  .dj-cut-field-label {
+    display: none;
+  }
+
+  .dj-cut-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin: 14px 0 0;
+  }
+
+  .dj-cut-metrics div {
+    padding: 10px;
+    border: 1px solid #49667a;
+    border-radius: 8px;
+    background: #153143;
+    overflow-wrap: anywhere;
+  }
+
+  .dj-cut-metrics dt {
+    font-size: 0.875rem;
+    line-height: 1.35;
+  }
+
+  .dj-cut-metrics dd {
+    margin: 5px 0 0;
+    font-size: 1.125rem;
+    font-weight: 700;
+  }
+
+  .dj-cut-warning {
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid #d5ab76;
+    border-radius: 8px;
+    background: #3e3022;
+    color: #ffdfb6;
+  }
+
+  .dj-cut-warning ul {
+    padding-left: 1.25em;
+    margin: 6px 0 0;
+    list-style: disc;
+  }
+
+  .dj-cut-sheet-drawing {
+    display: block;
+    margin-top: 12px;
+  }
+
+  .dj-cut-breakdown {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .dj-cut-breakdown li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding: 8px 0;
+    border-top: 1px solid #49667a;
+    font-size: 0.9375rem;
+    overflow-wrap: anywhere;
+  }
+
+  .dj-cut-saved {
+    margin-top: 14px;
+  }
+
+  .dj-cut-saved h2 {
+    margin-bottom: 10px;
+  }
 }
 
-.dj-cut-field-label {
-  display: none;
-}
-
-@media (max-width: 899px) {
+@container (max-width: 650px) {
   .dj-cut-parts,
   .dj-cut-parts tbody {
     display: block;
+    min-width: 0;
   }
 
   .dj-cut-parts thead {
@@ -30,10 +275,11 @@
     gap: 6px;
     margin-bottom: 12px;
     padding-bottom: 12px;
-    border-bottom: 1px solid #536a79;
+    border-bottom: 1px solid #49667a;
   }
 
-  .dj-cut-parts td {
+  body main.dj-cutting-page .dj-cut-parts td {
+    width: auto;
     min-width: 0;
   }
 
@@ -45,26 +291,8 @@
   .dj-cut-field-label {
     display: inline-block;
     margin-bottom: 4px;
+    color: #e6eff6;
+    font-size: 0.875rem;
     font-weight: 600;
-  }
-
-  .dj-cut-parts label {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    min-height: 44px;
-  }
-
-  .dj-cut-parts button {
-    min-width: 44px;
-    min-height: 44px;
-  }
-}
-
-@media screen {
-  .dj-cut-sheet-drawing {
-    display: block;
-    background: #f7f5ef;
-    border-radius: 8px;
   }
 }

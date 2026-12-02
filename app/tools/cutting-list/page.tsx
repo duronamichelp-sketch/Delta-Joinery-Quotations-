@@ -1,5 +1,5 @@
 'use client';
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useEffect,useId,useMemo,useState} from 'react';
 import Link from 'next/link';
 import {usePathname} from 'next/navigation';
 import {isTeamRoute, teamHref} from '../../../lib/workspaceRoutes';
@@ -19,28 +19,36 @@ const sheetSizeKey=(size:{length:string;width:string})=>Number(size.length)+'x'+
 const grainOption=(part:Part)=>part.grain?(part.grainAxis==='width'?'width':'length'):'none';
 
 function SheetDrawing({sheet,settings,label}:{sheet:Placement[];settings:Settings;label:string}){
+ const grainPattern=useId();
  const length=ticks(settings.length),width=ticks(settings.width),trim=ticks(settings.trim);
- const scale=Math.min(410/length,470/width);
- const drawingHeight=length*scale,drawingWidth=width*scale;
- const left=22+(470-drawingWidth)/2,top=18+(410-drawingHeight)/2;
- const right=left+drawingWidth,grainX=right+18;
- return <svg className="dj-cut-sheet-drawing" viewBox="0 0 600 464" width="100%" role="img" aria-label={label+' with grain running top to bottom'}>
+ const scale=Math.min(540/length,300/width);
+ const drawingWidth=length*scale,drawingHeight=width*scale;
+ const left=(600-drawingWidth)/2,top=48+(300-drawingHeight)/2;
+ const right=left+drawingWidth,grainY=top-13;
+ return <svg className="dj-cut-sheet-drawing" viewBox="0 0 600 384" width="100%" role="img" aria-label={label+' with grain running left to right'}>
+  <defs>
+   <pattern id={grainPattern} width="160" height="52" patternUnits="userSpaceOnUse">
+    <g fill="none" stroke="#674020" strokeWidth="0.9" opacity="0.45">
+     <path d="M0 5 C35 5 54 1 82 4 S129 8 160 5 M0 12 C30 12 49 17 70 14 S112 9 160 12 M0 20 C41 20 57 16 81 20 S121 25 160 20 M0 29 C36 29 56 24 83 28 S126 32 160 29 M0 38 C29 38 55 42 79 38 S127 34 160 38 M0 46 C31 46 53 43 79 46 S132 50 160 46"/>
+     <path d="M27 29 Q54 19 78 28 Q56 34 27 29 M36 29 Q54 24 68 28 Q54 31 36 29"/>
+    </g>
+   </pattern>
+  </defs>
   <rect x={left} y={top} width={drawingWidth} height={drawingHeight} fill="#ddd9d0" stroke="#263d2e" strokeWidth="2"/>
-  <rect x={left+trim*scale} y={top+trim*scale} width={(width-2*trim)*scale} height={(length-2*trim)*scale} fill="#f4ede0"/>
+  <rect x={left+trim*scale} y={top+trim*scale} width={(length-2*trim)*scale} height={(width-2*trim)*scale} fill="#f3e4cd"/>
+  <rect x={left} y={top} width={drawingWidth} height={drawingHeight} fill={`url(#${grainPattern})`}/>
   {sheet.map((part,index)=>{
-   const x=left+(trim+part.y)*scale,y=top+(trim+part.x)*scale;
-   const w=part.h*scale,h=part.w*scale;
+   const x=left+(trim+part.x)*scale,y=top+(trim+part.y)*scale;
+   const w=part.w*scale,h=part.h*scale;
    return <g key={index}>
-    <rect x={x} y={y} width={w} height={h} fill={index%2?'#d9af7b':'#b98c57'} stroke="#423a31"/>
-    {w>44&&h>22&&<text x={x+w/2} y={y+h/2} textAnchor="middle" dominantBaseline="central" fontSize="12" fill="#1b241a">{part.name.slice(0,Math.max(3,Math.floor(w/7)))}</text>}
-    {part.grain&&w>19&&h>35&&<text x={x+9} y={y+16} fontSize="15" fill="#263d2e">↕</text>}
+    <rect x={x} y={y} width={w} height={h} fill={index%2?'#e4be8d':'#d6a674'} stroke="#423a31"/>
+    {part.grain&&<rect x={x} y={y} width={w} height={h} fill={`url(#${grainPattern})`}/>}
+    {w>44&&h>22&&<text x={x+w/2} y={y+h/2} textAnchor="middle" dominantBaseline="central" fontSize="12" fontWeight="600" fill="#1b241a" paintOrder="stroke" stroke="#f1d8b8" strokeWidth="2.5">{part.name.slice(0,Math.max(3,Math.floor(w/7)))}</text>}
    </g>;
   })}
-  <g stroke="#173d2b" strokeWidth="2" fill="none">
-   <path d={`M${grainX} ${top}V${top+drawingHeight} M${grainX-5} ${top+7}l5 -7 5 7 M${grainX-5} ${top+drawingHeight-7}l5 7 5 -7`}/>
-  </g>
-  <text x={grainX+10} y={top+drawingHeight/2} dominantBaseline="central" fontSize="13" fill="#173d2b">Grain</text>
-  <text x="257" y="451" textAnchor="middle" fontSize="14" fill="#173d2b">{settings.length} × {settings.width} mm</text>
+  <path d={`M${left} ${grainY}H${right} M${left+6} ${grainY-5}l-6 5 6 5 M${right-6} ${grainY-5}l6 5 -6 5`} fill="none" stroke="#173d2b" strokeWidth="2"/>
+  <text x="300" y={grainY-9} textAnchor="middle" fontSize="13" fill="#173d2b">Grain along sheet length</text>
+  <text x="300" y="370" textAnchor="middle" fontSize="14" fill="#173d2b">{settings.length} × {settings.width} mm</text>
  </svg>;
 }
 const inputStyle:React.CSSProperties={width:'100%',boxSizing:'border-box',border:'1px solid rgba(112,190,239,.28)',background:'rgba(3,18,30,.72)',borderRadius:9,padding:'10px',fontSize:14,color:'#f4f8fb'};
@@ -64,6 +72,7 @@ export default function CuttingList(){
   grainAxis:option==='width'?'width':undefined,
  }:part));
  const matchingSheet=sheetSizes.find(size=>sheetSizeKey(size)===sheetSizeKey(settings));
+ const selectedSheetSize=!customSheet&&matchingSheet?sheetSizeKey(matchingSheet):'custom';
  const selectSheet=(value:string)=>{
   const size=sheetSizes.find(item=>sheetSizeKey(item)===value);
   setCustomSheet(!size);
@@ -80,13 +89,15 @@ export default function CuttingList(){
  <div className="dj-page-header" style={{display:'flex',justifyContent:'space-between',gap:12,flexWrap:'wrap',alignItems:'center'}}><div><small style={{color:'#27724a'}}>DELTA JOINERY · TOOLS</small><h1 style={{fontSize:29,margin:'4px 0'}}>Cutting List</h1><p style={{margin:0,color:'#667a70'}}>Measured in 0.05 mm increments · guillotine-style shelf layout</p></div><div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button style={btn} onClick={save}>Save project</button><button style={{...btn,background:'#f0f5f1',color:'#153f2e'}} onClick={()=>window.print()}>Print / PDF</button><Link style={{...btn,textDecoration:'none'}} href={team?teamHref("/tools/measurements"):"/tools/measurements"}>Measurements</Link></div></div>
  <section style={{...panel,display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))',gap:12,marginBottom:15}}>{field('Project name','project')}{field('Material','material')}
  <label className="dj-cut-sheet-size">Sheet size
-  <select style={inputStyle} value={!customSheet&&matchingSheet?sheetSizeKey(matchingSheet):'custom'} onChange={event=>selectSheet(event.target.value)}>
+  <select style={inputStyle} value={selectedSheetSize} onChange={event=>selectSheet(event.target.value)}>
    {sheetSizes.map(size=><option key={sheetSizeKey(size)} value={sheetSizeKey(size)}>{size.length} × {size.width} mm</option>)}
    <option value="custom">Custom size</option>
   </select>
- </label>{field('Sheet length (mm)','length')}{field('Sheet width (mm)','width')}{field('Blade kerf (mm)','kerf')}{field('Trim from EACH edge (mm)','trim')}</section>
+ </label>
+ {selectedSheetSize==='custom'&&<>{field('Sheet length (mm)','length')}{field('Sheet width (mm)','width')}</>}
+ {field('Blade kerf (mm)','kerf')}{field('Trim from EACH edge (mm)','trim')}</section>
  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,440px),1fr))',gap:15}}>
- <section style={panel}><div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10}}><h2 style={{fontSize:19}}>Cutting list items</h2><button style={btn} onClick={()=>setParts(ps=>[...ps,{id:crypto.randomUUID(),name:'New piece',length:'500',width:'300',qty:'1',grain:false,rotate:true}])}>+ Add piece</button></div><p style={{fontSize:12,color:'#61766c'}}>Sheet grain runs top to bottom. Choose which dimension of each piece follows the grain.</p><div style={{overflowX:'auto'}}><table className="dj-cut-parts" style={{width:'100%',borderCollapse:'separate',borderSpacing:'0 10px',minWidth:620,fontSize:12}}><thead><tr>{['Part name','Length mm','Width mm','Qty','Grain','Rotate',''].map(h=><th key={h} style={{textAlign:'left'}}>{h}</th>)}</tr></thead><tbody>{parts.map(p=><tr key={p.id}>{
+ <section style={panel}><div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10}}><h2 style={{fontSize:19}}>Cutting list items</h2><button style={btn} onClick={()=>setParts(ps=>[...ps,{id:crypto.randomUUID(),name:'New piece',length:'500',width:'300',qty:'1',grain:false,rotate:true}])}>+ Add piece</button></div><p style={{fontSize:12,color:'#61766c'}}>Sheet grain runs left to right along the sheet length. Choose which dimension of each piece follows the grain.</p><div style={{overflowX:'auto'}}><table className="dj-cut-parts" style={{width:'100%',borderCollapse:'separate',borderSpacing:'0 10px',minWidth:620,fontSize:12}}><thead><tr>{['Part name','Length mm','Width mm','Qty','Grain','Rotate',''].map(h=><th key={h} style={{textAlign:'left'}}>{h}</th>)}</tr></thead><tbody>{parts.map(p=><tr key={p.id}>{
  ([
   ['name','Part name'],['length','Length (mm)'],['width','Width (mm)'],['qty','Quantity'],
  ] as const).map(([key,title])=><td key={key} style={{paddingRight:4}}>

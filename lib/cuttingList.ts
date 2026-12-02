@@ -52,8 +52,9 @@ function fitsAt(piece:Placement,at:Position,sheet:Placement[],bounds:SheetBounds
   || y+piece.h+gap<=other.y || other.y+other.h+gap<=y);
 }
 
-export function snapPosition(piece:Placement,target:Position,sheet:Placement[],bounds:SheetBounds,range:number):Position|null{
+export function snapPosition(piece:Placement,target:Position,sheet:Placement[],bounds:SheetBounds,range:number,lock?:Partial<Position>):Position|null{
  const maxX=bounds.usableL-piece.w,maxY=bounds.usableW-piece.h;
+ if(target.x < -range || target.y < -range || target.x > maxX+range || target.y > maxY+range)return null;
  const x=Math.max(0,Math.min(maxX,Math.round(target.x)));
  const y=Math.max(0,Math.min(maxY,Math.round(target.y)));
  const xs=[0,maxX],ys=[0,maxY];
@@ -72,6 +73,11 @@ export function snapPosition(piece:Placement,target:Position,sheet:Placement[],b
  const snapX=nearest(xs,x,maxX),snapY=nearest(ys,y,maxY);
  const candidates=snapX.flatMap(a=>snapY.map(b=>({x:a,y:b})))
   .sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y));
+ // Retain a selected edge through small pointer movements before releasing it.
+ const lockedX=lock?.x!==undefined&&Math.abs(lock.x-x)<=range*1.4?lock.x:undefined;
+ const lockedY=lock?.y!==undefined&&Math.abs(lock.y-y)<=range*1.4?lock.y:undefined;
+ const held={x:lockedX??snapX[0]??x,y:lockedY??snapY[0]??y};
+ if((lockedX!==undefined||lockedY!==undefined)&&fitsAt(piece,held,sheet,bounds))return held;
  const singleAxis=[...snapX.map(a=>({x:a,y})),...snapY.map(b=>({x,y:b}))]
   .sort((a,b)=>Math.abs(a.x-x)+Math.abs(a.y-y)-Math.abs(b.x-x)-Math.abs(b.y-y));
  return [...candidates,...singleAxis,{x,y}].find(point=>fitsAt(piece,point,sheet,bounds))??null;

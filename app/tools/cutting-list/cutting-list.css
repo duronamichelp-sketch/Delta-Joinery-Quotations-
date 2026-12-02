@@ -311,3 +311,31 @@
     cursor: grabbing;
   }
 }
+
+@media screen {
+  .dj-cut-drag-ghost,
+  .dj-cut-snap-guide {
+    pointer-events: none;
+  }
+
+  .dj-cut-drag-ghost .dj-cut-panel-outline {
+    stroke: #17668d;
+    stroke-width: 2;
+  }
+
+  .dj-cut-interactive-sheet:has(.dj-cut-drag-ghost) {
+    cursor: grabbing;
+  }
+
+  .dj-cut-drag-ghost[data-invalid="true"] .dj-cut-panel-outline {
+    fill: #efa894;
+    stroke: #a63e2b;
+  }
+
+  .dj-cut-snap-guide {
+    fill: none;
+    stroke: #17668d;
+    stroke-width: 2;
+    stroke-dasharray: 5 3;
+  }
+}

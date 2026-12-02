@@ -19,11 +19,21 @@ const sheetSizeKey=(size:{length:string;width:string})=>Number(size.length)+'x'+
 const grainOption=(part:Part)=>part.grain?(part.grainAxis==='width'?'width':'length'):'none';
 
 type MovePanel=(id:string,position:Position)=>void;
-type Drag={piece:Placement;pointerId:number;clientX:number;clientY:number};
+type Drag={
+ piece:Placement;
+ pointerId:number;
+ clientX:number;
+ clientY:number;
+ frame:number|null;
+ lock?:Partial<Position>;
+};
 
 function SheetDrawing({sheet,settings,label,onMove}:{sheet:Placement[];settings:Settings;label:string;onMove?:MovePanel}){
  const drag=useRef<Drag|null>(null);
- const [draft,setDraft]=useState<{id:string;position:Position}|null>(null);
+ const ghost=useRef<SVGGElement>(null);
+ const guide=useRef<SVGRectElement>(null);
+ const [activePiece,setActivePiece]=useState<Placement|null>(null);
+ useEffect(()=>()=>{if(drag.current?.frame!=null)cancelAnimationFrame(drag.current.frame)},[]);
  const grainPattern=useId();
  const grainEnabled=settings.grainEnabled!==false;
  const length=ticks(settings.length),width=ticks(settings.width),trim=ticks(settings.trim);
@@ -32,34 +42,84 @@ function SheetDrawing({sheet,settings,label,onMove}:{sheet:Placement[];settings:
  const left=(600-drawingWidth)/2,top=48+(300-drawingHeight)/2;
  const right=left+drawingWidth,grainY=top-13;
  const bounds={usableL:length-2*trim,usableW:width-2*trim,kerf:ticks(settings.kerf)};
+ const transform=({x,y}:Position)=>`translate(${left+(trim+x)*scale} ${top+(trim+y)*scale})`;
  const start=(event:React.PointerEvent<SVGGElement>,piece:Placement)=>{
   if(!onMove||event.button!==0||drag.current)return;
+  const svg=event.currentTarget.ownerSVGElement;
+  if(!svg)return;
   event.preventDefault();
-  event.currentTarget.setPointerCapture(event.pointerId);
-  drag.current={piece,pointerId:event.pointerId,clientX:event.clientX,clientY:event.clientY};
+  svg.setPointerCapture(event.pointerId);
+  drag.current={piece,pointerId:event.pointerId,clientX:event.clientX,clientY:event.clientY,frame:null};
+  setActivePiece(piece);
  };
- const positionFor=(event:React.PointerEvent<SVGSVGElement>,active:Drag)=>{
-  const matrix=event.currentTarget.getScreenCTM();
+ const targetFor=(svg:SVGSVGElement,active:Drag,clientX:number,clientY:number)=>{
+  const matrix=svg.getScreenCTM();
   if(!matrix)return null;
-  const dx=event.clientX-active.clientX,dy=event.clientY-active.clientY;
+  const dx=clientX-active.clientX,dy=clientY-active.clientY;
   if(Math.hypot(dx,dy)<2)return null;
   const inverse=matrix.inverse();
   const delta=new DOMPoint(dx,dy,0,0).matrixTransform(inverse);
-  return snapPosition(active.piece,{x:active.piece.x+delta.x/scale,y:active.piece.y+delta.y/scale},sheet,bounds,8*Math.hypot(inverse.a,inverse.b)/scale);
+  const position={
+   x:active.piece.x+delta.x/scale,
+   y:active.piece.y+delta.y/scale,
+  };
+  return {position,range:8*Math.hypot(inverse.a,inverse.b)/scale};
+ };
+ const sample=(svg:SVGSVGElement,active:Drag,clientX:number,clientY:number)=>{
+  const target=targetFor(svg,active,clientX,clientY);
+  if(!target)return null;
+  const placement=snapPosition(active.piece,target.position,sheet,bounds,target.range,active.lock);
+  active.lock=placement?{
+   x:Math.abs(placement.x-target.position.x)>1?placement.x:undefined,
+   y:Math.abs(placement.y-target.position.y)>1?placement.y:undefined,
+  }:undefined;
+  return {position:target.position,placement};
  };
  const move=(event:React.PointerEvent<SVGSVGElement>)=>{
   const active=drag.current;
   if(!active||active.pointerId!==event.pointerId)return;
-  const position=positionFor(event,active);
-  setDraft(position?{id:active.piece.id,position}:null);
+  if(active.frame!==null)cancelAnimationFrame(active.frame);
+  const {clientX,clientY,currentTarget:svg}=event;
+  active.frame=requestAnimationFrame(()=>{
+   active.frame=null;
+   const update=sample(svg,active,clientX,clientY);
+   const preview=ghost.current,snapGuide=guide.current;
+   if(!preview||!snapGuide)return;
+   preview.setAttribute('transform',transform(update?.position??active.piece));
+   preview.dataset.invalid=String(Boolean(update&&!update.placement));
+   const placement=update?.placement;
+   const showGuide=placement&&update&&Math.hypot(placement.x-update.position.x,placement.y-update.position.y)*scale>1;
+   snapGuide.setAttribute('visibility',showGuide?'visible':'hidden');
+   if(placement)snapGuide.setAttribute('transform',transform(placement));
+  });
  };
  const finish=(event:React.PointerEvent<SVGSVGElement>)=>{
   const active=drag.current;
   if(!active||active.pointerId!==event.pointerId)return;
-  const position=event.type==='pointerup'?positionFor(event,active):null;
+  if(active.frame!==null)cancelAnimationFrame(active.frame);
+  const target=event.type==='pointerup'?sample(event.currentTarget,active,event.clientX,event.clientY):null;
   drag.current=null;
-  setDraft(null);
-  if(position)onMove?.(active.piece.id,position);
+  setActivePiece(null);
+  if(target?.placement)onMove?.(active.piece.id,target.placement);
+ };
+ const panel=(part:Placement)=>{
+  const w=part.w*scale,h=part.h*scale;
+  const dimensions=`${Number(fmt(part.w))} × ${Number(fmt(part.h))} mm`;
+  const rotatedLabel=w<h&&w<dimensions.length*7;
+  const labelWidth=rotatedLabel?h:w;
+  const labelHeight=rotatedLabel?w:h;
+  const sizeFor=(text:string)=>Math.min(13,labelWidth/(text.length*0.68+1),labelHeight*0.35);
+  const lineOffset=Math.min(8,labelHeight/4);
+  const dimensionSize=sizeFor(dimensions);
+  return <>
+   <title>{part.name} · {dimensions}</title>
+   <rect className="dj-cut-panel-outline" width={w} height={h} fill="#e4be8d" stroke="#423a31"/>
+   {grainEnabled&&<rect width={w} height={h} fill={`url(#${grainPattern})`}/>}
+   <g transform={`translate(${w/2} ${h/2})${rotatedLabel?' rotate(-90)':''}`} textAnchor="middle" dominantBaseline="central" fill="#1b241a" paintOrder="stroke" stroke="#f1d8b8" strokeWidth={Math.min(2.5,dimensionSize/5)}>
+    <text y={-lineOffset} fontSize={sizeFor(part.name)} fontWeight="600">{part.name}</text>
+    <text y={lineOffset} fontSize={dimensionSize} fontWeight="700">{dimensions}</text>
+   </g>
+  </>;
  };
 
  return <svg className={onMove?'dj-cut-sheet-drawing dj-cut-interactive-sheet':'dj-cut-sheet-drawing'} viewBox="0 0 600 384" width="100%" onPointerMove={move} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} role="img" aria-label={grainEnabled?label+' with grain running left to right':label+' without grain'}>
@@ -75,17 +135,15 @@ function SheetDrawing({sheet,settings,label,onMove}:{sheet:Placement[];settings:
   <rect x={left} y={top} width={drawingWidth} height={drawingHeight} fill="#ddd9d0" stroke="#263d2e" strokeWidth="2"/>
   <rect x={left+trim*scale} y={top+trim*scale} width={(length-2*trim)*scale} height={(width-2*trim)*scale} fill="#f3e4cd"/>
   {grainEnabled&&<rect x={left} y={top} width={drawingWidth} height={drawingHeight} fill={`url(#${grainPattern})`}/>}
-  {sheet.map(part=>{
-   const moving=draft?.id===part.id;
-   const position=moving?draft.position:part;
-   const x=left+(trim+position.x)*scale,y=top+(trim+position.y)*scale;
-   const w=part.w*scale,h=part.h*scale;
-   return <g key={part.id} className={onMove?'dj-cut-draggable':undefined} onPointerDown={event=>start(event,part)}>
-    <rect x={x} y={y} width={w} height={h} fill="#e4be8d" stroke={moving?'#17668d':'#423a31'} strokeWidth={moving?2:1}/>
-    {grainEnabled&&part.grain&&<rect x={x} y={y} width={w} height={h} fill={`url(#${grainPattern})`}/>}
-    {w>44&&h>22&&<text x={x+w/2} y={y+h/2} textAnchor="middle" dominantBaseline="central" fontSize="12" fontWeight="600" fill="#1b241a" paintOrder="stroke" stroke="#f1d8b8" strokeWidth="2.5">{part.name.slice(0,Math.max(3,Math.floor(w/7)))}</text>}
-   </g>;
-  })}
+  {sheet.map(part=><g key={part.id} transform={transform(part)} visibility={activePiece?.id===part.id?'hidden':undefined} className={onMove?'dj-cut-draggable':undefined} onPointerDown={event=>start(event,part)}>
+   {panel(part)}
+  </g>)}
+  {activePiece&&<>
+   <g ref={ghost} className="dj-cut-drag-ghost" transform={transform(activePiece)} aria-hidden="true">
+    {panel(activePiece)}
+   </g>
+   <rect ref={guide} className="dj-cut-snap-guide" width={activePiece.w*scale} height={activePiece.h*scale} visibility="hidden"/>
+  </>}
   {grainEnabled&&<>
    <path d={`M${left} ${grainY}H${right} M${left+6} ${grainY-5}l-6 5 6 5 M${right-6} ${grainY-5}l6 5 -6 5`} fill="none" stroke="#173d2b" strokeWidth="2"/>
   <text x="300" y={grainY-9} textAnchor="middle" fontSize="16" fontWeight="700" fill="#173d2b">Grain left to right</text>
@@ -224,7 +282,7 @@ export default function CuttingList(){
       </div>
      </div>
      {automatic.usableL>0&&<SheetDrawing key={selectedSheetIndex} sheet={selectedSheet??[]} settings={settings} label={selectedSheet?'Cutting plan for selected sheet':'Blank sheet'} onMove={selectedSheet?movePanel:undefined}/>}
-     {selectedSheet&&<p className="dj-cut-help">Drag pieces to move them. Nearby edges snap together with room for the blade kerf.</p>}
+     {selectedSheet&&<p className="dj-cut-help">Drag pieces to move them. The outline shows where a piece will snap. Red means it won’t fit there.</p>}
      {!selectedSheet&&parts.length>0&&<p className="dj-cut-help">No pieces fit on the sheet yet.</p>}
      {selectedSheet&&<>
       <h3>Sheet breakdown</h3>

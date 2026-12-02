@@ -1,6 +1,14 @@
 export type Part={id:string;name:string;length:string;width:string;qty:string;grain:boolean;grainAxis?:'width';rotate:boolean};
-export type Settings={project:string;material:string;length:string;width:string;kerf:string;trim:string;grainEnabled?:boolean};
+export const startCorners={
+ 'top-left':'Top left',
+ 'top-right':'Top right',
+ 'bottom-left':'Bottom left',
+ 'bottom-right':'Bottom right',
+} as const;
+export type StartCorner=keyof typeof startCorners;
+export type Settings={project:string;material:string;length:string;width:string;kerf:string;trim:string;grainEnabled?:boolean;startCorner?:StartCorner};
 export type Position={x:number;y:number};
+export type PlacementEdit=Position&{turned?:boolean};
 export type Placement=Position&{id:string;name:string;w:number;h:number;sheet:number;grain:boolean};
 const T=20; // 0.05 mm exact integer ticks
 export const ticks=(x:string)=>Math.round(Number(x)*T);
@@ -83,15 +91,38 @@ export function snapPosition(piece:Placement,target:Position,sheet:Placement[],b
  return [...candidates,...singleAxis,{x,y}].find(point=>fitsAt(piece,point,sheet,bounds))??null;
 }
 
-export function restorePositions(sheet:Placement[],positions:Record<string,Position>,bounds:SheetBounds):Placement[]{
+export function positionFromCorner(piece:Pick<Placement,'x'|'y'|'w'|'h'>,bounds:Pick<SheetBounds,'usableL'|'usableW'>,corner:StartCorner):Position{
+ return {
+  x:corner.endsWith('right')?bounds.usableL-piece.x-piece.w:piece.x,
+  y:corner.startsWith('bottom')?bounds.usableW-piece.y-piece.h:piece.y,
+ };
+}
+
+export function turnPlacement(piece:Placement,sheet:Placement[],bounds:SheetBounds):Placement|null{
+ if(piece.grain||piece.w===piece.h)return null;
+ const turned={...piece,w:piece.h,h:piece.w};
+ const maxX=bounds.usableL-turned.w,maxY=bounds.usableW-turned.h;
+ if(maxX<0||maxY<0)return null;
+ const centerX=Math.round(piece.x+(piece.w-turned.w)/2);
+ const centerY=Math.round(piece.y+(piece.h-turned.h)/2);
+ const clamp=(value:number,max:number)=>Math.max(0,Math.min(max,value));
+ const xs=[centerX,piece.x,piece.x+piece.w-turned.w].map(x=>clamp(x,maxX));
+ const ys=[centerY,piece.y,piece.y+piece.h-turned.h].map(y=>clamp(y,maxY));
+ const candidates=xs.flatMap(x=>ys.map(y=>({x,y})))
+  .sort((a,b)=>Math.hypot(a.x-centerX,a.y-centerY)-Math.hypot(b.x-centerX,b.y-centerY));
+ const position=candidates.find(point=>fitsAt(turned,point,sheet,bounds));
+ return position?{...turned,...position}:null;
+}
+
+export function restorePositions(sheet:Placement[],positions:Record<string,PlacementEdit>,bounds:SheetBounds):Placement[]{
  const moved=sheet.filter(piece=>Object.hasOwn(positions,piece.id));
  if(!moved.length)return sheet;
  const updated=sheet.map(piece=>{
-  const point=positions[piece.id];
-  return point?{...piece,x:point.x,y:point.y}:piece;
+  const edit=positions[piece.id];
+  if(!edit)return piece;
+  const turned=edit.turned&&!piece.grain;
+  return {...piece,x:edit.x,y:edit.y,w:turned?piece.h:piece.w,h:turned?piece.w:piece.h};
  });
- return moved.every(piece=>{
-  const point=positions[piece.id];
-  return point&&fitsAt(piece,point,updated,bounds);
- })?updated:sheet;
+ const movedIds=new Set(moved.map(piece=>piece.id));
+ return updated.every(piece=>!movedIds.has(piece.id)||fitsAt(piece,piece,updated,bounds))?updated:sheet;
 }

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import {useState} from 'react';
 import {usePathname} from 'next/navigation';
 import {useDeltaAccount} from './CloudSync';
-import {TEAM_HOME, isTeamRoute, teamHref} from '../lib/workspaceRoutes';
+import {isTeamRoute, teamHref} from '../lib/workspaceRoutes';
 
 export default function DesktopSidebar({active}:{active:'home'|'quote'|'quotes'|'finished'|'library'|'preview'|'hours'|'accepted'|'tools'}){
   const account=useDeltaAccount();
@@ -18,8 +18,8 @@ export default function DesktopSidebar({active}:{active:'home'|'quote'|'quotes'|
       <span><b>DELTA JOINERY</b><small>BESPOKE INTERIORS</small></span>
     </Link>
     <nav>
+      <Link className={active==='home'?'current':''} href={href('/')}>⌂ <span>Home</span></Link>
       {!team&&<>
-        <Link className={active==='home'?'current':''} href="/">⌂ <span>Home</span></Link>
         <Link className={active==='quote'?'current':''} href="/quote">▤ <span>New Quotation</span></Link>
         <Link className={active==='quotes'?'current':''} href="/quotes">▤ <span>Saved Quotations</span></Link>
         <Link className={active==='finished'?'current':''} href="/finished-quotes">✓ <span>Finished Quotations</span></Link>
@@ -27,7 +27,7 @@ export default function DesktopSidebar({active}:{active:'home'|'quote'|'quotes'|
       </>}
       <Link className={active==='hours'?'current':''} href={href("/hours")}>◷ <span>My Hours</span></Link>
       {!team&&<Link className={active==='accepted'?'current':''} href="/accepted-jobs">▣ <span>Accepted Jobs</span></Link>}
-      {team?<Link className={pathname===TEAM_HOME?'current':''} href={TEAM_HOME}>⚒ <span>Tools</span></Link>:<button
+      {team?<Link className={active==='tools'?'current':''} href={teamHref('/tools')}>⚒ <span>Tools</span></Link>:<button
         type="button"
         className={'dj-tools-toggle '+(toolsOpen?'current':'')}
         aria-expanded={toolsOpen}

@@ -4312,8 +4312,51 @@ body main.dj-tools-addresses .dj-address-group button[aria-expanded]{border:0!im
 @keyframes dj-pull-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.dj-pull-spinning{animation:none}}
 
+/* The team Home uses the same dashboard cards on phones and desktop. */
+.dj-team-dashboard .dj-glass-welcome h1 {
+  font-size: clamp(32px, 6vw, 48px);
+  line-height: 1.1;
+}
+body .dj-team-dashboard .dj-glass-cards,
+.dj-team-dashboard-panels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.dj-team-dashboard-panels {
+  margin-top: 12px;
+}
+.dj-team-dashboard-panels > section {
+  grid-area: auto;
+  min-width: 0;
+}
+.dj-team-dashboard .quick4 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.dj-team-dashboard .quick4 a {
+  padding: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dj-team-all-tools {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 8px;
+  color: #e6f4ff;
+}
+.dj-team-dashboard a:focus-visible {
+  outline: 2px solid #ffc45e;
+  outline-offset: 3px;
+}
 @media (max-width: 899px) {
-  body .dj-mobile-tabs.dj-mobile-tabs-v5.dj-team-tabs {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  body .dj-team-dashboard > .dj-glass-stage {
+    padding: 12px 14px calc(88px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .dj-team-dashboard-panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dj-team-dashboard .hours > a {
+    min-height: 44px;
   }
 }

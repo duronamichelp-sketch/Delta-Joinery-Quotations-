@@ -5,5 +5,5 @@ export function isTeamRoute(path: string) {
 }
 
 export function teamHref(path: string) {
-  return path === '/' || path === '/tools' ? TEAM_HOME : TEAM_HOME + path;
+  return path === '/' ? TEAM_HOME : TEAM_HOME + path;
 }

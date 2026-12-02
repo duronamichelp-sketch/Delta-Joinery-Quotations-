@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
+import TeamDashboard from '../TeamDashboard';
 import Hours from '../../hours/page';
 import Tools from '../../tools/ToolsClient';
 import CuttingList from '../../tools/cutting-list/page';
@@ -21,7 +22,8 @@ const pages = {
 export default function TeamPage({ params }: { params: { section?: string[] } }) {
   const section = params.section?.join('/') ?? '';
 
-  if (section === '') return <Tools />;
+  if (section === '') return <TeamDashboard />;
+  if (section === 'tools') return <Tools />;
   if (section === 'tools/addresses') return <Tools section="addresses" />;
   if (section === 'tools/measurements') return <Tools section="measurements" />;
   if (!Object.hasOwn(pages, section)) notFound();

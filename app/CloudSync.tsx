@@ -307,12 +307,18 @@ export default function CloudSync({children}:{children:React.ReactNode}){
   if(!client)return;
   if(!email.trim()||password.length<6){setMessage('Enter an email and a password of at least 6 characters');return}
   setMessage('Connecting...');
-  const res=create?await client.auth.signUp({email,password}):await client.auth.signInWithPassword({email,password});
+  const credentials={email:email.trim(),password};
+  const res=create
+   ?await client.auth.signUp({
+     ...credentials,
+     options:{emailRedirectTo:new URL(TEAM_HOME,window.location.origin).href},
+    })
+   :await client.auth.signInWithPassword(credentials);
   if(res.error){setMessage(res.error.message);return}
-  if(create&&!res.data.session)setMessage('Check your email to confirm your account.');
+  if(create&&!res.data.session)setMessage('Confirm your email, then sign in here.');
  }
  if(person&&!person.canAccessQuotations&&!team){
   return <main className="dj-auth-screen"><div className="dj-auth-card"><p role="status">Opening Delta Joinery Tools…</p></div></main>;
  }
- return <>{person? <DeltaAccountContext.Provider value={{email:person.email||'Signed in',message,signOut:()=>{void client?.auth.signOut()},loadHours,saveHours,saveTool,uploadQuotationImages,removeQuotationImages,getQuotationImageUrl}}>{!team&&person.canAccessQuotations&&<DesktopWelcome/>}{children}</DeltaAccountContext.Provider>:<main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">DJ</div><p className="dj-auth-eyebrow">DELTA JOINERY</p><h1>{team?'Delta Joinery Tools':'Quotation Workspace'}</h1><p>{team?'Sign in to use the workshop tools and record your hours.':'Sign in with your business email to access your quotations, prices and saved jobs on any device.'}</p>{checking?<p>Checking your account...</p>:<><form onSubmit={e=>{e.preventDefault();void login(false)}}><label>Business email<input type="email" required autoComplete="email" placeholder="you@yourbusiness.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" required minLength={6} autoComplete="current-password" placeholder="Enter password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button type="submit">Sign in</button></form>{path!=='/office'&&<button type="button" className="dj-auth-register" onClick={()=>void login(true)}>First time here? Create account</button>}<p role="status" className="dj-auth-message">{message}</p></>}</div></main>}</>;
+ return <>{person? <DeltaAccountContext.Provider value={{email:person.email||'Signed in',message,signOut:()=>{void client?.auth.signOut()},loadHours,saveHours,saveTool,uploadQuotationImages,removeQuotationImages,getQuotationImageUrl}}>{!team&&person.canAccessQuotations&&<DesktopWelcome/>}{children}</DeltaAccountContext.Provider>:<main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">DJ</div><p className="dj-auth-eyebrow">DELTA JOINERY</p><h1>Work Station</h1><p>{team?'Sign in to use the workshop tools and record your hours.':'Sign in with your business email to access your quotations, prices and saved jobs on any device.'}</p>{checking?<p>Checking your account...</p>:<><form onSubmit={e=>{e.preventDefault();void login(false)}}><label>Business email<input type="email" required autoComplete="email" placeholder="you@yourbusiness.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" required minLength={6} autoComplete="current-password" placeholder="Enter password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button type="submit">Sign in</button></form>{path!=='/office'&&<button type="button" className="dj-auth-register" onClick={()=>void login(true)}>First time here? Create account</button>}<p role="status" className="dj-auth-message">{message}</p></>}</div></main>}</>;
 }

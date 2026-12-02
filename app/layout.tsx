@@ -8,8 +8,8 @@ import { Inter } from 'next/font/google';
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'Delta Joinery Quotations',
-  description: 'Delta Joinery quotation management',
+  title: 'Delta Joinery Work Station',
+  description: 'Delta Joinery Work Station',
   openGraph: {
     images: [
       {

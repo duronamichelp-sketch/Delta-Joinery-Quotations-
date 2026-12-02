@@ -21,7 +21,7 @@ export default function DesktopWelcome(){
   <div className="dj-welcome-tool tool-pencil" aria-hidden="true">✎</div>
   <div className="dj-welcome-tool tool-saw" aria-hidden="true">◔</div>
   <div className="dj-welcome-tool tool-measure" aria-hidden="true">⌁</div>
-  <section className="dj-welcome-card"><div className="dj-welcome-logo">DJ</div><p className="dj-welcome-brand">DELTA JOINERY</p><h1>Welcome back Mr Dunne</h1><p className="dj-welcome-intro">This is your Delta Joinery quotation workspace.</p><p className="dj-welcome-sub">Access your quotations, prices and saved jobs on any device.</p><div className="dj-welcome-progress"><div/></div><p className="dj-welcome-status">Preparing your workspace…</p></section>
+  <section className="dj-welcome-card"><div className="dj-welcome-logo">DJ</div><p className="dj-welcome-brand">DELTA JOINERY</p><h1>Welcome back Mr Dunne</h1><p className="dj-welcome-intro">This is your Delta Joinery Work Station.</p><p className="dj-welcome-sub">Access your quotations, prices and saved jobs on any device.</p><div className="dj-welcome-progress"><div/></div><p className="dj-welcome-status">Preparing your workspace…</p></section>
   <style>{`
     .dj-welcome{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;overflow:hidden;padding:24px;background:radial-gradient(ellipse 42% 46% at 52% 43%,#265f3e 0%,#123923 55%,#062316 100%);color:#123c2b;font-family:Inter,Arial,sans-serif}
     .dj-welcome:before{content:'';position:absolute;inset:0;opacity:.17;background:repeating-linear-gradient(25deg,transparent 0 85px,rgba(163,204,167,.2) 86px,transparent 87px),repeating-linear-gradient(115deg,transparent 0 125px,rgba(163,204,167,.17) 126px,transparent 127px);pointer-events:none}

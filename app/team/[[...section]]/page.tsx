@@ -7,7 +7,7 @@ import MaterialList from '../../tools/material-list/page';
 import VanInspector from '../../tools/van-inspector/page';
 
 export const metadata: Metadata = {
-  title: 'Delta Joinery Tools',
+  title: 'Delta Joinery Work Station | Tools',
   description: 'Delta Joinery workshop tools and timesheets.',
 };
 

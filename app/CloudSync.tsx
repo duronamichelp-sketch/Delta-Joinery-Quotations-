@@ -7,7 +7,8 @@ import {isTeamRoute,teamHref,TEAM_HOME} from '../lib/workspaceRoutes';
 const KEYS=['dj_units','dj_hardware','dj_labour','dj_electrics','dj_finishes','dj_door_rates','dj_quote','dj_saved_quotes','dj_bulk_quotes','dj_quotation_tasks','dj_timesheets','dj_tool_addresses','dj_cutting_projects','dj_worktop_rates','dj_timber_rates','dj_fillers','dj_skoda_installations','dj_van_inspections','dj_material_collections','dj_accepted_jobs'];
 const STAFF_TOOL_KEYS=['dj_tool_addresses','dj_cutting_projects','dj_van_inspections','dj_material_collections'];
 const STAFF_KEYS=['dj_timesheets',...STAFF_TOOL_KEYS];
-type Profile={id:string;email?:string;canAccessQuotations:boolean};
+const isToolPath=(path:string)=>path==='/hours'||path==='/tools'||path.startsWith('/tools/');
+type Profile={id:string;email?:string;canAccessQuotations:boolean;showWelcome:boolean};
 export const DeltaAccountContext=createContext<{email:string;message:string;signOut:()=>void;loadHours:()=>Promise<Record<string,unknown>|null>;saveHours:(hours:Record<string,unknown>)=>Promise<void>;saveTool:(key:'dj_tool_addresses'|'dj_cutting_projects'|'dj_skoda_installations'|'dj_quotation_tasks'|'dj_saved_quotes'|'dj_bulk_quotes'|'dj_quote'|'dj_van_inspections'|'dj_material_collections'|'dj_accepted_jobs',payload:unknown)=>Promise<void>;uploadQuotationImages:(quotationId:string,files:File[])=>Promise<{path:string;name:string}[]>;removeQuotationImages:(paths:string[])=>Promise<void>;getQuotationImageUrl:(path:string)=>Promise<string>}|null>(null);
 export const useDeltaAccount=()=>useContext(DeltaAccountContext);
 export default function CloudSync({children}:{children:React.ReactNode}){
@@ -15,11 +16,24 @@ export default function CloudSync({children}:{children:React.ReactNode}){
  const router=useRouter();
  const team=isTeamRoute(path);
  const [checking,setChecking]=useState(true);const [client,setClient]=useState<SupabaseClient|null>(null),[person,setPerson]=useState<Profile|null>(null),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[message,setMessage]=useState('');
+ const [desktop,setDesktop]=useState(false);
  useEffect(()=>{
-  if(!person||person.canAccessQuotations||team)return;
-  const isTool=path==='/hours'||path==='/tools'||path.startsWith('/tools/');
-  router.replace(isTool?teamHref(path):TEAM_HOME);
- },[person,team,path,router]);
+  const media=window.matchMedia('(min-width: 900px)');
+  const update=()=>setDesktop(media.matches);
+  update();
+  media.addEventListener('change',update);
+  return ()=>media.removeEventListener('change',update);
+ },[]);
+ let destination:string|undefined;
+ if(person?.canAccessQuotations&&desktop&&team){
+  const toolPath=path.slice(TEAM_HOME.length);
+  destination=isToolPath(toolPath)?toolPath:'/office';
+ }else if(person&&!person.canAccessQuotations&&!team){
+  destination=isToolPath(path)?teamHref(path):TEAM_HOME;
+ }
+ useEffect(()=>{
+  if(destination)router.replace(destination);
+ },[destination,router]);
  const personRef=useRef<Profile|null>(null),clientRef=useRef<SupabaseClient|null>(null),pause=useRef(false),pending=useRef<Record<string,ReturnType<typeof setTimeout>>>({});
  useEffect(()=>{
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -29,11 +43,12 @@ export default function CloudSync({children}:{children:React.ReactNode}){
   const setUser=(p:Profile|null)=>{personRef.current=p;setPerson(p)};
   const clearAccount=()=>{
    setUser(null);
+   pause.current=false;
    Object.values(pending.current).forEach(clearTimeout);
    pending.current={};
    for(const k of KEYS)localStorage.removeItem(k);
   };
-  const pull=async(user:Profile,isCurrent:()=>boolean)=>{
+  const pull=async(user:Profile,rows:{data_key:string;payload:unknown}[],isCurrent:()=>boolean)=>{
    const userId=user.id;
    const keys=user.canAccessQuotations?KEYS:STAFF_KEYS;
    pause.current=true;
@@ -46,9 +61,8 @@ export default function CloudSync({children}:{children:React.ReactNode}){
      for(const name of oldNames){if(typeof name!=='string'||current[name])continue;const raw=localStorage.getItem('dj_cutting_list_'+name);if(raw){current[name]=JSON.parse(raw);changed=true}}
      if(changed)localStorage.setItem('dj_cutting_projects',JSON.stringify(current));
     }catch{}
-    const {data,error}=await supabase.from('joinery_data').select('data_key,payload').eq('user_id',userId).in('data_key',keys);
-    if(error)throw error;
-    const remote=new Map((data||[]).map(x=>[x.data_key,x.payload]));
+    const remote=new Map(rows.map(x=>[x.data_key,x.payload]));
+    const upload:{user_id:string;data_key:string;payload:unknown}[]=[];
     for(const k of keys){
      if(!isCurrent())return;
      if(remote.has(k)){
@@ -65,9 +79,7 @@ export default function CloudSync({children}:{children:React.ReactNode}){
         for(const x of localValue){if(x&&typeof x==='object'&&typeof x.id==='string'&&!merged.has(x.id))merged.set(x.id,x)}
         if(merged.size>cloudValue.length){
          payload=Array.from(merged.values());
-         const {error:mergeError}=await supabase.from('joinery_data').upsert({user_id:userId,data_key:k,payload},{onConflict:'user_id,data_key'});
-         if(mergeError)throw mergeError;
-         if(!isCurrent())return;
+         upload.push({user_id:userId,data_key:k,payload});
         }
        }
       }
@@ -75,12 +87,16 @@ export default function CloudSync({children}:{children:React.ReactNode}){
       if(localStorage.getItem(k)!==incoming){localStorage.setItem(k,incoming);window.dispatchEvent(new CustomEvent('dj-cloud-received',{detail:k}))}
      }else{
       const local=localStorage.getItem(k);
-      if(local!==null){const {error:uploadError}=await supabase.from('joinery_data').upsert({user_id:userId,data_key:k,payload:JSON.parse(local)},{onConflict:'user_id,data_key'});if(uploadError)throw uploadError}
+      if(local!==null)upload.push({user_id:userId,data_key:k,payload:JSON.parse(local)});
      }
     }
-    setMessage('Cloud sync connected');
-   }catch(e){setMessage('Could not load cloud data: '+(e instanceof Error?e.message:'Unknown error'))}
-   finally{pause.current=false}
+    if(upload.length&&isCurrent()){
+     const {error}=await supabase.from('joinery_data').upsert(upload,{onConflict:'user_id,data_key'});
+     if(error)throw error;
+    }
+    if(isCurrent())setMessage('Cloud sync connected');
+   }catch(e){if(isCurrent())setMessage('Could not load cloud data: '+(e instanceof Error?e.message:'Unknown error'))}
+   finally{if(isCurrent())pause.current=false}
   };
   // Check authorization and hydrate storage before rendering private pages.
   let initialised=false;
@@ -93,11 +109,21 @@ export default function CloudSync({children}:{children:React.ReactNode}){
    const attempt=++generation;
    const isCurrent=()=>attempt===generation;
    try{
-    const {data,error}=await supabase.rpc('can_access_delta_quotations');
+    // Row-level security filters the data read while the account role is checked.
+    const [role,records]=await Promise.all([
+     supabase.rpc('can_access_delta_quotations'),
+     supabase.from('joinery_data').select('data_key,payload').eq('user_id',u.id).in('data_key',KEYS),
+    ]);
     if(!isCurrent())return;
-    if(error)throw error;
-    const profile={id:u.id,email:u.email,canAccessQuotations:data===true};
-    await pull(profile,isCurrent);
+    if(role.error||typeof role.data!=='boolean')throw role.error||new Error('Invalid workspace role');
+    const profile={
+     id:u.id,
+     email:u.email,
+     canAccessQuotations:role.data,
+     showWelcome:!initialised&&!isTeamRoute(window.location.pathname),
+    };
+    if(records.error)setMessage('Could not load cloud data: '+records.error.message);
+    else await pull(profile,records.data||[],isCurrent);
     if(isCurrent())setUser(profile);
    }catch{
     if(isCurrent())setMessage('Could not verify workspace access. Try signing in again.');
@@ -317,8 +343,8 @@ export default function CloudSync({children}:{children:React.ReactNode}){
   if(res.error){setMessage(res.error.message);return}
   if(create&&!res.data.session)setMessage('Confirm your email, then sign in here.');
  }
- if(person&&!person.canAccessQuotations&&!team){
-  return <main className="dj-auth-screen"><div className="dj-auth-card"><p role="status">Opening Delta Joinery Tools…</p></div></main>;
+ if(destination){
+  return <main className="dj-auth-screen"><div className="dj-auth-card"><p role="status">{person?.canAccessQuotations?'Opening your Work Station…':'Opening Delta Joinery Tools…'}</p></div></main>;
  }
- return <>{person? <DeltaAccountContext.Provider value={{email:person.email||'Signed in',message,signOut:()=>{void client?.auth.signOut()},loadHours,saveHours,saveTool,uploadQuotationImages,removeQuotationImages,getQuotationImageUrl}}>{!team&&person.canAccessQuotations&&<DesktopWelcome/>}{children}</DeltaAccountContext.Provider>:<main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">DJ</div><p className="dj-auth-eyebrow">DELTA JOINERY</p><h1>Work Station</h1><p>{team?'Sign in to use the workshop tools and record your hours.':'Sign in with your business email to access your quotations, prices and saved jobs on any device.'}</p>{checking?<p>Checking your account...</p>:<><form onSubmit={e=>{e.preventDefault();void login(false)}}><label>Business email<input type="email" required autoComplete="email" placeholder="you@yourbusiness.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" required minLength={6} autoComplete="current-password" placeholder="Enter password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button type="submit">Sign in</button></form>{path!=='/office'&&<button type="button" className="dj-auth-register" onClick={()=>void login(true)}>First time here? Create account</button>}<p role="status" className="dj-auth-message">{message}</p></>}</div></main>}</>;
+ return <>{person? <DeltaAccountContext.Provider value={{email:person.email||'Signed in',message,signOut:()=>{void client?.auth.signOut()},loadHours,saveHours,saveTool,uploadQuotationImages,removeQuotationImages,getQuotationImageUrl}}>{!team&&person.canAccessQuotations&&person.showWelcome&&<DesktopWelcome/>}{children}</DeltaAccountContext.Provider>:<main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">DJ</div><p className="dj-auth-eyebrow">DELTA JOINERY</p><h1>Work Station</h1><p>{team?'Sign in to use the workshop tools and record your hours.':'Sign in with your business email to access your quotations, prices and saved jobs on any device.'}</p>{checking?<p>Checking your account...</p>:<><form onSubmit={e=>{e.preventDefault();void login(false)}}><label>Business email<input type="email" required autoComplete="email" placeholder="you@yourbusiness.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" required minLength={6} autoComplete="current-password" placeholder="Enter password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button type="submit">Sign in</button></form>{path!=='/office'&&<button type="button" className="dj-auth-register" onClick={()=>void login(true)}>First time here? Create account</button>}<p role="status" className="dj-auth-message">{message}</p></>}</div></main>}</>;
 }

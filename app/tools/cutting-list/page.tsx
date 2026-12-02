@@ -4,6 +4,8 @@ import Link from 'next/link';
 import {usePathname} from 'next/navigation';
 import {isTeamRoute, teamHref} from '../../../lib/workspaceRoutes';
 import DesktopSidebar from '../../DesktopSidebar';
+import { useDeltaAccount } from '../../CloudSync';
+import { cuttingHandoffKey, type CuttingHandoff } from '../../../lib/joineryDrawings';
 import { fmt, optimize, positionFromCorner, restorePositions, snapPosition, startCorners, ticks, turnPlacement, type Part, type Placement, type PlacementEdit, type Position, type Settings, type StartCorner } from '../../../lib/cuttingList';
 import './cutting-list.css';
 
@@ -171,6 +173,7 @@ function SheetDrawing({sheet,settings,label,onMove,selectedPanel,onSelect}:{
 }
 export default function CuttingList(){
  const team=isTeamRoute(usePathname());
+ const email=useDeltaAccount()?.email;
  const [settings,setSettings]=useState<Settings>(initial);
  const [customSheet,setCustomSheet]=useState(false);
  const [parts,setParts]=useState<Part[]>([]);
@@ -181,6 +184,19 @@ export default function CuttingList(){
  const [saved,setSaved]=useState<string[]>([]);
  const [notice,setNotice]=useState('');
  useEffect(()=>{const refresh=()=>{try{const all=JSON.parse(localStorage.getItem('dj_cutting_projects')||'{}');setSaved(Object.keys(all));}catch{setSaved([])}};refresh();const onSync=(e:Event)=>{if((e as CustomEvent).detail==='dj_cutting_projects')refresh()};window.addEventListener('dj-cloud-received',onSync);return()=>window.removeEventListener('dj-cloud-received',onSync)},[]);
+ useEffect(()=>{
+  if(!email)return;
+  try{
+   const pending=sessionStorage.getItem(cuttingHandoffKey);
+   if(!pending)return;
+   sessionStorage.removeItem(cuttingHandoffKey);
+   const importList=JSON.parse(pending) as CuttingHandoff;
+   if(importList.accountEmail!==email||!Array.isArray(importList.parts)||typeof importList.project!=='string'||typeof importList.material!=='string')return;
+   setSettings({...initial,project:importList.project,material:importList.material,grainEnabled:importList.parts.some(part=>part.grain)});
+   setParts(importList.parts);
+   setNotice('Panels imported from Joinery Drawings. Save project to keep this cutting list.');
+  }catch{setNotice('Unable to import the drawing.');}
+ },[email]);
  const grainEnabled=settings.grainEnabled!==false;
  const automatic=useMemo(()=>optimize(settings,parts),[settings,parts]);
  const corner=settings.startCorner??'top-left';

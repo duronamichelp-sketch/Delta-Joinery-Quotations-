@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import TeamDashboard from '../TeamDashboard';
 import Hours from '../../hours/page';
 import Tools from '../../tools/ToolsClient';
+import JoineryDrawings from '../../tools/joinery-drawings/page';
 import CuttingList from '../../tools/cutting-list/page';
 import MaterialList from '../../tools/material-list/page';
 import VanInspector from '../../tools/van-inspector/page';
@@ -15,6 +16,7 @@ export const metadata: Metadata = {
 const pages = {
   hours: Hours,
   'tools/cutting-list': CuttingList,
+  'tools/joinery-drawings': JoineryDrawings,
   'tools/material-list': MaterialList,
   'tools/van-inspector': VanInspector,
 };

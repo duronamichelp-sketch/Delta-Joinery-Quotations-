@@ -4,12 +4,12 @@ import {createClient, type SupabaseClient} from '@supabase/supabase-js';
 import DesktopWelcome from './DesktopWelcome';
 import {usePathname,useRouter} from 'next/navigation';
 import {isTeamRoute,teamHref,TEAM_HOME} from '../lib/workspaceRoutes';
-const KEYS=['dj_units','dj_hardware','dj_labour','dj_electrics','dj_finishes','dj_door_rates','dj_quote','dj_saved_quotes','dj_bulk_quotes','dj_quotation_tasks','dj_timesheets','dj_tool_addresses','dj_cutting_projects','dj_worktop_rates','dj_timber_rates','dj_fillers','dj_skoda_installations','dj_van_inspections','dj_material_collections','dj_accepted_jobs'];
-const STAFF_TOOL_KEYS=['dj_tool_addresses','dj_cutting_projects','dj_van_inspections','dj_material_collections'];
+const KEYS=['dj_units','dj_hardware','dj_labour','dj_electrics','dj_finishes','dj_door_rates','dj_quote','dj_saved_quotes','dj_bulk_quotes','dj_quotation_tasks','dj_timesheets','dj_tool_addresses','dj_cutting_projects','dj_joinery_drawings','dj_worktop_rates','dj_timber_rates','dj_fillers','dj_skoda_installations','dj_van_inspections','dj_material_collections','dj_accepted_jobs'];
+const STAFF_TOOL_KEYS=['dj_tool_addresses','dj_cutting_projects','dj_joinery_drawings','dj_van_inspections','dj_material_collections'];
 const STAFF_KEYS=['dj_timesheets',...STAFF_TOOL_KEYS];
 const isToolPath=(path:string)=>path==='/hours'||path==='/tools'||path.startsWith('/tools/');
 type Profile={id:string;email?:string;canAccessQuotations:boolean;showWelcome:boolean};
-export const DeltaAccountContext=createContext<{email:string;message:string;signOut:()=>void;loadHours:()=>Promise<Record<string,unknown>|null>;saveHours:(hours:Record<string,unknown>)=>Promise<void>;saveTool:(key:'dj_tool_addresses'|'dj_cutting_projects'|'dj_skoda_installations'|'dj_quotation_tasks'|'dj_saved_quotes'|'dj_bulk_quotes'|'dj_quote'|'dj_van_inspections'|'dj_material_collections'|'dj_accepted_jobs',payload:unknown)=>Promise<void>;uploadQuotationImages:(quotationId:string,files:File[])=>Promise<{path:string;name:string}[]>;removeQuotationImages:(paths:string[])=>Promise<void>;getQuotationImageUrl:(path:string)=>Promise<string>}|null>(null);
+export const DeltaAccountContext=createContext<{email:string;message:string;signOut:()=>void;loadHours:()=>Promise<Record<string,unknown>|null>;saveHours:(hours:Record<string,unknown>)=>Promise<void>;saveTool:(key:'dj_tool_addresses'|'dj_cutting_projects'|'dj_joinery_drawings'|'dj_skoda_installations'|'dj_quotation_tasks'|'dj_saved_quotes'|'dj_bulk_quotes'|'dj_quote'|'dj_van_inspections'|'dj_material_collections'|'dj_accepted_jobs',payload:unknown)=>Promise<void>;uploadQuotationImages:(quotationId:string,files:File[])=>Promise<{path:string;name:string}[]>;removeQuotationImages:(paths:string[])=>Promise<void>;getQuotationImageUrl:(path:string)=>Promise<string>}|null>(null);
 export const useDeltaAccount=()=>useContext(DeltaAccountContext);
 export default function CloudSync({children}:{children:React.ReactNode}){
  const path=usePathname()||'/';
@@ -283,7 +283,7 @@ export default function CloudSync({children}:{children:React.ReactNode}){
   pause.current=true;
   try{localStorage.setItem('dj_timesheets',JSON.stringify(hours))}finally{pause.current=false}
  }
- async function saveTool(key:'dj_tool_addresses'|'dj_cutting_projects'|'dj_skoda_installations'|'dj_quotation_tasks'|'dj_saved_quotes'|'dj_bulk_quotes'|'dj_quote'|'dj_van_inspections'|'dj_material_collections'|'dj_accepted_jobs',payload:unknown){
+ async function saveTool(key:'dj_tool_addresses'|'dj_cutting_projects'|'dj_joinery_drawings'|'dj_skoda_installations'|'dj_quotation_tasks'|'dj_saved_quotes'|'dj_bulk_quotes'|'dj_quote'|'dj_van_inspections'|'dj_material_collections'|'dj_accepted_jobs',payload:unknown){
   const sb=clientRef.current,user=personRef.current;
   if(!sb||!user)throw new Error('Cloud account not ready');
   if(!user.canAccessQuotations&&!STAFF_KEYS.includes(key))throw new Error('Quotation access is required');

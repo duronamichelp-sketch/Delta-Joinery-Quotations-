@@ -1,6 +1,8 @@
 'use client';
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
+import {usePathname} from 'next/navigation';
+import {isTeamRoute, teamHref} from '../../lib/workspaceRoutes';
 import DesktopSidebar from '../DesktopSidebar';
 import {useDeltaAccount} from '../CloudSync';
 import {jsPDF} from 'jspdf';
@@ -20,6 +22,8 @@ const field:React.CSSProperties={width:'100%',padding:'12px',borderRadius:9,bord
 const label:React.CSSProperties={display:'grid',gap:6,fontWeight:600,fontSize:13};
 const primary:React.CSSProperties={background:'#0c70b8',color:'white',border:'1px solid rgba(101,196,255,.45)',borderRadius:9,padding:'12px 17px',cursor:'pointer',boxShadow:'0 8px 20px rgba(0,76,128,.24)'};
 export default function Tools({section=''}:{section?:string}){
+const team=isTeamRoute(usePathname());
+const workspaceHref=team?teamHref:(path:string)=>path;
 const account=useDeltaAccount();
 const [saveStatus,setSaveStatus]=useState('');
 const [savingAddress,setSavingAddress]=useState(false);
@@ -204,13 +208,13 @@ const downloadSlatDrawing=()=>{
 
  doc.save(`delta-joinery-${safeName}-${Math.round(W)}x${Math.round(H)}.pdf`);
 };
-const link=(dest:string,text:string)=><Link href={dest} className="dj-tool-home-card" style={{display:'block',...box,textDecoration:'none',fontWeight:700}}>{text} <span aria-hidden="true" style={{float:'right',color:'inherit'}}>›</span></Link>;
+const link=(dest:string,text:string)=><Link href={workspaceHref(dest)} className="dj-tool-home-card" style={{display:'block',...box,textDecoration:'none',fontWeight:700}}>{text} <span aria-hidden="true" style={{float:'right',color:'inherit'}}>›</span></Link>;
 const input=(title:string,value:string,set:(v:string)=>void,unit='mm')=><label style={label}>{title} ({unit})<input style={field} inputMode="decimal" type="number" min="0" step="any" value={value} onChange={e=>set(e.target.value)}/></label>;
 const pageTitle=section==='addresses'?'Addresses':section==='measurements'?'Measurements':'Tools';
 const pageDescription=section==='addresses'?'Manage saved client, supplier and site locations.':section==='measurements'?'Site calculators for slats, floors, angles and edging rolls.':'Practical calculators and site information for joinery work.';
 return <main className={'rev-shell dj-full-desktop dj-functional dj-unified-page dj-tools-page dj-tools-'+(section||'home')}><DesktopSidebar active="tools"/><div className="rev-phone rev-inner dj-unified-content" style={{padding:24,maxWidth:1400,width:'100%'}}><header className="dj-page-header"><p className="rev-kicker-light">{section?'DELTA JOINERY / TOOLS':'DELTA JOINERY'}</p><h1>{pageTitle}</h1><p>{pageDescription}</p></header>
-{section===''&&<div className="dj-mobile-tools-hub"><div className="dj-mobile-tools-banner"><h2>Everything you need,<br/>in one place.</h2><p>The same tools on your phone and desktop.</p></div><div className="dj-mobile-tools-grid">{[['/hours','◷','My Hours','Workshop timesheets'],['/tools/addresses','⌖','Addresses','Locations and Eircodes'],['/tools/measurements','◺','Measurements','Jobsite calculators'],['/tools/cutting-list','☷','Cutting List','Sheets, kerf and cutting layouts'],['/tools/material-list','▦','Material List','Collection runs and supplies']].map(([href,ic,title,description])=><Link key={href} href={href} className="dj-mobile-tools-card"><span>{ic}</span><b>{title}</b><small>{description}</small></Link>)}</div></div>}
-{section===''&&<div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr)',gap:12}}>{link('/tools/addresses','⌖  Addresses')}{link('/tools/measurements','▱  Measurements')}{link('/tools/cutting-list','▤  Cutting List')}{link('/tools/material-list','▦  Material List')}</div>}
+{section===''&&<div className="dj-mobile-tools-hub"><div className="dj-mobile-tools-banner"><h2>Everything you need,<br/>in one place.</h2><p>The same tools on your phone and desktop.</p></div><div className="dj-mobile-tools-grid">{[['/hours','◷','My Hours','Workshop timesheets'],['/tools/addresses','⌖','Addresses','Locations and Eircodes'],['/tools/measurements','◺','Measurements','Jobsite calculators'],['/tools/cutting-list','☷','Cutting List','Sheets, kerf and cutting layouts'],['/tools/material-list','▦','Material List','Collection runs and supplies'],...(team?[['/tools/van-inspector','▤','Van Inspector','Vehicle checks and reports']]:[])].map(([href,ic,title,description])=><Link key={href} href={workspaceHref(href)} className="dj-mobile-tools-card"><span>{ic}</span><b>{title}</b><small>{description}</small></Link>)}</div></div>}
+{section===''&&<div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr)',gap:12}}>{link('/tools/addresses','⌖  Addresses')}{link('/tools/measurements','▱  Measurements')}{link('/tools/cutting-list','▤  Cutting List')}{link('/tools/material-list','▦  Material List')}{team&&link('/tools/van-inspector','▤  Van Inspector')}</div>}
 {section==='addresses'&&<div className="dj-tools-stack dj-address-page" style={{display:'grid',gap:16}}><div className="dj-glass-card dj-address-form" style={box}><form onSubmit={async e=>{e.preventDefault();if(!name.trim()||!eircode.trim())return;const next=editing?addresses.map(x=>x.id===editing?{...x,name:name.trim(),eircode:eircode.trim().toUpperCase()}:x):[{id:crypto.randomUUID(),name:name.trim(),eircode:eircode.trim().toUpperCase()},...addresses];if(await save(next)){setName('');setEircode('');setEditing(null)}}} style={{display:'grid',gap:12,maxWidth:600}}><label style={label}>Location name<input style={field} required placeholder="Client – Lucan" value={name} onChange={e=>setName(e.target.value)}/></label><label style={label}>Eircode<input style={field} required placeholder="K78 XXXX" value={eircode} onChange={e=>setEircode(e.target.value)}/></label><div style={{display:'flex',gap:10}}><button disabled={savingAddress} style={primary} type="submit">{editing?'Save changes':'Save address'}</button>{editing&&<button type="button" onClick={()=>{setEditing(null);setName('');setEircode('')}}>Cancel</button>}</div><p role="status" style={{fontSize:13,color:saveStatus.startsWith("Not saved")?"#9a332c":"#276044"}}>{saveStatus}</p></form></div><div className="dj-glass-card dj-address-list" style={box}><h3>Saved destinations</h3><div style={{position:'relative',marginTop:14}}><input type="search" aria-label="Search saved addresses" placeholder="Search by client, location or Eircode…" value={addressSearch} onChange={e=>setAddressSearch(e.target.value)} style={{...field,paddingRight:44}}/></div><p style={{color:'#6b7b72',fontSize:12,marginTop:8}}>{addressSearch.trim()?`${matchingAddresses.length} matching address${matchingAddresses.length===1?'':'es'}`:`${addresses.length} saved address${addresses.length===1?'':'es'}`}</p><div style={{display:'grid',gap:10,marginTop:18}}>{groupedAddresses.map(group=>{
  const multiple=group.items.length>1; // retained for saved data compatibility
  const isOpen=openSupplier===group.key;

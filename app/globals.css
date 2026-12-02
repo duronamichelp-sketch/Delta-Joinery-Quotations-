@@ -4311,3 +4311,9 @@ body main.dj-tools-addresses .dj-address-group button[aria-expanded]{border:0!im
 }
 @keyframes dj-pull-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.dj-pull-spinning{animation:none}}
+
+@media (max-width: 899px) {
+  body .dj-mobile-tabs.dj-mobile-tabs-v5.dj-team-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}

@@ -2,12 +2,24 @@
 import {createContext,useContext,useEffect,useRef,useState} from 'react';
 import {createClient, type SupabaseClient} from '@supabase/supabase-js';
 import DesktopWelcome from './DesktopWelcome';
+import {usePathname,useRouter} from 'next/navigation';
+import {isTeamRoute,teamHref,TEAM_HOME} from '../lib/workspaceRoutes';
 const KEYS=['dj_units','dj_hardware','dj_labour','dj_electrics','dj_finishes','dj_door_rates','dj_quote','dj_saved_quotes','dj_bulk_quotes','dj_quotation_tasks','dj_timesheets','dj_tool_addresses','dj_cutting_projects','dj_worktop_rates','dj_timber_rates','dj_fillers','dj_skoda_installations','dj_van_inspections','dj_material_collections','dj_accepted_jobs'];
-type Profile={id:string;email?:string};
+const STAFF_TOOL_KEYS=['dj_tool_addresses','dj_cutting_projects','dj_van_inspections','dj_material_collections'];
+const STAFF_KEYS=['dj_timesheets',...STAFF_TOOL_KEYS];
+type Profile={id:string;email?:string;canAccessQuotations:boolean};
 export const DeltaAccountContext=createContext<{email:string;message:string;signOut:()=>void;loadHours:()=>Promise<Record<string,unknown>|null>;saveHours:(hours:Record<string,unknown>)=>Promise<void>;saveTool:(key:'dj_tool_addresses'|'dj_cutting_projects'|'dj_skoda_installations'|'dj_quotation_tasks'|'dj_saved_quotes'|'dj_bulk_quotes'|'dj_quote'|'dj_van_inspections'|'dj_material_collections'|'dj_accepted_jobs',payload:unknown)=>Promise<void>;uploadQuotationImages:(quotationId:string,files:File[])=>Promise<{path:string;name:string}[]>;removeQuotationImages:(paths:string[])=>Promise<void>;getQuotationImageUrl:(path:string)=>Promise<string>}|null>(null);
 export const useDeltaAccount=()=>useContext(DeltaAccountContext);
 export default function CloudSync({children}:{children:React.ReactNode}){
- const [checking,setChecking]=useState(true);const [client,setClient]=useState<SupabaseClient|null>(null),[person,setPerson]=useState<Profile|null>(null),[open,setOpen]=useState(false),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[message,setMessage]=useState('');
+ const path=usePathname()||'/';
+ const router=useRouter();
+ const team=isTeamRoute(path);
+ const [checking,setChecking]=useState(true);const [client,setClient]=useState<SupabaseClient|null>(null),[person,setPerson]=useState<Profile|null>(null),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[message,setMessage]=useState('');
+ useEffect(()=>{
+  if(!person||person.canAccessQuotations||team)return;
+  const isTool=path==='/hours'||path==='/tools'||path.startsWith('/tools/');
+  router.replace(isTool?teamHref(path):TEAM_HOME);
+ },[person,team,path,router]);
  const personRef=useRef<Profile|null>(null),clientRef=useRef<SupabaseClient|null>(null),pause=useRef(false),pending=useRef<Record<string,ReturnType<typeof setTimeout>>>({});
  useEffect(()=>{
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -15,7 +27,15 @@ export default function CloudSync({children}:{children:React.ReactNode}){
   const supabase=createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true}});
   clientRef.current=supabase;setClient(supabase);
   const setUser=(p:Profile|null)=>{personRef.current=p;setPerson(p)};
-  const pull=async(userId:string)=>{
+  const clearAccount=()=>{
+   setUser(null);
+   Object.values(pending.current).forEach(clearTimeout);
+   pending.current={};
+   for(const k of KEYS)localStorage.removeItem(k);
+  };
+  const pull=async(user:Profile,isCurrent:()=>boolean)=>{
+   const userId=user.id;
+   const keys=user.canAccessQuotations?KEYS:STAFF_KEYS;
    pause.current=true;
    try{
     // Migrate cutting lists saved with older, per-project local keys.
@@ -26,10 +46,11 @@ export default function CloudSync({children}:{children:React.ReactNode}){
      for(const name of oldNames){if(typeof name!=='string'||current[name])continue;const raw=localStorage.getItem('dj_cutting_list_'+name);if(raw){current[name]=JSON.parse(raw);changed=true}}
      if(changed)localStorage.setItem('dj_cutting_projects',JSON.stringify(current));
     }catch{}
-    const {data,error}=await supabase.from('joinery_data').select('data_key,payload').eq('user_id',userId);
+    const {data,error}=await supabase.from('joinery_data').select('data_key,payload').eq('user_id',userId).in('data_key',keys);
     if(error)throw error;
     const remote=new Map((data||[]).map(x=>[x.data_key,x.payload]));
-    for(const k of KEYS){
+    for(const k of keys){
+     if(!isCurrent())return;
      if(remote.has(k)){
       let payload=remote.get(k);
       // A previously offline desktop may hold addresses that never reached the cloud.
@@ -46,6 +67,7 @@ export default function CloudSync({children}:{children:React.ReactNode}){
          payload=Array.from(merged.values());
          const {error:mergeError}=await supabase.from('joinery_data').upsert({user_id:userId,data_key:k,payload},{onConflict:'user_id,data_key'});
          if(mergeError)throw mergeError;
+         if(!isCurrent())return;
         }
        }
       }
@@ -60,26 +82,48 @@ export default function CloudSync({children}:{children:React.ReactNode}){
    }catch(e){setMessage('Could not load cloud data: '+(e instanceof Error?e.message:'Unknown error'))}
    finally{pause.current=false}
   };
-  // Hydrate local storage before rendering quote pages; never reload on sync.
+  // Check authorization and hydrate storage before rendering private pages.
   let initialised=false;
+  let generation=0;
+  let activatingUser:string|undefined;
   const activate=async(u:{id:string;email?:string})=>{
-   if(personRef.current?.id===u.id)return;
-   await pull(u.id);
-   setUser({id:u.id,email:u.email});
+   if(personRef.current?.id===u.id||activatingUser===u.id)return;
+   if(personRef.current)clearAccount();
+   activatingUser=u.id;
+   const attempt=++generation;
+   const isCurrent=()=>attempt===generation;
+   try{
+    const {data,error}=await supabase.rpc('can_access_delta_quotations');
+    if(!isCurrent())return;
+    if(error)throw error;
+    const profile={id:u.id,email:u.email,canAccessQuotations:data===true};
+    await pull(profile,isCurrent);
+    if(isCurrent())setUser(profile);
+   }catch{
+    if(isCurrent())setMessage('Could not verify workspace access. Try signing in again.');
+   }finally{
+    if(isCurrent())activatingUser=undefined;
+   }
   };
   supabase.auth.getUser().then(async({data})=>{
    if(data.user)await activate(data.user);
   }).catch(e=>setMessage('Sign-in check failed: '+String(e))).finally(()=>{initialised=true;setChecking(false)});
   const {data:listener}=supabase.auth.onAuthStateChange((event,session)=>{
    const u=session?.user;
-   if(event==='SIGNED_IN'&&u&&initialised){void activate(u)}
-   else if(event==='SIGNED_OUT'){setUser(null);for(const k of KEYS)localStorage.removeItem(k)}
+   if(event==='SIGNED_IN'&&u&&initialised){
+    const attempt=generation;
+    window.setTimeout(()=>{if(attempt===generation)void activate(u)},0);
+   }else if(event==='SIGNED_OUT'){
+    generation++;
+    activatingUser=undefined;
+    clearAccount();
+   }
   });
   const original=Storage.prototype.setItem;
   Storage.prototype.setItem=function(k:string,v:string){original.call(this,k,v);if(this===localStorage&&KEYS.includes(k))window.dispatchEvent(new CustomEvent('dj-cloud-change',{detail:k}))};
   const save=(event:Event)=>{
    const k=(event as CustomEvent<string>).detail;const user=personRef.current,sb=clientRef.current;
-   if(!user||!sb||pause.current)return;
+   if(!user||!sb||pause.current||(!user.canAccessQuotations&&!STAFF_KEYS.includes(k)))return;
    if(pending.current[k])clearTimeout(pending.current[k]);
    pending.current[k]=setTimeout(async()=>{
     const val=localStorage.getItem(k);
@@ -107,7 +151,7 @@ export default function CloudSync({children}:{children:React.ReactNode}){
    event:'*',schema:'public',table:'joinery_data'
   },payload=>{
    const row=payload.new as {user_id?:string;data_key?:string;payload?:unknown};
-   if(!personRef.current||row.user_id!==personRef.current.id||!row.data_key||!quoteKeys.includes(row.data_key)||pending.current[row.data_key])return;
+   if(!personRef.current?.canAccessQuotations||row.user_id!==personRef.current.id||!row.data_key||!quoteKeys.includes(row.data_key)||pending.current[row.data_key])return;
    const fallback=row.data_key==='dj_quote'?{}:[];
    const received=JSON.stringify(row.payload??fallback);
    if(localStorage.getItem(row.data_key)===received)return;
@@ -118,11 +162,12 @@ export default function CloudSync({children}:{children:React.ReactNode}){
   let refreshingQuotes=false;
   const refreshQuotes=async()=>{
    const user=personRef.current;
-   if(!user||refreshingQuotes||pause.current)return;
+   if(!user?.canAccessQuotations||refreshingQuotes||pause.current)return;
    refreshingQuotes=true;
    try{
     const {data,error}=await supabase.from('joinery_data').select('data_key,payload').eq('user_id',user.id).in('data_key',quoteKeys);
     if(error)throw error;
+    if(personRef.current!==user)return;
     for(const row of data||[]){
      if(pending.current[row.data_key])continue;
      const incoming=JSON.stringify(row.payload??(row.data_key==='dj_quote'?{}:[]));
@@ -135,12 +180,12 @@ export default function CloudSync({children}:{children:React.ReactNode}){
    finally{refreshingQuotes=false}
   };
   // Keep addresses and cutting lists in sync across signed-in devices.
-  const toolsKeys=['dj_tool_addresses','dj_cutting_projects','dj_skoda_installations','dj_van_inspections','dj_material_collections','dj_accepted_jobs'];
+  const toolsKeys=[...STAFF_TOOL_KEYS,'dj_skoda_installations','dj_accepted_jobs'];
   const toolChannel=supabase.channel('dj-tools-sync').on('postgres_changes',{
    event:'*',schema:'public',table:'joinery_data'
   },payload=>{
    const row=payload.new as {user_id?:string;data_key?:string;payload?:unknown};
-   if(!personRef.current||row.user_id!==personRef.current.id||!row.data_key||!toolsKeys.includes(row.data_key)||pending.current[row.data_key])return;
+   if(!personRef.current||row.user_id!==personRef.current.id||!row.data_key||!toolsKeys.includes(row.data_key)||(!personRef.current.canAccessQuotations&&!STAFF_TOOL_KEYS.includes(row.data_key))||pending.current[row.data_key])return;
    const received=JSON.stringify(row.payload??(row.data_key==='dj_tool_addresses'||row.data_key==='dj_van_inspections'||row.data_key==='dj_material_collections'||row.data_key==='dj_accepted_jobs'?[]:{}));
    if(localStorage.getItem(row.data_key)===received)return;
    pause.current=true;
@@ -153,8 +198,9 @@ export default function CloudSync({children}:{children:React.ReactNode}){
    if(!user||refreshingTools||pause.current)return;
    refreshingTools=true;
    try{
-    const {data,error}=await supabase.from('joinery_data').select('data_key,payload').eq('user_id',user.id).in('data_key',toolsKeys);
+    const {data,error}=await supabase.from('joinery_data').select('data_key,payload').eq('user_id',user.id).in('data_key',user.canAccessQuotations?toolsKeys:STAFF_TOOL_KEYS);
     if(error)throw error;
+    if(personRef.current!==user)return;
     for(const row of data||[]){
      if(pending.current[row.data_key])continue;
      const incoming=JSON.stringify(row.payload);
@@ -176,6 +222,7 @@ export default function CloudSync({children}:{children:React.ReactNode}){
    try{
     const {data,error}=await supabase.from('joinery_data').select('payload').eq('user_id',user.id).eq('data_key','dj_timesheets').maybeSingle();
     if(error)throw error;
+    if(personRef.current!==user)return;
     if(data&&data.payload&&typeof data.payload==='object'){
      const incoming=JSON.stringify(data.payload);
      if(incoming!==localStorage.getItem('dj_timesheets')){
@@ -194,7 +241,7 @@ export default function CloudSync({children}:{children:React.ReactNode}){
   document.addEventListener('visibilitychange',onReturn);
   const refreshTimer=window.setInterval(()=>{if(document.visibilityState==='visible'){void refreshTimesheets();void refreshTools();void refreshQuotes()}},15000);
   window.addEventListener('dj-cloud-change',save);
-  return ()=>{listener.subscription.unsubscribe();void supabase.removeChannel(timesheetChannel);void supabase.removeChannel(quoteChannel);void supabase.removeChannel(toolChannel);Storage.prototype.setItem=original;window.removeEventListener('dj-cloud-change',save);window.removeEventListener('dj-pull-refresh',manualRefresh);window.removeEventListener('focus',onReturn);document.removeEventListener('visibilitychange',onReturn);window.clearInterval(refreshTimer);Object.values(pending.current).forEach(clearTimeout)};
+  return ()=>{generation++;listener.subscription.unsubscribe();void supabase.removeChannel(timesheetChannel);void supabase.removeChannel(quoteChannel);void supabase.removeChannel(toolChannel);Storage.prototype.setItem=original;window.removeEventListener('dj-cloud-change',save);window.removeEventListener('dj-pull-refresh',manualRefresh);window.removeEventListener('focus',onReturn);document.removeEventListener('visibilitychange',onReturn);window.clearInterval(refreshTimer);Object.values(pending.current).forEach(clearTimeout)};
  },[]);
  async function loadHours():Promise<Record<string,unknown>|null>{
   const sb=clientRef.current,user=personRef.current;if(!sb||!user)throw new Error('Cloud account not ready');
@@ -213,6 +260,7 @@ export default function CloudSync({children}:{children:React.ReactNode}){
  async function saveTool(key:'dj_tool_addresses'|'dj_cutting_projects'|'dj_skoda_installations'|'dj_quotation_tasks'|'dj_saved_quotes'|'dj_bulk_quotes'|'dj_quote'|'dj_van_inspections'|'dj_material_collections'|'dj_accepted_jobs',payload:unknown){
   const sb=clientRef.current,user=personRef.current;
   if(!sb||!user)throw new Error('Cloud account not ready');
+  if(!user.canAccessQuotations&&!STAFF_KEYS.includes(key))throw new Error('Quotation access is required');
   const {data,error}=await sb.from('joinery_data').upsert({user_id:user.id,data_key:key,payload},{onConflict:'user_id,data_key'}).select('data_key,payload').single();
   if(error||!data){const reason=error?.message||'Cloud did not confirm the save';setMessage('Cloud save failed: '+reason);throw new Error(reason)}
   if(data.data_key!==key)throw new Error('Cloud confirmed the wrong data key');
@@ -261,8 +309,10 @@ export default function CloudSync({children}:{children:React.ReactNode}){
   setMessage('Connecting...');
   const res=create?await client.auth.signUp({email,password}):await client.auth.signInWithPassword({email,password});
   if(res.error){setMessage(res.error.message);return}
-  setMessage(create&&!res.data.session?'Check your email to confirm your account.':'Signed in successfully');
-  if(res.data.session)setOpen(false);
+  if(create&&!res.data.session)setMessage('Check your email to confirm your account.');
  }
- return <>{person? <DeltaAccountContext.Provider value={{email:person.email||'Signed in',message,signOut:()=>{void client?.auth.signOut()},loadHours,saveHours,saveTool,uploadQuotationImages,removeQuotationImages,getQuotationImageUrl}}><DesktopWelcome/>{children}</DeltaAccountContext.Provider>:<main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">DJ</div><p className="dj-auth-eyebrow">DELTA JOINERY</p><h1>Quotation Workspace</h1><p>Sign in with your business email to access your quotations, prices and saved jobs on any device.</p>{checking?<p>Checking your account...</p>:<><form onSubmit={e=>{e.preventDefault();void login(false)}}><label>Business email<input type="email" required autoComplete="email" placeholder="you@yourbusiness.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" required minLength={6} autoComplete="current-password" placeholder="Enter password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button type="submit">Sign in</button></form><button type="button" className="dj-auth-register" onClick={()=>void login(true)}>First time here? Create account</button><p role="status" className="dj-auth-message">{message}</p></>}</div></main>}</>;
+ if(person&&!person.canAccessQuotations&&!team){
+  return <main className="dj-auth-screen"><div className="dj-auth-card"><p role="status">Opening Delta Joinery Tools…</p></div></main>;
+ }
+ return <>{person? <DeltaAccountContext.Provider value={{email:person.email||'Signed in',message,signOut:()=>{void client?.auth.signOut()},loadHours,saveHours,saveTool,uploadQuotationImages,removeQuotationImages,getQuotationImageUrl}}>{!team&&person.canAccessQuotations&&<DesktopWelcome/>}{children}</DeltaAccountContext.Provider>:<main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">DJ</div><p className="dj-auth-eyebrow">DELTA JOINERY</p><h1>{team?'Delta Joinery Tools':'Quotation Workspace'}</h1><p>{team?'Sign in to use the workshop tools and record your hours.':'Sign in with your business email to access your quotations, prices and saved jobs on any device.'}</p>{checking?<p>Checking your account...</p>:<><form onSubmit={e=>{e.preventDefault();void login(false)}}><label>Business email<input type="email" required autoComplete="email" placeholder="you@yourbusiness.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" required minLength={6} autoComplete="current-password" placeholder="Enter password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button type="submit">Sign in</button></form>{path!=='/office'&&<button type="button" className="dj-auth-register" onClick={()=>void login(true)}>First time here? Create account</button>}<p role="status" className="dj-auth-message">{message}</p></>}</div></main>}</>;
 }

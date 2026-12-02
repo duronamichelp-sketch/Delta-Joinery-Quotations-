@@ -1,6 +1,8 @@
 'use client';
 import {useEffect,useRef,useState,type FormEvent,type DragEvent} from 'react';
 import Link from 'next/link';
+import {usePathname} from 'next/navigation';
+import {isTeamRoute, teamHref} from '../../../lib/workspaceRoutes';
 import DesktopSidebar from '../../DesktopSidebar';
 import {useDeltaAccount} from '../../CloudSync';
 import {
@@ -61,6 +63,7 @@ const formatWhen=(date:string)=>{try{return new Date(date).toLocaleDateString('e
 const safeFilename=(text:string)=>text.replace(/[^a-z0-9-]+/gi,'-').replace(/^-+|-+$/g,'').toLowerCase().slice(0,60);
 
 export default function MaterialList(){
+ const team=isTeamRoute(usePathname());
  const account=useDeltaAccount();
  const [collections,setCollections]=useState<MaterialCollection[]>([]);
  const listRef=useRef<MaterialCollection[]>([]);
@@ -396,7 +399,7 @@ export default function MaterialList(){
             {orderedAddresses.map(a=><option key={a.id} value={a.id}>{a.name} — {a.eircode}</option>)}
            </select></label>
           {addresses.length===0&&<p className="dj-ml-helper dj-ml-full">
-           No shops saved. <Link href="/tools/addresses" style={{color:'#9bd5ff'}}>Add a shop in Addresses</Link> to select it here.</p>}
+           No shops saved. <Link href={team?teamHref("/tools/addresses"):"/tools/addresses"} style={{color:'#9bd5ff'}}>Add a shop in Addresses</Link> to select it here.</p>}
           <label className="dj-ml-field dj-ml-full">Notes (optional)
            <textarea maxLength={450} placeholder="Finish, size, brand or collection instructions…"
             value={draft.notes} onChange={e=>setDraft(d=>({...d,notes:e.target.value}))}/></label>
@@ -425,7 +428,7 @@ export default function MaterialList(){
         <p className="dj-ml-helper">Your saved collection order is what prints. Drag stops or use ↑ ↓ (mobile) to rearrange them at any time.</p>
         {notice&&<p role="status" className={'dj-ml-message '+(/unable|unavailable|could not|no distances|requires/i.test(notice)?'dj-ml-warning':'')}>{notice}</p>}
         <div className="dj-ml-actions" style={{marginTop:16}}>
-         <Link className="dj-ml-btn dj-ml-ghost" href="/tools/addresses">⌖ Manage Addresses</Link>
+         <Link className="dj-ml-btn dj-ml-ghost" href={team?teamHref("/tools/addresses"):"/tools/addresses"}>⌖ Manage Addresses</Link>
         </div>
         <p className="dj-ml-brand-footer">Optional Eircode lookup: © OpenStreetMap contributors. Unresolved addresses require manual distance.</p>
        </section>

@@ -1,6 +1,8 @@
 'use client';
 import React,{useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
+import {usePathname} from 'next/navigation';
+import {isTeamRoute, teamHref} from '../../../lib/workspaceRoutes';
 import DesktopSidebar from '../../DesktopSidebar';
 type Part={id:string;name:string;length:string;width:string;qty:string;grain:boolean;rotate:boolean};
 type Settings={project:string;material:string;length:string;width:string;kerf:string;trim:string};
@@ -37,6 +39,7 @@ const inputStyle:React.CSSProperties={width:'100%',boxSizing:'border-box',border
 const panel:React.CSSProperties={background:'rgba(7,28,45,.78)',border:'1px solid rgba(112,190,239,.30)',borderRadius:14,padding:18,boxShadow:'inset 0 1px 0 rgba(255,255,255,.06),0 16px 36px rgba(0,0,0,.20)',backdropFilter:'blur(18px)',color:'#f4f8fb'};
 const btn:React.CSSProperties={padding:'10px 14px',border:'1px solid rgba(112,190,239,.35)',borderRadius:9,background:'#0c70b8',color:'#fff',cursor:'pointer',boxShadow:'0 8px 20px rgba(0,76,128,.24)'};
 export default function CuttingList(){
+ const team=isTeamRoute(usePathname());
  const [settings,setSettings]=useState<Settings>(initial);
  const [parts,setParts]=useState<Part[]>([{id:'starter',name:'Side panel',length:'720',width:'550',qty:'2',grain:true,rotate:false}]);
  const [selected,setSelected]=useState(0);

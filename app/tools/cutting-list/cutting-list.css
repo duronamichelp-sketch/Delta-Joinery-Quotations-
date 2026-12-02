@@ -1,0 +1,70 @@
+.dj-cut-sheet-size {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.dj-cut-field-label {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .dj-cut-parts,
+  .dj-cut-parts tbody {
+    display: block;
+  }
+
+  .dj-cut-parts thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+
+  .dj-cut-parts tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #536a79;
+  }
+
+  .dj-cut-parts td {
+    min-width: 0;
+  }
+
+  .dj-cut-parts td:first-child,
+  .dj-cut-parts .dj-cut-grain-field {
+    grid-column: 1 / -1;
+  }
+
+  .dj-cut-field-label {
+    display: inline-block;
+    margin-bottom: 4px;
+    font-weight: 600;
+  }
+
+  .dj-cut-parts label {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 44px;
+  }
+
+  .dj-cut-parts button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media screen {
+  .dj-cut-sheet-drawing {
+    display: block;
+    background: #f7f5ef;
+    border-radius: 8px;
+  }
+}

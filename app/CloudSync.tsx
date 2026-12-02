@@ -188,11 +188,13 @@ export default function CloudSync({children}:{children:React.ReactNode}){
    finally{refreshing=false}
   };
   const onReturn=()=>{if(document.visibilityState==='visible'){void refreshTimesheets();void refreshTools();void refreshQuotes()}};
+  const manualRefresh=(event:Event)=>{const done=(event as CustomEvent<{done?:()=>void}>).detail?.done;void Promise.allSettled([refreshTimesheets(),refreshTools(),refreshQuotes()]).then(()=>done?.())};
+  window.addEventListener('dj-pull-refresh',manualRefresh);
   window.addEventListener('focus',onReturn);
   document.addEventListener('visibilitychange',onReturn);
   const refreshTimer=window.setInterval(()=>{if(document.visibilityState==='visible'){void refreshTimesheets();void refreshTools();void refreshQuotes()}},15000);
   window.addEventListener('dj-cloud-change',save);
-  return ()=>{listener.subscription.unsubscribe();void supabase.removeChannel(timesheetChannel);void supabase.removeChannel(quoteChannel);void supabase.removeChannel(toolChannel);Storage.prototype.setItem=original;window.removeEventListener('dj-cloud-change',save);window.removeEventListener('focus',onReturn);document.removeEventListener('visibilitychange',onReturn);window.clearInterval(refreshTimer);Object.values(pending.current).forEach(clearTimeout)};
+  return ()=>{listener.subscription.unsubscribe();void supabase.removeChannel(timesheetChannel);void supabase.removeChannel(quoteChannel);void supabase.removeChannel(toolChannel);Storage.prototype.setItem=original;window.removeEventListener('dj-cloud-change',save);window.removeEventListener('dj-pull-refresh',manualRefresh);window.removeEventListener('focus',onReturn);document.removeEventListener('visibilitychange',onReturn);window.clearInterval(refreshTimer);Object.values(pending.current).forEach(clearTimeout)};
  },[]);
  async function loadHours():Promise<Record<string,unknown>|null>{
   const sb=clientRef.current,user=personRef.current;if(!sb||!user)throw new Error('Cloud account not ready');

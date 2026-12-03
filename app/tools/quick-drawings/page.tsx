@@ -5,18 +5,19 @@ import DesktopSidebar from '../../DesktopSidebar';
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import {drawingsKey, type JoineryDrawing} from '../../../lib/joineryDrawings';
-import {fromTemplate,layoutTools,makePiece,pieceFits,templates,unitDimensions,unitView,type DrawingPoint,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitType,type View} from '../../../lib/quickDrawings';
+import {fromTemplate,layoutTools,makePiece,pieceFits,templates,unitDimensions,unitView,wallView,type DrawingPoint,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitType,type View} from '../../../lib/quickDrawings';
 import './quick-drawings.css';
 
 type SavedDrawing = JoineryDrawing & {reference?:ReferenceDesign};
 const manualDrawingEnabled = false;
 const views = { front:'Front', side:'Side', isometric:'Isometric' } as const;
 
-function Preview({size,view,showDoors,pieces,tool,selected,onAdd}:{
+function Preview({design,size,view,showDoors,pieces,tool,selected,onAdd}:{
+ design:ReferenceDesign;
  size:UnitDimensions;view:View;showDoors:boolean;pieces:LayoutPiece[];tool:PieceType|null;
  selected:string;onAdd:(piece:LayoutPiece)=>void;
 }){
- const image=unitView(size,view,showDoors,pieces);
+ const image=wallView(design,view,showDoors)??{...unitView(size,view,showDoors,pieces),wallWidth:size.width,wallHeight:size.height,wallDepth:size.depth};
  const gesture=useRef<{origin:DrawingPoint;pointer:number;clientX:number;clientY:number}|null>(null);
  const [anchor,setAnchor]=useState<DrawingPoint|null>(null);
  const [draft,setDraft]=useState<Omit<LayoutPiece,'id'>|null>(null);
@@ -93,11 +94,11 @@ function Preview({size,view,showDoors,pieces,tool,selected,onAdd}:{
   {anchor&&<circle cx={anchor.x} cy={anchor.y} r={font*.33} fill="#176d8b" stroke="#f8fbfa" strokeWidth="1.5" vectorEffect="non-scaling-stroke" pointerEvents="none"/>}
   <g stroke="#3b626a" fill="none" strokeWidth="1.15" vectorEffect="non-scaling-stroke">
    <path d={`M0 ${image.height+gutter*.35}H${image.width} M0 ${image.height+gutter*.22}v${gutter*.26} M${image.width} ${image.height+gutter*.22}v${gutter*.26}`}/>
-   {view!=='isometric'&&<path d={`M${-gutter*.47} 0V${size.height} M${-gutter*.6} 0h${gutter*.26} M${-gutter*.6} ${size.height}h${gutter*.26}`}/>}
+   {view!=='isometric'&&<path d={`M${-gutter*.47} 0V${image.wallHeight} M${-gutter*.6} 0h${gutter*.26} M${-gutter*.6} ${image.wallHeight}h${gutter*.26}`}/>}
   </g>
   <g fill="#203d46" textAnchor="middle" fontSize={font} fontWeight="650">
-   <text x={image.width/2} y={image.height+gutter*.72}>{view==='isometric'? `${size.width} × ${size.height} × ${size.depth} mm` : `${view==='side'?size.depth:size.width} mm`}</text>
-   {view!=='isometric'&&<text transform={`translate(${-gutter*.67} ${size.height/2}) rotate(-90)`}>{size.height} mm</text>}
+   <text x={image.width/2} y={image.height+gutter*.72}>{view==='isometric'? `${image.wallWidth} × ${image.wallHeight} × ${image.wallDepth} mm` : `${view==='side'?image.wallDepth:image.wallWidth} mm`}</text>
+   {view!=='isometric'&&<text transform={`translate(${-gutter*.67} ${image.wallHeight/2}) rotate(-90)`}>{image.wallHeight} mm</text>}
   </g>
  </svg>
  </>;
@@ -114,11 +115,15 @@ export default function QuickDrawings(){
  const [notice,setNotice]=useState('');
  const [tool,setTool]=useState<PieceType|null>(null);
  const [selected,setSelected]=useState('');
+ const [activeUnit,setActiveUnit]=useState(0);
+ const units=[design,...(design.adjacentUnits??[])];
+ const active=units[activeUnit]??design;
  const size=unitDimensions(design);
+ const validWall=Boolean(size&&units.every(unit=>unitDimensions(unit)));
  const pieces=design.custom?(design.pieces??[]):[];
  const selectedPiece=pieces.find(piece=>piece.id===selected);
  const invalidPiece=Boolean(size&&pieces.some(piece=>!pieceFits(piece,size)));
- const hasDoors=design.custom?pieces.some(piece=>piece.type==='door'):Number(design.doors)>0;
+ const hasDoors=units.some(unit=>unit.custom?unit.pieces?.some(piece=>piece.type==='door'):Number(unit.doors)>0);
  function setPieces(items:LayoutPiece[]){
   setDesign(current=>({...current,pieces:items}));
   setDirty(true);
@@ -130,8 +135,13 @@ export default function QuickDrawings(){
   window.addEventListener('dj-cloud-received',synced);
   return ()=>window.removeEventListener('dj-cloud-received',synced);
  },[]);
- function change(key:Exclude<keyof ReferenceDesign,'custom'|'pieces'>,value:string){
-  setDesign(current=>({...current,[key]:value}));
+ function editActive(update:(unit:ReferenceDesign)=>ReferenceDesign){
+  setDesign(current=>activeUnit===0?update(current):({...current,adjacentUnits:(current.adjacentUnits??[]).map((unit,i)=>i===activeUnit-1?update(unit):unit)}));
+  setDirty(true);
+ }
+ function change(key:'name'|'notes'|'width'|'height'|'depth'|'thickness'|'shelves'|'doors',value:string){
+  if(key==='name'||key==='notes')setDesign(current=>({...current,[key]:value}));
+  else editActive(unit=>({...unit,[key]:value}));
   setDirty(true);
  }
  function changeLayout(custom:boolean){
@@ -149,6 +159,7 @@ export default function QuickDrawings(){
  function open(next:ReferenceDesign){
   if(dirty&&!window.confirm('Discard the unsaved changes to this drawing?'))return;
   setDesign(next);
+  setActiveUnit(0);
   setTool(next.custom?'shelf':null);
   setShowDoors(!next.custom);
   setSelected('');
@@ -157,7 +168,7 @@ export default function QuickDrawings(){
   setDirty(false);
  }
  async function save(){
-  if(!account||!size||invalidPiece||busy)return;
+  if(!account||!size||!validWall||invalidPiece||busy)return;
   if(!design.name.trim()){setNotice('Enter a drawing name before saving.');return;}
   const next={...design,id:design.id||crypto.randomUUID(),name:design.name.trim()};
   const record={id:next.id,name:next.name,panels:[],hardware:[],reference:next};
@@ -171,7 +182,7 @@ export default function QuickDrawings(){
   finally{setBusy(false);}
  }
  async function download(){
-  if(!size||invalidPiece||busy)return;
+  if(!size||!validWall||invalidPiece||busy)return;
   setBusy(true);
   try{
    const {exportQuickDrawing}=await import('../../../lib/quickDrawingPdf');
@@ -186,15 +197,18 @@ export default function QuickDrawings(){
     <h1>Quick Drawings</h1>
     <div className="dj-reference-actions">
      <button type="button" disabled={busy} onClick={()=>open(fromTemplate(design.type))}>New drawing</button>
-     <button type="button" className="dj-reference-primary" disabled={busy||!size||invalidPiece||!account} onClick={save}>Save drawing</button>
-     <button type="button" disabled={busy||!size||invalidPiece} onClick={download}>Download PDF</button>
+     <button type="button" className="dj-reference-primary" disabled={busy||!size||!validWall||invalidPiece||!account} onClick={save}>Save drawing</button>
+     <button type="button" disabled={busy||!size||!validWall||invalidPiece} onClick={download}>Download PDF</button>
     </div>
    </header>
    <div className="dj-reference-grid">
     <fieldset className="dj-reference-card dj-reference-controls" disabled={busy}>
-     <label>Unit type<select value={design.type} onChange={event=>{
+     <div className="dj-reference-actions"><button type="button" onClick={()=>{const unit=fromTemplate(active.type);setDesign(current=>({...current,adjacentUnits:[...(current.adjacentUnits??[]),{...unit,width:active.width,height:active.height,depth:active.depth,thickness:active.thickness,shelves:active.shelves,doors:active.doors,shelfHeights:active.shelfHeights?[...active.shelfHeights]:undefined,id:crypto.randomUUID()}]}));setActiveUnit(units.length);setDirty(true);}}>+ Add unit beside</button>{activeUnit>0&&<button type="button" onClick={()=>{setDesign(current=>({...current,adjacentUnits:(current.adjacentUnits??[]).filter((_,i)=>i!==activeUnit-1)}));setActiveUnit(0);setDirty(true);}}>Remove unit</button>}</div>
+     <label>Unit to edit<select value={activeUnit} onChange={event=>setActiveUnit(Number(event.target.value))}>{units.map((unit,i)=><option key={i} value={i}>Unit {i+1} - {unit.width} mm</option>)}</select></label>
+     <p>Total run width: {units.reduce((sum,unit)=>sum+(Number(unit.width)||0),0)} mm</p>
+     <label>Unit type<select value={active.type} onChange={event=>{
       const preset=fromTemplate(event.target.value as UnitType);
-      setDesign(current=>({...preset,id:current.id,name:current.name,notes:current.notes,custom:current.custom,pieces:current.pieces}));
+      editActive(current=>({...current,...preset,id:current.id,name:current.name,notes:current.notes,custom:current.custom,pieces:current.pieces,shelfHeights:undefined}));
       setDirty(true);
      }}>{Object.entries(templates).map(([type,preset])=><option key={type} value={type}>{preset.label}</option>)}</select></label>
      {manualDrawingEnabled&&<label>Layout<select value={design.custom?'custom':'preset'} onChange={event=>changeLayout(event.target.value==='custom')}>
@@ -205,12 +219,13 @@ export default function QuickDrawings(){
       {(['width','height','depth','thickness','shelves'] as const).filter(key=>!design.custom||key!=='shelves').map(key=><label key={key}>
        {{width:'Width (mm)',height:'Height (mm)',depth:'Depth (mm)',thickness:'Panel thickness (mm)',shelves:'Shelves'}[key]}
        <input type="number" min={key==='shelves'?0:1} max={key==='shelves'?20:10000}
-        step={key==='shelves'?1:'any'} value={design[key]} onChange={event=>change(key,event.target.value)}/>
+        step={key==='shelves'?1:'any'} value={active[key]} onChange={event=>change(key,event.target.value)}/>
       </label>)}
-      {!design.custom&&<label>Doors<select value={design.doors} onChange={event=>change('doors',event.target.value)}>
+      {!active.custom&&<label>Doors<select value={active.doors} onChange={event=>change('doors',event.target.value)}>
        <option value="0">None</option><option value="1">Single</option><option value="2">Double</option>
       </select></label>}
      </div>
+     {!active.custom&&Number.isInteger(Number(active.shelves))&&Number(active.shelves)>0&&Number(active.shelves)<=20&&<div><h3>Shelf heights (mm from outside bottom to top face)</h3><p>Leave blank for the original evenly spaced position.</p><div className="dj-reference-dimensions">{Array.from({length:Number(active.shelves)},(_,i)=><label key={i}>Shelf {i+1}<input type="number" inputMode="decimal" min="0" step="0.05" placeholder="Auto" value={active.shelfHeights?.[i]??''} onChange={event=>{const value=event.target.value;editActive(unit=>({...unit,shelfHeights:Array.from({length:Number(unit.shelves)},(_,j)=>j===i?value:unit.shelfHeights?.[j]??'')}));}}/></label>)}</div><button type="button" onClick={()=>editActive(unit=>({...unit,shelfHeights:undefined}))}>Reset equal spacing</button></div>}
      <label>Job notes<textarea value={design.notes} maxLength={360} rows={3} onChange={event=>change('notes',event.target.value)}/></label>
      <label>Saved drawings<select value={saved[design.id]?.reference?design.id:''} onChange={event=>{
       const next=saved[event.target.value]?.reference;
@@ -239,9 +254,9 @@ export default function QuickDrawings(){
         }}>{title}</button>)}
       </div>
      </div>}
-     {size?<Preview key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
+     {size&&validWall?<Preview design={design} key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
       selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>
-      :<p className="dj-reference-error" role="status">Enter valid sizes and leave room for the panel thickness and shelves.</p>}
+      :<p className="dj-reference-error" role="status">Enter valid sizes and shelf heights. Shelves must fit inside each unit without overlapping.</p>}
      {invalidPiece&&<p role="status">A component is outside the unit. Adjust its position or size before saving or downloading.</p>}
      {manualDrawingEnabled&&design.custom&&pieces.length>0&&<fieldset className="dj-reference-pieces" disabled={busy}>
       <label>Edit component<select value={selected} onChange={event=>{setSelected(event.target.value);setView('front');}}>

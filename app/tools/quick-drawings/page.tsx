@@ -5,7 +5,7 @@ import DesktopSidebar from '../../DesktopSidebar';
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import {drawingsKey, type JoineryDrawing} from '../../../lib/joineryDrawings';
-import {fromTemplate,layoutTools,makePiece,pieceFits,templates,unitDimensions,unitView,wallView,type DrawingPoint,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitType,type View} from '../../../lib/quickDrawings';
+import {fromTemplate,layoutTools,makePiece,pieceFits,templates,unitDimensions,unitView,wallView,shelfMeasurements,shelfAnnotations,shelfMm,type DrawingPoint,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitType,type View} from '../../../lib/quickDrawings';
 import './quick-drawings.css';
 
 type SavedDrawing = JoineryDrawing & {reference?:ReferenceDesign};
@@ -96,6 +96,13 @@ function Preview({design,size,view,showDoors,pieces,tool,selected,onAdd}:{
    <path d={`M0 ${image.height+gutter*.35}H${image.width} M0 ${image.height+gutter*.22}v${gutter*.26} M${image.width} ${image.height+gutter*.22}v${gutter*.26}`}/>
    {view!=='isometric'&&<path d={`M${-gutter*.47} 0V${image.wallHeight} M${-gutter*.6} 0h${gutter*.26} M${-gutter*.6} ${image.wallHeight}h${gutter*.26}`}/>}
   </g>
+  {view==='front'&&shelfAnnotations(design).map(a=><g key={a.unit+':'+a.index} fill="#174936" stroke="#477664" strokeWidth="1" pointerEvents="none">
+   <path d={`M${a.x} ${a.previousY}V${a.y} M${a.x-a.font*.25} ${a.previousY}h${a.font*.5} M${a.x-a.font*.25} ${a.y}h${a.font*.5}`} fill="none" vectorEffect="non-scaling-stroke"/>
+   <g stroke="none" fontSize={a.font} fontWeight="600" textAnchor="middle">
+    <text x={a.x+a.font*.7} y={(a.previousY+a.y)/2} transform={`rotate(-90 ${a.x+a.font*.7} ${(a.previousY+a.y)/2})`} paintOrder="stroke" stroke="#f4f8f5" strokeWidth={a.font*.16}>{shelfMm(a.spacing)} mm</text>
+    <text x={a.labelX} y={a.y-a.font*.25} paintOrder="stroke" stroke="#f4f8f5" strokeWidth={a.font*.16}>{shelfMm(a.centre)} mm ↑</text>
+   </g>
+  </g>)}
   <g fill="#203d46" textAnchor="middle" fontSize={font} fontWeight="650">
    <text x={image.width/2} y={image.height+gutter*.72}>{view==='isometric'? `${image.wallWidth} × ${image.wallHeight} × ${image.wallDepth} mm` : `${view==='side'?image.wallDepth:image.wallWidth} mm`}</text>
    {view!=='isometric'&&<text transform={`translate(${-gutter*.67} ${image.wallHeight/2}) rotate(-90)`}>{image.wallHeight} mm</text>}
@@ -225,7 +232,27 @@ export default function QuickDrawings(){
        <option value="0">None</option><option value="1">Single</option><option value="2">Double</option>
       </select></label>}
      </div>
-     {!active.custom&&Number.isInteger(Number(active.shelves))&&Number(active.shelves)>0&&Number(active.shelves)<=20&&<div><h3>Shelf heights (mm from outside bottom to top face)</h3><p>Leave blank for the original evenly spaced position.</p><div className="dj-reference-dimensions">{Array.from({length:Number(active.shelves)},(_,i)=><label key={i}>Shelf {i+1}<input type="number" inputMode="decimal" min="0" step="0.05" placeholder="Auto" value={active.shelfHeights?.[i]??''} onChange={event=>{const value=event.target.value;editActive(unit=>({...unit,shelfHeights:Array.from({length:Number(unit.shelves)},(_,j)=>j===i?value:unit.shelfHeights?.[j]??'')}));}}/></label>)}</div><button type="button" onClick={()=>editActive(unit=>({...unit,shelfHeights:undefined}))}>Reset equal spacing</button></div>}
+     {!active.custom&&Number.isInteger(Number(active.shelves))&&Number(active.shelves)>0&&Number(active.shelves)<=20&&<div>
+      <h3>Shelf centre heights (mm)</h3><p>Measured from the outside bottom of the unit to the centre of each shelf. Shelf 1 is the lowest. Clear a field for automatic spacing.</p>
+      <div className="dj-reference-dimensions">{Array.from({length:Number(active.shelves)},(_,i)=>{
+       const count=Number(active.shelves),slot=count-1-i,t=Number(active.thickness),h=Number(active.height);
+       const gap=(h-(2+count)*t)/(count+1);
+       const auto=t+gap*(i+1)+t*i+t/2;
+       const stored=active.shelfHeights?.[slot]??'';
+       const actual=shelfMeasurements(active)[i];
+       return <label key={i}>Shelf {i+1} {stored?'':'· Auto'}
+        <input type="number" inputMode="decimal" min="0" step="any" key={slot+':'+stored+':'+t+':'+h+':'+count}
+         defaultValue={stored?shelfMm(Number(stored)-t/2):shelfMm(auto)}
+         onFocus={event=>event.currentTarget.select()}
+         onBlur={event=>{const value=event.currentTarget.value;const centre=Number(value);
+          if(value&&(!Number.isFinite(centre)||centre<0))return;
+          if(value&&!stored&&Math.abs(centre-auto)<.011)return;
+          if(value&&stored&&Math.abs(centre-(Number(stored)-t/2))<.011)return;
+          editActive(unit=>({...unit,shelfHeights:Array.from({length:Number(unit.shelves)},(_,j)=>j===slot?(value?String(centre+Number(unit.thickness)/2):''):unit.shelfHeights?.[j]??'')}));
+         }} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/>
+        {actual&&<small style={{display:'block',fontSize:12,marginTop:4}}>From {i===0?'base':'shelf '+i}: {shelfMm(actual.spacing)} mm</small>}
+       </label>;
+      })}</div><button type="button" onClick={()=>editActive(unit=>({...unit,shelfHeights:undefined}))}>Reset equal spacing</button></div>}
      <label>Job notes<textarea value={design.notes} maxLength={360} rows={3} onChange={event=>change('notes',event.target.value)}/></label>
      <label>Saved drawings<select value={saved[design.id]?.reference?design.id:''} onChange={event=>{
       const next=saved[event.target.value]?.reference;
@@ -254,6 +281,7 @@ export default function QuickDrawings(){
         }}>{title}</button>)}
       </div>
      </div>}
+     {view==='front'&&<p style={{fontSize:12}}>Shelf dimensions: ↑ height from base to centre; vertical dimension lines show centre-to-centre spacing. All measurements in mm.</p>}
      {size&&validWall?<Preview design={design} key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
       selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>
       :<p className="dj-reference-error" role="status">Enter valid sizes and shelf heights. Shelves must fit inside each unit without overlapping.</p>}

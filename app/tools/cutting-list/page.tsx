@@ -127,6 +127,7 @@ function SheetDrawing({sheet,settings,label,onMove,selectedPanel,onSelect}:{
    bottom:`M${x1} ${y2} H${x2}`,
    left:`M${x1} ${y1} V${y2}`,
   };
+  const edgingDescription=edges.length?' · Edging on sheet: '+edges.map(edge=>edgeLabels[edge]).join(', '):'';
   const dimensions=`${Number(fmt(part.w))} × ${Number(fmt(part.h))} mm`;
   const rotatedLabel=w<h&&w<dimensions.length*7;
   const labelWidth=rotatedLabel?h:w;
@@ -135,7 +136,7 @@ function SheetDrawing({sheet,settings,label,onMove,selectedPanel,onSelect}:{
   const lineOffset=Math.min(8,labelHeight/4);
   const dimensionSize=sizeFor(dimensions);
   return <>
-   <title>{part.name} · {dimensions}{edges.length>0&&' · Edging on sheet: '+edges.map(edge=>edgeLabels[edge]).join(', ')}</title>
+   <title>{part.name+' · '+dimensions+edgingDescription}</title>
    <rect className="dj-cut-panel-outline" width={w} height={h} fill="#e4be8d" stroke="#423a31"/>
    {grainEnabled&&<rect width={w} height={h} fill={`url(#${grainPattern})`}/>}
    {edges.length>0&&<path d={edges.map(edge=>edgePaths[edge]).join(' ')} fill="none" stroke={edgingColor} strokeWidth={Math.min(3.2,inset*1.1)} strokeLinecap="round" pointerEvents="none"/>}

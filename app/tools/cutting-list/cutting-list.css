@@ -148,7 +148,7 @@
 
   .dj-cut-parts {
     width: 100%;
-    min-width: 650px;
+    min-width: 715px;
     border-collapse: separate;
     border-spacing: 0 6px;
     font-size: 0.875rem;
@@ -164,7 +164,7 @@
   .dj-cut-parts td:nth-child(4) { width: 64px; }
   .dj-cut-parts .dj-cut-grain-field { min-width: 126px; }
 
-  .dj-cut-rotate {
+  .dj-cut-part-check {
     display: inline-flex;
     align-items: center;
     gap: 7px;
@@ -173,7 +173,7 @@
     cursor: pointer;
   }
 
-  .dj-cut-rotate input {
+  .dj-cut-part-check input {
     width: 18px;
     height: 18px;
     accent-color: #76c5e9;
@@ -254,7 +254,7 @@
   }
 }
 
-@container (max-width: 650px) {
+@container (max-width: 715px) {
   .dj-cut-parts,
   .dj-cut-parts tbody {
     display: block;

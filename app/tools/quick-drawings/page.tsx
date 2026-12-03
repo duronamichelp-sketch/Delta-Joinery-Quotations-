@@ -9,6 +9,7 @@ import {fromTemplate,layoutTools,makePiece,pieceFits,templates,unitDimensions,un
 import './quick-drawings.css';
 
 type SavedDrawing = JoineryDrawing & {reference?:ReferenceDesign};
+const manualDrawingEnabled = false;
 const views = { front:'Front', side:'Side', isometric:'Isometric' } as const;
 
 function Preview({size,view,showDoors,pieces,tool,selected,onAdd}:{
@@ -196,9 +197,9 @@ export default function QuickDrawings(){
       setDesign(current=>({...preset,id:current.id,name:current.name,notes:current.notes,custom:current.custom,pieces:current.pieces}));
       setDirty(true);
      }}>{Object.entries(templates).map(([type,preset])=><option key={type} value={type}>{preset.label}</option>)}</select></label>
-     <label>Layout<select value={design.custom?'custom':'preset'} onChange={event=>changeLayout(event.target.value==='custom')}>
+     {manualDrawingEnabled&&<label>Layout<select value={design.custom?'custom':'preset'} onChange={event=>changeLayout(event.target.value==='custom')}>
       <option value="preset">Preset layout</option><option value="custom">Draw your own</option>
-     </select></label>
+     </select></label>}
      <label>Drawing name<input value={design.name} placeholder="Job or client name" maxLength={100} onChange={event=>change('name',event.target.value)}/></label>
      <div className="dj-reference-dimensions">
       {(['width','height','depth','thickness','shelves'] as const).filter(key=>!design.custom||key!=='shelves').map(key=><label key={key}>
@@ -222,13 +223,13 @@ export default function QuickDrawings(){
     <section className="dj-reference-card">
      <div className="dj-reference-viewbar">
       <div className="dj-reference-actions" aria-label="Drawing view">
-       {(!design.custom||view!=='front')&&<button type="button" className="dj-reference-primary" disabled={busy}
+       {manualDrawingEnabled&&(!design.custom||view!=='front')&&<button type="button" className="dj-reference-primary" disabled={busy}
         onClick={()=>changeLayout(true)}>{design.custom?'Return to drawing':'Draw your own'}</button>}
        {Object.entries(views).map(([key,title])=><button type="button" key={key} aria-pressed={key===view} onClick={()=>setView(key as View)}>{title}</button>)}
       </div>
       {hasDoors&&<label className="dj-reference-check"><input type="checkbox" checked={showDoors} onChange={event=>setShowDoors(event.target.checked)}/> Show doors</label>}
      </div>
-     {design.custom&&<div className="dj-reference-custom">
+     {manualDrawingEnabled&&design.custom&&<div className="dj-reference-custom">
       <div className="dj-reference-actions" aria-label="Drawing tools">
        {Object.entries(layoutTools).map(([key,title])=><button type="button" key={key} disabled={!size||busy}
         aria-pressed={key===tool&&view==='front'} onClick={()=>{
@@ -238,11 +239,11 @@ export default function QuickDrawings(){
         }}>{title}</button>)}
       </div>
      </div>}
-     {size?<Preview key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} pieces={pieces} tool={busy?null:tool}
+     {size?<Preview key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
       selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>
       :<p className="dj-reference-error" role="status">Enter valid sizes and leave room for the panel thickness and shelves.</p>}
      {invalidPiece&&<p role="status">A component is outside the unit. Adjust its position or size before saving or downloading.</p>}
-     {design.custom&&pieces.length>0&&<fieldset className="dj-reference-pieces" disabled={busy}>
+     {manualDrawingEnabled&&design.custom&&pieces.length>0&&<fieldset className="dj-reference-pieces" disabled={busy}>
       <label>Edit component<select value={selected} onChange={event=>{setSelected(event.target.value);setView('front');}}>
        <option value="">Select a component</option>
        {pieces.map((piece,index)=><option value={piece.id} key={piece.id}>{index+1}. {layoutTools[piece.type]}</option>)}

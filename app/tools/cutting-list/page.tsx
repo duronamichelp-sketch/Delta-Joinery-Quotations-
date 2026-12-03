@@ -222,7 +222,7 @@ export default function CuttingList(){
   if(key!=='project'&&key!=='material')setPositions({});
   setSettings(previous=>({...previous,[key]:value}));
  };
- const changePart=(id:string,key:'name'|'length'|'width'|'qty'|'rotate',value:string|boolean)=>(key==='name'?setParts:updateParts)(ps=>ps.map(p=>p.id===id?{...p,[key]:value}:p));
+ const changePart=(id:string,key:'name'|'length'|'width'|'qty'|'rotate'|'edging',value:string|boolean)=>(key==='name'||key==='edging'?setParts:updateParts)(ps=>ps.map(p=>p.id===id?{...p,[key]:value}:p));
  const changeGrain=(id:string,option:string)=>updateParts(items=>items.map(part=>part.id===id?{
   ...part,
   grain:option!=='none',
@@ -296,7 +296,7 @@ export default function CuttingList(){
      <p className="dj-cut-help">{grainEnabled?'Sheet grain runs left to right. Choose which side of each piece follows the grain.':'Grain is off. Pieces can rotate when Allow rotation is selected.'}</p>
      <div className="dj-cut-table-wrap">
       <table className="dj-cut-parts">
-       <thead><tr>{['Part name','Length (mm)','Width (mm)','Qty','Part grain','Rotate'].map(heading=><th key={heading} scope="col">{heading}</th>)}<th scope="col" aria-label="Actions"/></tr></thead>
+       <thead><tr>{['Part name','Length (mm)','Width (mm)','Qty','Part grain','Rotate','Edging'].map(heading=><th key={heading} scope="col">{heading}</th>)}<th scope="col" aria-label="Actions"/></tr></thead>
        <tbody>{parts.map(part=>{
         const grainLocked=grainEnabled&&part.grain;
         const name=part.name||'part';
@@ -315,9 +315,13 @@ export default function CuttingList(){
            <option value="width">Along width</option>
           </select>
          </td>
-         <td><label className="dj-cut-rotate">
+         <td><label className="dj-cut-part-check">
           <input aria-label={'Allow rotation for '+name} type="checkbox" checked={!grainLocked&&part.rotate} disabled={grainLocked} onChange={event=>changePart(part.id,'rotate',event.target.checked)}/>
           <span className="dj-cut-field-label">Allow rotation</span>
+         </label></td>
+         <td><label className="dj-cut-part-check">
+          <input aria-label={'Edging for '+name} type="checkbox" checked={part.edging===true} onChange={event=>changePart(part.id,'edging',event.target.checked)}/>
+          <span className="dj-cut-field-label">Edging</span>
          </label></td>
          <td><button className="dj-cut-button dj-cut-remove" type="button" onClick={()=>updateParts(items=>items.filter(item=>item.id!==part.id))} aria-label={'Remove '+name}>Remove</button></td>
         </tr>;
@@ -378,7 +382,7 @@ export default function CuttingList(){
  <h1>Cutting List</h1>
  <div className="dj-print-metrics"><span>Material <b>{settings.material}</b></span><span>Sheet <b>{settings.length} × {settings.width} mm</b></span><span>Start corner <b>{startCorners[corner]}</b></span><span>Sheet grain <b>{grainEnabled?'On':'Off'}</b></span><span>Blade kerf <b>{settings.kerf} mm</b></span><span>Trim per edge <b>{settings.trim} mm</b></span><span>Sheets <b>{sheets.length}</b></span><span>Pieces <b>{count}</b></span></div>
  <h2>Parts schedule</h2>
- <table className="dj-print-table"><thead><tr><th>Part</th><th>Length (mm)</th><th>Width (mm)</th><th>Qty</th><th>Part grain</th></tr></thead><tbody>{parts.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.length}</td><td>{p.width}</td><td>{p.qty}</td><td>{grainEnabled&&p.grain?(p.grainAxis==='width'?'Along width':'Along length'):'No grain'}</td></tr>)}</tbody></table>
+ <table className="dj-print-table"><thead><tr><th>Part</th><th>Length (mm)</th><th>Width (mm)</th><th>Qty</th><th>Part grain</th><th>Edging</th></tr></thead><tbody>{parts.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.length}</td><td>{p.width}</td><td>{p.qty}</td><td>{grainEnabled&&p.grain?(p.grainAxis==='width'?'Along width':'Along length'):'No grain'}</td><td>{p.edging?'Yes':'No'}</td></tr>)}</tbody></table>
  {automatic.missing.length>0&&<p style={{color:'#963d25'}}>Unplaced pieces: {automatic.missing.join('; ')}</p>}
  <div className="dj-print-note">Measurements calculated in 0.05 mm increments. Confirm the sheet size, kerf and cutting order before cutting. Check grain direction when grain is enabled.</div>
  {sheets.map((sheet,index)=><section className={index===0&&parts.length<=6&&sheet.length<=8?"dj-print-sheet dj-first-sheet":"dj-print-sheet"} key={index}><div className="dj-print-sheet-header"><b>Sheet {index+1} of {sheets.length}</b><span>{settings.length} × {settings.width} mm · {settings.material}</span></div>

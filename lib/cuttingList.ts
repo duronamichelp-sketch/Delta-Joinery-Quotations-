@@ -1,4 +1,4 @@
-export type Part={id:string;name:string;length:string;width:string;qty:string;grain:boolean;grainAxis?:'width';rotate:boolean};
+export type Part={id:string;name:string;length:string;width:string;qty:string;grain:boolean;grainAxis?:'width';rotate:boolean;edging?:boolean};
 export const startCorners={
  'top-left':'Top left',
  'top-right':'Top right',

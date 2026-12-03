@@ -92,3 +92,12 @@ body main.dj-reference .dj-reference-content :is(input,textarea,select,button):f
   border: 1px solid #536e7c;
   border-radius: 8px;
 }
+.dj-reference-draw-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.dj-reference-draw-status p { margin: 0; color: #e4f3f6; }
+.dj-reference-drawing:focus-visible { outline: 2px solid #a6e2fc; outline-offset: 3px; }

@@ -16,8 +16,10 @@ function Preview({size,view,showDoors,pieces,tool,selected,onAdd}:{
  selected:string;onAdd:(piece:LayoutPiece)=>void;
 }){
  const image=unitView(size,view,showDoors,pieces);
- const gesture=useRef<{origin:DrawingPoint;pointer:number;type:PieceType}|null>(null);
+ const gesture=useRef<{origin:DrawingPoint;pointer:number;clientX:number;clientY:number}|null>(null);
+ const [anchor,setAnchor]=useState<DrawingPoint|null>(null);
  const [draft,setDraft]=useState<Omit<LayoutPiece,'id'>|null>(null);
+ const [feedback,setFeedback]=useState('');
  const drawing=view==='front'&&tool!==null;
  const selectedPiece=view==='front'?pieces.find(piece=>piece.id===selected):undefined;
  function point(event:PointerEvent<SVGSVGElement>){
@@ -26,31 +28,60 @@ function Preview({size,view,showDoors,pieces,tool,selected,onAdd}:{
   const {x,y}=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
   return {x,y};
  }
+ function cancelPoint(){
+  gesture.current=null;
+  setAnchor(null);
+  setDraft(null);
+  setFeedback('');
+ }
  function start(event:PointerEvent<SVGSVGElement>){
   if(view!=='front'||!tool||event.button!==0||gesture.current)return;
   const origin=point(event);
-  if(!origin||origin.x<0||origin.y<0||origin.x>size.width||origin.y>size.height)return;
+  if(!origin||origin.x<0||origin.y<0||origin.x>size.width||origin.y>size.height){
+   setFeedback(anchor?'Pick the end point inside the unit.':'Start inside the unit outlined on the front view.');
+   return;
+  }
   event.preventDefault();
+  event.currentTarget.focus({preventScroll:true});
   event.currentTarget.setPointerCapture(event.pointerId);
-  gesture.current={origin,pointer:event.pointerId,type:tool};
+  gesture.current={origin,pointer:event.pointerId,clientX:event.clientX,clientY:event.clientY};
+  setFeedback('');
  }
  function update(event:PointerEvent<SVGSVGElement>){
   const active=gesture.current;
+  const origin=anchor??active?.origin;
+  if((active&&active.pointer!==event.pointerId)||!origin||!tool)return;
   const end=point(event);
-  if(!active||active.pointer!==event.pointerId||!end)return null;
-  return makePiece(active.type,active.origin,end,size);
+  if(end)setDraft(makePiece(tool,origin,end,size));
  }
  function finish(event:PointerEvent<SVGSVGElement>){
-  if(gesture.current?.pointer!==event.pointerId)return;
-  const item=event.type==='pointerup'?update(event):null;
+  const active=gesture.current;
+  if(!active||active.pointer!==event.pointerId)return;
   gesture.current=null;
-  setDraft(null);
-  if(item)onAdd({...item,id:crypto.randomUUID()});
+  if(event.type!=='pointerup'||!tool){setDraft(null);return;}
+  const dragged=Math.hypot(event.clientX-active.clientX,event.clientY-active.clientY)>=4;
+  if(!anchor&&!dragged){setAnchor(active.origin);setDraft(null);return;}
+  const end=point(event);
+  const item=end&&makePiece(tool,anchor??active.origin,end,size);
+  if(!item){
+   setFeedback('Move the end point farther away to give the piece a size.');
+   setAnchor(anchor??active.origin);
+   setDraft(null);
+   return;
+  }
+  cancelPoint();
+  onAdd({...item,id:crypto.randomUUID()});
  }
  const gutter=Math.max(image.width,image.height)*0.13;
  const font=gutter*0.26;
- return <svg className={drawing?'dj-reference-svg dj-reference-drawing':'dj-reference-svg'} role="img"
-  onPointerDown={start} onPointerMove={event=>{if(gesture.current?.pointer===event.pointerId)setDraft(update(event));}}
+ return <>
+  {drawing&&<div className="dj-reference-draw-status">
+   <p role="status">{feedback||(anchor?'Choose the end point inside the unit.':`Draw a ${layoutTools[tool].toLowerCase()} by dragging inside the unit, or click or tap a start and end point.`)}</p>
+   {anchor&&<button type="button" onClick={cancelPoint}>Cancel point</button>}
+  </div>}
+  <svg className={drawing?'dj-reference-svg dj-reference-drawing':'dj-reference-svg'} role="img"
+  tabIndex={drawing?0:undefined} onKeyDown={event=>{if(event.key==='Escape')cancelPoint();}}
+  onPointerDown={start} onPointerMove={update}
   onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} aria-label={views[view]+' drawing with dimensions'}
   viewBox={`${-gutter} ${-gutter*0.5} ${image.width+2*gutter} ${image.height+gutter*1.6}`}>
   {image.faces.map((face,index)=><polygon key={index} points={face.points.map(point=>point.join(',')).join(' ')}
@@ -58,6 +89,7 @@ function Preview({size,view,showDoors,pieces,tool,selected,onAdd}:{
   {[selectedPiece,draft].map((piece,index)=>piece&&<rect key={index} x={piece.x} y={piece.y} width={piece.width} height={piece.height}
    fill={index?'#9bd8e4':'none'} fillOpacity=".55" stroke={pieceFits(piece,size)?'#176d8b':'#9e302a'}
    strokeWidth="2" strokeDasharray={index?'5 3':undefined} vectorEffect="non-scaling-stroke" pointerEvents="none"/>)}
+  {anchor&&<circle cx={anchor.x} cy={anchor.y} r={font*.33} fill="#176d8b" stroke="#f8fbfa" strokeWidth="1.5" vectorEffect="non-scaling-stroke" pointerEvents="none"/>}
   <g stroke="#3b626a" fill="none" strokeWidth="1.15" vectorEffect="non-scaling-stroke">
    <path d={`M0 ${image.height+gutter*.35}H${image.width} M0 ${image.height+gutter*.22}v${gutter*.26} M${image.width} ${image.height+gutter*.22}v${gutter*.26}`}/>
    {view!=='isometric'&&<path d={`M${-gutter*.47} 0V${size.height} M${-gutter*.6} 0h${gutter*.26} M${-gutter*.6} ${size.height}h${gutter*.26}`}/>}
@@ -66,7 +98,8 @@ function Preview({size,view,showDoors,pieces,tool,selected,onAdd}:{
    <text x={image.width/2} y={image.height+gutter*.72}>{view==='isometric'? `${size.width} × ${size.height} × ${size.depth} mm` : `${view==='side'?size.depth:size.width} mm`}</text>
    {view!=='isometric'&&<text transform={`translate(${-gutter*.67} ${size.height/2}) rotate(-90)`}>{size.height} mm</text>}
   </g>
- </svg>;
+ </svg>
+ </>;
 }
 
 export default function QuickDrawings(){
@@ -103,7 +136,8 @@ export default function QuickDrawings(){
  function open(next:ReferenceDesign){
   if(dirty&&!window.confirm('Discard the unsaved changes to this drawing?'))return;
   setDesign(next);
-  setTool(null);
+  setTool(next.custom?'shelf':null);
+  setShowDoors(!next.custom);
   setSelected('');
   setView(next.custom?'front':'isometric');
   setNotice('');
@@ -153,7 +187,8 @@ export default function QuickDrawings(){
      <label>Layout<select value={design.custom?'custom':'preset'} onChange={event=>{
       const custom=event.target.value==='custom';
       setDesign(current=>({...current,custom}));
-      setTool(null);
+      setTool(custom?'shelf':null);
+      setShowDoors(!custom);
       setSelected('');
       setView(custom?'front':'isometric');
       setDirty(true);
@@ -189,14 +224,13 @@ export default function QuickDrawings(){
       <div className="dj-reference-actions" aria-label="Drawing tools">
        {Object.entries(layoutTools).map(([key,title])=><button type="button" key={key} disabled={!size||busy}
         aria-pressed={key===tool&&view==='front'} onClick={()=>{
-         setTool(current=>current===key&&view==='front'?null:key as PieceType);
+         setTool(key as PieceType);
          setView('front');
          setShowDoors(key==='door');
         }}>{title}</button>)}
       </div>
-      {tool&&view==='front'&&<p>Drag on the front view to draw a {layoutTools[tool].toLowerCase()}.</p>}
      </div>}
-     {size?<Preview key={view} size={size} view={view} showDoors={showDoors} pieces={pieces} tool={busy?null:tool}
+     {size?<Preview key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} pieces={pieces} tool={busy?null:tool}
       selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>
       :<p className="dj-reference-error" role="status">Enter valid sizes and leave room for the panel thickness and shelves.</p>}
      {invalidPiece&&<p role="status">A component is outside the unit. Adjust its position or size before saving or downloading.</p>}

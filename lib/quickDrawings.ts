@@ -229,7 +229,7 @@ function cornerIsometric(plan:NonNullable<ReturnType<typeof floorPlan>>,showDoor
   if(showDoors&&s.doors)for(let n=0;n<s.doors;n++)box(w*n/s.doors+2,2,-t,w/s.doors-4,h-4,t,'#d7e5df');
  }
  surfaces.sort((a,b)=>a.order-b.order);
- const faces=surfaces.map(s=>({fill:s.fill,points:s.points.map(([x,y,z]):Point=>[(x+z)*diagonal,y+(x-z)/2])}));
+ const faces:Face[]=surfaces.map(s=>({fill:s.fill,points:s.points.map(([x,y,z]):Point=>[(x+z)*diagonal,y+(x-z)/2])}));
  const points=faces.flatMap(f=>f.points);
  const minX=Math.min(...points.map(p=>p[0])),minY=Math.min(...points.map(p=>p[1]));
  const width=Math.max(...points.map(p=>p[0]))-minX,ph=Math.max(...points.map(p=>p[1]))-minY;

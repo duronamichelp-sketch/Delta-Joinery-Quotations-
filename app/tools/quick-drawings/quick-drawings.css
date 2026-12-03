@@ -1,0 +1,73 @@
+.dj-reference-content {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 100vh;
+  padding: clamp(12px, 2.5vw, 28px) clamp(12px, 3vw, 32px) 96px;
+  background: #10232c;
+  color: #eef7fa;
+}
+.dj-reference-header, .dj-reference-actions, .dj-reference-viewbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dj-reference-header, .dj-reference-viewbar { justify-content: space-between; }
+.dj-reference-header h1 { margin: 0; }
+.dj-reference-grid {
+  display: grid;
+  grid-template-columns: minmax(270px,.44fr) minmax(0,1fr);
+  align-items: start;
+  gap: 14px;
+}
+.dj-reference-card {
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid #536e7c;
+  border-radius: 12px;
+  background: #173441;
+  color: #f0f7fa;
+}
+.dj-reference-controls { display: grid; gap: 12px; }
+.dj-reference-dimensions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+.dj-reference-content label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  font-size: .875rem;
+  font-weight: 650;
+}
+body main.dj-reference .dj-reference-content :is(input:not([type="checkbox"]),select,textarea,button) {
+  min-height: 44px;
+  min-width: 0;
+  padding: 8px 11px;
+  border: 1px solid #849ca9 !important;
+  border-radius: 8px;
+  background: #102733 !important;
+  color: #f1f8fb !important;
+  font: inherit;
+  color-scheme: dark;
+}
+.dj-reference-content :is(input:not([type="checkbox"]),select,textarea) { width: 100%; }
+.dj-reference-content button { cursor: pointer; }
+.dj-reference-content button:disabled { opacity: .58; cursor: default; }
+body main.dj-reference .dj-reference-content :is(button.dj-reference-primary,button[aria-pressed="true"]) {
+  background: #276781 !important;
+  border-color: #9cc9dd !important;
+}
+body main.dj-reference .dj-reference-content :is(input,textarea,select,button):focus-visible {
+  outline: 2px solid #a6e2fc !important;
+  outline-offset: 2px;
+}
+.dj-reference-content .dj-reference-check { display: flex; align-items: center; min-height: 44px; }
+.dj-reference-svg {
+  display: block;
+  width: 100%;
+  height: clamp(300px,54vh,600px);
+  margin-top: 12px;
+  background: #f8fbfa;
+  border-radius: 9px;
+}
+.dj-reference-error { padding: 26px 8px; }
+@media (max-width: 899px) { .dj-reference-grid { grid-template-columns: minmax(0,1fr); } }

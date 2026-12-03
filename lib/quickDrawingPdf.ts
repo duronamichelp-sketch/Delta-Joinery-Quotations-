@@ -12,12 +12,13 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  doc.setFontSize(11);
  doc.text(doc.splitTextToSize(name,267).slice(0,2),14,25);
  const doorLabel=['no doors','one door','two doors'][size.doors];
- doc.text(`${templates[design.type].label} | ${size.width} x ${size.height} x ${size.depth} mm | ${size.thickness} mm panels | ${size.shelves} shelves | ${doorLabel}`,14,38);
+ const layout=design.custom?`Custom layout · ${design.pieces?.length??0} components`:`${size.shelves} shelves | ${doorLabel}`;
+ doc.text(`${templates[design.type].label} | ${size.width} x ${size.height} x ${size.depth} mm | ${size.thickness} mm panels | ${layout}`,14,38);
  doc.setDrawColor('#88a9ad');
  doc.line(14,42,283,42);
 
  const views:View[]=['front','side','isometric'];
- const pictures=views.map(view=>unitView(size,view,showDoors));
+ const pictures=views.map(view=>unitView(size,view,showDoors,design.custom?design.pieces:undefined));
  const scale=Math.min(70/Math.max(...pictures.map(pic=>pic.width)),100/Math.max(...pictures.map(pic=>pic.height)));
  pictures.forEach((pic,index)=>{
   const center=54+index*94;

@@ -156,10 +156,10 @@ export function wallView(design:ReferenceDesign,view:View,showDoors:boolean,tran
  const diagonal=Math.sqrt(3)/2;
  const faces:Face[]=[];
  let offset=0;
- // Draw from right to left in isometric so the nearer left unit masks the far unit.
+ // Draw left to right: the next unit's front occludes the preceding shared gable.
  const positions=valid.map(s=>{const x=offset;offset+=s.width;return x;});
  const order=valid.map((_,i)=>i);
- if(view==='isometric')order.reverse();
+
  if(view==='side')order.splice(0,order.length,valid.length-1);
  for(const i of order){
   const size=valid[i],x=positions[i],unit=units[i];

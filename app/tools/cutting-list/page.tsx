@@ -312,10 +312,11 @@ export default function CuttingList(){
     <section className="dj-cut-panel">
      <div className="dj-cut-section-header">
       <h2>Cutting list items</h2>
-      <button className="dj-cut-button" type="button" onClick={()=>updateParts(items=>[...items,{id:crypto.randomUUID(),name:'New piece',length:'500',width:'300',qty:'1',grain:false,rotate:true}])}>Add piece</button>
+      <button className="dj-cut-button" type="button" onClick={()=>updateParts(items=>[...items,{id:crypto.randomUUID(),name:'',length:'500',width:'300',qty:'1',grain:false,rotate:true}])}>Add piece</button>
      </div>
      <p className="dj-cut-help">{grainEnabled?'Sheet grain runs left to right. Choose which side of each piece follows the grain.':'Grain is off. Pieces can rotate when Allow rotation is selected.'}</p>
-     <div className="dj-cut-table-wrap">
+     <datalist id="dj-panel-names">{["Top panel","Bottom panel","Left panel","Right panel","Side panel","Back panel","Fixed shelf","Adjustable shelf","Door","Drawer front","Drawer side","Drawer back","Drawer bottom","Divider","Plinth","Filler","End panel","Worktop","Rail"].map(name=><option key={name} value={name}/>)}</datalist>
+      <div className="dj-cut-table-wrap">
       <table className="dj-cut-parts">
        <thead><tr>{['Part name','Length (mm)','Width (mm)','Qty','Part grain','Rotate','Edging'].map(heading=><th key={heading} scope="col">{heading}</th>)}<th scope="col" aria-label="Actions"/></tr></thead>
        <tbody>{parts.map(part=>{
@@ -327,7 +328,25 @@ export default function CuttingList(){
           ['name','Part name'],['length','Length (mm)'],['width','Width (mm)'],['qty','Quantity'],
          ] as const).map(([key,title])=><td key={key}>
           <span className="dj-cut-field-label">{title}</span>
-          <input aria-label={title} value={part[key]} type={key==='name'?'text':'number'} step={key==='qty'?'1':'0.05'} onChange={event=>changePart(part.id,key,event.target.value)}/>
+          <input aria-label={title} value={part[key]} placeholder={key==='name'?'Select or type panel name':undefined} list={key==='name'?'dj-panel-names':undefined} data-cut-cell={key} type={key==='name'?'text':'number'} step={key==='qty'?'1':'0.05'} onFocus={event=>event.currentTarget.select()} onKeyDown={event=>{
+            if(event.altKey||event.ctrlKey||event.metaKey)return;
+            const keys=['name','length','width','qty'];
+            const row=event.currentTarget.closest('tr');
+            if(!row)return;
+            const col=keys.indexOf(key);
+            let target:HTMLInputElement|null=null;
+            if(event.key==='ArrowUp'||event.key==='ArrowDown'){
+             if(key==='name')return;
+             const next=event.key==='ArrowUp'?row.previousElementSibling:row.nextElementSibling;
+             target=next?.querySelector<HTMLInputElement>('[data-cut-cell="'+key+'"]')??null;
+            }else if(event.key==='ArrowLeft'||event.key==='ArrowRight'||event.key==='Enter'){
+             if(key==='name'&&event.key!=='Enter')return;
+             const next=col+(event.key==='ArrowLeft'?-1:1);
+             target=row.querySelector<HTMLInputElement>('[data-cut-cell="'+keys[next]+'"]');
+             if(event.key==='Enter'&&col===3)target=row.nextElementSibling?.querySelector<HTMLInputElement>('[data-cut-cell="name"]')??null;
+            }else return;
+            if(target){event.preventDefault();target.focus();}
+           }} onChange={event=>changePart(part.id,key,event.target.value)}/>
          </td>)}
          <td className="dj-cut-grain-field">
           <span className="dj-cut-field-label">Part grain</span>

@@ -126,32 +126,44 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
   doc.setFontSize(10);doc.text(title,283,20,{align:'right'});
   doc.setTextColor('#183f32');doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text(subtitle,14,39);
  };
- for(const schedule of schedules){
-  const {i,u,rows}=schedule;
-  const heading=()=>{pageHeading('COMPONENT SCHEDULE','Unit '+(i+1)+' | '+u.width+' x '+u.height+' x '+u.depth+' mm');
-   doc.setFillColor('#e5eee8');doc.rect(14,47,269,10,'F');
-   doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text('Component',18,54);doc.text('Qty',99,54);doc.text('Size (mm)',120,54);doc.text('Construction notes',207,54);};
-  heading();let y=57;
-  rows.forEach((row,n)=>{
-   if(y+10>185){heading();y=57;}
-   if(n%2===0){doc.setFillColor('#f2f6f3');doc.rect(14,y,269,10,'F');}
-   doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor('#183f32');
-   doc.text(row.label,18,y+7);doc.text(String(row.qty),99,y+7);doc.text(row.size,120,y+7);doc.setFontSize(9);doc.text(row.note,207,y+7);y+=10;
+ // Combine identical component sizes across every independent carcass.
+ const combined:Record<string,{label:string;qty:number;size:string;note:string;units:number[]}>={};
+ schedules.forEach(schedule=>schedule.rows.forEach(row=>{
+  const key=JSON.stringify([row.label,row.size,row.note]);
+  const existing=combined[key];
+  if(existing){existing.qty+=row.qty;if(!existing.units.includes(schedule.i+1))existing.units.push(schedule.i+1);}
+  else combined[key]={...row,units:[schedule.i+1]};
+ }));
+ const order=['Side panels / gables','Top panel','Bottom panel','Fixed shelves','Doors','Divider','Drawer front'];
+ const rows=Object.values(combined).sort((a,b)=>order.indexOf(a.label)-order.indexOf(b.label)||a.size.localeCompare(b.size,undefined,{numeric:true}));
+ const grand=Object.values(totals).reduce((a,b)=>a+b,0);
+ const perPage=30;
+ for(let start=0;start<Math.max(1,rows.length);start+=perPage){
+  const batch=rows.slice(start,start+perPage);
+  pageHeading('FULL DRAWING | COMPONENT SCHEDULE',units.length+' independent unit(s) | '+grand+' total components | Dimensions in mm');
+  doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor('#183f32');
+  doc.text('Gables: '+totals['Side panels / gables']+'    Tops: '+totals['Top panel']+'    Bottoms: '+totals['Bottom panel']+'    Fixed shelves: '+totals['Fixed shelves']+'    Doors: '+totals['Doors'],14,47);
+  doc.setFillColor('#e5eee8');doc.rect(14,52,269,8,'F');
+  doc.text('Component',17,57);doc.text('Qty',86,57,{align:'right'});doc.text('Dimensions (mm)',94,57);doc.text('Construction',175,57);doc.text('Units',243,57);
+  const rowH=Math.min(9,126/Math.max(1,batch.length));
+  const fontSize=Math.min(9,rowH*1.6);
+  batch.forEach((row,n)=>{
+   const y=60+n*rowH;
+   if(n%2===0){doc.setFillColor('#f2f6f3');doc.rect(14,y,269,rowH,'F');}
+   const baseline=y+rowH*.72;
+   doc.setFont('helvetica','normal');doc.setFontSize(fontSize);doc.setTextColor('#183f32');
+   doc.text(row.label,17,baseline);
+   doc.setFont('helvetica','bold');doc.text(String(row.qty),86,baseline,{align:'right'});
+   doc.setFont('helvetica','normal');doc.text(row.size,94,baseline);
+   doc.text(row.note,175,baseline);
+   const ref=row.units.join(', ');
+   doc.text(ref.length>30?row.units.length+' units':ref,243,baseline);
   });
-  doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text('Total listed components: '+rows.reduce((sum,r)=>sum+r.qty,0),18,y+8);
-  if(units.length===1){doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text('Side panels: '+totals['Side panels / gables']+' | Tops: '+totals['Top panel']+' | Bottoms: '+totals['Bottom panel']+' | Fixed shelves: '+totals['Fixed shelves']+' | Doors: '+totals['Doors'],18,y+16);}
-  doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text('Reference dimensions only. Verify machining allowances, back construction, door clearances and hardware before cutting.',14,195);
- }
- if(units.length>1){
- pageHeading('WALL RUN TOTALS',units.length+' unit(s) | All listed components');
- let totalY=48;
- Object.keys(totals).forEach((label,i)=>{
-  if(totalY+9>185){pageHeading('WALL RUN TOTALS','Continued');totalY=48;}
-  if(i%2===0){doc.setFillColor('#f2f6f3');doc.rect(14,totalY,269,9,'F');}
-  doc.setFont('helvetica','normal');doc.setFontSize(11);doc.setTextColor('#183f32');doc.text(label,18,totalY+6);doc.text(String(totals[label]),278,totalY+6,{align:'right'});totalY+=9;
- });
- doc.setFont('helvetica','bold');doc.text('Grand total: '+Object.values(totals).reduce((a,b)=>a+b,0),18,totalY+9);
- doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text('Shelves counted as fixed unless separately specified. Back panels and hardware excluded.',14,195);
+  const bottom=60+batch.length*rowH;
+  doc.setDrawColor('#9fb6a8');doc.line(14,bottom,283,bottom);
+  doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text('TOTAL COMPONENTS: '+grand,283,Math.min(190,bottom+7),{align:'right'});
+  doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text('Identical sizes grouped across the full drawing. Shelves counted as fixed. Back panels and hardware excluded.',14,195);
+  doc.text('Reference sizes: verify door clearances, machining allowances and site conditions before cutting.',14,199);
  }
  const pageCount=doc.getNumberOfPages();
  for(let p=1;p<=pageCount;p++){doc.setPage(p);doc.setTextColor('#52685d');doc.setFontSize(8);doc.setFont('helvetica','normal');doc.text('Delta Joinery | Reference drawing',14,207);doc.text(p+' / '+pageCount,283,207,{align:'right'});}

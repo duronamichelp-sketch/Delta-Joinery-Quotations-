@@ -101,3 +101,27 @@ body main.dj-reference .dj-reference-content :is(input,textarea,select,button):f
 }
 .dj-reference-draw-status p { margin: 0; color: #e4f3f6; }
 .dj-reference-drawing:focus-visible { outline: 2px solid #a6e2fc; outline-offset: 3px; }
+
+/* Consistent Delta Joinery finish */
+body main.dj-reference .dj-reference-content{background:#f3f6f3;color:#193e31}
+body main.dj-reference .dj-reference-card{background:#fff;color:#193e31;border:1px solid #d5e2d9;border-radius:12px;padding:16px;box-shadow:none}
+body main.dj-reference .dj-reference-content :is(input:not([type="checkbox"]),select,textarea,button){background:#f5f8f6!important;color:#193e31!important;border-color:#c8d8ce!important;color-scheme:light;box-shadow:none!important}
+body main.dj-reference .dj-reference-content :is(button.dj-reference-primary,button[aria-pressed="true"]){background:#174d39!important;color:white!important;border-color:#174d39!important}
+body main.dj-reference .dj-reference-content :is(input,textarea,select,button):focus-visible{outline:2px solid #47836a!important}
+body main.dj-reference .dj-reference-check input{accent-color:#286448!important}
+body main.dj-reference .dj-reference-svg{border:1px solid #dce6df;background:#f8faf8;margin-top:8px;box-sizing:border-box}
+.dj-reference-controls h3{margin:8px 0;font-size:15px}
+.dj-reference-controls p{margin:4px 0 10px;font-size:13px;line-height:1.5}
+.dj-reference-controls small{color:#49685a}
+.dj-reference-spec{padding:9px 12px;border-radius:8px;background:#e8f1eb;font-size:12px;line-height:1.5}
+@media(max-width:767px){
+body main.dj-reference .dj-reference-content{padding:12px 10px 96px!important}
+body main.dj-reference .dj-reference-card{padding:12px!important}
+body main.dj-reference .dj-reference-header h1{font-size:24px}
+body main.dj-reference .dj-reference-header{gap:12px;margin-bottom:12px}
+body main.dj-reference .dj-reference-actions{gap:6px}
+body main.dj-reference .dj-reference-actions button{font-size:13px!important;min-height:40px!important;padding:8px 10px!important}
+body main.dj-reference .dj-reference-dimensions{gap:10px}
+body main.dj-reference .dj-reference-viewbar{gap:6px}
+body main.dj-reference .dj-reference-check{font-size:12px!important;min-height:36px}
+}

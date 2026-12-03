@@ -101,6 +101,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
    <g stroke="none" fontSize={a.font} fontWeight="600" textAnchor="middle">
     <text x={a.x+a.font*.7} y={(a.previousY+a.y)/2} transform={`rotate(-90 ${a.x+a.font*.7} ${(a.previousY+a.y)/2})`} paintOrder="stroke" stroke="#f4f8f5" strokeWidth={a.font*.16}>{shelfMm(a.spacing)} mm</text>
     <text x={a.labelX} y={a.y-a.font*.25} paintOrder="stroke" stroke="#f4f8f5" strokeWidth={a.font*.16}>{shelfMm(a.centre)} mm ↑</text>
+    <text x={a.labelX} y={a.y+a.font*1.1} paintOrder="stroke" stroke="#f4f8f5" strokeWidth={a.font*.16}>{[design,...(design.adjacentUnits??[])][a.unit]?.thickness} mm thick</text>
    </g>
   </g>)}
   <g fill="#203d46" textAnchor="middle" fontSize={font} fontWeight="650">
@@ -251,7 +252,7 @@ export default function QuickDrawings(){
           if(value&&stored&&Math.abs(centre-(Number(stored)-t/2))<.011)return;
           editActive(unit=>({...unit,shelfHeights:Array.from({length:Number(unit.shelves)},(_,j)=>j===slot?(value?String(centre+Number(unit.thickness)/2):''):unit.shelfHeights?.[j]??'')}));
          }} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/>
-        {actual&&<small style={{display:'block',fontSize:12,marginTop:4}}>From {i===0?'base':'shelf '+i}: {shelfMm(actual.spacing)} mm</small>}
+        {actual&&<small style={{display:'block',fontSize:12,marginTop:4}}>From {i===0?'base':'shelf '+i}: {shelfMm(actual.spacing)} mm · {active.thickness} mm thick</small>}
        </label>;
       })}</div><button type="button" onClick={()=>editActive(unit=>({...unit,shelfHeights:undefined}))}>Reset equal spacing</button></div>}
      <label>Job notes<textarea value={design.notes} maxLength={360} rows={3} onChange={event=>change('notes',event.target.value)}/></label>
@@ -283,7 +284,8 @@ export default function QuickDrawings(){
         }}>{title}</button>)}
       </div>
      </div>}
-     {view==='front'&&<p style={{fontSize:12}}>Shelf dimensions: ↑ height from base to centre; vertical dimension lines show centre-to-centre spacing. All measurements in mm.</p>}
+     {view==='front'&&<p style={{fontSize:12}}>Shelf dimensions: ↑ height from base to centre; vertical dimension lines show centre-to-centre spacing. Shelf thickness is shown below each centre label. All measurements in mm.</p>}
+     {size&&validWall&&<p className="dj-reference-spec">{units.map((unit,i)=>'Unit '+(i+1)+': '+unit.thickness+' mm panels / shelves').join(' · ')}</p>}
      {size&&validWall?<Preview design={design} key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
       selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>
       :<p className="dj-reference-error" role="status">Enter valid sizes and shelf heights. Shelves must fit inside each unit without overlapping.</p>}

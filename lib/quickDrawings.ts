@@ -23,6 +23,8 @@ export type ReferenceDesign = {
   notes: string;
   custom?: boolean;
   pieces?: LayoutPiece[];
+  shelfHeights?: string[];
+  adjacentUnits?: ReferenceDesign[];
 };
 type Point = [number, number];
 type Face = { points: Point[]; fill: string; dashed?: boolean };
@@ -40,7 +42,12 @@ export function unitDimensions(design: ReferenceDesign) {
   if (![width, height, depth, thickness].every(value => Number.isFinite(value) && value >= 1 && value <= 10000)) return null;
   if (!design.custom && (!design.shelves.trim() || !Number.isInteger(shelves) || shelves < 0 || shelves > 20 || ![0, 1, 2].includes(doors))) return null;
   if (width <= 2 * thickness || height <= (2 + (design.custom ? 0 : shelves)) * thickness || depth <= thickness) return null;
-  return { width, height, depth, thickness, shelves:design.custom?0:shelves, doors:design.custom?0:doors };
+  const shelfHeights=design.custom?undefined:design.shelfHeights;
+  const levels=Array.from({length:design.custom?0:shelves},(_,i)=>shelfHeights?.[i]?.trim()?Number(shelfHeights[i]):height-thickness-(height-(2+shelves)*thickness)/(shelves+1)*(i+1)-thickness*i);
+  if(levels.some(v=>!Number.isFinite(v)||v<2*thickness||v>height-thickness))return null;
+  const sorted=[...levels].sort((a,b)=>a-b);
+  if(sorted.some((v,i)=>i>0&&v-sorted[i-1]<thickness))return null;
+  return { width, height, depth, thickness, shelves:design.custom?0:shelves, doors:design.custom?0:doors, shelfLevels:sorted.map(v=>height-v).sort((a,b)=>a-b) };
 }
 
 export type UnitDimensions=NonNullable<ReturnType<typeof unitDimensions>>;
@@ -79,7 +86,7 @@ export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pi
   const front = (x:number,y:number,right:number,bottom:number,fill:string,dashed = false) => face(fill,
     [[x,y,0],[right,y,0],[right,bottom,0],[x,bottom,0]], dashed);
   const gap = (h - (2 + shelves)*t) / (shelves+1);
-  const levels = Array.from({length:shelves}, (_,i) => t + gap + i * (gap+t));
+  const levels = size.shelfLevels ?? Array.from({length:shelves}, (_,i) => t + gap + i * (gap+t));
 
   if (view === 'side') {
     face('#e8f0f0', [[0,0,0],[0,0,d],[0,h,d],[0,h,0]]);
@@ -130,4 +137,28 @@ export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pi
 
   return { faces, width: view==='side'?d:view==='isometric'?(w+d)*diagonal:w,
     height: view==='isometric'?h+(w+d)/2:h };
+}
+
+export function wallView(design:ReferenceDesign,view:View,showDoors:boolean){
+ const units=[design,...(design.adjacentUnits??[])];
+ const sizes=units.map(unitDimensions);
+ if(sizes.some(size=>!size))return null;
+ const valid=sizes as UnitDimensions[];
+ const height=Math.max(...valid.map(s=>s.height)),depth=Math.max(...valid.map(s=>s.depth)),width=valid.reduce((sum,s)=>sum+s.width,0);
+ const diagonal=Math.sqrt(3)/2;
+ const faces:Face[]=[];
+ let offset=0;
+ // Draw from right to left in isometric so the nearer left unit masks the far unit.
+ const positions=valid.map(s=>{const x=offset;offset+=s.width;return x;});
+ const order=valid.map((_,i)=>i);
+ if(view==='isometric')order.reverse();
+ if(view==='side')order.splice(0,order.length,valid.length-1);
+ for(const i of order){
+  const size=valid[i],x=positions[i],unit=units[i];
+  const image=unitView(size,view,showDoors,unit.custom?unit.pieces:undefined);
+  const dx=view==='isometric'?x*diagonal:view==='front'?x:0;
+  const dy=height-size.height+(view==='isometric'?(x+depth-size.depth)/2:0);
+  faces.push(...image.faces.map(face=>({...face,points:face.points.map(([px,py]):Point=>[px+dx,py+dy])})));
+ }
+ return {faces,width:view==='side'?depth:view==='isometric'?(width+depth)*diagonal:width,height:view==='isometric'?height+(width+depth)/2:height,wallWidth:width,wallHeight:height,wallDepth:depth};
 }

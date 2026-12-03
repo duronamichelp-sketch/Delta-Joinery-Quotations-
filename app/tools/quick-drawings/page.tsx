@@ -271,8 +271,9 @@ export default function QuickDrawings(){
         onClick={()=>changeLayout(true)}>{design.custom?'Return to drawing':'Draw your own'}</button>}
        {Object.entries(views).map(([key,title])=><button type="button" key={key} aria-pressed={key===view} onClick={()=>setView(key as View)}>{title}</button>)}
       </div>
-      <label className="dj-reference-check"><input type="checkbox" style={{accentColor:'#327557'}} checked={transparentWalls} onChange={event=>setTransparentWalls(event.target.checked)}/> Transparent walls</label>
+      <div className="dj-reference-view-options"><label className="dj-reference-check"><input type="checkbox" style={{accentColor:'#327557'}} checked={transparentWalls} onChange={event=>setTransparentWalls(event.target.checked)}/> Transparent walls</label>
       {hasDoors&&<label className="dj-reference-check"><input type="checkbox" checked={showDoors} onChange={event=>setShowDoors(event.target.checked)}/> Show doors</label>}
+      </div>
      </div>
      {manualDrawingEnabled&&design.custom&&<div className="dj-reference-custom">
       <div className="dj-reference-actions" aria-label="Drawing tools">
@@ -285,7 +286,7 @@ export default function QuickDrawings(){
       </div>
      </div>}
      {view==='front'&&<p style={{fontSize:12}}>Shelf dimensions: ↑ height from base to centre; vertical dimension lines show centre-to-centre spacing. Shelf thickness is shown below each centre label. All measurements in mm.</p>}
-     {size&&validWall&&<p className="dj-reference-spec">{units.map((unit,i)=>'Unit '+(i+1)+': '+unit.thickness+' mm panels / shelves').join(' · ')}</p>}
+     {size&&validWall&&<p className="dj-reference-spec"><strong>{units.length} {units.length===1?'unit':'units'}</strong><span>{units.every(unit=>Number(unit.thickness)===Number(design.thickness))?`${design.thickness} mm panels / shelves`:Array.from(new Set(units.map(unit=>Number(unit.thickness)))).sort((a,b)=>a-b).join(' / ')+' mm panels / shelves'}</span></p>}
      {size&&validWall?<Preview design={design} key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
       selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>
       :<p className="dj-reference-error" role="status">Enter valid sizes and shelf heights. Shelves must fit inside each unit without overlapping.</p>}

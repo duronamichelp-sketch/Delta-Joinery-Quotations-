@@ -1,9 +1,10 @@
-import {templates,wallView,shelfMeasurements,shelfAnnotations,shelfMm,unitDimensions,type ReferenceDesign,type View} from './quickDrawings';
+import {templates,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,unitDimensions,type ReferenceDesign,type View} from './quickDrawings';
 
 export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable<ReturnType<typeof unitDimensions>>,showDoors:boolean,transparentWalls=false){
  const {jsPDF}=await import('jspdf');
  const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
  const name=design.name.trim()||'Untitled drawing';
+ const plan=floorPlan(design);
  doc.setFont('helvetica','bold');
  doc.setFontSize(18);
  doc.setTextColor('#16363f');
@@ -11,7 +12,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  doc.setFont('helvetica','normal');
  doc.setFontSize(11);
  doc.text(doc.splitTextToSize(name,267).slice(0,2),14,25);
- doc.text(`${(design.adjacentUnits?.length??0)>0?'Wall run: '+(1+(design.adjacentUnits?.length??0))+' units':templates[design.type].label} | ${[design,...(design.adjacentUnits??[])].reduce((sum,u)=>sum+Number(u.width),0)} mm overall width | ${size.height} mm first unit height`,14,38);
+ doc.text(`${(design.adjacentUnits?.length??0)>0?'Wall run: '+(1+(design.adjacentUnits?.length??0))+' units':templates[design.type].label} | ${plan?shelfMm(plan.width)+' x '+shelfMm(plan.depth):size.width+' x '+size.depth} mm footprint | ${size.height} mm first unit height`,14,38);
  doc.setDrawColor('#88a9ad');
  doc.line(14,42,283,42);
 
@@ -24,7 +25,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
   const y=65+(100-pic.height*scale)/2;
   doc.setFont('helvetica','bold');
   doc.setFontSize(11);
-  doc.text(['Front elevation','Side elevation','Isometric'][index],center,54,{align:'center'});
+  doc.text([plan?.hasCorners?'Unfolded fronts':'Front elevation','Side elevation','Isometric'][index],center,54,{align:'center'});
   for(const face of pic.faces){
    const [start]=face.points;
    const steps=face.points.slice(1).map((point,i)=>[(point[0]-face.points[i][0])*scale,(point[1]-face.points[i][1])*scale]);
@@ -49,6 +50,24 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  }
  doc.setFontSize(9);
  doc.text('Reference drawing · Read the marked dimensions in millimetres.',14,203);
+ if(plan){
+  const pic=wallView(design,'top',false)!;
+  doc.addPage();doc.setTextColor('#16363f');doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('Delta Joinery | Top plan',14,18);
+  doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text('Overall footprint: '+shelfMm(plan.width)+' x '+shelfMm(plan.depth)+' mm',14,29);
+  const ratio=Math.min(175/pic.width,130/pic.height),x=185-pic.width*ratio/2,y=43;
+  for(const face of pic.faces){
+   const [p]=face.points;
+   const steps=face.points.slice(1).map((q,j)=>[(q[0]-face.points[j][0])*ratio,(q[1]-face.points[j][1])*ratio]);
+   doc.setDrawColor('#28474f');doc.setLineWidth(.3);doc.setFillColor(face.fill);
+   doc.lines(steps,x+p[0]*ratio,y+p[1]*ratio,[1,1],'FD',true);
+  }
+  doc.setFontSize(8);
+  plan.items.forEach(item=>{const cx=item.corners.reduce((a,p)=>a+p[0],0)/4-plan.minX,cy=item.corners.reduce((a,p)=>a+p[1],0)/4-plan.minZ;doc.text('U'+(item.index+1),x+cx*ratio,y+cy*ratio,{align:'center'});});
+  doc.setFontSize(10);doc.setFont('helvetica','bold');doc.text('Carcass runs',14,44);
+  doc.setFont('helvetica','normal');doc.setFontSize(9);
+  plan.runs.slice(0,14).forEach((run,i)=>doc.text('Run '+(i+1)+': '+shelfMm(run.length)+' mm',14,54+i*7));
+  doc.setFontSize(8);doc.text('Green edges indicate unit fronts. Corner allowances must be verified on site.',14,190);
+ }
  const units=[design,...(design.adjacentUnits??[])];
  for(let i=0;i<units.length;i++){
   const unit=units[i];

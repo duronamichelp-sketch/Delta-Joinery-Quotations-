@@ -12,12 +12,12 @@ type SavedDrawing = JoineryDrawing & {reference?:ReferenceDesign};
 const manualDrawingEnabled = false;
 const views = { front:'Front', side:'Side', isometric:'Isometric' } as const;
 
-function Preview({design,size,view,showDoors,pieces,tool,selected,onAdd}:{
+function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,selected,onAdd}:{
  design:ReferenceDesign;
- size:UnitDimensions;view:View;showDoors:boolean;pieces:LayoutPiece[];tool:PieceType|null;
+ size:UnitDimensions;view:View;showDoors:boolean;transparentWalls:boolean;pieces:LayoutPiece[];tool:PieceType|null;
  selected:string;onAdd:(piece:LayoutPiece)=>void;
 }){
- const image=wallView(design,view,showDoors)??{...unitView(size,view,showDoors,pieces),wallWidth:size.width,wallHeight:size.height,wallDepth:size.depth};
+ const image=wallView(design,view,showDoors,transparentWalls)??{...unitView(size,view,showDoors,pieces,transparentWalls),wallWidth:size.width,wallHeight:size.height,wallDepth:size.depth};
  const gesture=useRef<{origin:DrawingPoint;pointer:number;clientX:number;clientY:number}|null>(null);
  const [anchor,setAnchor]=useState<DrawingPoint|null>(null);
  const [draft,setDraft]=useState<Omit<LayoutPiece,'id'>|null>(null);
@@ -117,6 +117,7 @@ export default function QuickDrawings(){
  const [saved,setSaved]=useState<Record<string,SavedDrawing>>({});
  const [view,setView]=useState<View>('isometric');
  const [showDoors,setShowDoors]=useState(true);
+ const [transparentWalls,setTransparentWalls]=useState(false);
  const [busy,setBusy]=useState(false);
  const [dirty,setDirty]=useState(false);
  const [notice,setNotice]=useState('');
@@ -193,7 +194,7 @@ export default function QuickDrawings(){
   setBusy(true);
   try{
    const {exportQuickDrawing}=await import('../../../lib/quickDrawingPdf');
-   await exportQuickDrawing(design,size,showDoors);
+   await exportQuickDrawing(design,size,showDoors,transparentWalls);
   }catch{setNotice('Could not download the PDF. Please try again.');}
   finally{setBusy(false);}
  }
@@ -269,6 +270,7 @@ export default function QuickDrawings(){
         onClick={()=>changeLayout(true)}>{design.custom?'Return to drawing':'Draw your own'}</button>}
        {Object.entries(views).map(([key,title])=><button type="button" key={key} aria-pressed={key===view} onClick={()=>setView(key as View)}>{title}</button>)}
       </div>
+      <label className="dj-reference-check"><input type="checkbox" style={{accentColor:'#327557'}} checked={transparentWalls} onChange={event=>setTransparentWalls(event.target.checked)}/> Transparent walls</label>
       {hasDoors&&<label className="dj-reference-check"><input type="checkbox" checked={showDoors} onChange={event=>setShowDoors(event.target.checked)}/> Show doors</label>}
      </div>
      {manualDrawingEnabled&&design.custom&&<div className="dj-reference-custom">
@@ -282,7 +284,7 @@ export default function QuickDrawings(){
       </div>
      </div>}
      {view==='front'&&<p style={{fontSize:12}}>Shelf dimensions: ↑ height from base to centre; vertical dimension lines show centre-to-centre spacing. All measurements in mm.</p>}
-     {size&&validWall?<Preview design={design} key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
+     {size&&validWall?<Preview design={design} key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
       selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>
       :<p className="dj-reference-error" role="status">Enter valid sizes and shelf heights. Shelves must fit inside each unit without overlapping.</p>}
      {invalidPiece&&<p role="status">A component is outside the unit. Adjust its position or size before saving or downloading.</p>}

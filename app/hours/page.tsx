@@ -114,6 +114,61 @@ export default function HoursPage(){
    pdf.setTextColor(255,255,255);pdf.setFont('helvetica','bold');pdf.setFontSize(12);
    pdf.text('WEEKLY TOTAL',left+5,y+12);pdf.text(weekly.toFixed(2)+' hrs',right-5,y+12,{align:'right'});
    pdf.setTextColor(113,129,116);pdf.setFontSize(8);pdf.text('Delta Joinery  |  Week of '+week,left,281);
+   const snapshot=Date.now();
+   const hasTasks=entries.some(e=>(e.tasks??[]).some(t=>t.startedAt));
+   if(hasTasks){
+    const timeLabel=(stamp:number)=>new Date(stamp).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Europe/Dublin'});
+    const durationLabel=(seconds:number)=>Math.floor(seconds/3600)+'h '+String(Math.floor(seconds/60)%60).padStart(2,'0')+'m '+String(seconds%60).padStart(2,'0')+'s';
+    const newTaskPage=()=>{
+     pdf.addPage();
+     pdf.setFillColor(12,70,42);pdf.rect(0,0,210,29,'F');
+     pdf.setTextColor(255,255,255);pdf.setFont('helvetica','bold');pdf.setFontSize(17);pdf.text('DELTA JOINERY',left,13);
+     pdf.setFontSize(10);pdf.text('DAILY TASK BREAKDOWN',left,22);
+     pdf.setFont('helvetica','normal');pdf.setFontSize(9);pdf.setTextColor(70,90,77);pdf.text('Week of '+week,left,37);
+     y=45;
+    };
+    newTaskPage();
+    entries.forEach((e,i)=>{
+     if(e.notWorked||!(e.start||e.finish||(e.tasks??[]).some(t=>t.startedAt)))return;
+     const tasks=(e.tasks??[]).filter(t=>t.startedAt);
+     const heading=()=>{
+      pdf.setFillColor(232,242,235);pdf.rect(left,y,right-left,15,'F');
+      pdf.setFont('helvetica','bold');pdf.setFontSize(10);pdf.setTextColor(18,70,44);
+      pdf.text(weekdays[i]+'  |  '+offset(monday,i).toLocaleDateString('en-IE',{day:'numeric',month:'short',year:'numeric'}),left+3,y+6);
+      pdf.setFont('helvetica','normal');pdf.setFontSize(9);
+      pdf.text('Shift: '+(e.start||'-')+' to '+(e.finish||'Not finished'),left+3,y+12);
+      pdf.text(daily[i].toFixed(2)+' hrs',right-3,y+12,{align:'right'});y+=20;
+     };
+     if(y+37>273)newTaskPage();
+     heading();
+     if(!tasks.length){pdf.setFontSize(9);pdf.setTextColor(95,115,100);pdf.text('No individual tasks recorded.',left+3,y+4);y+=12;return;}
+     for(const task of tasks){
+      pdf.setFont('helvetica','normal');pdf.setFontSize(9);
+      const lines=pdf.splitTextToSize(task.title.trim()||'Unnamed task',85) as string[];
+      const timing=timeLabel(task.startedAt!)+(task.stoppedAt?' - '+timeLabel(task.stoppedAt):' - Running');
+      let first=true;
+      for(let pos=0;pos<lines.length;){
+       if(y+10>273){newTaskPage();heading();}
+       const count=Math.max(1,Math.floor((273-y-5)/4.5));
+       const chunk=lines.slice(pos,pos+count);
+       pdf.setFont('helvetica','normal');pdf.setFontSize(9);pdf.setTextColor(31,54,41);
+       pdf.text(chunk,left+3,y+4);
+       if(first){pdf.text(timing,109,y+4);pdf.setFont('helvetica','bold');pdf.text(durationLabel(duration(task,snapshot)),right-3,y+4,{align:'right'});}
+       y+=Math.max(9,chunk.length*4.5+4);pos+=chunk.length;first=false;
+       pdf.setDrawColor(224,233,226);pdf.line(left,y,right,y);
+      }
+     }
+     if(y+17>273){newTaskPage();heading();}
+     const tracked=tasks.reduce((sum,t)=>sum+duration(t,snapshot),0);
+     pdf.setFont('helvetica','bold');pdf.setFontSize(9);pdf.setTextColor(18,70,44);
+     pdf.text('Total task time',left+3,y+6);pdf.text(durationLabel(tracked),right-3,y+6,{align:'right'});y+=11;
+     const difference=Math.round(daily[i]*3600)-tracked;
+     pdf.setFont('helvetica','normal');pdf.setTextColor(85,105,94);
+     pdf.text((difference>=0?'Unallocated shift time: ':'Task time exceeds shift by: ')+durationLabel(Math.abs(difference)),left+3,y+3);y+=12;
+    });
+    const pages=pdf.getNumberOfPages();
+    for(let page=2;page<=pages;page++){pdf.setPage(page);pdf.setFont('helvetica','normal');pdf.setFontSize(8);pdf.setTextColor(113,129,116);pdf.text('Delta Joinery  |  '+week,left,286);pdf.text(page+' / '+pages,right,286,{align:'right'});}
+   }
    pdf.save('Delta-Joinery-Timesheet-'+week+'.pdf');
   }catch(error){console.error(error);setMessage('PDF export failed. Please try again.')}
  }

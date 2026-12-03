@@ -49,7 +49,9 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  }
  doc.setFontSize(9);
  doc.text('Reference drawing · Read the marked dimensions in millimetres.',14,203);
- for(const [i,unit] of [design,...(design.adjacentUnits??[])].entries()){
+ const units=[design,...(design.adjacentUnits??[])];
+ for(let i=0;i<units.length;i++){
+  const unit=units[i];
   if(i===0&&!unit.shelfHeights?.some(Boolean)&&!design.adjacentUnits?.length)continue;
   doc.addPage();doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('Unit '+(i+1)+' - dimensions and shelf positions',14,18);
   doc.setFont('helvetica','normal');doc.setFontSize(11);doc.text(unit.width+' x '+unit.height+' x '+unit.depth+' mm | '+unit.thickness+' mm panels',14,30);

@@ -241,25 +241,27 @@ export default function QuickDrawings(){
       </select></label>}
      </div>
      {!active.custom&&Number.isInteger(Number(active.shelves))&&Number(active.shelves)>0&&Number(active.shelves)<=20&&<div>
-      <h3>Shelf centre heights (mm)</h3><p>Measured from the outside bottom of the unit to the centre of each shelf. Shelf 1 is the lowest. Clear a field for automatic spacing.</p>
+      <h3>Shelf positions (mm)</h3><p>Change a clear spacing or centre height to lock that shelf. The remaining unlocked shelves automatically redistribute between fixed positions. Clear an input to unlock, or reset all positions.</p>
       <div className="dj-reference-dimensions">{Array.from({length:Number(active.shelves)},(_,i)=>{
-       const count=Number(active.shelves),slot=count-1-i,t=Number(active.thickness),h=Number(active.height);
-       const gap=(h-(2+count)*t)/(count+1);
-       const auto=t+gap*(i+1)+t*i+t/2;
+       const count=Number(active.shelves),slot=count-1-i,t=Number(active.thickness);
        const stored=active.shelfHeights?.[slot]??'';
-       const actual=shelfMeasurements(active)[i];
-       return <label key={i}>Shelf {i+1} {stored?'':'· Auto'}
-        <input type="number" inputMode="decimal" min="0" step="any" key={slot+':'+stored+':'+t+':'+h+':'+count}
-         defaultValue={stored?shelfMm(Number(stored)-t/2):shelfMm(auto)}
-         onFocus={event=>event.currentTarget.select()}
-         onBlur={event=>{const value=event.currentTarget.value;const centre=Number(value);
-          if(value&&(!Number.isFinite(centre)||centre<0))return;
-          if(value&&!stored&&Math.abs(centre-auto)<.011)return;
-          if(value&&stored&&Math.abs(centre-(Number(stored)-t/2))<.011)return;
-          editActive(unit=>({...unit,shelfHeights:Array.from({length:Number(unit.shelves)},(_,j)=>j===slot?(value?String(centre+Number(unit.thickness)/2):''):unit.shelfHeights?.[j]??'')}));
-         }} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/>
-        {actual&&<small style={{display:'block',fontSize:12,marginTop:4}}>From {i===0?'base':'shelf '+i}: {shelfMm(actual.spacing)} mm · {active.thickness} mm thick</small>}
-       </label>;
+       const rows=shelfMeasurements(active),actual=rows[i];
+       const previous=i?rows[i-1]?.centre:0;
+       const commit=(value:string,spacing:boolean)=>{
+        if(value&&!Number.isFinite(Number(value)))return;
+        if(value&&spacing&&(Number(value)<0||previous===undefined))return;
+        const centre=spacing?previous!+Number(value)+(i?t:1.5*t):Number(value);
+        if(value&&(!Number.isFinite(centre)||centre<0))return;
+        if(value&&actual&&Math.abs(centre-actual.centre)<.011)return;
+        editActive(unit=>({...unit,shelfHeights:Array.from({length:Number(unit.shelves)},(_,j)=>j===slot?(value?String(centre+Number(unit.thickness)/2):''):unit.shelfHeights?.[j]??'')}));
+       };
+       return <div key={i} className="dj-reference-shelf-row">
+        <strong>Shelf {i+1} · {stored?'Locked':'Auto'}</strong>
+        <label>Clear gap below<input type="number" inputMode="decimal" min="0" step="any" key={'gap:'+slot+':'+stored+':'+actual?.clearGap} defaultValue={actual?shelfMm(actual.clearGap):''} onFocus={event=>event.currentTarget.select()} onBlur={event=>commit(event.target.value,true)} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>
+        <label>Centre from base<input type="number" inputMode="decimal" min="0" step="any" key={'centre:'+slot+':'+stored+':'+actual?.centre} defaultValue={actual?shelfMm(actual.centre):stored?shelfMm(Number(stored)-t/2):''} onFocus={event=>event.currentTarget.select()} onBlur={event=>commit(event.target.value,false)} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>
+        {actual&&<small>Centre spacing: {shelfMm(actual.spacing)} mm · {active.thickness} mm thick</small>}
+        {stored&&<button type="button" onClick={()=>editActive(unit=>({...unit,shelfHeights:Array.from({length:count},(_,j)=>j===slot?'':unit.shelfHeights?.[j]??'')}))}>Unlock shelf</button>}
+       </div>;
       })}</div><button type="button" onClick={()=>editActive(unit=>({...unit,shelfHeights:undefined}))}>Reset equal spacing</button></div>}
      <label>Job notes<textarea value={design.notes} maxLength={360} rows={3} onChange={event=>change('notes',event.target.value)}/></label>
      <label>Saved drawings<select value={saved[design.id]?.reference?design.id:''} onChange={event=>{

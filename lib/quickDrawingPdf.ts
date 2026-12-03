@@ -76,13 +76,62 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
    }
   }
   doc.setTextColor('#16363f');doc.setFontSize(9);doc.setFont('helvetica','bold');
-  doc.text('Shelf',14,42);doc.text('Centre from base',40,42);doc.text('From previous centre / base',82,42);
+  doc.text('Shelf',14,42);doc.text('Centre from base',35,42);doc.text('Spacing',78,42);doc.text('Thickness',112,42);
   doc.setFont('helvetica','normal');
   rows.forEach((row,n)=>{
    const y=49+n*6.5;
-   doc.text(String(n+1),14,y);doc.text(shelfMm(row.centre)+' mm',40,y);doc.text(shelfMm(row.spacing)+' mm',82,y);
+   doc.text(String(n+1),14,y);doc.text(shelfMm(row.centre)+' mm',40,y);doc.text(shelfMm(row.spacing)+' mm',78,y);doc.text(unit.thickness+' mm',112,y);
   });
   doc.setFontSize(8);doc.text('All heights measured from outside bottom to shelf centre.',14,190);
  }
+ const totals:Record<string,number>={};
+ const schedules=units.map((unit,i)=>{
+  const u=unitDimensions(unit)!;
+  const rows:{label:string;qty:number;size:string;note:string}[]=[];
+  const add=(label:string,qty:number,w:number,h:number,note:string)=>{if(qty>0){rows.push({label,qty,size:shelfMm(w)+' x '+shelfMm(h)+' x '+shelfMm(u.thickness),note});totals[label]=(totals[label]??0)+qty;}};
+  add('Side panels / gables',2,u.height,u.depth,'Full height');
+  add('Top panel',1,u.width-2*u.thickness,u.depth,'Between gables');
+  add('Bottom panel',1,u.width-2*u.thickness,u.depth,'Between gables');
+  add('Shelves',u.shelves,u.width-2*u.thickness,u.depth,'Fixing type not specified');
+  add('Doors',u.doors,u.width/u.doors-4,u.height-4,'Nominal drawn overlay size');
+  if(unit.custom)for(const p of unit.pieces??[]){
+   if(p.type==='shelf')add('Custom shelf',1,p.width,u.depth,'Fixing type not specified');
+   else if(p.type==='divider')add('Divider',1,p.height,u.depth,'Reference size');
+   else add(p.type==='door'?'Custom door':'Drawer front',1,p.width,p.height,'Reference size');
+  }
+  return {i,u,rows};
+ });
+ const pageHeading=(title:string,subtitle:string)=>{
+  doc.addPage();doc.setFillColor('#123d30');doc.rect(0,0,297,30,'F');
+  doc.setTextColor('#ffffff');doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('DELTA JOINERY',14,13);
+  doc.setFontSize(10);doc.text(title,283,20,{align:'right'});
+  doc.setTextColor('#183f32');doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text(subtitle,14,39);
+ };
+ for(const schedule of schedules){
+  const {i,u,rows}=schedule;
+  const heading=()=>{pageHeading('COMPONENT SCHEDULE','Unit '+(i+1)+' | '+u.width+' x '+u.height+' x '+u.depth+' mm');
+   doc.setFillColor('#e5eee8');doc.rect(14,47,269,10,'F');
+   doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text('Component',18,54);doc.text('Qty',99,54);doc.text('Size (mm)',120,54);doc.text('Construction notes',207,54);};
+  heading();let y=57;
+  rows.forEach((row,n)=>{
+   if(y+10>185){heading();y=57;}
+   if(n%2===0){doc.setFillColor('#f2f6f3');doc.rect(14,y,269,10,'F');}
+   doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor('#183f32');
+   doc.text(row.label,18,y+7);doc.text(String(row.qty),99,y+7);doc.text(row.size,120,y+7);doc.setFontSize(9);doc.text(row.note,207,y+7);y+=10;
+  });
+  doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text('Total listed components: '+rows.reduce((sum,r)=>sum+r.qty,0),18,y+8);
+  doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text('Reference dimensions only. Verify machining allowances, back construction, door clearances and hardware before cutting.',14,195);
+ }
+ pageHeading('WALL RUN TOTALS',units.length+' unit(s) | All listed components');
+ let totalY=48;
+ Object.keys(totals).forEach((label,i)=>{
+  if(totalY+9>185){pageHeading('WALL RUN TOTALS','Continued');totalY=48;}
+  if(i%2===0){doc.setFillColor('#f2f6f3');doc.rect(14,totalY,269,9,'F');}
+  doc.setFont('helvetica','normal');doc.setFontSize(11);doc.setTextColor('#183f32');doc.text(label,18,totalY+6);doc.text(String(totals[label]),278,totalY+6,{align:'right'});totalY+=9;
+ });
+ doc.setFont('helvetica','bold');doc.text('Grand total: '+Object.values(totals).reduce((a,b)=>a+b,0),18,totalY+9);
+ doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text('Back panels and hardware are not counted unless explicitly modelled. Shelf fixing type is not inferred.',14,195);
+ const pageCount=doc.getNumberOfPages();
+ for(let p=1;p<=pageCount;p++){doc.setPage(p);doc.setTextColor('#52685d');doc.setFontSize(8);doc.setFont('helvetica','normal');doc.text('Delta Joinery | Reference drawing',14,207);doc.text(p+' / '+pageCount,283,207,{align:'right'});}
  doc.save((name.replace(/[^\w-]+/g,'-').replace(/^-+|-+$/g,'')||'quick-drawing')+'.pdf');
 }

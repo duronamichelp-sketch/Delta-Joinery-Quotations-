@@ -1,6 +1,6 @@
 import {templates,wallView,shelfMeasurements,shelfAnnotations,shelfMm,unitDimensions,type ReferenceDesign,type View} from './quickDrawings';
 
-export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable<ReturnType<typeof unitDimensions>>,showDoors:boolean){
+export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable<ReturnType<typeof unitDimensions>>,showDoors:boolean,transparentWalls=false){
  const {jsPDF}=await import('jspdf');
  const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
  const name=design.name.trim()||'Untitled drawing';
@@ -16,7 +16,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  doc.line(14,42,283,42);
 
  const views:View[]=['front','side','isometric'];
- const pictures=views.map(view=>wallView(design,view,showDoors)!);
+ const pictures=views.map(view=>wallView(design,view,showDoors,transparentWalls)!);
  const scale=Math.min(70/Math.max(...pictures.map(pic=>pic.width)),100/Math.max(...pictures.map(pic=>pic.height)));
  pictures.forEach((pic,index)=>{
   const center=54+index*94;

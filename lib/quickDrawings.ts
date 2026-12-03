@@ -151,9 +151,9 @@ export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pi
     }
     if (showDoors && doors > 0) {
       for (let i=0;i<doors;i++) {
-        const left=w*i/doors+2, right=w*(i+1)/doors-2;
-        if (right<=left || h<=4) continue;
-        front(left,2,right,h-2,'#d7e5df');
+        const left=w*i/doors+2.5, right=w*(i+1)/doors-2.5;
+        if (right<=left || h<=5) continue;
+        front(left,2.5,right,h-2.5,'#d7e5df');
         const handleX=doors===2 && i===1 ? left+(right-left)*0.13 : right-(right-left)*0.13;
         const handleWidth=Math.min(9,(right-left)*0.08);
         front(handleX-handleWidth,h*0.43,handleX+handleWidth,h*0.57,'#46615c');
@@ -231,7 +231,7 @@ function cornerIsometric(plan:NonNullable<ReturnType<typeof floorPlan>>,showDoor
   box(t,0,0,w-2*t,t,d,'#c7dde1');box(t,h-t,0,w-2*t,t,d,'#c7dde1');
   s.shelfLevels.forEach(y=>box(t,y,0,w-2*t,t,sd,'#d8e6e8'));
   if(unit.custom)for(const p of unit.pieces??[]){if(pieceFits(p,s)&&(p.type!=='door'||showDoors))box(p.x,p.y,p.type==='door'?-t:0,p.width,p.height,p.type==='door'||p.type==='drawer'?t:sd,'#d7e5df');}
-  if(showDoors&&s.doors)for(let n=0;n<s.doors;n++)box(w*n/s.doors+2,2,-t,w/s.doors-4,h-4,t,'#d7e5df');
+  if(showDoors&&s.doors)for(let n=0;n<s.doors;n++)box(w*n/s.doors+2.5,2.5,-t,w/s.doors-5,h-5,t,'#d7e5df');
  }
  surfaces.sort((a,b)=>a.order-b.order);
  const faces:Face[]=surfaces.map(s=>({fill:s.fill,points:s.points.map(([x,y,z]):Point=>[(x+z)*diagonal,y+(x-z)/2])}));

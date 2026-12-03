@@ -76,7 +76,7 @@ export function pieceFits(piece:Omit<LayoutPiece,'id'>,size:UnitDimensions){
     && piece.x+piece.width<=size.width-t+1e-8 && piece.y+piece.height<=size.height-t+1e-8;
 }
 
-export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pieces:LayoutPiece[] = []) {
+export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pieces:LayoutPiece[] = [], transparentWalls = false) {
   const {width:w, height:h, depth:d, thickness:t, shelves, doors} = size;
   const diagonal = Math.sqrt(3) / 2;
   const project = (x:number,y:number,z:number): Point => view === 'isometric'
@@ -90,9 +90,9 @@ export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pi
 
   if (view === 'side') {
     face('#e8f0f0', [[0,0,0],[0,0,d],[0,h,d],[0,h,0]]);
-    for (const y of levels) face('none', [[0,y,0],[0,y,d],[0,y+t,d],[0,y+t,0]], true);
+    if(transparentWalls)for (const y of levels) face('none', [[0,y,0],[0,y,d],[0,y+t,d],[0,y+t,0]], true);
     for(const piece of pieces){
-      if(!pieceFits(piece,size)||piece.type==='door'&&!showDoors)continue;
+      if(!transparentWalls||!pieceFits(piece,size)||piece.type==='door'&&!showDoors)continue;
       const {y,height}=piece;
       const end=piece.type==='door'?t:d;
       face('none', [[0,y,0],[0,y,end],[0,y+height,end],[0,y+height,0]],true);
@@ -125,6 +125,12 @@ export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pi
       if(type==='drawer')front(x+width*.38,y+height*.43,x+width*.62,y+height*.57,'#46615c');
       if(type==='door')front(x+width*.84,y+height*.42,x+width*.89,y+height*.58,'#46615c');
     }
+    // The visible gable must cover shelf geometry behind it in solid mode.
+    if(view==='isometric'&&!transparentWalls){
+      face('#c2d7db', [[w,0,0],[w,0,d],[w,h,d],[w,h,0]]);
+      face('#c2d7db', [[w-t,0,0],[w,0,0],[w,0,d],[w-t,0,d]]);
+      front(w-t,0,w,h,'#bdd4da');
+    }
     if (showDoors && doors > 0) {
       for (let i=0;i<doors;i++) {
         const left=w*i/doors+2, right=w*(i+1)/doors-2;
@@ -141,7 +147,7 @@ export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pi
     height: view==='isometric'?h+(w+d)/2:h };
 }
 
-export function wallView(design:ReferenceDesign,view:View,showDoors:boolean){
+export function wallView(design:ReferenceDesign,view:View,showDoors:boolean,transparentWalls=false){
  const units=[design,...(design.adjacentUnits??[])];
  const sizes=units.map(unitDimensions);
  if(sizes.some(size=>!size))return null;
@@ -157,7 +163,7 @@ export function wallView(design:ReferenceDesign,view:View,showDoors:boolean){
  if(view==='side')order.splice(0,order.length,valid.length-1);
  for(const i of order){
   const size=valid[i],x=positions[i],unit=units[i];
-  const image=unitView(size,view,showDoors,unit.custom?unit.pieces:undefined);
+  const image=unitView(size,view,showDoors,unit.custom?unit.pieces:undefined,transparentWalls);
   const dx=view==='isometric'?x*diagonal:view==='front'?x:0;
   const dy=height-size.height+(view==='isometric'?(x+depth-size.depth)/2:0);
   faces.push(...image.faces.map(face=>({...face,points:face.points.map(([px,py]):Point=>[px+dx,py+dy])})));

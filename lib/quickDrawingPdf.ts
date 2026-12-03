@@ -73,7 +73,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
   add('Bottom panel',1,u.width-2*u.thickness,u.depth,'Between gables');
   add('Inset back',1,u.height-2*u.thickness,u.width-2*u.thickness,'Inside all four panels',u.backThickness);
   add('Fixed shelves',u.shelves,u.width-2*u.thickness,u.shelfDepth,'To front face of back');
-  add('Doors',u.doors,u.width/u.doors-4,u.height-4,'Nominal drawn overlay size');
+  add('Doors',u.doors,u.width/u.doors-5,u.height-5,'5 mm clearance per dimension');
   if(unit.custom)for(const p of unit.pieces??[]){
    if(p.type==='shelf')add('Fixed shelves',1,p.width,u.shelfDepth,'Custom shelf allowance');
    else if(p.type==='divider')add('Divider',1,p.height,u.shelfDepth,'Reference size');

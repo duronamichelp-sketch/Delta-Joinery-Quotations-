@@ -179,6 +179,36 @@
     accent-color: #76c5e9;
   }
 
+  .dj-cut-edging summary {
+    min-height: 44px;
+    padding: 11px 8px;
+    border: 1px solid #5b778a;
+    border-radius: 8px;
+    background: #102b3b;
+    color: #eef6fc;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .dj-cut-edging summary:focus-visible {
+    outline: 2px solid #a6e2fc;
+    outline-offset: 2px;
+  }
+
+  .dj-cut-edge-options {
+    display: grid;
+    margin-top: 4px;
+    padding: 0 6px;
+  }
+
+  .dj-cut-edge-options label {
+    white-space: nowrap;
+  }
+
+  .dj-cut-edge-options label span {
+    color: #c2d5e0;
+  }
+
   .dj-cut-field-label {
     display: none;
   }
@@ -284,8 +314,13 @@
   }
 
   .dj-cut-parts td:first-child,
-  .dj-cut-parts .dj-cut-grain-field {
+  .dj-cut-parts .dj-cut-grain-field,
+  .dj-cut-parts .dj-cut-edging-field {
     grid-column: 1 / -1;
+  }
+
+  .dj-cut-edge-options {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 123px), 1fr));
   }
 
   .dj-cut-field-label {

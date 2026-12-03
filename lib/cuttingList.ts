@@ -1,4 +1,6 @@
-export type Part={id:string;name:string;length:string;width:string;qty:string;grain:boolean;grainAxis?:'width';rotate:boolean;edging?:boolean};
+export const partEdges = ['top', 'right', 'bottom', 'left'] as const;
+export type PartEdge = typeof partEdges[number];
+export type Part={id:string;name:string;length:string;width:string;qty:string;grain:boolean;grainAxis?:'width';rotate:boolean;edging?:boolean;edgingSides?:PartEdge[]};
 export const startCorners={
  'top-left':'Top left',
  'top-right':'Top right',
@@ -8,8 +10,12 @@ export const startCorners={
 export type StartCorner=keyof typeof startCorners;
 export type Settings={project:string;material:string;length:string;width:string;kerf:string;trim:string;grainEnabled?:boolean;startCorner?:StartCorner};
 export type Position={x:number;y:number};
-export type PlacementEdit=Position&{turned?:boolean};
-export type Placement=Position&{id:string;name:string;w:number;h:number;sheet:number;grain:boolean};
+export type PlacementEdit=Position&{turned?:boolean;quarterTurns?:number};
+export type Placement=Position&{id:string;name:string;w:number;h:number;sheet:number;grain:boolean;quarterTurns:number;edgingSides:PartEdge[]};
+export function edgesOnSheet(piece:Placement):PartEdge[]{
+ return piece.edgingSides.map(edge=>partEdges[(partEdges.indexOf(edge)+piece.quarterTurns)%4]);
+}
+
 const T=20; // 0.05 mm exact integer ticks
 export const ticks=(x:string)=>Math.round(Number(x)*T);
 export const fmt=(x:number)=>(x/T).toFixed(2);
@@ -17,7 +23,7 @@ export function optimize(settings:Settings,parts:Part[]){
  const L=ticks(settings.length),W=ticks(settings.width),K=ticks(settings.kerf),trim=ticks(settings.trim);
  if(!Number.isSafeInteger(L)||!Number.isSafeInteger(W)||!Number.isSafeInteger(K)||!Number.isSafeInteger(trim)||L<=0||W<=0||K<0||trim<0||trim*2>=Math.min(L,W))return {sheets:[] as Placement[][],missing:['Invalid sheet dimensions, blade kerf or edge trim'],usableL:0,usableW:0};
  const usableL=L-2*trim,usableW=W-2*trim;
- const expanded:{id:string;name:string;w:number;h:number;rotate:boolean;grain:boolean}[]=[];const missing:string[]=[];
+ const expanded:(Omit<Placement,'x'|'y'|'sheet'>&{rotate:boolean})[]=[];const missing:string[]=[];
  for(const p of parts){
   const length=ticks(p.length),width=ticks(p.width),quantity=Number(p.qty);
   if(!(length>0&&width>0&&Number.isSafeInteger(length)&&Number.isSafeInteger(width)&&Number.isInteger(quantity)&&quantity>0&&quantity<=1000)){
@@ -28,19 +34,21 @@ export function optimize(settings:Settings,parts:Part[]){
   const grain=settings.grainEnabled!==false&&p.grain;
   const acrossPartLength=grain&&p.grainAxis==='width';
   const w=acrossPartLength?width:length,h=acrossPartLength?length:width;
-  for(let i=0;i<quantity;i++)expanded.push({id:p.id+':'+i,name:p.name||'Unnamed',w,h,rotate:p.rotate&&!grain,grain});
+  const edgingSides=partEdges.filter(edge=>p.edgingSides?.includes(edge));
+  for(let i=0;i<quantity;i++)expanded.push({id:p.id+':'+i,name:p.name||'Unnamed',w,h,rotate:p.rotate&&!grain,grain,quarterTurns:acrossPartLength?1:0,edgingSides});
  }
  expanded.sort((a,b)=>Math.max(b.w,b.h)-Math.max(a.w,a.h)||b.w*b.h-a.w*a.h);
  type Shelf={y:number;height:number;nextX:number;items:Placement[]};
  const pages:{shelves:Shelf[];nextY:number}[]=[];
- for(const p of expanded){
+ for(const {rotate,...p} of expanded){
   let found=false;
   for(let z=0;z<=pages.length;z++){if(z===pages.length)pages.push({shelves:[],nextY:0});const page=pages[z];
-   const rotations:[number,number][]=[[p.w,p.h]];if(p.rotate&&p.w!==p.h)rotations.push([p.h,p.w]);
-   for(const [w,h] of rotations){
+   const rotations=[[p.w,p.h,p.quarterTurns]];if(rotate&&p.w!==p.h)rotations.push([p.h,p.w,p.quarterTurns+1]);
+   for(const [w,h,quarterTurns] of rotations){
+    const placement={...p,w,h,quarterTurns,sheet:z};
     const shelf=page.shelves.find(s=>h<=s.height&&s.nextX+(s.nextX?K:0)+w<=usableL);
-    if(shelf){const x=shelf.nextX+(shelf.nextX?K:0);shelf.items.push({id:p.id,name:p.name,x,y:shelf.y,w,h,sheet:z,grain:p.grain});shelf.nextX=x+w;found=true;break}
-    if(w<=usableL&&page.nextY+(page.shelves.length?K:0)+h<=usableW){const y=page.nextY+(page.shelves.length?K:0);page.shelves.push({y,height:h,nextX:w,items:[{id:p.id,name:p.name,x:0,y,w,h,sheet:z,grain:p.grain}]});page.nextY=y+h;found=true;break}
+    if(shelf){const x=shelf.nextX+(shelf.nextX?K:0);shelf.items.push({...placement,x,y:shelf.y});shelf.nextX=x+w;found=true;break}
+    if(w<=usableL&&page.nextY+(page.shelves.length?K:0)+h<=usableW){const y=page.nextY+(page.shelves.length?K:0);page.shelves.push({y,height:h,nextX:w,items:[{...placement,x:0,y}]});page.nextY=y+h;found=true;break}
    }
    if(found)break;
    if(z===pages.length-1&&page.shelves.length===0){pages.pop();missing.push(p.name+' ('+fmt(p.w)+' × '+fmt(p.h)+' mm): too large for usable sheet');break}
@@ -98,9 +106,13 @@ export function positionFromCorner(piece:Pick<Placement,'x'|'y'|'w'|'h'>,bounds:
  };
 }
 
+export function canTurnPlacement(piece:Placement){
+ return !piece.grain&&(piece.w!==piece.h||piece.edgingSides.length>0);
+}
+
 export function turnPlacement(piece:Placement,sheet:Placement[],bounds:SheetBounds):Placement|null{
- if(piece.grain||piece.w===piece.h)return null;
- const turned={...piece,w:piece.h,h:piece.w};
+ if(!canTurnPlacement(piece))return null;
+ const turned={...piece,w:piece.h,h:piece.w,quarterTurns:(piece.quarterTurns+1)%4};
  const maxX=bounds.usableL-turned.w,maxY=bounds.usableW-turned.h;
  if(maxX<0||maxY<0)return null;
  const centerX=Math.round(piece.x+(piece.w-turned.w)/2);
@@ -120,8 +132,10 @@ export function restorePositions(sheet:Placement[],positions:Record<string,Place
  const updated=sheet.map(piece=>{
   const edit=positions[piece.id];
   if(!edit)return piece;
-  const turned=edit.turned&&!piece.grain;
-  return {...piece,x:edit.x,y:edit.y,w:turned?piece.h:piece.w,h:turned?piece.w:piece.h};
+  const savedTurns=edit.quarterTurns??(edit.turned?1:0);
+  const turns=piece.grain||!Number.isInteger(savedTurns)||savedTurns<0||savedTurns>3?0:savedTurns;
+  const swap=turns%2===1;
+  return {...piece,x:edit.x,y:edit.y,w:swap?piece.h:piece.w,h:swap?piece.w:piece.h,quarterTurns:(piece.quarterTurns+turns)%4};
  });
  const movedIds=new Set(moved.map(piece=>piece.id));
  return updated.every(piece=>!movedIds.has(piece.id)||fitsAt(piece,piece,updated,bounds))?updated:sheet;

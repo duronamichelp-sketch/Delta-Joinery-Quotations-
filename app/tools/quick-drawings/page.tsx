@@ -216,7 +216,24 @@ export default function QuickDrawings(){
    </header>
    <div className="dj-reference-grid">
     <fieldset className="dj-reference-card dj-reference-controls" disabled={busy}>
-     <div className="dj-reference-add"><h3>Add unit</h3><div className="dj-reference-actions">{(['straight','left','right'] as Turn[]).map(turn=><button type="button" key={turn} onClick={()=>{const unit=fromTemplate(active.type);setDesign(current=>({...current,adjacentUnits:[...(current.adjacentUnits??[]),{...unit,width:active.width,height:active.height,depth:active.depth,thickness:active.thickness,shelves:active.shelves,doors:active.doors,shelfHeights:active.shelfHeights?[...active.shelfHeights]:undefined,turn,cornerClearance:'50',id:crypto.randomUUID()}]}));setActiveUnit(units.length);setDirty(true);if(turn!=='straight')setView('top');}}>{turn==='straight'?'+ Straight':turn==='left'?'↰ 90° left':'↱ 90° right'}</button>)}{activeUnit>0&&<button type="button" onClick={()=>{setDesign(current=>({...current,adjacentUnits:(current.adjacentUnits??[]).filter((_,i)=>i!==activeUnit-1)}));setActiveUnit(0);setDirty(true);}}>Remove unit</button>}</div></div>
+     <div className="dj-reference-add"><h3>Add unit</h3><div className="dj-reference-actions">{(['straight','left','right'] as Turn[]).map(turn=><button type="button" key={turn} onClick={()=>{const unit=fromTemplate(active.type);setDesign(current=>({...current,adjacentUnits:[...(current.adjacentUnits??[]),{...unit,width:active.width,height:active.height,depth:active.depth,thickness:active.thickness,shelves:active.shelves,doors:active.doors,shelfHeights:active.shelfHeights?[...active.shelfHeights]:undefined,turn,cornerClearance:'50',id:crypto.randomUUID()}]}));setActiveUnit(units.length);setDirty(true);if(turn!=='straight')setView('top');}}>{turn==='straight'?'+ Straight':turn==='left'?'↰ 90° left':'↱ 90° right'}</button>)}</div></div>
+     <div className="dj-reference-unit-list" style={{display:'grid',gap:6}}>
+      {units.map((unit,i)=><div key={unit.id||i} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',alignItems:'center',gap:8}}>
+       <button type="button" aria-pressed={i===activeUnit} onClick={()=>setActiveUnit(i)} style={{textAlign:'left'}}>Unit {i+1} · {unit.width} mm</button>
+       <button type="button" disabled={units.length===1} aria-label={'Remove unit '+(i+1)} onClick={()=>{
+        setDesign(current=>{
+         const all=[current,...(current.adjacentUnits??[])];
+         if(all.length<2)return current;
+         const remaining=all.filter((_,index)=>index!==i);
+         const first=remaining[0];
+         return {...first,id:current.id,name:current.name,notes:current.notes,turn:undefined,cornerClearance:undefined,adjacentUnits:remaining.slice(1).map(unit=>({...unit,adjacentUnits:undefined}))};
+        });
+        setActiveUnit(index=>Math.max(0,Math.min(index>i?index-1:index,units.length-2)));
+        setDirty(true);
+       }}>Remove</button>
+      </div>)}
+      {units.length===1&&<small>Keep at least one unit in the drawing.</small>}
+     </div>
      <label>Unit to edit<select value={activeUnit} onChange={event=>setActiveUnit(Number(event.target.value))}>{units.map((unit,i)=><option key={i} value={i}>Unit {i+1} - {unit.width} mm</option>)}</select></label>
      {activeUnit>0&&<><label>Direction from previous unit<select value={active.turn??'straight'} onChange={event=>editActive(unit=>({...unit,turn:event.target.value as Turn}))}><option value="straight">Straight</option><option value="left">90° left</option><option value="right">90° right</option></select></label>{active.turn&&active.turn!=='straight'&&<label>Corner clearance (mm)<input type="number" min="0" max="10000" value={active.cornerClearance??'50'} onChange={event=>editActive(unit=>({...unit,cornerClearance:event.target.value}))}/><small>Check filler and door opening requirements on site.</small></label>}</>}
      {plan&&<div className="dj-reference-plan-summary"><strong>Overall footprint: {shelfMm(plan.width)} × {shelfMm(plan.depth)} mm</strong>{plan.runs.map((run,i)=><div key={i}>Run {i+1}: {shelfMm(run.length)} mm of carcasses</div>)}</div>}

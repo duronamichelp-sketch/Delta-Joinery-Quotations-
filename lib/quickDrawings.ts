@@ -46,12 +46,22 @@ export function unitDimensions(design: ReferenceDesign) {
   if (![width, height, depth, thickness].every(value => Number.isFinite(value) && value >= 1 && value <= 10000)) return null;
   if (!design.custom && (!design.shelves.trim() || !Number.isInteger(shelves) || shelves < 0 || shelves > 20 || ![0, 1, 2].includes(doors))) return null;
   if (width <= 2 * thickness || height <= (2 + (design.custom ? 0 : shelves)) * thickness || depth <= thickness) return null;
-  const shelfHeights=design.custom?undefined:design.shelfHeights;
-  const levels=Array.from({length:design.custom?0:shelves},(_,i)=>shelfHeights?.[i]?.trim()?Number(shelfHeights[i]):height-thickness-(height-(2+shelves)*thickness)/(shelves+1)*(i+1)-thickness*i);
-  if(levels.some(v=>!Number.isFinite(v)||v<2*thickness||v>height-thickness))return null;
-  const sorted=[...levels].sort((a,b)=>a-b);
-  if(sorted.some((v,i)=>i>0&&v-sorted[i-1]<thickness))return null;
-  return { width, height, depth, thickness, shelves:design.custom?0:shelves, doors:design.custom?0:doors, shelfLevels:sorted.map(v=>height-v).sort((a,b)=>a-b) };
+  const count=design.custom?0:shelves;
+  // Stored heights reference the top face, in top-to-bottom order.
+  // Manual positions are anchors. Equal clear gaps fill every span between anchors.
+  const anchors:{i:number;centre:number}[]=[{i:-1,centre:thickness/2}];
+  for(let i=0;i<count;i++){
+   const stored=design.shelfHeights?.[count-1-i]?.trim();
+   if(stored)anchors.push({i,centre:Number(stored)-thickness/2});
+  }
+  anchors.push({i:count,centre:height-thickness/2});
+  const centres:number[]=[];
+  for(let k=1;k<anchors.length;k++){
+   const low=anchors[k-1],high=anchors[k],step=(high.centre-low.centre)/(high.i-low.i);
+   if(!Number.isFinite(step)||step<thickness-1e-8)return null;
+   for(let i=low.i+1;i<=high.i&&i<count;i++)centres[i]=low.centre+(i-low.i)*step;
+  }
+  return {width,height,depth,thickness,shelves:count,doors:design.custom?0:doors,shelfLevels:centres.map(c=>height-c-thickness/2).reverse()};
 }
 
 export type UnitDimensions=NonNullable<ReturnType<typeof unitDimensions>>;
@@ -269,7 +279,7 @@ export function shelfMeasurements(design:ReferenceDesign){
  return [...size.shelfLevels].reverse().map((y,i,levels)=>{
   const centre=size.height-y-size.thickness/2;
   const previous=i?size.height-levels[i-1]-size.thickness/2:0;
-  return {centre,spacing:centre-previous,y:y+size.thickness/2};
+  return {centre,spacing:centre-previous,clearGap:centre-previous-(i?size.thickness:1.5*size.thickness),y:y+size.thickness/2};
  });
 }
 export function shelfAnnotations(design:ReferenceDesign){

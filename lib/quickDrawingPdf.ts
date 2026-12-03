@@ -30,6 +30,57 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  doc.setLineDashPattern([],0);doc.setFont('helvetica','bold');doc.setFontSize(11);
  doc.text('Complete assembly | '+units.length+' unit(s) | '+shelfMm(pic.wallWidth)+' x '+shelfMm(pic.wallHeight)+' x '+shelfMm(pic.wallDepth)+' mm',148.5,174,{align:'center'});
  if(design.notes.trim()){doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(doc.splitTextToSize('Notes: '+design.notes.trim(),267).slice(0,4),14,184);}
+
+ // One full-width, door-free front elevation with clear opening dimensions.
+ doc.addPage();
+ doc.setFillColor('#123d30');doc.rect(0,0,297,23,'F');
+ doc.setTextColor('#ffffff');doc.setFont('helvetica','bold');doc.setFontSize(15);
+ doc.text('DELTA JOINERY | FRONT ELEVATION',14,14);
+ doc.setTextColor('#183f32');doc.setFont('helvetica','normal');doc.setFontSize(9);
+ doc.text('Clear shelf openings in mm | Doors hidden to expose shelves'+(plan?.hasCorners?' | Returns unfolded into one elevation':''),14,31);
+ const elevation=wallView(design,'front',false)!;
+ const es=Math.min(265/elevation.width,145/elevation.height);
+ const ex=148.5-elevation.width*es/2,ey=42+(145-elevation.height*es)/2;
+ for(const face of elevation.faces){
+  const [p]=face.points;
+  const steps=face.points.slice(1).map((q,i)=>[(q[0]-face.points[i][0])*es,(q[1]-face.points[i][1])*es]);
+  doc.setDrawColor('#28474f');doc.setLineWidth(.16);doc.setLineDashPattern(face.dashed?[1,1]:[],0);
+  if(face.fill!=='none')doc.setFillColor(face.fill);
+  doc.lines(steps,ex+p[0]*es,ey+p[1]*es,[1,1],face.fill==='none'?'S':'FD',true);
+ }
+ doc.setLineDashPattern([],0);
+ let runX=0;
+ units.forEach((unit,i)=>{
+  const u=unitDimensions(unit)!;
+  const left=ex+runX*es,top=ey+(elevation.wallHeight-u.height)*es,base=top+u.height*es;
+  const width=u.width*es;
+  runX+=u.width;
+  doc.setTextColor('#183f32');doc.setFont('helvetica','bold');
+  doc.setFontSize(Math.min(9,Math.max(4,width*0.55)));
+  doc.text('U'+(i+1),left+width/2,base+4,{align:'center'});
+  doc.setFont('helvetica','normal');
+  doc.text(shelfMm(u.width),left+width/2,base+8,{align:'center'});
+  if(unit.custom)return;
+  const levels=[...u.shelfLevels].sort((a,b)=>a-b);
+  const starts=[u.thickness,...levels.map(y=>y+u.thickness)];
+  const ends=[...levels,u.height-u.thickness];
+  starts.forEach((start,j)=>{
+   const end=ends[j],gap=end-start;
+   const a=top+start*es,b=top+end*es;
+   const dx=left+width*.28,tx=left+width*.64;
+   doc.setDrawColor('#46615c');doc.setLineWidth(.16);
+   doc.line(dx,a,dx,b);
+   const tick=Math.min(1.2,width*.07);
+   doc.line(dx-tick,a,dx+tick,a);doc.line(dx-tick,b,dx+tick,b);
+   const label=shelfMm(gap);
+   const fs=Math.min(9,Math.max(3,Math.min((b-a)*2.1,width*1.35/Math.max(3,label.length))));
+   doc.setFontSize(fs);doc.setTextColor('#183f32');
+   doc.text(label,tx,(a+b)/2+fs*.12,{align:'center'});
+  });
+ });
+ doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor('#52685d');
+ doc.text('Dimensions are clear openings between panel faces, excluding shelf thickness.',14,200);
+ if(units.some(u=>u.custom))doc.text('Custom layouts are shown without automatic opening dimensions.',283,195,{align:'right'});
  const groups=new Map<string,{ids:number[];dimensions:string;panels:string;counts:string;centres:string;gaps:string}>();
  units.forEach((unit,i)=>{
   const u=unitDimensions(unit)!,m=shelfMeasurements(unit);

@@ -164,3 +164,26 @@ export function wallView(design:ReferenceDesign,view:View,showDoors:boolean){
  }
  return {faces,width:view==='side'?depth:view==='isometric'?(width+depth)*diagonal:width,height:view==='isometric'?height+(width+depth)/2:height,wallWidth:width,wallHeight:height,wallDepth:depth};
 }
+
+export const shelfMm=(n:number)=>String(Math.round(n*100)/100);
+export function shelfMeasurements(design:ReferenceDesign){
+ const size=unitDimensions(design);
+ if(!size||design.custom)return [];
+ return [...size.shelfLevels].reverse().map((y,i,levels)=>{
+  const centre=size.height-y-size.thickness/2;
+  const previous=i?size.height-levels[i-1]-size.thickness/2:0;
+  return {centre,spacing:centre-previous,y:y+size.thickness/2};
+ });
+}
+export function shelfAnnotations(design:ReferenceDesign){
+ const units=[design,...(design.adjacentUnits??[])];
+ const sizes=units.map(unitDimensions);
+ if(sizes.some(s=>!s))return [];
+ const height=Math.max(...sizes.map(s=>s!.height));
+ let offset=0;
+ return units.flatMap((unit,i)=>{
+  const size=sizes[i]!,x=offset;offset+=size.width;
+  const rows=shelfMeasurements(unit);
+  return rows.map((row,j)=>({x:x+size.width*.22,labelX:x+size.width*.55,y:height-size.height+row.y,previousY:j?height-size.height+rows[j-1].y:height,centre:row.centre,spacing:row.spacing,font:Math.min(size.width/16,size.height/(Math.max(rows.length,1)*5),42),unit:i,index:j}));
+ });
+}

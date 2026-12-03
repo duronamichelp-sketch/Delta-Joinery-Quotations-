@@ -133,6 +133,18 @@ export default function QuickDrawings(){
   setDesign(current=>({...current,[key]:value}));
   setDirty(true);
  }
+ function changeLayout(custom:boolean){
+  if(custom===Boolean(design.custom)){
+   if(custom)setView('front');
+   return;
+  }
+  setDesign(current=>({...current,custom}));
+  setTool(custom?'shelf':null);
+  setShowDoors(!custom);
+  setSelected('');
+  setView(custom?'front':'isometric');
+  setDirty(true);
+ }
  function open(next:ReferenceDesign){
   if(dirty&&!window.confirm('Discard the unsaved changes to this drawing?'))return;
   setDesign(next);
@@ -184,15 +196,9 @@ export default function QuickDrawings(){
       setDesign(current=>({...preset,id:current.id,name:current.name,notes:current.notes,custom:current.custom,pieces:current.pieces}));
       setDirty(true);
      }}>{Object.entries(templates).map(([type,preset])=><option key={type} value={type}>{preset.label}</option>)}</select></label>
-     <label>Layout<select value={design.custom?'custom':'preset'} onChange={event=>{
-      const custom=event.target.value==='custom';
-      setDesign(current=>({...current,custom}));
-      setTool(custom?'shelf':null);
-      setShowDoors(!custom);
-      setSelected('');
-      setView(custom?'front':'isometric');
-      setDirty(true);
-     }}><option value="preset">Preset layout</option><option value="custom">Draw your own</option></select></label>
+     <label>Layout<select value={design.custom?'custom':'preset'} onChange={event=>changeLayout(event.target.value==='custom')}>
+      <option value="preset">Preset layout</option><option value="custom">Draw your own</option>
+     </select></label>
      <label>Drawing name<input value={design.name} placeholder="Job or client name" maxLength={100} onChange={event=>change('name',event.target.value)}/></label>
      <div className="dj-reference-dimensions">
       {(['width','height','depth','thickness','shelves'] as const).filter(key=>!design.custom||key!=='shelves').map(key=><label key={key}>
@@ -216,6 +222,8 @@ export default function QuickDrawings(){
     <section className="dj-reference-card">
      <div className="dj-reference-viewbar">
       <div className="dj-reference-actions" aria-label="Drawing view">
+       {(!design.custom||view!=='front')&&<button type="button" className="dj-reference-primary" disabled={busy}
+        onClick={()=>changeLayout(true)}>{design.custom?'Return to drawing':'Draw your own'}</button>}
        {Object.entries(views).map(([key,title])=><button type="button" key={key} aria-pressed={key===view} onClick={()=>setView(key as View)}>{title}</button>)}
       </div>
       {hasDoors&&<label className="dj-reference-check"><input type="checkbox" checked={showDoors} onChange={event=>setShowDoors(event.target.checked)}/> Show doors</label>}

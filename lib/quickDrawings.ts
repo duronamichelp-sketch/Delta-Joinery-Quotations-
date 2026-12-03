@@ -5,7 +5,8 @@ export const templates = {
 } as const;
 
 export type UnitType = keyof typeof templates;
-export type View = 'front' | 'side' | 'isometric';
+export type View = 'front' | 'side' | 'top' | 'isometric';
+export type Turn = 'straight'|'left'|'right';
 export const layoutTools = { shelf:'Shelf', divider:'Divider', drawer:'Drawer', door:'Door' } as const;
 export type PieceType = keyof typeof layoutTools;
 export type LayoutPiece = { id:string; type:PieceType; x:number; y:number; width:number; height:number };
@@ -25,9 +26,12 @@ export type ReferenceDesign = {
   pieces?: LayoutPiece[];
   shelfHeights?: string[];
   adjacentUnits?: ReferenceDesign[];
+  turn?: Turn;
+  cornerClearance?: string;
 };
 type Point = [number, number];
 type Face = { points: Point[]; fill: string; dashed?: boolean };
+export type PlanUnit={index:number;size:UnitDimensions;unit:ReferenceDesign;origin:Point;u:Point;v:Point;corners:Point[];angle:number};
 
 export function fromTemplate(type: UnitType): ReferenceDesign {
   const size = templates[type];
@@ -147,7 +151,94 @@ export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pi
     height: view==='isometric'?h+(w+d)/2:h };
 }
 
+export function floorPlan(design:ReferenceDesign){
+ const units=[design,...(design.adjacentUnits??[])];
+ const sizes=units.map(unitDimensions);
+ if(sizes.some(s=>!s))return null;
+ const items:PlanUnit[]=[];
+ let angle=0,origin:Point=[0,0];
+ const axes:Point[]=[[1,0],[0,1],[-1,0],[0,-1]];
+ const move=(p:Point,a:Point,n:number):Point=>[p[0]+a[0]*n,p[1]+a[1]*n];
+ for(let i=0;i<units.length;i++){
+  const unit=units[i],size=sizes[i]!;
+  if(i){
+   const prev=items[i-1],end=move(prev.origin,prev.u,prev.size.width);
+   const turn=unit.turn??'straight',gap=turn==='straight'?0:Number(unit.cornerClearance??'50');
+   if(!Number.isFinite(gap)||gap<0||gap>10000)return null;
+   if(turn==='right'){
+    origin=move(end,prev.u,size.depth+gap);
+    angle=(angle+1)%4;
+   }else if(turn==='left'){
+    origin=move(move(end,prev.u,-size.depth),prev.v,-gap);
+    angle=(angle+3)%4;
+   }else origin=end;
+  }
+  const u=axes[angle],v=axes[(angle+1)%4];
+  const corners=[origin,move(origin,u,size.width),move(move(origin,u,size.width),v,size.depth),move(origin,v,size.depth)];
+  items.push({index:i,size,unit,origin,u,v,corners,angle});
+ }
+ const bounds=(points:Point[])=>({minX:Math.min(...points.map(p=>p[0])),maxX:Math.max(...points.map(p=>p[0])),minZ:Math.min(...points.map(p=>p[1])),maxZ:Math.max(...points.map(p=>p[1]))});
+ const b=bounds(items.flatMap(item=>item.corners));
+ const collisions:string[]=[];
+ items.forEach((a,i)=>items.slice(i+1).forEach(c=>{
+  const x=bounds(a.corners),z=bounds(c.corners);
+  if(Math.min(x.maxX,z.maxX)-Math.max(x.minX,z.minX)>1e-6&&Math.min(x.maxZ,z.maxZ)-Math.max(x.minZ,z.minZ)>1e-6)collisions.push('Units '+(a.index+1)+' and '+(c.index+1)+' overlap');
+ }));
+ const runs:{angle:number;length:number;units:number[]}[]=[];
+ items.forEach(item=>{const last=runs[runs.length-1];if(last&&last.angle===item.angle){last.length+=item.size.width;last.units.push(item.index+1);}else runs.push({angle:item.angle,length:item.size.width,units:[item.index+1]});});
+ return {items,...b,width:b.maxX-b.minX,depth:b.maxZ-b.minZ,collisions,runs,hasCorners:items.some(item=>item.angle!==0||item.unit.turn&&item.unit.turn!=='straight')};
+}
+
+function cornerIsometric(plan:NonNullable<ReturnType<typeof floorPlan>>,showDoors:boolean,transparentWalls:boolean){
+ const diagonal=Math.sqrt(3)/2,height=Math.max(...plan.items.map(i=>i.size.height));
+ type Surface={points:[number,number,number][];fill:string;order:number};
+ const surfaces:Surface[]=[];
+ for(const item of plan.items){
+  const {size:s,unit,origin,u,v}=item;
+  const {width:w,depth:d,height:h,thickness:t}=s;
+  const world=(x:number,y:number,z:number):[number,number,number]=>[origin[0]+u[0]*x+v[0]*z,height-h+y,origin[1]+u[1]*x+v[1]*z];
+  const box=(x:number,y:number,z:number,ww:number,hh:number,dd:number,fill:string)=>{
+   if(ww<=0||hh<=0||dd<=0)return;
+   const face=(points:[number,number,number][],color:string)=>{
+    const pts=points.map(p=>world(...p));
+    const order=pts.reduce((a,p)=>a+p[0]-p[2]+p[1]*.04,0)/pts.length;
+    surfaces.push({points:pts,fill:color,order});
+   };
+   const r=x+ww,b=y+hh,k=z+dd;
+   face([[x,y,z],[r,y,z],[r,y,k],[x,y,k]],'#eef4f3');
+   if(u[0]-u[1]>0)face([[r,y,z],[r,y,k],[r,b,k],[r,b,z]],fill);
+   else face([[x,y,z],[x,y,k],[x,b,k],[x,b,z]],fill);
+   if(v[0]-v[1]<0)face([[x,y,z],[r,y,z],[r,b,z],[x,b,z]],fill);
+   else face([[x,y,k],[r,y,k],[r,b,k],[x,b,k]],fill);
+  };
+  if(!transparentWalls||u[0]-u[1]>0)box(0,0,0,t,h,d,'#c7dde1');
+  if(!transparentWalls||u[0]-u[1]<0)box(w-t,0,0,t,h,d,'#c2d7db');
+  box(t,0,0,w-2*t,t,d,'#c7dde1');box(t,h-t,0,w-2*t,t,d,'#c7dde1');
+  s.shelfLevels.forEach(y=>box(t,y,0,w-2*t,t,d,'#d8e6e8'));
+  if(unit.custom)for(const p of unit.pieces??[]){if(pieceFits(p,s)&&(p.type!=='door'||showDoors))box(p.x,p.y,p.type==='door'?-t:0,p.width,p.height,p.type==='door'||p.type==='drawer'?t:d,'#d7e5df');}
+  if(showDoors&&s.doors)for(let n=0;n<s.doors;n++)box(w*n/s.doors+2,2,-t,w/s.doors-4,h-4,t,'#d7e5df');
+ }
+ surfaces.sort((a,b)=>a.order-b.order);
+ const faces=surfaces.map(s=>({fill:s.fill,points:s.points.map(([x,y,z]):Point=>[(x+z)*diagonal,y+(x-z)/2])}));
+ const points=faces.flatMap(f=>f.points);
+ const minX=Math.min(...points.map(p=>p[0])),minY=Math.min(...points.map(p=>p[1]));
+ const width=Math.max(...points.map(p=>p[0]))-minX,ph=Math.max(...points.map(p=>p[1]))-minY;
+ return {faces:faces.map(f=>({...f,points:f.points.map(([x,y]):Point=>[x-minX,y-minY])})),width,height:ph,wallWidth:plan.width,wallHeight:height,wallDepth:plan.depth};
+}
+
 export function wallView(design:ReferenceDesign,view:View,showDoors:boolean,transparentWalls=false){
+ const plan=floorPlan(design);
+ if(!plan)return null;
+ if(view==='top'){
+  const faces:Face[]=plan.items.map(item=>({fill:'#dceae2',points:item.corners.map(([x,z]):Point=>[x-plan.minX,z-plan.minZ])}));
+  for(const item of plan.items){
+   const {origin,u,v,size}=item;
+   const p=(x:number,z:number):Point=>[origin[0]+u[0]*x+v[0]*z-plan.minX,origin[1]+u[1]*x+v[1]*z-plan.minZ];
+   faces.push({fill:'#a6c5b4',points:[p(0,0),p(size.width,0),p(size.width,Math.min(size.thickness,size.depth)),p(0,Math.min(size.thickness,size.depth))]});
+  }
+  return {faces,width:plan.width,height:plan.depth,wallWidth:plan.width,wallHeight:Math.max(...plan.items.map(i=>i.size.height)),wallDepth:plan.depth};
+ }
+ if(view==='isometric'&&plan.hasCorners)return cornerIsometric(plan,showDoors,transparentWalls);
  const units=[design,...(design.adjacentUnits??[])];
  const sizes=units.map(unitDimensions);
  if(sizes.some(size=>!size))return null;

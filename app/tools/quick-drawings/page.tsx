@@ -309,7 +309,10 @@ export default function QuickDrawings(){
   finally{setBusy(false);}
  }
  function sendToCuttingList(){
-  if(!account?.email||emptyLayout||draft||collision||invalidPiece)return;
+  if(busy)return;
+  if(!account?.email){setNotice('Sign in before transferring a drawing.');return;}
+  if(emptyLayout){setNotice('Place at least one unit in the workspace first.');return;}
+  // Cutting sizes depend on individual units, not their positions or an unplaced draft.
   const groups=new Map<number,Part[]>();
   for(const [i,unit] of units.entries()){
    const u=unitDimensions(unit);
@@ -339,6 +342,8 @@ export default function QuickDrawings(){
     }
    }catch{setNotice('Invalid component size in unit '+(i+1));return;}
   }
+  if(!groups.size){setNotice('No valid panels to transfer.');return;}
+  if(draft&&!window.confirm('Transfer placed units only? The unplaced draft will not be included.'))return;
   const project=design.name.trim()||'Quick drawing';
   const batches=Array.from(groups,([thickness,parts])=>({material:thickness+' mm board',parts}));
   try{
@@ -364,7 +369,7 @@ export default function QuickDrawings(){
      <button type="button" disabled={busy} onClick={()=>open(fromTemplate(design.type),true)}>New drawing</button>
      <button type="button" className="dj-reference-primary" disabled={busy||emptyLayout||!size||!validWall||invalidPiece||!account} onClick={save}>Save drawing</button>
      <button type="button" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={download}>Download PDF</button>
-     <button type="button" className="dj-reference-primary" disabled={busy||emptyLayout||!!draft||!validWall||collision||invalidPiece||!account} onClick={sendToCuttingList}>Send to Cutting List</button>
+     <button type="button" className="dj-reference-primary" disabled={busy} onClick={sendToCuttingList}>Send to Cutting List</button>
     </div>
    </header>
    <div className="dj-reference-grid">

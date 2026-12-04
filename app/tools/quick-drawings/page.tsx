@@ -245,9 +245,14 @@ export default function QuickDrawings(){
   setDirty(true);
  }
  function buildUnit(){
-  if(!draft)setDraft({...fromTemplate(active.type),id:crypto.randomUUID()});
+  if(!draft)setDraft({...fromTemplate('cabinet'),id:crypto.randomUUID()});
   setActiveUnit(units.length);
   setView('isometric');
+ }
+ function buildSolid(type:'panel'|'worktop'){
+  const elevation=type==='worktop'?Math.max(0,...units.filter(unit=>unit.type!=='worktop'&&unit.type!=='panel').map(unit=>unitDimensions(unit)?.totalHeight??0)):0;
+  setDraft({...fromTemplate(type),id:crypto.randomUUID(),elevation:String(elevation),material:'',});
+  setActiveUnit(units.length);setView('isometric');
  }
  function placeDraft(position:DrawingPoint){
   if(!draft||!unitDimensions(draft)||busy)return;
@@ -313,7 +318,7 @@ export default function QuickDrawings(){
   if(!account?.email){setNotice('Sign in before transferring a drawing.');return;}
   if(emptyLayout){setNotice('Place at least one unit in the workspace first.');return;}
   // Cutting sizes depend on individual units, not their positions or an unplaced draft.
-  const groups=new Map<number,Part[]>();
+  const groups=new Map<string,Part[]>();
   for(let i=0;i<units.length;i++){
    const unit=units[i];
    const u=unitDimensions(unit);
@@ -322,14 +327,16 @@ export default function QuickDrawings(){
    const add=(name:string,qty:number,length:number,width:number,thickness=u.thickness)=>{
     if(!qty)return;
     if(length<=0||width<=0)throw new Error('Invalid panel dimensions');
-    const parts=groups.get(thickness)??[];
+    const groupKey=thickness+' mm '+(unit.material?.trim()||'board');
+    const parts=groups.get(groupKey)??[];
     const l=shelfMm(length),w=shelfMm(width);
     const existing=parts.find(p=>p.name===name&&p.length===l&&p.width===w);
     if(existing)existing.qty=String(Number(existing.qty)+qty);
     else parts.push({id:crypto.randomUUID(),name,length:l,width:w,qty:String(qty),grain:false,rotate:true});
-    groups.set(thickness,parts);
+    groups.set(groupKey,parts);
    };
    try{
+    if(u.solid){add(unit.type==='worktop'?'Worktop':'Single panel',1,u.width,unit.type==='worktop'?u.depth:u.height);continue;}
     add('Side panels / gables',2,u.height,u.depth);
     add('Top panel',1,u.width-2*u.thickness,u.depth);
     add('Bottom panel',1,u.width-2*u.thickness,u.depth);
@@ -346,7 +353,7 @@ export default function QuickDrawings(){
   if(!groups.size){setNotice('No valid panels to transfer.');return;}
   if(draft&&!window.confirm('Transfer placed units only? The unplaced draft will not be included.'))return;
   const project=design.name.trim()||'Quick drawing';
-  const batches=Array.from(groups,([thickness,parts])=>({material:thickness+' mm board',parts}));
+  const batches=Array.from(groups,([material,parts])=>({material,parts}));
   try{
    sessionStorage.setItem(cuttingHandoffKey,JSON.stringify({accountEmail:account.email,project,source:'Quick Drawings',...batches[0],batches}));
    router.push(isTeamRoute(pathname)?teamHref('/tools/cutting-list'):'/tools/cutting-list');
@@ -375,11 +382,11 @@ export default function QuickDrawings(){
    </header>
    <div className="dj-reference-grid">
     <fieldset className="dj-reference-card dj-reference-controls" disabled={busy}>
-     <div className="dj-reference-add"><h3>Add unit</h3><div className="dj-reference-actions">
-      <button type="button" className="dj-reference-primary" onClick={buildUnit}>{draft?'Edit new unit':'Build a unit'}</button>{!emptyLayout&&(['straight','left','right'] as Turn[]).map(turn=><button type="button" key={turn} onClick={()=>{const unit=fromTemplate(active.type);setDesign(current=>({...current,adjacentUnits:[...(current.adjacentUnits??[]),{...unit,width:active.width,height:active.height,depth:active.depth,thickness:active.thickness,backThickness:active.backThickness,legHeight:active.legHeight,shelves:active.shelves,doors:active.doors,doorHandles:active.doorHandles,shelfHeights:active.shelfHeights?[...active.shelfHeights]:undefined,turn,cornerClearance:'50',id:crypto.randomUUID()}]}));setActiveUnit(units.length);setDirty(true);if(turn!=='straight')setView('top');}}>{turn==='straight'?'+ Straight':turn==='left'?'↰ 90° left':'↱ 90° right'}</button>)}</div></div>
+     <div className="dj-reference-add"><h3>Add to drawing</h3><div className="dj-reference-actions">
+      <button type="button" className="dj-reference-primary" onClick={buildUnit}>{draft?'Edit new object':'Build a unit'}</button><button type="button" onClick={()=>buildSolid('panel')}>+ Single panel</button><button type="button" onClick={()=>buildSolid('worktop')}>+ Worktop</button>{!emptyLayout&&(['straight','left','right'] as Turn[]).map(turn=><button type="button" key={turn} onClick={()=>{const unit=fromTemplate(active.type);setDesign(current=>({...current,adjacentUnits:[...(current.adjacentUnits??[]),{...unit,width:active.width,height:active.height,depth:active.depth,thickness:active.thickness,backThickness:active.backThickness,legHeight:active.legHeight,shelves:active.shelves,doors:active.doors,doorHandles:active.doorHandles,shelfHeights:active.shelfHeights?[...active.shelfHeights]:undefined,turn,cornerClearance:'50',id:crypto.randomUUID()}]}));setActiveUnit(units.length);setDirty(true);if(turn!=='straight')setView('top');}}>{turn==='straight'?'+ Straight':turn==='left'?'↰ 90° left':'↱ 90° right'}</button>)}</div></div>
      <div className="dj-reference-unit-list" style={{display:'grid',gap:6}}>
       {units.map((unit,i)=><div key={unit.id||i} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',alignItems:'center',gap:8}}>
-       <button type="button" aria-pressed={i===activeUnit} onClick={()=>setActiveUnit(i)} style={{textAlign:'left'}}>Unit {i+1} · {unit.width} mm</button>
+       <button type="button" aria-pressed={i===activeUnit} onClick={()=>setActiveUnit(i)} style={{textAlign:'left'}}>{unit.type==='panel'?'Panel':unit.type==='worktop'?'Worktop':'Unit'} {i+1} · {unit.width} mm</button>
        <button type="button" disabled={units.length===1} aria-label={'Remove unit '+(i+1)} onClick={()=>{
         setDesign(current=>{
          const all=[current,...(current.adjacentUnits??[])];
@@ -406,7 +413,7 @@ export default function QuickDrawings(){
      {plan&&!emptyLayout&&<div className="dj-reference-plan-summary"><strong>Overall footprint: {shelfMm(plan.width)} × {shelfMm(plan.depth)} mm</strong>{!plan.hasManualPositions&&plan.runs.map((run,i)=><div key={i}>Run {i+1}: {shelfMm(run.length)} mm of carcasses</div>)}</div>}
      {collision&&<p role="alert" className="dj-reference-error">{plan?.collisions.join('. ')}. Adjust the layout before saving or printing.</p>}
      <h3>{editingDraft?'Build your new unit':'Edit Unit '+(activeUnit+1)}</h3>
-     <label>Inset back thickness (mm)<input type="number" min="1" step="any" value={active.backThickness??active.thickness} onChange={event=>editActive(unit=>({...unit,backThickness:event.target.value}))}/><small>Back fits inside gables, top and bottom; shelves stop at front face of back.</small></label>
+     {active.type!=='panel'&&active.type!=='worktop'&&<label>Inset back thickness (mm)<input type="number" min="1" step="any" value={active.backThickness??active.thickness} onChange={event=>editActive(unit=>({...unit,backThickness:event.target.value}))}/><small>Back fits inside gables, top and bottom; shelves stop at front face of back.</small></label>}
      <label>Unit type<select value={active.type} onChange={event=>{
       const preset=fromTemplate(event.target.value as UnitType);
       editActive(current=>({...current,...preset,id:current.id,name:current.name,notes:current.notes,custom:current.custom,pieces:current.pieces,shelfHeights:undefined}));
@@ -417,16 +424,16 @@ export default function QuickDrawings(){
      </select></label>}
      <label>Drawing name<input value={design.name} placeholder="Job or client name" maxLength={100} onChange={event=>change('name',event.target.value)}/></label>
      <div className="dj-reference-dimensions">
-      {(['width','height','depth','thickness','shelves'] as const).filter(key=>!design.custom||key!=='shelves').map(key=><label key={key}>
-       {{width:'Width (mm)',height:'Carcass height (mm)',depth:'Depth (mm)',thickness:'Panel thickness (mm)',shelves:'Shelves'}[key]}
+      {(['width','height','depth','thickness','shelves'] as const).filter(key=>(active.type==='panel'?key!=='depth'&&key!=='shelves':active.type==='worktop'?key!=='height'&&key!=='shelves':!design.custom||key!=='shelves')).map(key=><label key={key}>
+       {{width:'Width (mm)',height:active.type==='panel'?'Panel height (mm)':'Carcass height (mm)',depth:'Depth (mm)',thickness:'Panel thickness (mm)',shelves:'Shelves'}[key]}
        <input type="number" min={key==='shelves'?0:1} max={key==='shelves'?20:10000}
         step={key==='shelves'?1:'any'} value={active[key]} onChange={event=>change(key,event.target.value)}/>
       </label>)}
-      {!active.custom&&<label>Doors<select value={active.doors} onChange={event=>change('doors',event.target.value)}>
+      {!active.custom&&active.type!=='panel'&&active.type!=='worktop'&&<label>Doors<select value={active.doors} onChange={event=>change('doors',event.target.value)}>
        <option value="0">None</option><option value="1">Single</option><option value="2">Double</option>
       </select></label>}
      </div>
-     <div className="dj-reference-dimensions"><button type="button" onClick={()=>editActive(unit=>({...unit,legHeight:Number(unit.legHeight)>0?'0':'100'}))}>{Number(active.legHeight)>0?'Remove legs':'Add legs'}</button>{Number(active.legHeight)>0&&<label>Leg height (mm)<input type="number" min="1" max="1000" value={active.legHeight} onChange={event=>editActive(unit=>({...unit,legHeight:event.target.value}))}/></label>}<strong>Total height: {shelfMm(Number(active.height)+(Number(active.legHeight)||0))} mm</strong></div>
+     {(active.type==='panel'||active.type==='worktop')?<div className="dj-reference-dimensions"><label>Material<input value={active.material??''} placeholder="e.g. Oak, MFC, MDF" onChange={event=>editActive(unit=>({...unit,material:event.target.value}))}/></label><label>Height above floor (mm)<input type="number" min="0" step="any" value={active.elevation??'0'} onChange={event=>editActive(unit=>({...unit,elevation:event.target.value}))}/></label></div>:<div className="dj-reference-dimensions"><button type="button" onClick={()=>editActive(unit=>({...unit,legHeight:Number(unit.legHeight)>0?'0':'100'}))}>{Number(active.legHeight)>0?'Remove legs':'Add legs'}</button>{Number(active.legHeight)>0&&<label>Leg height (mm)<input type="number" min="1" max="1000" value={active.legHeight} onChange={event=>editActive(unit=>({...unit,legHeight:event.target.value}))}/></label>}<strong>Total height: {shelfMm(Number(active.height)+(Number(active.legHeight)||0))} mm</strong></div>}
      {(doorCount===1||doorCount===2)&&<div className="dj-reference-dimensions">
       {Array.from({length:doorCount},(_,index)=><label key={index}>
        {doorCount===1?'Door handle':index===0?'Left door handle':'Right door handle'}

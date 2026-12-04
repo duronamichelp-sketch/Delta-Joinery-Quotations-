@@ -42,6 +42,7 @@ function SheetDrawing({sheet,settings,label,onMove,selectedPanel,onSelect}:{
  const [activePiece,setActivePiece]=useState<Placement|null>(null);
  useEffect(()=>()=>{if(drag.current?.frame!=null)cancelAnimationFrame(drag.current.frame)},[]);
  const grainPattern=useId();
+ const batchResults=useMemo(()=>importedBatches.map((batch,i)=>({material:batch.material,result:optimize(settings,i===batchIndex?parts:batch.parts)})),[importedBatches,batchIndex,settings,parts]);
  const grainEnabled=settings.grainEnabled!==false;
  const length=ticks(settings.length),width=ticks(settings.width),trim=ticks(settings.trim);
  const scale=Math.min(540/length,300/width);
@@ -198,6 +199,8 @@ export default function CuttingList(){
  const [selected,setSelected]=useState(0);
  const [saved,setSaved]=useState<string[]>([]);
  const [notice,setNotice]=useState('');
+ const [importedBatches,setImportedBatches]=useState<{material:string;parts:Part[]}[]>([]);
+ const [batchIndex,setBatchIndex]=useState(0);
  useEffect(()=>{const refresh=()=>{try{const all=JSON.parse(localStorage.getItem('dj_cutting_projects')||'{}');setSaved(Object.keys(all));}catch{setSaved([])}};refresh();const onSync=(e:Event)=>{if((e as CustomEvent).detail==='dj_cutting_projects')refresh()};window.addEventListener('dj-cloud-received',onSync);return()=>window.removeEventListener('dj-cloud-received',onSync)},[]);
  useEffect(()=>{
   if(!email)return;
@@ -205,11 +208,13 @@ export default function CuttingList(){
    const pending=sessionStorage.getItem(cuttingHandoffKey);
    if(!pending)return;
    sessionStorage.removeItem(cuttingHandoffKey);
-   const importList=JSON.parse(pending) as CuttingHandoff;
+   const importList=JSON.parse(pending) as CuttingHandoff & {source?:string;batches?:{material:string;parts:Part[]}[]};
    if(importList.accountEmail!==email||!Array.isArray(importList.parts)||typeof importList.project!=='string'||typeof importList.material!=='string')return;
    setSettings({...initial,project:importList.project,material:importList.material,grainEnabled:importList.parts.some(part=>part.grain)});
    setParts(importList.parts);
-   setNotice('Panels imported from Joinery Drawings. Save project to keep this cutting list.');
+   setImportedBatches(importList.batches??[]);
+   setBatchIndex(0);
+   setNotice('Panels imported from '+(importList.source??'Joinery Drawings')+'. Review material, grain and sizes before cutting.');
   }catch{setNotice('Unable to import the drawing.');}
  },[email]);
  const grainEnabled=settings.grainEnabled!==false;
@@ -260,7 +265,7 @@ export default function CuttingList(){
   }
  };
  const save=()=>{const n=settings.project.trim();if(!n){setNotice('Enter a project name');return}try{const all=JSON.parse(localStorage.getItem('dj_cutting_projects')||'{}');all[n]={settings,parts,positions};localStorage.setItem('dj_cutting_projects',JSON.stringify(all));setSaved(Object.keys(all));setNotice('Saved — syncing with your cloud account')}catch{setNotice('Unable to save project')}};
- const load=(name:string)=>{try{const all=JSON.parse(localStorage.getItem('dj_cutting_projects')||'{}');const obj=all[name];if(obj?.settings&&Array.isArray(obj.parts)){setSettings(obj.settings);setCustomSheet(false);setParts(obj.parts);setPositions(obj.positions&&typeof obj.positions==='object'?obj.positions:{});setSelected(0);setSelectedPanelId(null);setLayoutNotice('');setNotice('Loaded '+name)}}catch{setNotice('Unable to load project')}};
+ const load=(name:string)=>{try{const all=JSON.parse(localStorage.getItem('dj_cutting_projects')||'{}');const obj=all[name];if(obj?.settings&&Array.isArray(obj.parts)){setImportedBatches([]);setBatchIndex(0);setSettings(obj.settings);setCustomSheet(false);setParts(obj.parts);setPositions(obj.positions&&typeof obj.positions==='object'?obj.positions:{});setSelected(0);setSelectedPanelId(null);setLayoutNotice('');setNotice('Loaded '+name)}}catch{setNotice('Unable to load project')}};
  const count=parts.reduce((a,p)=>a+(Number(p.qty)||0),0);
  const actual=sheets.flat().reduce((a,p)=>a+p.w*p.h,0);
  const sheetArea=ticks(settings.length)*ticks(settings.width);
@@ -297,6 +302,7 @@ export default function CuttingList(){
      <Link className="dj-cut-button" href={team?teamHref('/tools/measurements'):'/tools/measurements'}>Measurements</Link>
     </div>
    </header>
+   {importedBatches.length>0&&<section className="dj-cut-panel"><h2>Drawing sheet requirements</h2><p>{batchResults.reduce((sum,b)=>sum+b.result.sheets.length,0)} sheets total using current sheet dimensions{batchResults.some(b=>b.result.missing.length)?' — some panels cannot be placed; check each group.':''}</p><p>Board types are not specified by Quick Draw. Review material and grain before ordering. Each thickness is packed separately.</p><div className="dj-cut-actions">{batchResults.map((batch,i)=><button key={i} type="button" className="dj-cut-button" aria-pressed={i===batchIndex} onClick={()=>{if(i===batchIndex)return;setImportedBatches(previous=>previous.map((b,j)=>j===batchIndex?{...b,parts,material:settings.material}:b));setBatchIndex(i);setSettings(s=>({...s,material:importedBatches[i].material}));setParts(importedBatches[i].parts);setPositions({});setSelected(0);setSelectedPanelId(null);}}>{batch.material}: {batch.result.sheets.length} sheets{batch.result.missing.length?' (check sizes)':''}</button>)}</div></section>}
    <section className="dj-cut-panel dj-cut-settings" aria-label="Sheet settings">
     {field('Project name','project')}{field('Material','material')}
     <label className="dj-cut-field">Sheet size

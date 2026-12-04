@@ -42,7 +42,6 @@ function SheetDrawing({sheet,settings,label,onMove,selectedPanel,onSelect}:{
  const [activePiece,setActivePiece]=useState<Placement|null>(null);
  useEffect(()=>()=>{if(drag.current?.frame!=null)cancelAnimationFrame(drag.current.frame)},[]);
  const grainPattern=useId();
- const batchResults=useMemo(()=>importedBatches.map((batch,i)=>({material:batch.material,result:optimize(settings,i===batchIndex?parts:batch.parts)})),[importedBatches,batchIndex,settings,parts]);
  const grainEnabled=settings.grainEnabled!==false;
  const length=ticks(settings.length),width=ticks(settings.width),trim=ticks(settings.trim);
  const scale=Math.min(540/length,300/width);
@@ -219,6 +218,7 @@ export default function CuttingList(){
  },[email]);
  const grainEnabled=settings.grainEnabled!==false;
  const automatic=useMemo(()=>optimize(settings,parts),[settings,parts]);
+ const batchResults=useMemo(()=>importedBatches.map((batch,i)=>({material:batch.material,result:optimize(settings,i===batchIndex?parts:batch.parts)})),[importedBatches,batchIndex,settings,parts]);
  const corner=settings.startCorner??'top-left';
  const bounds=useMemo(()=>({usableL:automatic.usableL,usableW:automatic.usableW,kerf:ticks(settings.kerf)}),[automatic,settings.kerf]);
  const sheets=useMemo(()=>automatic.sheets.map(sheet=>restorePositions(sheet,positions,bounds)

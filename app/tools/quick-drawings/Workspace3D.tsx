@@ -100,6 +100,14 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
    body.add(new THREE.LineSegments(edges,outline));
    group.add(body);
   };
+  if(size.legHeight){
+   const l=size.legHeight,inset=Math.min(65,w/4,d/4);
+   for(const x of [inset,w-inset])for(const z of [inset,d-inset]){
+    panel(x-18,0,z-18,36,l*.9,36,'#292929');
+    panel(x-30,0,z-30,60,l*.12,60,'#292929');
+   }
+   for(const child of group.children)child.position.y-=l;
+  }
   if(!events.current.transparentWalls){
    panel(0,0,0,t,h,d,'#9bbab7');
    panel(w-t,0,0,t,h,d,'#9bbab7');
@@ -127,6 +135,7 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
    outlineBox.position.set(w/2,h/2,d/2);
    group.add(outlineBox);
   }
+  if(size.legHeight)for(const child of group.children)child.position.y+=size.legHeight;
   return group;
  }
  function refresh(){
@@ -140,15 +149,15 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
    const group=cabinet(unit,size,angle,index===activeUnit);
    group.position.set(origin[0],0,origin[1]);
    const hitbox=new THREE.Mesh(box,invisible);
-   hitbox.scale.set(size.width,size.height,size.depth+size.thickness);
-   hitbox.position.set(size.width/2,size.height/2,(size.depth-size.thickness)/2);
+   hitbox.scale.set(size.width,size.totalHeight,size.depth+size.thickness);
+   hitbox.position.set(size.width/2,size.totalHeight/2,(size.depth-size.thickness)/2);
    hitbox.userData.index=index;
    group.add(hitbox);
    targets.push(hitbox);
    build.add(group);
    return group;
   });
-  const height=Math.max(200,...plan.items.map(item=>item.size.height));
+  const height=Math.max(200,...plan.items.map(item=>item.size.totalHeight));
   bounds=new THREE.Box3(new THREE.Vector3(plan.minX,0,plan.minZ),new THREE.Vector3(plan.maxX,height,plan.maxZ));
   const gridStep=Math.max(100,Math.ceil(Math.max(plan.width,plan.depth)/8000)*100);
   const gridSize=Math.max(4000,Math.ceil(Math.max(plan.width,plan.depth)*3/gridStep)*gridStep);

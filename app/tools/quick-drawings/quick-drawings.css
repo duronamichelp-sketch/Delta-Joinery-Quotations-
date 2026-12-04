@@ -130,3 +130,33 @@ body main.dj-reference .dj-reference-check{font-size:12px!important;min-height:3
 .dj-reference-placement .dj-reference-unit-shape { cursor: grab; }
 .dj-reference-placement .dj-reference-unit-shape:active { cursor: grabbing; }
 .dj-reference-unit-shape:focus-visible polygon { stroke: #176747; stroke-width: 3; }
+
+.dj-reference-3d-host {
+  height: clamp(360px, 62vh, 680px);
+  border: 1px solid #dce6df;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #f6f9f7;
+}
+.dj-reference-3d-host canvas { display: block; max-width: 100%; }
+.dj-reference-3d-tools { margin-top: 12px; }
+.dj-reference-3d-hint { color: #355747; font-size: .875rem; margin: 8px 0; }
+.dj-reference-stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #c8d8ce;
+  border-radius: 8px;
+}
+.dj-reference-stage p { margin: 4px 0 0; color: #355747; font-size: .875rem; }
+.dj-reference-stage .dj-reference-draft-grip {
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.dj-reference-stage .dj-reference-draft-grip:active { cursor: grabbing; }

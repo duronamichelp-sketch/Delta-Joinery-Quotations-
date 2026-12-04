@@ -25,6 +25,10 @@
     "@supabase/supabase-js": "2.57.0",
     "pdfjs-dist": "6.5.438",
     "xlsx": "0.18.5",
-    "mammoth": "1.13.0"
+    "mammoth": "1.13.0",
+    "three": "0.183.2"
+  },
+  "devDependencies": {
+    "@types/three": "0.183.1"
   }
 }

@@ -314,7 +314,8 @@ export default function QuickDrawings(){
   if(emptyLayout){setNotice('Place at least one unit in the workspace first.');return;}
   // Cutting sizes depend on individual units, not their positions or an unplaced draft.
   const groups=new Map<number,Part[]>();
-  for(const [i,unit] of units.entries()){
+  for(let i=0;i<units.length;i++){
+   const unit=units[i];
    const u=unitDimensions(unit);
    if(!u){setNotice('Check dimensions of unit '+(i+1));return;}
    if(unit.custom&&(unit.pieces??[]).some(p=>!pieceFits(p,u))){setNotice('Check custom pieces in unit '+(i+1));return;}

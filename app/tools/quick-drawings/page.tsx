@@ -376,7 +376,7 @@ export default function QuickDrawings(){
    <div className="dj-reference-grid">
     <fieldset className="dj-reference-card dj-reference-controls" disabled={busy}>
      <div className="dj-reference-add"><h3>Add unit</h3><div className="dj-reference-actions">
-      <button type="button" className="dj-reference-primary" onClick={buildUnit}>{draft?'Edit new unit':'Build a unit'}</button>{!emptyLayout&&(['straight','left','right'] as Turn[]).map(turn=><button type="button" key={turn} onClick={()=>{const unit=fromTemplate(active.type);setDesign(current=>({...current,adjacentUnits:[...(current.adjacentUnits??[]),{...unit,width:active.width,height:active.height,depth:active.depth,thickness:active.thickness,backThickness:active.backThickness,shelves:active.shelves,doors:active.doors,doorHandles:active.doorHandles,shelfHeights:active.shelfHeights?[...active.shelfHeights]:undefined,turn,cornerClearance:'50',id:crypto.randomUUID()}]}));setActiveUnit(units.length);setDirty(true);if(turn!=='straight')setView('top');}}>{turn==='straight'?'+ Straight':turn==='left'?'↰ 90° left':'↱ 90° right'}</button>)}</div></div>
+      <button type="button" className="dj-reference-primary" onClick={buildUnit}>{draft?'Edit new unit':'Build a unit'}</button>{!emptyLayout&&(['straight','left','right'] as Turn[]).map(turn=><button type="button" key={turn} onClick={()=>{const unit=fromTemplate(active.type);setDesign(current=>({...current,adjacentUnits:[...(current.adjacentUnits??[]),{...unit,width:active.width,height:active.height,depth:active.depth,thickness:active.thickness,backThickness:active.backThickness,legHeight:active.legHeight,shelves:active.shelves,doors:active.doors,doorHandles:active.doorHandles,shelfHeights:active.shelfHeights?[...active.shelfHeights]:undefined,turn,cornerClearance:'50',id:crypto.randomUUID()}]}));setActiveUnit(units.length);setDirty(true);if(turn!=='straight')setView('top');}}>{turn==='straight'?'+ Straight':turn==='left'?'↰ 90° left':'↱ 90° right'}</button>)}</div></div>
      <div className="dj-reference-unit-list" style={{display:'grid',gap:6}}>
       {units.map((unit,i)=><div key={unit.id||i} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',alignItems:'center',gap:8}}>
        <button type="button" aria-pressed={i===activeUnit} onClick={()=>setActiveUnit(i)} style={{textAlign:'left'}}>Unit {i+1} · {unit.width} mm</button>
@@ -418,7 +418,7 @@ export default function QuickDrawings(){
      <label>Drawing name<input value={design.name} placeholder="Job or client name" maxLength={100} onChange={event=>change('name',event.target.value)}/></label>
      <div className="dj-reference-dimensions">
       {(['width','height','depth','thickness','shelves'] as const).filter(key=>!design.custom||key!=='shelves').map(key=><label key={key}>
-       {{width:'Width (mm)',height:'Height (mm)',depth:'Depth (mm)',thickness:'Panel thickness (mm)',shelves:'Shelves'}[key]}
+       {{width:'Width (mm)',height:'Carcass height (mm)',depth:'Depth (mm)',thickness:'Panel thickness (mm)',shelves:'Shelves'}[key]}
        <input type="number" min={key==='shelves'?0:1} max={key==='shelves'?20:10000}
         step={key==='shelves'?1:'any'} value={active[key]} onChange={event=>change(key,event.target.value)}/>
       </label>)}
@@ -426,6 +426,7 @@ export default function QuickDrawings(){
        <option value="0">None</option><option value="1">Single</option><option value="2">Double</option>
       </select></label>}
      </div>
+     <div className="dj-reference-dimensions"><button type="button" onClick={()=>editActive(unit=>({...unit,legHeight:Number(unit.legHeight)>0?'0':'100'}))}>{Number(active.legHeight)>0?'Remove legs':'Add legs'}</button>{Number(active.legHeight)>0&&<label>Leg height (mm)<input type="number" min="1" max="1000" value={active.legHeight} onChange={event=>editActive(unit=>({...unit,legHeight:event.target.value}))}/></label>}<strong>Total height: {shelfMm(Number(active.height)+(Number(active.legHeight)||0))} mm</strong></div>
      {(doorCount===1||doorCount===2)&&<div className="dj-reference-dimensions">
       {Array.from({length:doorCount},(_,index)=><label key={index}>
        {doorCount===1?'Door handle':index===0?'Left door handle':'Right door handle'}

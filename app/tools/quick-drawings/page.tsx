@@ -1,11 +1,14 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import {usePathname,useRouter} from 'next/navigation';
+import {isTeamRoute,teamHref} from '../../../lib/workspaceRoutes';
+import {type Part} from '../../../lib/cuttingList';
 import {useEffect,useMemo,useRef,useState,type PointerEvent} from 'react';
 import DesktopSidebar from '../../DesktopSidebar';
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
-import {drawingsKey, type JoineryDrawing} from '../../../lib/joineryDrawings';
+import {drawingsKey,cuttingHandoffKey, type JoineryDrawing} from '../../../lib/joineryDrawings';
 import {doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type DrawingPoint,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import './quick-drawings.css';
 
@@ -183,6 +186,8 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
 
 export default function QuickDrawings(){
  const account=useDeltaAccount();
+ const router=useRouter();
+ const pathname=usePathname();
  const [design,setDesign]=useState(()=>fromTemplate('cabinet'));
  const [saved,setSaved]=useState<Record<string,SavedDrawing>>({});
  const [view,setView]=useState<View>('isometric');
@@ -303,6 +308,44 @@ export default function QuickDrawings(){
   }catch{setNotice('Could not save this drawing. Please try again.');}
   finally{setBusy(false);}
  }
+ function sendToCuttingList(){
+  if(!account?.email||emptyLayout||draft||collision||invalidPiece)return;
+  const groups=new Map<number,Part[]>();
+  for(const [i,unit] of units.entries()){
+   const u=unitDimensions(unit);
+   if(!u){setNotice('Check dimensions of unit '+(i+1));return;}
+   if(unit.custom&&(unit.pieces??[]).some(p=>!pieceFits(p,u))){setNotice('Check custom pieces in unit '+(i+1));return;}
+   const add=(name:string,qty:number,length:number,width:number,thickness=u.thickness)=>{
+    if(!qty)return;
+    if(length<=0||width<=0)throw new Error('Invalid panel dimensions');
+    const parts=groups.get(thickness)??[];
+    const l=shelfMm(length),w=shelfMm(width);
+    const existing=parts.find(p=>p.name===name&&p.length===l&&p.width===w);
+    if(existing)existing.qty=String(Number(existing.qty)+qty);
+    else parts.push({id:crypto.randomUUID(),name,length:l,width:w,qty:String(qty),grain:false,rotate:true});
+    groups.set(thickness,parts);
+   };
+   try{
+    add('Side panels / gables',2,u.height,u.depth);
+    add('Top panel',1,u.width-2*u.thickness,u.depth);
+    add('Bottom panel',1,u.width-2*u.thickness,u.depth);
+    add('Inset back',1,u.height-2*u.thickness,u.width-2*u.thickness,u.backThickness);
+    add('Fixed shelves',u.shelves,u.width-2*u.thickness,u.shelfDepth);
+    if(u.doors)add('Doors',u.doors,u.width/u.doors-5,u.height-5);
+    if(unit.custom)for(const p of unit.pieces??[]){
+     if(p.type==='shelf')add('Fixed shelves',1,p.width,u.shelfDepth);
+     else if(p.type==='divider')add('Divider',1,p.height,u.shelfDepth);
+     else add(p.type==='door'?'Doors':'Drawer front',1,p.width,p.height);
+    }
+   }catch{setNotice('Invalid component size in unit '+(i+1));return;}
+  }
+  const project=design.name.trim()||'Quick drawing';
+  const batches=Array.from(groups,([thickness,parts])=>({material:thickness+' mm board',parts}));
+  try{
+   sessionStorage.setItem(cuttingHandoffKey,JSON.stringify({accountEmail:account.email,project,source:'Quick Drawings',...batches[0],batches}));
+   router.push(isTeamRoute(pathname)?teamHref('/tools/cutting-list'):'/tools/cutting-list');
+  }catch{setNotice('Unable to transfer drawing.');}
+ }
  async function download(){
   if(emptyLayout||!size||!validWall||invalidPiece||busy)return;
   setBusy(true);
@@ -321,6 +364,7 @@ export default function QuickDrawings(){
      <button type="button" disabled={busy} onClick={()=>open(fromTemplate(design.type),true)}>New drawing</button>
      <button type="button" className="dj-reference-primary" disabled={busy||emptyLayout||!size||!validWall||invalidPiece||!account} onClick={save}>Save drawing</button>
      <button type="button" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={download}>Download PDF</button>
+     <button type="button" className="dj-reference-primary" disabled={busy||emptyLayout||!!draft||!validWall||collision||invalidPiece||!account} onClick={sendToCuttingList}>Send to Cutting List</button>
     </div>
    </header>
    <div className="dj-reference-grid">

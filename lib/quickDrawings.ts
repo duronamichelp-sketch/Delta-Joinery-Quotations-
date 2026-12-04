@@ -1,4 +1,6 @@
 export const templates = {
+  panel: { label: 'Single panel', width: 600, height: 720, depth: 18, shelves: 0, doors: 0 },
+  worktop: { label: 'Worktop', width: 1200, height: 38, depth: 600, shelves: 0, doors: 0 },
   cabinet: { label: 'Cabinet', width: 600, height: 720, depth: 550, shelves: 1, doors: 2 },
   wardrobe: { label: 'Wardrobe', width: 1200, height: 2100, depth: 600, shelves: 2, doors: 2 },
   shelving: { label: 'Open shelving', width: 900, height: 1500, depth: 350, shelves: 3, doors: 0 },
@@ -22,6 +24,8 @@ export type ReferenceDesign = {
   thickness: string;
   backThickness?: string;
   legHeight?: string;
+  material?: string;
+  elevation?: string;
   shelves: string;
   doors: string;
   doorHandles?: [HandleSide?, HandleSide?];
@@ -41,7 +45,7 @@ export type PlanUnit={index:number;size:UnitDimensions;unit:ReferenceDesign;orig
 export function fromTemplate(type: UnitType): ReferenceDesign {
   const size = templates[type];
   return { id: '', name: '', type, width: String(size.width), height: String(size.height),
-    depth: String(size.depth), thickness: '18', shelves: String(size.shelves), doors: String(size.doors), notes: '' };
+    depth: String(size.depth), thickness: type==='worktop'?'38':'18', shelves: String(size.shelves), doors: String(size.doors), notes: '' };
 }
 
 export function unitDimensions(design: ReferenceDesign) {
@@ -49,6 +53,11 @@ export function unitDimensions(design: ReferenceDesign) {
     (['width', 'height', 'depth', 'thickness', 'shelves', 'doors'] as const).map(key => [key, Number(design[key])]),
   );
   if (![width, height, depth, thickness].every(value => Number.isFinite(value) && value >= 1 && value <= 10000)) return null;
+  if(design.type==='panel'||design.type==='worktop'){
+   const h=design.type==='worktop'?thickness:height,d=design.type==='panel'?thickness:depth;
+   const elevation=Math.max(0,Number(design.elevation)||0);
+   return {width,height:h,depth:d,thickness,backThickness:0,shelfDepth:d,shelves:0,doors:0,legHeight:0,totalHeight:h+elevation,doorHandles:design.doorHandles,shelfLevels:[] as number[],solid:true,elevation};
+  }
   if (!design.custom && (!design.shelves.trim() || !Number.isInteger(shelves) || shelves < 0 || shelves > 20 || ![0, 1, 2].includes(doors))) return null;
   if (width <= 2 * thickness || height <= (2 + (design.custom ? 0 : shelves)) * thickness || depth <= thickness) return null;
   const backThickness=Number(design.backThickness??design.thickness);
@@ -70,7 +79,7 @@ export function unitDimensions(design: ReferenceDesign) {
    for(let i=low.i+1;i<=high.i&&i<count;i++)centres[i]=low.centre+(i-low.i)*step;
   }
   const legHeight=Math.max(0,Math.min(1000,Number(design.legHeight)||0));
-  return {width,height,legHeight,totalHeight:height+legHeight,depth,thickness,backThickness,shelfDepth,shelves:count,doors:design.custom?0:doors,doorHandles:design.doorHandles,shelfLevels:centres.map(c=>height-c-thickness/2).reverse()};
+  return {solid:false,elevation:0,width,height,legHeight,totalHeight:height+legHeight,depth,thickness,backThickness,shelfDepth,shelves:count,doors:design.custom?0:doors,doorHandles:design.doorHandles,shelfLevels:centres.map(c=>height-c-thickness/2).reverse()};
 }
 
 export type UnitDimensions=NonNullable<ReturnType<typeof unitDimensions>>;
@@ -123,6 +132,12 @@ export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pi
   const face = (fill:string, points: [number,number,number][], dashed = false) => faces.push({ fill, points: points.map(point => project(...point)), dashed });
   const front = (x:number,y:number,right:number,bottom:number,fill:string,dashed = false) => face(fill,
     [[x,y,0],[right,y,0],[right,bottom,0],[x,bottom,0]], dashed);
+  if(size.solid){
+   front(0,0,w,h,'#bed6cb');
+   if(view==='isometric'){face('#d4e5e0',[[0,0,0],[w,0,0],[w,0,d],[0,0,d]]);face('#9bbab7',[[w,0,0],[w,0,d],[w,h,d],[w,h,0]]);}
+   if(view==='side'){faces.length=0;face('#bed6cb',[[0,0,0],[0,0,d],[0,h,d],[0,h,0]]);}
+   return {faces,width:view==='side'?d:view==='isometric'?(w+d)*diagonal:w,height:view==='isometric'?size.totalHeight+(w+d)/2:size.totalHeight};
+  }
   const gap = (h - (2 + shelves)*t) / (shelves+1);
   const levels = size.shelfLevels ?? Array.from({length:shelves}, (_,i) => t + gap + i * (gap+t));
 
@@ -225,6 +240,7 @@ export function floorPlan(design:ReferenceDesign){
  const collisions:string[]=[];
  items.forEach((a,i)=>items.slice(i+1).forEach(c=>{
   const x=bounds(a.corners),z=bounds(c.corners);
+  if(Math.min(a.size.totalHeight,c.size.totalHeight)<=Math.max(a.size.elevation,c.size.elevation))return;
   if(Math.min(x.maxX,z.maxX)-Math.max(x.minX,z.minX)>1e-6&&Math.min(x.maxZ,z.maxZ)-Math.max(x.minZ,z.minZ)>1e-6)collisions.push('Units '+(a.index+1)+' and '+(c.index+1)+' overlap');
  }));
  const runs:{angle:number;length:number;units:number[]}[]=[];
@@ -248,6 +264,13 @@ export function placeUnit(design:ReferenceDesign,plan:NonNullable<ReturnType<typ
    const rotated=[[dx,dy],[-dy,dx],[-dx,-dy],[dy,-dx]][(nextAngle-item.angle+4)%4];
    x+=dx-rotated[0];
    y+=dy-rotated[1];
+  }
+  if(moving&&nextAngle===item.angle&&(delta.x||delta.y)){
+   const xs=item.corners.map(p=>p[0]+delta.x),ys=item.corners.map(p=>p[1]+delta.y);
+   const snap=(edges:number[],targets:number[])=>{let best=26;let shift=0;for(const e of edges)for(const t of targets){const diff=t-e;if(Math.abs(diff)<best){best=Math.abs(diff);shift=diff;}}return shift;};
+   const others=plan.items.filter(o=>o.index!==index);
+   x+=snap([Math.min(...xs),Math.max(...xs)],others.flatMap(o=>o.corners.map(p=>p[0])));
+   y+=snap([Math.min(...ys),Math.max(...ys)],others.flatMap(o=>o.corners.map(p=>p[1])));
   }
   const placement={x,y,angle:nextAngle};
   return {...item.unit,placement};
@@ -327,6 +350,7 @@ function cornerIsometric(plan:NonNullable<ReturnType<typeof floorPlan>>,showDoor
    }
    else face([[x,y,k],[r,y,k],[r,b,k],[x,b,k]],fill);
   };
+  if(s.solid){box(0,0,0,w,h,d,'#bed6cb');continue;}
   if(s.legHeight){const inset=Math.min(65,w/4,d/4);for(const x of [inset,w-inset])for(const z of [inset,d-inset]){box(x-18,h,z-18,36,s.legHeight*.9,36,'#292929');box(x-30,h+s.legHeight*.9,z-30,60,s.legHeight*.1,60,'#292929');}}
   if(!transparentWalls||cameraX*u[0]-u[1]>0)box(0,0,0,t,h,d,'#c7dde1');
   if(!transparentWalls||cameraX*u[0]-u[1]<0)box(w-t,0,0,t,h,d,'#c2d7db');

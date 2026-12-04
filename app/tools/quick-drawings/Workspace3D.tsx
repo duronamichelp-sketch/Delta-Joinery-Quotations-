@@ -100,6 +100,7 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
    body.add(new THREE.LineSegments(edges,outline));
    group.add(body);
   };
+  if(size.solid){panel(0,0,0,w,h,d,'#bed6cb');return group;}
   if(size.legHeight){
    const l=size.legHeight,inset=Math.min(65,w/4,d/4);
    for(const x of [inset,w-inset])for(const z of [inset,d-inset]){
@@ -147,10 +148,10 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
   groups=plan.items.map(item=>{
    const {size,unit,index,angle,origin}=item;
    const group=cabinet(unit,size,angle,index===activeUnit);
-   group.position.set(origin[0],0,origin[1]);
+   group.position.set(origin[0],size.elevation,origin[1]);
    const hitbox=new THREE.Mesh(box,invisible);
-   hitbox.scale.set(size.width,size.totalHeight,size.depth+size.thickness);
-   hitbox.position.set(size.width/2,size.totalHeight/2,(size.depth-size.thickness)/2);
+   hitbox.scale.set(size.width,size.solid?size.height:size.totalHeight,size.depth+(size.solid?0:size.thickness));
+   hitbox.position.set(size.width/2,(size.solid?size.height:size.totalHeight)/2,(size.depth-(size.solid?0:size.thickness))/2);
    hitbox.userData.index=index;
    group.add(hitbox);
    targets.push(hitbox);
@@ -222,7 +223,7 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
    if(commit)events.current.onPlace({x,y});
    else{
     if(!staged){staged=cabinet(draft,size,0,true);scene.add(staged);}
-    staged.position.set(x,0,y);
+    staged.position.set(x,size.elevation,y);
     render();
     return;
    }

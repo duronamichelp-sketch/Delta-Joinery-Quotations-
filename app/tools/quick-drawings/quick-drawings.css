@@ -125,3 +125,8 @@ body main.dj-reference .dj-reference-dimensions{gap:10px}
 body main.dj-reference .dj-reference-viewbar{gap:6px}
 body main.dj-reference .dj-reference-check{font-size:12px!important;min-height:36px}
 }
+
+.dj-reference-placement { touch-action: none; user-select: none; }
+.dj-reference-placement .dj-reference-unit-shape { cursor: grab; }
+.dj-reference-placement .dj-reference-unit-shape:active { cursor: grabbing; }
+.dj-reference-unit-shape:focus-visible polygon { stroke: #176747; stroke-width: 3; }

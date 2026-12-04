@@ -37,7 +37,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  doc.setTextColor('#ffffff');doc.setFont('helvetica','bold');doc.setFontSize(15);
  doc.text('DELTA JOINERY | FRONT ELEVATION',14,14);
  doc.setTextColor('#183f32');doc.setFont('helvetica','normal');doc.setFontSize(9);
- doc.text('Clear shelf openings in mm | Doors hidden to expose shelves'+(plan?.hasCorners?' | Returns unfolded into one elevation':''),14,31);
+ doc.text('Clear shelf openings in mm | Doors hidden to expose shelves'+((plan?.hasCorners||plan?.hasManualPositions)?' | Units unfolded into one elevation':''),14,31);
  const elevation=wallView(design,'front',false)!;
  const es=Math.min(265/elevation.width,145/elevation.height);
  const ex=148.5-elevation.width*es/2,ey=42+(145-elevation.height*es)/2;

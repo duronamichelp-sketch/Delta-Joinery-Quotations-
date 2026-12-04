@@ -7,6 +7,7 @@ export const templates = {
 export type UnitType = keyof typeof templates;
 export type View = 'front' | 'side' | 'top' | 'isometric';
 export type Turn = 'straight'|'left'|'right';
+export type HandleSide = 'left'|'right';
 export const layoutTools = { shelf:'Shelf', divider:'Divider', drawer:'Drawer', door:'Door' } as const;
 export type PieceType = keyof typeof layoutTools;
 export type LayoutPiece = { id:string; type:PieceType; x:number; y:number; width:number; height:number };
@@ -22,16 +23,18 @@ export type ReferenceDesign = {
   backThickness?: string;
   shelves: string;
   doors: string;
+  doorHandles?: [HandleSide?, HandleSide?];
   notes: string;
   custom?: boolean;
   pieces?: LayoutPiece[];
   shelfHeights?: string[];
   adjacentUnits?: ReferenceDesign[];
   turn?: Turn;
+  placement?: DrawingPoint & { angle:number };
   cornerClearance?: string;
 };
 type Point = [number, number];
-type Face = { points: Point[]; fill: string; dashed?: boolean };
+type Face = { points: Point[]; fill: string; dashed?: boolean; unitIndex?: number };
 export type PlanUnit={index:number;size:UnitDimensions;unit:ReferenceDesign;origin:Point;u:Point;v:Point;corners:Point[];angle:number};
 
 export function fromTemplate(type: UnitType): ReferenceDesign {
@@ -65,10 +68,25 @@ export function unitDimensions(design: ReferenceDesign) {
    if(!Number.isFinite(step)||step<thickness-1e-8)return null;
    for(let i=low.i+1;i<=high.i&&i<count;i++)centres[i]=low.centre+(i-low.i)*step;
   }
-  return {width,height,depth,thickness,backThickness,shelfDepth,shelves:count,doors:design.custom?0:doors,shelfLevels:centres.map(c=>height-c-thickness/2).reverse()};
+  return {width,height,depth,thickness,backThickness,shelfDepth,shelves:count,doors:design.custom?0:doors,doorHandles:design.doorHandles,shelfLevels:centres.map(c=>height-c-thickness/2).reverse()};
 }
 
 export type UnitDimensions=NonNullable<ReturnType<typeof unitDimensions>>;
+
+export function doorHandleSide(design:Pick<ReferenceDesign,'doorHandles'>,index:number):HandleSide {
+ return design.doorHandles?.[index]??(index===1?'left':'right');
+}
+
+function doorFronts(size:UnitDimensions) {
+ const width=size.width/size.doors-5,height=size.height-5;
+ if(width<=0||height<=0)return [];
+ return Array.from({length:size.doors},(_,index)=>{
+  const left=size.width*index/size.doors+2.5;
+  const centre=left+width*(doorHandleSide(size,index)==='left'?.13:.87);
+  const half=Math.min(9,width*.08);
+  return {left,right:left+width,handleLeft:centre-half,handleRight:centre+half};
+ });
+}
 
 export function makePiece(type:PieceType,from:DrawingPoint,to:DrawingPoint,size:UnitDimensions):Omit<LayoutPiece,'id'>|null {
   const {width,height,thickness:t}=size;
@@ -95,7 +113,7 @@ export function pieceFits(piece:Omit<LayoutPiece,'id'>,size:UnitDimensions){
 }
 
 export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pieces:LayoutPiece[] = [], transparentWalls = false) {
-  const {width:w, height:h, depth:d, thickness:t, shelves, doors, shelfDepth:sd} = size;
+  const {width:w, height:h, depth:d, thickness:t, shelves, shelfDepth:sd} = size;
   const diagonal = Math.sqrt(3) / 2;
   const project = (x:number,y:number,z:number): Point => view === 'isometric'
     ? [(x + z) * diagonal, y + (x + d - z) / 2] : view === 'side' ? [z,y] : [x,y];
@@ -149,15 +167,9 @@ export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pi
       face('#c2d7db', [[w-t,0,0],[w,0,0],[w,0,d],[w-t,0,d]]);
       front(w-t,0,w,h,'#bdd4da');
     }
-    if (showDoors && doors > 0) {
-      for (let i=0;i<doors;i++) {
-        const left=w*i/doors+2.5, right=w*(i+1)/doors-2.5;
-        if (right<=left || h<=5) continue;
-        front(left,2.5,right,h-2.5,'#d7e5df');
-        const handleX=doors===2 && i===1 ? left+(right-left)*0.13 : right-(right-left)*0.13;
-        const handleWidth=Math.min(9,(right-left)*0.08);
-        front(handleX-handleWidth,h*0.43,handleX+handleWidth,h*0.57,'#46615c');
-      }
+    if(showDoors)for(const {left,right,handleLeft,handleRight} of doorFronts(size)){
+      front(left,2.5,right,h-2.5,'#d7e5df');
+      front(handleLeft,h*.43,handleRight,h*.57,'#46615c');
     }
   }
 
@@ -187,6 +199,11 @@ export function floorPlan(design:ReferenceDesign){
     angle=(angle+3)%4;
    }else origin=end;
   }
+  if(unit.placement){
+   origin=[unit.placement.x,unit.placement.y];
+   angle=unit.placement.angle;
+   if(!origin.every(Number.isFinite)||!Number.isInteger(angle)||angle<0||angle>3)return null;
+  }
   const u=axes[angle],v=axes[(angle+1)%4];
   const corners=[origin,move(origin,u,size.width),move(move(origin,u,size.width),v,size.depth),move(origin,v,size.depth)];
   items.push({index:i,size,unit,origin,u,v,corners,angle});
@@ -200,41 +217,119 @@ export function floorPlan(design:ReferenceDesign){
  }));
  const runs:{angle:number;length:number;units:number[]}[]=[];
  items.forEach(item=>{const last=runs[runs.length-1];if(last&&last.angle===item.angle){last.length+=item.size.width;last.units.push(item.index+1);}else runs.push({angle:item.angle,length:item.size.width,units:[item.index+1]});});
- return {items,...b,width:b.maxX-b.minX,depth:b.maxZ-b.minZ,collisions,runs,hasCorners:items.some(item=>item.angle!==0||item.unit.turn&&item.unit.turn!=='straight')};
+ return {items,...b,width:b.maxX-b.minX,depth:b.maxZ-b.minZ,collisions,runs,hasManualPositions:units.some(unit=>unit.placement),hasCorners:items.some(item=>item.angle!==0||item.unit.turn&&item.unit.turn!=='straight')};
+}
+
+export function placeUnit(design:ReferenceDesign,plan:NonNullable<ReturnType<typeof floorPlan>>,index:number,delta:DrawingPoint,angle?:number){
+ const units=plan.items.map(item=>{
+  const moving=item.index===index;
+  const nextAngle=moving?(angle??item.angle):item.angle;
+  let [x,y]=item.origin;
+  if(moving){
+   x+=delta.x;
+   y+=delta.y;
+  }
+  if(nextAngle!==item.angle){
+   // Pivot around the middle of the footprint without shifting its neighbours.
+   const dx=(item.u[0]*item.size.width+item.v[0]*item.size.depth)/2;
+   const dy=(item.u[1]*item.size.width+item.v[1]*item.size.depth)/2;
+   const rotated=[[dx,dy],[-dy,dx],[-dx,-dy],[dy,-dx]][(nextAngle-item.angle+4)%4];
+   x+=dx-rotated[0];
+   y+=dy-rotated[1];
+  }
+  const placement={x,y,angle:nextAngle};
+  return {...item.unit,placement};
+ });
+ return {...design,placement:units[0].placement,adjacentUnits:units.slice(1)};
+}
+
+type WorldPoint=[number,number,number];
+type Surface={points:WorldPoint[];fill:string;detail?:WorldPoint[];unitIndex:number};
+type Interval={min:number;max:number};
+
+function intervals(points:number[][]):Interval[]{
+ return points[0].map((_,axis)=>{
+  const values=points.map(point=>point[axis]);
+  return {min:Math.min(...values),max:Math.max(...values)};
+ });
+}
+
+function orderIsometricSurfaces(surfaces:Surface[],cameraX:number){
+ const epsilon=1e-7;
+ const entries=surfaces.map(surface=>({
+  surface,
+  // Increasing coordinates are nearer to the camera along each of these axes.
+  spatial:intervals(surface.points.map(([x,y,z])=>[cameraX*x,-y,-z])),
+  // Normals to the three projected axes test overlap of projected rectangles.
+  screen:intervals(surface.points.map(([x,y,z])=>[x+cameraX*z,y-z,y+cameraX*x])),
+  after:[] as number[],
+  incoming:0,
+ }));
+ entries.forEach((a,i)=>{
+  for(let j=i+1;j<entries.length;j++){
+   const b=entries[j];
+   if(a.screen.some((range,axis)=>{
+    const other=b.screen[axis];
+    return range.max<=other.min+epsilon||other.max<=range.min+epsilon;
+   }))continue;
+   const behind=(far:typeof a,near:typeof a)=>far.spatial.some((range,axis)=>{
+    const other=near.spatial[axis];
+    return range.max<=other.min+epsilon&&range.min<other.max-epsilon;
+   });
+   if(behind(a,b)){a.after.push(j);b.incoming++;}
+   else if(behind(b,a)){b.after.push(i);a.incoming++;}
+  }
+ });
+ const ready=entries.flatMap((entry,index)=>entry.incoming===0?[index]:[]);
+ const ordered:Surface[]=[];
+ for(const index of ready){
+  const entry=entries[index];
+  ordered.push(entry.surface);
+  for(const next of entry.after)if(--entries[next].incoming===0)ready.push(next);
+ }
+ // Intersecting units can be previewed, even while the layout has a collision.
+ return ordered.length===surfaces.length?ordered:surfaces;
 }
 
 function cornerIsometric(plan:NonNullable<ReturnType<typeof floorPlan>>,showDoors:boolean,transparentWalls:boolean){
  const diagonal=Math.sqrt(3)/2,height=Math.max(...plan.items.map(i=>i.size.height));
- type Surface={points:[number,number,number][];fill:string;order:number};
  const surfaces:Surface[]=[];
+ // Show the fronts of the main run and as many returns as the angle permits.
+ const cameraX=plan.items.reduce((score,item)=>score-item.v[0],0)<0?-1:1;
  for(const item of plan.items){
   const {size:s,unit,origin,u,v}=item;
   const {width:w,depth:d,height:h,thickness:t,shelfDepth:sd,backThickness:bt}=s;
   const world=(x:number,y:number,z:number):[number,number,number]=>[origin[0]+u[0]*x+v[0]*z,height-h+y,origin[1]+u[1]*x+v[1]*z];
-  const box=(x:number,y:number,z:number,ww:number,hh:number,dd:number,fill:string)=>{
+  const box=(x:number,y:number,z:number,ww:number,hh:number,dd:number,fill:string,handle?:[number,number])=>{
    if(ww<=0||hh<=0||dd<=0)return;
-   const face=(points:[number,number,number][],color:string)=>{
-    const pts=points.map(p=>world(...p));
-    const order=pts.reduce((a,p)=>a+p[0]-p[2]+p[1]*.04,0)/pts.length;
-    surfaces.push({points:pts,fill:color,order});
+   const face=(points:WorldPoint[],color:string,detail?:WorldPoint[])=>{
+    surfaces.push({points:points.map(p=>world(...p)),fill:color,detail:detail?.map(p=>world(...p)),unitIndex:item.index});
    };
    const r=x+ww,b=y+hh,k=z+dd;
    face([[x,y,z],[r,y,z],[r,y,k],[x,y,k]],'#eef4f3');
-   if(u[0]-u[1]>0)face([[r,y,z],[r,y,k],[r,b,k],[r,b,z]],fill);
+   if(cameraX*u[0]-u[1]>0)face([[r,y,z],[r,y,k],[r,b,k],[r,b,z]],fill);
    else face([[x,y,z],[x,y,k],[x,b,k],[x,b,z]],fill);
-   if(v[0]-v[1]<0)face([[x,y,z],[r,y,z],[r,b,z],[x,b,z]],fill);
+   if(cameraX*v[0]-v[1]<0){
+    const detail:WorldPoint[]|undefined=handle?[[handle[0],h*.43,z],[handle[1],h*.43,z],[handle[1],h*.57,z],[handle[0],h*.57,z]]:undefined;
+    face([[x,y,z],[r,y,z],[r,b,z],[x,b,z]],fill,detail);
+   }
    else face([[x,y,k],[r,y,k],[r,b,k],[x,b,k]],fill);
   };
-  if(!transparentWalls||u[0]-u[1]>0)box(0,0,0,t,h,d,'#c7dde1');
-  if(!transparentWalls||u[0]-u[1]<0)box(w-t,0,0,t,h,d,'#c2d7db');
+  if(!transparentWalls||cameraX*u[0]-u[1]>0)box(0,0,0,t,h,d,'#c7dde1');
+  if(!transparentWalls||cameraX*u[0]-u[1]<0)box(w-t,0,0,t,h,d,'#c2d7db');
   box(t,t,sd,w-2*t,h-2*t,bt,'#e6eded');
   box(t,0,0,w-2*t,t,d,'#c7dde1');box(t,h-t,0,w-2*t,t,d,'#c7dde1');
   s.shelfLevels.forEach(y=>box(t,y,0,w-2*t,t,sd,'#d8e6e8'));
   if(unit.custom)for(const p of unit.pieces??[]){if(pieceFits(p,s)&&(p.type!=='door'||showDoors))box(p.x,p.y,p.type==='door'?-t:0,p.width,p.height,p.type==='door'||p.type==='drawer'?t:sd,'#d7e5df');}
-  if(showDoors&&s.doors)for(let n=0;n<s.doors;n++)box(w*n/s.doors+2.5,2.5,-t,w/s.doors-5,h-5,t,'#d7e5df');
+  if(showDoors)for(const {left,right,handleLeft,handleRight} of doorFronts(s)){
+   box(left,2.5,-t,right-left,h-5,t,'#d7e5df',[handleLeft,handleRight]);
+  }
  }
- surfaces.sort((a,b)=>a.order-b.order);
- const faces:Face[]=surfaces.map(s=>({fill:s.fill,points:s.points.map(([x,y,z]):Point=>[(x+z)*diagonal,y+(x-z)/2])}));
+ const project=([x,y,z]:WorldPoint):Point=>[(x+cameraX*z)*diagonal,y+(cameraX*x-z)/2];
+ const faces:Face[]=orderIsometricSurfaces(surfaces,cameraX).flatMap(({points,fill,detail,unitIndex})=>[
+  {fill,unitIndex,points:points.map(project)},
+  ...(detail?[{unitIndex,fill:'#46615c',points:detail.map(project)}]:[]),
+ ]);
  const points=faces.flatMap(f=>f.points);
  const minX=Math.min(...points.map(p=>p[0])),minY=Math.min(...points.map(p=>p[1]));
  const width=Math.max(...points.map(p=>p[0]))-minX,ph=Math.max(...points.map(p=>p[1]))-minY;
@@ -253,7 +348,7 @@ export function wallView(design:ReferenceDesign,view:View,showDoors:boolean,tran
   }
   return {faces,width:plan.width,height:plan.depth,wallWidth:plan.width,wallHeight:Math.max(...plan.items.map(i=>i.size.height)),wallDepth:plan.depth};
  }
- if(view==='isometric'&&plan.hasCorners)return cornerIsometric(plan,showDoors,transparentWalls);
+ if(view==='isometric'&&(plan.hasCorners||plan.hasManualPositions))return cornerIsometric(plan,showDoors,transparentWalls);
  const units=[design,...(design.adjacentUnits??[])];
  const sizes=units.map(unitDimensions);
  if(sizes.some(size=>!size))return null;
@@ -272,7 +367,7 @@ export function wallView(design:ReferenceDesign,view:View,showDoors:boolean,tran
   const image=unitView(size,view,showDoors,unit.custom?unit.pieces:undefined,transparentWalls);
   const dx=view==='isometric'?x*diagonal:view==='front'?x:0;
   const dy=height-size.height+(view==='isometric'?(x+depth-size.depth)/2:0);
-  faces.push(...image.faces.map(face=>({...face,points:face.points.map(([px,py]):Point=>[px+dx,py+dy])})));
+  faces.push(...image.faces.map(face=>({...face,unitIndex:i,points:face.points.map(([px,py]):Point=>[px+dx,py+dy])})));
  }
  return {faces,width:view==='side'?depth:view==='isometric'?(width+depth)*diagonal:width,height:view==='isometric'?height+(width+depth)/2:height,wallWidth:width,wallHeight:height,wallDepth:depth};
 }

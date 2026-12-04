@@ -5,19 +5,23 @@ import DesktopSidebar from '../../DesktopSidebar';
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import {drawingsKey, type JoineryDrawing} from '../../../lib/joineryDrawings';
-import {fromTemplate,layoutTools,makePiece,pieceFits,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type DrawingPoint,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
+import {doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type DrawingPoint,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import './quick-drawings.css';
 
 type SavedDrawing = JoineryDrawing & {reference?:ReferenceDesign};
 const manualDrawingEnabled = false;
 const views = { front:'Front', side:'Side', top:'Top', isometric:'Isometric' } as const;
 
-function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,selected,onAdd}:{
+function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,selected,onAdd,activeUnit,onSelectUnit,onMoveUnit}:{
  design:ReferenceDesign;
  size:UnitDimensions;view:View;showDoors:boolean;transparentWalls:boolean;pieces:LayoutPiece[];tool:PieceType|null;
  selected:string;onAdd:(piece:LayoutPiece)=>void;
+ activeUnit:number;onSelectUnit:(index:number)=>void;onMoveUnit?:(index:number,delta:DrawingPoint)=>void;
 }){
  const image=wallView(design,view,showDoors,transparentWalls)??{...unitView(size,view,showDoors,pieces,transparentWalls),wallWidth:size.width,wallHeight:size.height,wallDepth:size.depth};
+ const plan=floorPlan(design);
+ const unitDrag=useRef<{index:number;pointer:number;start:DrawingPoint;clientX:number;clientY:number}|null>(null);
+ const [unitDraft,setUnitDraft]=useState<(DrawingPoint&{index:number})|null>(null);
  const gesture=useRef<{origin:DrawingPoint;pointer:number;clientX:number;clientY:number}|null>(null);
  const [anchor,setAnchor]=useState<DrawingPoint|null>(null);
  const [draft,setDraft]=useState<Omit<LayoutPiece,'id'>|null>(null);
@@ -49,7 +53,29 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   gesture.current={origin,pointer:event.pointerId,clientX:event.clientX,clientY:event.clientY};
   setFeedback('');
  }
+ function startUnit(event:PointerEvent<SVGPolygonElement>,index:number){
+  if(event.button!==0||unitDrag.current)return;
+  onSelectUnit(index);
+  const svg=event.currentTarget.ownerSVGElement;
+  const matrix=svg?.getScreenCTM();
+  if(!onMoveUnit||!svg||!matrix)return;
+  event.preventDefault();
+  svg.setPointerCapture(event.pointerId);
+  const {clientX,clientY}=event;
+  const {x,y}=new DOMPoint(clientX,clientY).matrixTransform(matrix.inverse());
+  unitDrag.current={index,pointer:event.pointerId,start:{x,y},clientX,clientY};
+ }
+ function unitDelta(event:PointerEvent<SVGSVGElement>,start:DrawingPoint){
+  const current=point(event);
+  return current?{x:Math.round(current.x-start.x),y:Math.round(current.y-start.y)}:null;
+ }
  function update(event:PointerEvent<SVGSVGElement>){
+  const moving=unitDrag.current;
+  if(moving?.pointer===event.pointerId){
+   const delta=unitDelta(event,moving.start);
+   if(delta)setUnitDraft({index:moving.index,...delta});
+   return;
+  }
   const active=gesture.current;
   const origin=anchor??active?.origin;
   if((active&&active.pointer!==event.pointerId)||!origin||!tool)return;
@@ -57,6 +83,16 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   if(end)setDraft(makePiece(tool,origin,end,size));
  }
  function finish(event:PointerEvent<SVGSVGElement>){
+  const moving=unitDrag.current;
+  if(moving?.pointer===event.pointerId){
+   unitDrag.current=null;
+   setUnitDraft(null);
+   if(event.type==='pointerup'&&Math.hypot(event.clientX-moving.clientX,event.clientY-moving.clientY)>=4){
+    const delta=unitDelta(event,moving.start);
+    if(delta&&(delta.x||delta.y))onMoveUnit?.(moving.index,delta);
+   }
+   return;
+  }
   const active=gesture.current;
   if(!active||active.pointer!==event.pointerId)return;
   gesture.current=null;
@@ -74,7 +110,6 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   cancelPoint();
   onAdd({...item,id:crypto.randomUUID()});
  }
- const plan=floorPlan(design);
  const gutter=Math.max(image.width,image.height)*0.13;
  const font=gutter*0.26;
  return <>
@@ -82,22 +117,52 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
    <p role="status">{feedback||(anchor?'Choose the end point inside the unit.':`Draw a ${layoutTools[tool].toLowerCase()} by dragging inside the unit, or click or tap a start and end point.`)}</p>
    {anchor&&<button type="button" onClick={cancelPoint}>Cancel point</button>}
   </div>}
-  <svg className={drawing?'dj-reference-svg dj-reference-drawing':'dj-reference-svg'} role="img"
-  tabIndex={drawing?0:undefined} onKeyDown={event=>{if(event.key==='Escape')cancelPoint();}}
+  <svg className={'dj-reference-svg'+(drawing?' dj-reference-drawing':view==='top'&&onMoveUnit?' dj-reference-placement':'')} role={view==='top'?'group':'img'}
+  tabIndex={drawing?0:undefined} onKeyDown={event=>{if(event.key==='Escape'){cancelPoint();unitDrag.current=null;setUnitDraft(null);}}}
   onPointerDown={start} onPointerMove={update}
   onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} aria-label={views[view]+' drawing with dimensions'}
   viewBox={`${-gutter} ${-gutter*0.5} ${image.width+2*gutter} ${image.height+gutter*1.6}`}>
-  {image.faces.map((face,index)=><polygon key={index} points={face.points.map(point=>point.join(',')).join(' ')}
-   fill={face.fill} stroke="#28474f" strokeWidth="1.35" strokeDasharray={face.dashed?'4 3':undefined} vectorEffect="non-scaling-stroke"/>)}
+  {view==='top'&&plan?[...plan.items.filter(item=>item.index!==unitDraft?.index),...plan.items.filter(item=>item.index===unitDraft?.index)].map(item=>{
+   const {index,corners,size}=item;
+   const highlighted=activeUnit===index;
+   const moved=unitDraft?.index===index?unitDraft:null;
+   const footprint=corners.map(([x,z])=>[x-plan.minX,z-plan.minZ]);
+   const centre=footprint.reduce(([x,z],p)=>[x+p[0]/4,z+p[1]/4],[0,0]);
+   const [start,end]=footprint;
+   const shape=footprint.map(p=>p.join(',')).join(' ');
+   return <g key={index} role="button" aria-pressed={highlighted} aria-label={'Select unit '+(index+1)} tabIndex={0}
+    className="dj-reference-unit-shape" transform={moved?`translate(${moved.x} ${moved.y})`:undefined}
+    onKeyDown={event=>{
+     if(event.key==='Enter'||event.key===' '){event.preventDefault();onSelectUnit(index);}
+     const directions:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+     const direction=directions[event.key];
+     if(direction&&onMoveUnit){
+      event.preventDefault();
+      onSelectUnit(index);
+      const step=event.shiftKey?10:1;
+      onMoveUnit(index,{x:direction[0]*step,y:direction[1]*step});
+     }
+    }}>
+    <polygon points={shape} fill={highlighted?'#b8dcca':'#dceae2'} stroke={highlighted?'#176747':'#28474f'} strokeWidth={highlighted?2.5:1.35}
+     vectorEffect="non-scaling-stroke" onPointerDown={event=>startUnit(event,index)}/>
+    <line x1={start[0]} y1={start[1]} x2={end[0]} y2={end[1]} stroke="#176747" strokeWidth="2.5" vectorEffect="non-scaling-stroke" pointerEvents="none"/>
+    <text x={centre[0]} y={centre[1]} fill="#174936" textAnchor="middle" dominantBaseline="central"
+     fontSize={Math.min(font,size.width/6,size.depth/4)} fontWeight={highlighted?700:400} pointerEvents="none">Unit {index+1}</text>
+   </g>;
+  }):image.faces.map((face,index)=>{
+   const highlighted='unitIndex' in face&&face.unitIndex===activeUnit;
+   return <polygon key={index} points={face.points.map(point=>point.join(',')).join(' ')}
+    fill={face.fill} stroke={highlighted?'#176747':'#28474f'} strokeWidth={highlighted?2:1.35} strokeDasharray={face.dashed?'4 3':undefined}
+    vectorEffect="non-scaling-stroke" onClick={!drawing&&'unitIndex' in face&&typeof face.unitIndex==='number'?()=>onSelectUnit(face.unitIndex as number):undefined}/>;
+  })}
   {[selectedPiece,draft].map((piece,index)=>piece&&<rect key={index} x={piece.x} y={piece.y} width={piece.width} height={piece.height}
    fill={index?'#9bd8e4':'none'} fillOpacity=".55" stroke={pieceFits(piece,size)?'#176d8b':'#9e302a'}
    strokeWidth="2" strokeDasharray={index?'5 3':undefined} vectorEffect="non-scaling-stroke" pointerEvents="none"/>)}
   {anchor&&<circle cx={anchor.x} cy={anchor.y} r={font*.33} fill="#176d8b" stroke="#f8fbfa" strokeWidth="1.5" vectorEffect="non-scaling-stroke" pointerEvents="none"/>}
   <g stroke="#3b626a" fill="none" strokeWidth="1.15" vectorEffect="non-scaling-stroke">
    <path d={`M0 ${image.height+gutter*.35}H${image.width} M0 ${image.height+gutter*.22}v${gutter*.26} M${image.width} ${image.height+gutter*.22}v${gutter*.26}`}/>
-   {view!=='isometric'&&view!=='top'&&<path d={`M${-gutter*.47} 0V${image.wallHeight} M${-gutter*.6} 0h${gutter*.26} M${-gutter*.6} ${image.wallHeight}h${gutter*.26}`}/>}
+   {view!=='isometric'&&<path d={`M${-gutter*.47} 0V${image.height} M${-gutter*.6} 0h${gutter*.26} M${-gutter*.6} ${image.height}h${gutter*.26}`}/>}
   </g>
-  {view==='top'&&plan?.items.map(item=><g key={item.index} fill="#174936" textAnchor="middle" fontSize={Math.min(font,item.size.width/6,item.size.depth/4)}><text x={item.corners.reduce((a,p)=>a+p[0],0)/4-plan.minX} y={item.corners.reduce((a,p)=>a+p[1],0)/4-plan.minZ}>Unit {item.index+1}</text></g>)}
   {view==='front'&&shelfAnnotations(design).map(a=><g key={a.unit+':'+a.index} fill="#174936" stroke="#477664" strokeWidth="1" pointerEvents="none">
    <path d={`M${a.x} ${a.previousY}V${a.y} M${a.x-a.font*.25} ${a.previousY}h${a.font*.5} M${a.x-a.font*.25} ${a.y}h${a.font*.5}`} fill="none" vectorEffect="non-scaling-stroke"/>
    <g stroke="none" fontSize={a.font} fontWeight="600" textAnchor="middle">
@@ -108,7 +173,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   </g>)}
   <g fill="#203d46" textAnchor="middle" fontSize={font} fontWeight="650">
    <text x={image.width/2} y={image.height+gutter*.72}>{view==='isometric'? `${image.wallWidth} × ${image.wallHeight} × ${image.wallDepth} mm` : `${view==='top'?image.wallWidth:view==='side'?image.wallDepth:image.wallWidth} mm`}</text>
-   {view!=='isometric'&&<text transform={`translate(${-gutter*.67} ${image.wallHeight/2}) rotate(-90)`}>{image.wallHeight} mm</text>}
+   {view!=='isometric'&&<text transform={`translate(${-gutter*.67} ${image.height/2}) rotate(-90)`}>{shelfMm(image.height)} mm</text>}
   </g>
  </svg>
  </>;
@@ -133,6 +198,14 @@ export default function QuickDrawings(){
  const plan=floorPlan(design);
  const validWall=Boolean(size&&plan);
  const collision=Boolean(plan?.collisions.length);
+ const doorCount=active.custom?0:Number(active.doors);
+ function moveUnit(index:number,delta:DrawingPoint,angle?:number){
+  setDesign(current=>{
+   const layout=floorPlan(current);
+   return layout?.items[index]?placeUnit(current,layout,index,delta,angle):current;
+  });
+  setDirty(true);
+ }
  const pieces=design.custom?(design.pieces??[]):[];
  const selectedPiece=pieces.find(piece=>piece.id===selected);
  const invalidPiece=Boolean(size&&pieces.some(piece=>!pieceFits(piece,size)));
@@ -216,7 +289,7 @@ export default function QuickDrawings(){
    </header>
    <div className="dj-reference-grid">
     <fieldset className="dj-reference-card dj-reference-controls" disabled={busy}>
-     <div className="dj-reference-add"><h3>Add unit</h3><div className="dj-reference-actions">{(['straight','left','right'] as Turn[]).map(turn=><button type="button" key={turn} onClick={()=>{const unit=fromTemplate(active.type);setDesign(current=>({...current,adjacentUnits:[...(current.adjacentUnits??[]),{...unit,width:active.width,height:active.height,depth:active.depth,thickness:active.thickness,backThickness:active.backThickness,shelves:active.shelves,doors:active.doors,shelfHeights:active.shelfHeights?[...active.shelfHeights]:undefined,turn,cornerClearance:'50',id:crypto.randomUUID()}]}));setActiveUnit(units.length);setDirty(true);if(turn!=='straight')setView('top');}}>{turn==='straight'?'+ Straight':turn==='left'?'↰ 90° left':'↱ 90° right'}</button>)}</div></div>
+     <div className="dj-reference-add"><h3>Add unit</h3><div className="dj-reference-actions">{(['straight','left','right'] as Turn[]).map(turn=><button type="button" key={turn} onClick={()=>{const unit=fromTemplate(active.type);setDesign(current=>({...current,adjacentUnits:[...(current.adjacentUnits??[]),{...unit,width:active.width,height:active.height,depth:active.depth,thickness:active.thickness,backThickness:active.backThickness,shelves:active.shelves,doors:active.doors,doorHandles:active.doorHandles,shelfHeights:active.shelfHeights?[...active.shelfHeights]:undefined,turn,cornerClearance:'50',id:crypto.randomUUID()}]}));setActiveUnit(units.length);setDirty(true);if(turn!=='straight')setView('top');}}>{turn==='straight'?'+ Straight':turn==='left'?'↰ 90° left':'↱ 90° right'}</button>)}</div></div>
      <div className="dj-reference-unit-list" style={{display:'grid',gap:6}}>
       {units.map((unit,i)=><div key={unit.id||i} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',alignItems:'center',gap:8}}>
        <button type="button" aria-pressed={i===activeUnit} onClick={()=>setActiveUnit(i)} style={{textAlign:'left'}}>Unit {i+1} · {unit.width} mm</button>
@@ -235,9 +308,13 @@ export default function QuickDrawings(){
       {units.length===1&&<small>Keep at least one unit in the drawing.</small>}
      </div>
      <label>Unit to edit<select value={activeUnit} onChange={event=>setActiveUnit(Number(event.target.value))}>{units.map((unit,i)=><option key={i} value={i}>Unit {i+1} - {unit.width} mm</option>)}</select></label>
-     {activeUnit>0&&<><label>Direction from previous unit<select value={active.turn??'straight'} onChange={event=>editActive(unit=>({...unit,turn:event.target.value as Turn}))}><option value="straight">Straight</option><option value="left">90° left</option><option value="right">90° right</option></select></label>{active.turn&&active.turn!=='straight'&&<label>Corner clearance (mm)<input type="number" min="0" max="10000" value={active.cornerClearance??'50'} onChange={event=>editActive(unit=>({...unit,cornerClearance:event.target.value}))}/><small>Check filler and door opening requirements on site.</small></label>}</>}
-     {plan&&<div className="dj-reference-plan-summary"><strong>Overall footprint: {shelfMm(plan.width)} × {shelfMm(plan.depth)} mm</strong>{plan.runs.map((run,i)=><div key={i}>Run {i+1}: {shelfMm(run.length)} mm of carcasses</div>)}</div>}
+     {plan&&(plan.hasManualPositions||view==='top')&&<label>Unit front faces<select value={plan.items[activeUnit]?.angle??0} onChange={event=>moveUnit(activeUnit,{x:0,y:0},Number(event.target.value))}>
+      {['Top','Right','Bottom','Left'].map((side,i)=><option key={side} value={i}>{side} of plan</option>)}
+     </select></label>}
+     {!plan?.hasManualPositions&&activeUnit>0&&<><label>Direction from previous unit<select value={active.turn??'straight'} onChange={event=>editActive(unit=>({...unit,turn:event.target.value as Turn}))}><option value="straight">Straight</option><option value="left">90° left</option><option value="right">90° right</option></select></label>{active.turn&&active.turn!=='straight'&&<label>Corner clearance (mm)<input type="number" min="0" max="10000" value={active.cornerClearance??'50'} onChange={event=>editActive(unit=>({...unit,cornerClearance:event.target.value}))}/><small>Check filler and door opening requirements on site.</small></label>}</>}
+     {plan&&<div className="dj-reference-plan-summary"><strong>Overall footprint: {shelfMm(plan.width)} × {shelfMm(plan.depth)} mm</strong>{!plan.hasManualPositions&&plan.runs.map((run,i)=><div key={i}>Run {i+1}: {shelfMm(run.length)} mm of carcasses</div>)}</div>}
      {collision&&<p role="alert" className="dj-reference-error">{plan?.collisions.join('. ')}. Adjust the layout before saving or printing.</p>}
+     <h3>Edit Unit {activeUnit+1}</h3>
      <label>Inset back thickness (mm)<input type="number" min="1" step="any" value={active.backThickness??active.thickness} onChange={event=>editActive(unit=>({...unit,backThickness:event.target.value}))}/><small>Back fits inside gables, top and bottom; shelves stop at front face of back.</small></label>
      <label>Unit type<select value={active.type} onChange={event=>{
       const preset=fromTemplate(event.target.value as UnitType);
@@ -258,6 +335,19 @@ export default function QuickDrawings(){
        <option value="0">None</option><option value="1">Single</option><option value="2">Double</option>
       </select></label>}
      </div>
+     {(doorCount===1||doorCount===2)&&<div className="dj-reference-dimensions">
+      {Array.from({length:doorCount},(_,index)=><label key={index}>
+       {doorCount===1?'Door handle':index===0?'Left door handle':'Right door handle'}
+       <select value={doorHandleSide(active,index)} onChange={event=>{
+        const side=event.target.value as HandleSide;
+        editActive(unit=>{
+         const doorHandles:NonNullable<ReferenceDesign['doorHandles']>=[...unit.doorHandles??[]];
+         doorHandles[index]=side;
+         return {...unit,doorHandles};
+        });
+       }}><option value="left">Left side</option><option value="right">Right side</option></select>
+      </label>)}
+     </div>}
      {!active.custom&&Number.isInteger(Number(active.shelves))&&Number(active.shelves)>0&&Number(active.shelves)<=20&&<div>
       <h3>Shelf positions (mm)</h3><p>Change a clear spacing or centre height to lock that shelf. The remaining unlocked shelves automatically redistribute between fixed positions. Clear an input to unlock, or reset all positions.</p>
       <div className="dj-reference-dimensions">{Array.from({length:Number(active.shelves)},(_,i)=>{
@@ -311,12 +401,12 @@ export default function QuickDrawings(){
         }}>{title}</button>)}
       </div>
      </div>}
-     {view==='front'&&plan?.hasCorners&&<p style={{fontSize:12}}>Unfolded front elevations, in unit order.</p>}
-     {view==='top'&&plan&&<p style={{fontSize:12}}>Top plan · footprint {shelfMm(plan.width)} × {shelfMm(plan.depth)} mm · green edges indicate unit fronts.</p>}
+     {view==='front'&&(plan?.hasCorners||plan?.hasManualPositions)&&<p style={{fontSize:12}}>Unfolded front elevations, in unit order.</p>}
+     {view==='top'&&plan&&<p style={{fontSize:12}}>Drag a unit to move it. Select a unit to edit it. Green edges show the unit fronts.</p>}
      {view==='front'&&<p style={{fontSize:12}}>Shelf dimensions: ↑ height from base to centre; vertical dimension lines show centre-to-centre spacing. Shelf thickness is shown below each centre label. All measurements in mm.</p>}
      {size&&validWall&&<p className="dj-reference-spec"><strong>{units.length} {units.length===1?'unit':'units'}</strong><span>{units.every(unit=>Number(unit.thickness)===Number(design.thickness))?`${design.thickness} mm panels / shelves`:Array.from(new Set(units.map(unit=>Number(unit.thickness)))).sort((a,b)=>a-b).join(' / ')+' mm panels / shelves'}</span></p>}
      {size&&validWall?<Preview design={design} key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
-      selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>
+      activeUnit={activeUnit} onSelectUnit={setActiveUnit} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>
       :<p className="dj-reference-error" role="status">Enter valid sizes, corner clearances and shelf heights. Shelves must fit inside each unit without overlapping.</p>}
      {invalidPiece&&<p role="status">A component is outside the unit. Adjust its position or size before saving or downloading.</p>}
      {manualDrawingEnabled&&design.custom&&pieces.length>0&&<fieldset className="dj-reference-pieces" disabled={busy}>

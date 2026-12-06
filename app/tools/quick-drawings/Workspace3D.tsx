@@ -3,7 +3,7 @@
 import {useEffect,useRef,useState,type PointerEvent} from 'react';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {doorHandleSide,floorPlan,pieceFits,unitDimensions,unitView,type DrawingPoint,type ReferenceDesign,type UnitDimensions} from '../../../lib/quickDrawings';
+import {drawerFronts,doorHandleSide,floorPlan,pieceFits,unitDimensions,unitView,type DrawingPoint,type ReferenceDesign,type UnitDimensions} from '../../../lib/quickDrawings';
 
 type Plan=NonNullable<ReturnType<typeof floorPlan>>;
 type Props={
@@ -122,6 +122,7 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
    const front=piece.type==='door'||piece.type==='drawer';
    panel(piece.x,h-piece.y-piece.height,front?-t:0,piece.width,piece.height,front?t:sd,'#bed6cb');
   }
+  if(events.current.showDoors)for(const p of drawerFronts(unit,size)){panel(p.x,h-p.y-p.height,-t,p.width,p.height,t,'#c7ddd5');panel(p.x+p.width*.35,h-p.y-p.height*.5-5,-t-12,p.width*.3,10,12,'#355952');}
   if(events.current.showDoors)for(let index=0;index<size.doors;index++){
    const left=w*index/size.doors+2.5;
    const width=w/size.doors-5;

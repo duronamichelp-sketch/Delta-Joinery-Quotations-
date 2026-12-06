@@ -1,6 +1,6 @@
 import {drawerFronts,templates,wallView,floorPlan,shelfMeasurements,shelfMm,unitDimensions,type ReferenceDesign} from './quickDrawings';
 
-export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable<ReturnType<typeof unitDimensions>>,showDoors:boolean,transparentWalls=false){
+export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable<ReturnType<typeof unitDimensions>>,showDoors:boolean,transparentWalls=false,workspaceImage?:{data:string;width:number;height:number}){
  const {jsPDF}=await import('jspdf');
  const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
  const name=design.name.trim()||'Untitled drawing';
@@ -20,7 +20,8 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  const pic=wallView(design,'isometric',showDoors,transparentWalls)!;
  const scale=Math.min(257/pic.width,118/pic.height);
  const x=148.5-pic.width*scale/2,y=49+(118-pic.height*scale)/2;
- for(const face of pic.faces){
+ if(workspaceImage){const s=Math.min(257/workspaceImage.width,118/workspaceImage.height);doc.addImage(workspaceImage.data,'PNG',148.5-workspaceImage.width*s/2,49+(118-workspaceImage.height*s)/2,workspaceImage.width*s,workspaceImage.height*s);}
+ else for(const face of pic.faces){
   const [p]=face.points;
   const steps=face.points.slice(1).map((q,i)=>[(q[0]-face.points[i][0])*scale,(q[1]-face.points[i][1])*scale]);
   doc.setDrawColor('#28474f');doc.setLineWidth(.25);doc.setLineDashPattern(face.dashed?[1,1]:[],0);
@@ -31,11 +32,19 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  doc.text('Complete assembly | '+units.length+' unit(s) | '+shelfMm(pic.wallWidth)+' x '+shelfMm(pic.wallHeight)+' x '+shelfMm(pic.wallDepth)+' mm',148.5,174,{align:'center'});
  if(design.notes.trim()){doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(doc.splitTextToSize('Notes: '+design.notes.trim(),267).slice(0,4),14,184);}
 
- // One full-width, door-free front elevation with clear opening dimensions.
+ // Actual floor plan preserves every placed object's position and rotation.
+ if(plan){
+ doc.addPage();doc.setFillColor('#123d30');doc.rect(0,0,297,23,'F');doc.setTextColor('#ffffff');doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text('DELTA JOINERY | ACTUAL FLOOR PLAN',14,14);
+ doc.setTextColor('#183f32');doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text('Actual layout | '+shelfMm(plan.width)+' x '+shelfMm(plan.depth)+' mm | Unit fronts marked in green',14,31);
+ const ps=Math.min(255/Math.max(1,plan.width),145/Math.max(1,plan.depth));const px=148.5-plan.width*ps/2,py=45+(145-plan.depth*ps)/2;
+ const project=(p:number[])=>[px+(p[0]-plan.minX)*ps,py+(p[1]-plan.minZ)*ps];
+ for(const item of [...plan.items].sort((a,b)=>a.size.elevation-b.size.elevation)){const pts=item.corners.map(project),p=pts[0];doc.setFillColor(item.size.solid?'#f0e2c8':'#dceae2');doc.setDrawColor('#28474f');doc.setLineWidth(.3);doc.lines(pts.slice(1).map((q,i)=>[q[0]-pts[i][0],q[1]-pts[i][1]]),p[0],p[1],[1,1],'FD',true);doc.setDrawColor('#24734d');doc.setLineWidth(.6);doc.line(p[0],p[1],pts[1][0],pts[1][1]);doc.setFontSize(8);doc.text('U'+(item.index+1),pts.reduce((a,q)=>a+q[0]/4,0),pts.reduce((a,q)=>a+q[1]/4,0),{align:'center'});}
+ }
+ // Supplemental unfolded elevation for shelf dimensions.
  doc.addPage();
  doc.setFillColor('#123d30');doc.rect(0,0,297,23,'F');
  doc.setTextColor('#ffffff');doc.setFont('helvetica','bold');doc.setFontSize(15);
- doc.text('DELTA JOINERY | FRONT ELEVATION',14,14);
+ doc.text('DELTA JOINERY | '+(plan?.hasCorners||plan?.hasManualPositions?'UNFOLDED COMPONENT ELEVATIONS':'FRONT ELEVATION'),14,14);
  doc.setTextColor('#183f32');doc.setFont('helvetica','normal');doc.setFontSize(9);
  doc.text('Clear shelf openings in mm | Doors hidden to expose shelves'+((plan?.hasCorners||plan?.hasManualPositions)?' | Units unfolded into one elevation':''),14,31);
  const elevation=wallView(design,'front',false)!;
@@ -52,7 +61,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  let runX=0;
  units.forEach((unit,i)=>{
   const u=unitDimensions(unit)!;
-  const left=ex+runX*es,top=ey+(elevation.wallHeight-u.height)*es,base=top+u.height*es;
+  const left=ex+runX*es,top=ey+(elevation.wallHeight-u.totalHeight)*es,base=top+u.height*es;
   const width=u.width*es;
   runX+=u.width;
   doc.setTextColor('#183f32');doc.setFont('helvetica','bold');
@@ -60,7 +69,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
   doc.text('U'+(i+1),left+width/2,base+4,{align:'center'});
   doc.setFont('helvetica','normal');
   doc.text(shelfMm(u.width),left+width/2,base+8,{align:'center'});
-  if(unit.custom)return;
+  if(unit.custom||u.solid)return;
   const levels=[...u.shelfLevels].sort((a,b)=>a-b);
   const starts=[u.thickness,...levels.map(y=>y+u.thickness)];
   const ends=[...levels,u.height-u.thickness];
@@ -86,8 +95,8 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
   const u=unitDimensions(unit)!,m=shelfMeasurements(unit);
   const gaps=m.map(r=>shelfMm(r.clearGap));
   if(m.length)gaps.push(shelfMm(u.height-u.thickness-m[m.length-1].centre-u.thickness/2));
-  else if(!unit.custom)gaps.push(shelfMm(u.height-2*u.thickness));
-  const row={ids:[i+1],dimensions:[u.width,u.height,u.depth].join(' x '),panels:u.thickness+' / '+u.backThickness,counts:u.shelves+' / '+u.doors,centres:m.map(r=>shelfMm(r.centre)).join(', ')||'None',gaps:gaps.join(', ')||'Not modelled'};
+  else if(!unit.custom&&!u.solid)gaps.push(shelfMm(u.height-2*u.thickness));
+  const row={ids:[i+1],dimensions:[u.width,u.height,u.depth].join(' x '),panels:u.thickness+' / '+u.backThickness,counts:u.shelves+' / '+u.doors,centres:m.map(r=>shelfMm(r.centre)).join(', ')||'None',gaps:u.solid?'Not applicable':gaps.join(', ')||'Not modelled'};
   const key=JSON.stringify([row.dimensions,row.panels,row.counts,row.centres,row.gaps]);
   const existing=groups.get(key);if(existing)existing.ids.push(i+1);else groups.set(key,row);
  });
@@ -119,6 +128,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
   const u=unitDimensions(unit)!;
   const rows:{label:string;qty:number;size:string;note:string}[]=[];
   const add=(label:string,qty:number,w:number,h:number,note:string,thickness=u.thickness)=>{if(qty>0){rows.push({label,qty,size:shelfMm(w)+' x '+shelfMm(h)+' x '+shelfMm(thickness),note});totals[label]=(totals[label]??0)+qty;}};
+  if(u.solid){add(unit.type==='worktop'?'Worktop':'Single panel',1,u.width,unit.type==='worktop'?u.depth:u.height,'Solid component');return {i,u,rows};}
   add('Side panels / gables',2,u.height,u.depth,'Full height');
   add('Top panel',1,u.width-2*u.thickness,u.depth,'Between gables');
   add('Bottom panel',1,u.width-2*u.thickness,u.depth,'Between gables');

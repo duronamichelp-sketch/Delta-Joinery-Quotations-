@@ -208,7 +208,7 @@ export default function QuickDrawings(){
  const size=unitDimensions(design);
  const plan=useMemo(()=>{
   const layout=floorPlan(design);
-  return layout&&emptyLayout?{...layout,items:[],collisions:[],runs:[]}:layout;
+  return layout&&emptyLayout?{...layout,items:[],fillers:[],collisions:[],runs:[]}:layout;
  },[design,emptyLayout]);
  const validWall=Boolean(size&&plan);
  const collision=Boolean(plan?.collisions.length);
@@ -347,6 +347,7 @@ export default function QuickDrawings(){
     add('Fixed shelves',u.shelves,u.width-2*u.thickness,u.shelfDepth);
     if(u.doors)add('Doors',u.doors,u.width/u.doors-5,u.height-5);
      for(const front of drawerFronts(unit,u))add('Drawer front',1,front.width,front.height);
+     for(const f of plan?.fillers??[])if(f.owner===i)add('Corner filler',1,f.height,f.width,f.thickness);
     if(unit.custom)for(const p of unit.pieces??[]){
      if(p.type==='shelf')add('Fixed shelves',1,p.width,u.shelfDepth);
      else if(p.type==='divider')add('Divider',1,p.height,u.shelfDepth);
@@ -417,6 +418,7 @@ export default function QuickDrawings(){
      {plan&&!emptyLayout&&<div className="dj-reference-plan-summary"><strong>Overall footprint: {shelfMm(plan.width)} × {shelfMm(plan.depth)} mm</strong>{!plan.hasManualPositions&&plan.runs.map((run,i)=><div key={i}>Run {i+1}: {shelfMm(run.length)} mm of carcasses</div>)}</div>}
      {collision&&<p role="alert" className="dj-reference-error">{plan?.collisions.join('. ')}. Adjust the layout before saving or printing.</p>}
      <h3>{editingDraft?'New object':'Selected object '+(activeUnit+1)}</h3>
+      {!editingDraft&&activeUnit>0&&active.type!=='panel'&&active.type!=='worktop'&&<details open={Boolean(plan?.fillers.some(f=>f.owner===activeUnit))}><summary>Corner fillers</summary><div className="dj-reference-dimensions"><label>Filler width (mm)<input type="number" min="0" max="300" value={active.fillerWidth??'50'} onChange={event=>editActive(unit=>({...unit,fillerWidth:event.target.value}))}/></label><label>Return width (mm)<input type="number" min="0" max="300" value={active.fillerReturn??'50'} onChange={event=>editActive(unit=>({...unit,fillerReturn:event.target.value}))}/></label><small>Set either width to zero to disable the corner filler.</small></div></details>}
       {!editingDraft&&plan?.items[activeUnit]&&<details><summary>Position (mm)</summary><label className="dj-reference-check"><input type="checkbox" checked={magnetic} onChange={event=>setMagnetic(event.target.checked)}/> Magnetic snapping</label><div className="dj-reference-dimensions">{(['x','y'] as const).map((axis,i)=><label key={axis}>{i?'Forward / back':'Left / right'}<input type="number" step="1" value={plan.items[activeUnit].origin[i]} onChange={event=>{const value=Number(event.target.value);if(Number.isFinite(value))moveUnit(activeUnit,{x:i?0:value-plan.items[activeUnit].origin[0],y:i?value-plan.items[activeUnit].origin[1]:0},undefined,false);}}/></label>)}</div></details>}
      {active.type!=='panel'&&active.type!=='worktop'&&<label>Inset back thickness (mm)<input type="number" min="1" step="any" value={active.backThickness??active.thickness} onChange={event=>editActive(unit=>({...unit,backThickness:event.target.value}))}/><small>Back fits inside gables, top and bottom; shelves stop at front face of back.</small></label>}
      <label>Unit type<select value={active.type} onChange={event=>{

@@ -23,7 +23,14 @@ type Runtime=ReturnType<typeof createWorkspace>;
 
 function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props>){
  const scene=new THREE.Scene();
- scene.background=new THREE.Color('#f6f9f7');
+ scene.background=new THREE.Color('#000000');
+ const axes=new THREE.AxesHelper(500);
+ scene.add(axes);
+ const axisLabels=new THREE.Group();
+ for(const [label,color,x,y,z] of [['X','#ff4545',550,0,0],['Y','#55e477',0,550,0],['Z','#558cff',0,0,550]] as const){
+  const surface=document.createElement('canvas');surface.width=128;surface.height=128;const ctx=surface.getContext('2d')!;ctx.font='bold 80px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=color;ctx.fillText(label,64,64);const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(surface),depthTest:false}));sprite.position.set(x,y,z);sprite.scale.set(110,110,1);axisLabels.add(sprite);
+ }
+ scene.add(axisLabels);
  const renderer=new THREE.WebGLRenderer({antialias:true});
  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
  const canvas=renderer.domElement;
@@ -39,11 +46,11 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
  scene.add(build);
  const box=new THREE.BoxGeometry(1,1,1);
  const edges=new THREE.EdgesGeometry(box);
- const lines=new THREE.LineBasicMaterial({color:'#617e74',transparent:true,opacity:.65});
- const activeLines=new THREE.LineBasicMaterial({color:'#166e49'});
+ const lines=new THREE.LineBasicMaterial({color:'#444444',transparent:true,opacity:.9});
+ const activeLines=new THREE.LineBasicMaterial({color:'#29b6ff'});
  const invisible=new THREE.MeshBasicMaterial({visible:false});
  const materials=new Map<string,THREE.MeshLambertMaterial>();
- scene.add(new THREE.HemisphereLight('#ffffff','#92a99d',2.45));
+ scene.add(new THREE.HemisphereLight('#ffffff','#777777',2.0));
  const keyLight=new THREE.DirectionalLight('#ffffff',1.45);
  keyLight.position.set(-3000,6000,-4000);
  scene.add(keyLight);
@@ -100,7 +107,7 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
    body.add(new THREE.LineSegments(edges,outline));
    group.add(body);
   };
-  if(size.solid){panel(0,0,0,w,h,d,'#bed6cb');return group;}
+  if(size.solid){panel(0,0,0,w,h,d,'#ffffff');return group;}
   if(size.legHeight){
    const l=size.legHeight,inset=Math.min(65,w/4,d/4);
    for(const x of [inset,w-inset])for(const z of [inset,d-inset]){
@@ -110,26 +117,26 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
    for(const child of group.children)child.position.y-=l;
   }
   if(!events.current.transparentWalls){
-   panel(0,0,0,t,h,d,'#9bbab7');
-   panel(w-t,0,0,t,h,d,'#9bbab7');
+   panel(0,0,0,t,h,d,'#ffffff');
+   panel(w-t,0,0,t,h,d,'#ffffff');
   }
-  panel(t,0,0,w-2*t,t,d,'#bed6cb');
-  panel(t,h-t,0,w-2*t,t,d,'#bed6cb');
-  panel(t,t,sd,w-2*t,h-2*t,bt,'#d4e5e0');
-  for(const shelf of size.shelfLevels)panel(t,h-shelf-t,0,w-2*t,t,sd,'#bed6cb');
+  panel(t,0,0,w-2*t,t,d,'#ffffff');
+  panel(t,h-t,0,w-2*t,t,d,'#ffffff');
+  panel(t,t,sd,w-2*t,h-2*t,bt,'#ffffff');
+  for(const shelf of size.shelfLevels)panel(t,h-shelf-t,0,w-2*t,t,sd,'#ffffff');
   if(unit.custom)for(const piece of unit.pieces??[]){
    if(!pieceFits(piece,size)||piece.type==='door'&&!events.current.showDoors)continue;
    const front=piece.type==='door'||piece.type==='drawer';
-   panel(piece.x,h-piece.y-piece.height,front?-t:0,piece.width,piece.height,front?t:sd,'#bed6cb');
+   panel(piece.x,h-piece.y-piece.height,front?-t:0,piece.width,piece.height,front?t:sd,'#ffffff');
   }
-  if(events.current.showDoors)for(const p of drawerFronts(unit,size)){panel(p.x,h-p.y-p.height,-t,p.width,p.height,t,'#c7ddd5');panel(p.x+p.width*.35,h-p.y-p.height*.5-5,-t-12,p.width*.3,10,12,'#355952');}
+  if(events.current.showDoors)for(const p of drawerFronts(unit,size)){panel(p.x,h-p.y-p.height,-t,p.width,p.height,t,'#ffffff');panel(p.x+p.width*.35,h-p.y-p.height*.5-5,-t-12,p.width*.3,10,12,'#353535');}
   if(events.current.showDoors)for(let index=0;index<size.doors;index++){
    const left=w*index/size.doors+2.5;
    const width=w/size.doors-5;
-   panel(left,2.5,-t,width,h-5,t,'#c7ddd5');
+   panel(left,2.5,-t,width,h-5,t,'#ffffff');
    const handle=left+width*(doorHandleSide(unit,index)==='left'?.13:.87);
    const handleWidth=Math.min(18,width*.16);
-   if(width>0&&h>5)panel(handle-handleWidth/2,h*.43,-t-12,handleWidth,h*.14,12,'#355952');
+   if(width>0&&h>5)panel(handle-handleWidth/2,h*.43,-t-12,handleWidth,h*.14,12,'#353535');
   }
   if(selected){
    const outlineBox=new THREE.LineSegments(edges,activeLines);
@@ -164,7 +171,7 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
   const gridStep=Math.max(100,Math.ceil(Math.max(plan.width,plan.depth)/8000)*100);
   const gridSize=Math.max(4000,Math.ceil(Math.max(plan.width,plan.depth)*3/gridStep)*gridStep);
   if(grid){scene.remove(grid);grid.dispose();}
-  grid=new THREE.GridHelper(gridSize,gridSize/gridStep,'#adc6bb','#dbe7e0');
+  grid=new THREE.GridHelper(gridSize,gridSize/gridStep,'#666666','#303030');
   grid.position.set((plan.minX+plan.maxX)/2,-1,(plan.minZ+plan.maxZ)/2);
   scene.add(grid);
   render();
@@ -250,6 +257,8 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
   observer.disconnect();
   controls.dispose();
   grid?.dispose();
+   axes.dispose();
+   axisLabels.children.forEach(child=>{const sprite=child as THREE.Sprite;sprite.material.map?.dispose();sprite.material.dispose();});
   box.dispose();
   edges.dispose();
   lines.dispose();

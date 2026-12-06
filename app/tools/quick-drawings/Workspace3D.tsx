@@ -129,7 +129,7 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
    const front=piece.type==='door'||piece.type==='drawer';
    panel(piece.x,h-piece.y-piece.height,front?-t:0,piece.width,piece.height,front?t:sd,'#ffffff');
   }
-  if(events.current.showDoors)for(const p of drawerFronts(unit,size)){panel(p.x,h-p.y-p.height,-t,p.width,p.height,t,'#ffffff');panel(p.x+p.width*.35,h-p.y-p.height*.5-5,-t-12,p.width*.3,10,12,'#353535');}
+  if(events.current.showDoors||unit.drawerMode==='internal')for(const p of drawerFronts(unit,size)){panel(p.x,h-p.y-p.height,unit.drawerMode==='internal'?t:-t,p.width,p.height,t,'#ffffff');panel(p.x+p.width*.35,h-p.y-p.height*.5-5,-t-12,p.width*.3,10,12,'#353535');}
   if(events.current.showDoors)for(let index=0;index<size.doors;index++){
    const left=w*index/size.doors+2.5;
    const width=w/size.doors-5;
@@ -166,6 +166,7 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
    build.add(group);
    return group;
   });
+  for(const f of plan.fillers??[]){const g=new THREE.Group();g.rotation.y=-f.angle*Math.PI/2;g.position.set(f.origin[0],f.elevation,f.origin[1]);const mesh=new THREE.Mesh(box,material('#ffffff'));mesh.scale.set(f.width,f.height,f.thickness);mesh.position.set(f.width/2,f.height/2,f.thickness/2);mesh.add(new THREE.LineSegments(edges,lines));g.add(mesh);build.add(g);}
   const height=Math.max(200,...plan.items.map(item=>item.size.totalHeight));
   bounds=new THREE.Box3(new THREE.Vector3(plan.minX,0,plan.minZ),new THREE.Vector3(plan.maxX,height,plan.maxZ));
   const gridStep=Math.max(100,Math.ceil(Math.max(plan.width,plan.depth)/8000)*100);

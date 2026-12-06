@@ -24,6 +24,8 @@ export type ReferenceDesign = {
   thickness: string;
   backThickness?: string;
   legHeight?: string;
+  drawers?: string;
+  drawerGap?: string;
   material?: string;
   elevation?: string;
   shelves: string;
@@ -83,6 +85,15 @@ export function unitDimensions(design: ReferenceDesign) {
 }
 
 export type UnitDimensions=NonNullable<ReturnType<typeof unitDimensions>>;
+
+export function drawerFronts(unit:ReferenceDesign,size:UnitDimensions):LayoutPiece[]{
+ if(size.solid||unit.custom)return [];
+ const count=Math.max(0,Math.min(12,Math.floor(Number(unit.drawers)||0)));
+ const gap=Math.max(0,Number(unit.drawerGap??'2')||0);
+ const height=(size.height-(count+1)*gap)/count;
+ if(!count||height<=0||size.width<=5)return [];
+ return Array.from({length:count},(_,i)=>({id:'drawer-'+i,type:'drawer',x:2.5,y:gap+i*(height+gap),width:size.width-5,height}));
+}
 
 export function doorHandleSide(design:Pick<ReferenceDesign,'doorHandles'>,index:number):HandleSide {
  return design.doorHandles?.[index]??(index===1?'left':'right');
@@ -358,6 +369,7 @@ function cornerIsometric(plan:NonNullable<ReturnType<typeof floorPlan>>,showDoor
   box(t,0,0,w-2*t,t,d,'#c7dde1');box(t,h-t,0,w-2*t,t,d,'#c7dde1');
   s.shelfLevels.forEach(y=>box(t,y,0,w-2*t,t,sd,'#d8e6e8'));
   if(unit.custom)for(const p of unit.pieces??[]){if(pieceFits(p,s)&&(p.type!=='door'||showDoors))box(p.x,p.y,p.type==='door'?-t:0,p.width,p.height,p.type==='door'||p.type==='drawer'?t:sd,'#d7e5df');}
+  if(showDoors)for(const p of drawerFronts(unit,s))box(p.x,p.y,-t,p.width,p.height,t,'#dce4ef');
   if(showDoors)for(const {left,right,handleLeft,handleRight} of doorFronts(s)){
    box(left,2.5,-t,right-left,h-5,t,'#d7e5df',[handleLeft,handleRight]);
   }
@@ -401,7 +413,7 @@ export function wallView(design:ReferenceDesign,view:View,showDoors:boolean,tran
  if(view==='side')order.splice(0,order.length,valid.length-1);
  for(const i of order){
   const size=valid[i],x=positions[i],unit=units[i];
-  const image=unitView(size,view,showDoors,unit.custom?unit.pieces:undefined,transparentWalls);
+  const image=unitView(size,view,showDoors,unit.custom?unit.pieces:showDoors?drawerFronts(unit,size):[],transparentWalls);
   const dx=view==='isometric'?x*diagonal:view==='front'?x:0;
   const dy=height-size.totalHeight+(view==='isometric'?(x+depth-size.depth)/2:0);
   faces.push(...image.faces.map(face=>({...face,unitIndex:i,points:face.points.map(([px,py]):Point=>[px+dx,py+dy])})));

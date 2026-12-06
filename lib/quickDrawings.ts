@@ -271,7 +271,7 @@ export function floorPlan(design:ReferenceDesign){
     const pa=move(a.origin,a.u,ae*a.size.width),pb=move(b.origin,b.u,be*b.size.width);
     const da:Point=ae?a.u:[-a.u[0],-a.u[1]],db:Point=be?b.u:[-b.u[0],-b.u[1]];
     // Inside corner: each cabinet extends away from the other's front.
-    if(dot(da,b.v)>0||dot(db,a.v)>0)continue;
+    if(dot(da,b.v)<0||dot(db,a.v)<0)continue;
     const target=move(move(pa,da,w1),db,-w2);
     const score=Math.hypot(target[0]-pb[0],target[1]-pb[1]);
     const close=Math.hypot(pa[0]-pb[0],pa[1]-pb[1]);
@@ -282,8 +282,7 @@ export function floorPlan(design:ReferenceDesign){
   const {a,pa,pb,da,db,target}=best;
   const dx=target[0]-pb[0],dz=target[1]-pb[1];
   b.origin=[b.origin[0]+dx,b.origin[1]+dz];b.corners=b.corners.map(([x,z])=>[x+dx,z+dz]);
-  const corner=move(pa,da,w1);
-  const elevation=Math.max(a.size.legHeight,b.size.legHeight);
+    const elevation=Math.max(a.size.legHeight,b.size.legHeight);
   const height=Math.min(a.size.totalHeight,b.size.totalHeight)-elevation;
   if(height<=0)continue;
   const push=(item:PlanUnit,end:Point,dir:Point,width:number)=>{

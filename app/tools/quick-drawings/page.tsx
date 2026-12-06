@@ -195,6 +195,7 @@ export default function QuickDrawings(){
  const [transparentWalls,setTransparentWalls]=useState(false);
  const [busy,setBusy]=useState(false);
  const [dirty,setDirty]=useState(false);
+ const [magnetic,setMagnetic]=useState(true);
  const [notice,setNotice]=useState('');
  const [tool,setTool]=useState<PieceType|null>(null);
  const [selected,setSelected]=useState('');
@@ -212,10 +213,10 @@ export default function QuickDrawings(){
  const validWall=Boolean(size&&plan);
  const collision=Boolean(plan?.collisions.length);
  const doorCount=active.custom?0:Number(active.doors);
- function moveUnit(index:number,delta:DrawingPoint,angle?:number){
+ function moveUnit(index:number,delta:DrawingPoint,angle?:number,snap=magnetic){
   setDesign(current=>{
    const layout=floorPlan(current);
-   return layout?.items[index]?placeUnit(current,layout,index,delta,angle):current;
+   return layout?.items[index]?placeUnit(current,layout,index,delta,angle,snap):current;
   });
   setDirty(true);
  }
@@ -268,7 +269,9 @@ export default function QuickDrawings(){
    const layout=floorPlan(current);
    if(!layout)return current;
    const anchored=placeUnit(current,layout,-1,{x:0,y:0});
-   return {...anchored,adjacentUnits:[...(anchored.adjacentUnits??[]),{...draft,placement:{...position,angle:0}}]};
+   const next={...anchored,adjacentUnits:[...(anchored.adjacentUnits??[]),{...draft,placement:{...position,angle:0}}]};
+   const nextPlan=floorPlan(next);
+   return magnetic&&nextPlan?placeUnit(next,nextPlan,nextPlan.items.length-1,{x:0,y:0},undefined,true):next;
   });
   setDraft(null);
   setActiveUnit(units.length);
@@ -383,7 +386,7 @@ export default function QuickDrawings(){
    <div className="dj-reference-grid">
     <fieldset className="dj-reference-card dj-reference-controls" disabled={busy}>
      <div className="dj-reference-add"><h3>Add to drawing</h3><div className="dj-reference-actions">
-      <button type="button" className="dj-reference-primary" onClick={buildUnit}>{draft?'Edit new object':'Build a unit'}</button><button type="button" onClick={()=>buildSolid('panel')}>+ Single panel</button><button type="button" onClick={()=>buildSolid('worktop')}>+ Worktop</button>{!emptyLayout&&(['straight','left','right'] as Turn[]).map(turn=><button type="button" key={turn} onClick={()=>{const unit=fromTemplate(active.type);setDesign(current=>({...current,adjacentUnits:[...(current.adjacentUnits??[]),{...unit,width:active.width,height:active.height,depth:active.depth,thickness:active.thickness,backThickness:active.backThickness,legHeight:active.legHeight,shelves:active.shelves,doors:active.doors,doorHandles:active.doorHandles,shelfHeights:active.shelfHeights?[...active.shelfHeights]:undefined,turn,cornerClearance:'50',id:crypto.randomUUID()}]}));setActiveUnit(units.length);setDirty(true);if(turn!=='straight')setView('top');}}>{turn==='straight'?'+ Straight':turn==='left'?'↰ 90° left':'↱ 90° right'}</button>)}</div></div>
+      <button type="button" className="dj-reference-primary" onClick={buildUnit}>{draft?'Edit new object':'Add unit'}</button><button type="button" onClick={()=>buildSolid('panel')}>+ Single panel</button><button type="button" onClick={()=>buildSolid('worktop')}>+ Worktop</button></div></div>
      <div className="dj-reference-unit-list" style={{display:'grid',gap:6}}>
       {units.map((unit,i)=><div key={unit.id||i} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',alignItems:'center',gap:8}}>
        <button type="button" aria-pressed={i===activeUnit} onClick={()=>setActiveUnit(i)} style={{textAlign:'left'}}>{unit.type==='panel'?'Panel':unit.type==='worktop'?'Worktop':'Unit'} {i+1} · {unit.width} mm</button>
@@ -405,14 +408,15 @@ export default function QuickDrawings(){
       <button type="button" aria-pressed={editingDraft} onClick={buildUnit}>New unit draft</button>
       <button type="button" onClick={()=>{setDraft(null);setActiveUnit(index=>Math.max(0,Math.min(index,units.length-1)));}}>Discard new unit</button>
      </div>}
-     {units.length>0&&<label>Unit to edit<select value={activeUnit} onChange={event=>setActiveUnit(Number(event.target.value))}>{units.map((unit,i)=><option key={i} value={i}>Unit {i+1} - {unit.width} mm</option>)}{draft&&<option value={units.length}>New unit draft</option>}</select></label>}
+     
      {!editingDraft&&plan&&(plan.hasManualPositions||view==='top')&&<label>Unit front faces<select value={plan.items[activeUnit]?.angle??0} onChange={event=>moveUnit(activeUnit,{x:0,y:0},Number(event.target.value))}>
       {['Top','Right','Bottom','Left'].map((side,i)=><option key={side} value={i}>{side} of plan</option>)}
      </select></label>}
      {!editingDraft&&!plan?.hasManualPositions&&activeUnit>0&&<><label>Direction from previous unit<select value={active.turn??'straight'} onChange={event=>editActive(unit=>({...unit,turn:event.target.value as Turn}))}><option value="straight">Straight</option><option value="left">90° left</option><option value="right">90° right</option></select></label>{active.turn&&active.turn!=='straight'&&<label>Corner clearance (mm)<input type="number" min="0" max="10000" value={active.cornerClearance??'50'} onChange={event=>editActive(unit=>({...unit,cornerClearance:event.target.value}))}/><small>Check filler and door opening requirements on site.</small></label>}</>}
      {plan&&!emptyLayout&&<div className="dj-reference-plan-summary"><strong>Overall footprint: {shelfMm(plan.width)} × {shelfMm(plan.depth)} mm</strong>{!plan.hasManualPositions&&plan.runs.map((run,i)=><div key={i}>Run {i+1}: {shelfMm(run.length)} mm of carcasses</div>)}</div>}
      {collision&&<p role="alert" className="dj-reference-error">{plan?.collisions.join('. ')}. Adjust the layout before saving or printing.</p>}
-     <h3>{editingDraft?'Build your new unit':'Edit Unit '+(activeUnit+1)}</h3>
+     <h3>{editingDraft?'New object':'Selected object '+(activeUnit+1)}</h3>
+      {!editingDraft&&plan?.items[activeUnit]&&<details><summary>Position (mm)</summary><label className="dj-reference-check"><input type="checkbox" checked={magnetic} onChange={event=>setMagnetic(event.target.checked)}/> Magnetic snapping</label><div className="dj-reference-dimensions">{(['x','y'] as const).map((axis,i)=><label key={axis}>{i?'Forward / back':'Left / right'}<input type="number" step="1" value={plan.items[activeUnit].origin[i]} onChange={event=>{const value=Number(event.target.value);if(Number.isFinite(value))moveUnit(activeUnit,{x:i?0:value-plan.items[activeUnit].origin[0],y:i?value-plan.items[activeUnit].origin[1]:0},undefined,false);}}/></label>)}</div></details>}
      {active.type!=='panel'&&active.type!=='worktop'&&<label>Inset back thickness (mm)<input type="number" min="1" step="any" value={active.backThickness??active.thickness} onChange={event=>editActive(unit=>({...unit,backThickness:event.target.value}))}/><small>Back fits inside gables, top and bottom; shelves stop at front face of back.</small></label>}
      <label>Unit type<select value={active.type} onChange={event=>{
       const preset=fromTemplate(event.target.value as UnitType);
@@ -447,8 +451,7 @@ export default function QuickDrawings(){
        }}><option value="left">Left side</option><option value="right">Right side</option></select>
       </label>)}
      </div>}
-     {!active.custom&&Number.isInteger(Number(active.shelves))&&Number(active.shelves)>0&&Number(active.shelves)<=20&&<div>
-      <h3>Shelf positions (mm)</h3><p>Change a clear spacing or centre height to lock that shelf. The remaining unlocked shelves automatically redistribute between fixed positions. Clear an input to unlock, or reset all positions.</p>
+     {!active.custom&&Number.isInteger(Number(active.shelves))&&Number(active.shelves)>0&&Number(active.shelves)<=20&&<details><summary>Shelf positions (mm)</summary><p>Change a clear spacing or centre height to lock that shelf. The remaining unlocked shelves automatically redistribute between fixed positions. Clear an input to unlock, or reset all positions.</p>
       <div className="dj-reference-dimensions">{Array.from({length:Number(active.shelves)},(_,i)=>{
        const count=Number(active.shelves),slot=count-1-i,t=Number(active.thickness);
        const stored=active.shelfHeights?.[slot]??'';
@@ -469,14 +472,14 @@ export default function QuickDrawings(){
         {actual&&<small>Centre spacing: {shelfMm(actual.spacing)} mm · {active.thickness} mm thick</small>}
         {stored&&<button type="button" onClick={()=>editActive(unit=>({...unit,shelfHeights:Array.from({length:count},(_,j)=>j===slot?'':unit.shelfHeights?.[j]??'')}))}>Unlock shelf</button>}
        </div>;
-      })}</div><button type="button" onClick={()=>editActive(unit=>({...unit,shelfHeights:undefined}))}>Reset equal spacing</button></div>}
-     <label>Job notes<textarea value={design.notes} maxLength={360} rows={3} onChange={event=>change('notes',event.target.value)}/></label>
+      })}</div><button type="button" onClick={()=>editActive(unit=>({...unit,shelfHeights:undefined}))}>Reset equal spacing</button></details>}
+     <details><summary>Drawing details and saved drawings</summary><label>Job notes<textarea value={design.notes} maxLength={360} rows={3} onChange={event=>change('notes',event.target.value)}/></label>
      <label>Saved drawings<select value={saved[design.id]?.reference?design.id:''} onChange={event=>{
       const next=saved[event.target.value]?.reference;
       if(next)open(next);
      }}><option value="">Open a saved drawing</option>
       {Object.values(saved).filter(item=>item.reference).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
-     </select></label>
+     </select></label></details>
      {notice&&<p role="status">{notice}</p>}
     </fieldset>
     <section className="dj-reference-card">

@@ -195,3 +195,29 @@ body main.dj-reference .dj-reference-actions button{font-size:13px;font-weight:6
  }
  .dj-reference-3d-frame.is-expanded .dj-reference-3d-hint {font-size:11px;}
 }
+
+/* Neutral, compact Quick Draw property inspector. */
+body main.dj-reference .dj-reference-content{background:#f4f4f5;color:#25272b;}
+body main.dj-reference .dj-reference-card{background:#fff;color:#25272b;border:1px solid #e4e4e7;border-radius:10px;box-shadow:none;}
+body main.dj-reference .dj-reference-content :is(input:not([type="checkbox"]),select,textarea,button){background:#fafafa!important;color:#27272a!important;border-color:#dedee2!important;box-shadow:none!important;}
+body main.dj-reference .dj-reference-content :is(button.dj-reference-primary,button[aria-pressed="true"]){background:#303136!important;color:white!important;border-color:#303136!important;}
+body main.dj-reference .dj-reference-content :is(input,textarea,select,button):focus-visible{outline:2px solid #71717a!important;}
+body main.dj-reference .dj-reference-controls{gap:9px;}
+body main.dj-reference .dj-reference-controls h3{margin:4px 0;font-size:13px;font-weight:650;}
+body main.dj-reference .dj-reference-controls small{color:#62646b;font-size:11px;font-weight:400;}
+body main.dj-reference .dj-reference-controls label{font-size:12px;font-weight:550;}
+body main.dj-reference .dj-reference-controls :is(input,select,textarea){font-size:14px;min-height:40px;}
+body main.dj-reference .dj-reference-controls details{border:0;border-top:1px solid #ededf0;padding:0;}
+body main.dj-reference .dj-reference-controls summary{list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:13px;font-weight:600;cursor:pointer;}
+body main.dj-reference .dj-reference-controls summary::-webkit-details-marker{display:none;}
+body main.dj-reference .dj-reference-controls summary:after{content:'+';font-size:18px;font-weight:400;color:#71717a;}
+body main.dj-reference .dj-reference-controls details[open]>summary:after{content:'−';}
+.dj-quick-fields{display:grid;gap:10px;padding:0 0 10px;}
+.dj-reference-plan-summary{font-size:12px;color:#62646b;padding:8px 0;}
+.dj-reference-plan-summary strong{font-weight:550;}
+.dj-quick-filebar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;}
+.dj-reference-add .dj-reference-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));}
+body main.dj-reference .dj-quick-filebar button{font-size:12px!important;padding:6px!important;white-space:normal;}
+body main.dj-reference .dj-reference-unit-list button{font-size:12px!important;}
+body main.dj-reference .dj-reference-spec{background:#f4f4f5;color:#44444a;}
+@media(max-width:767px){body main.dj-reference .dj-reference-header{display:grid;gap:8px;}body main.dj-reference .dj-reference-header h1{font-size:21px;}body main.dj-reference .dj-quick-filebar{width:100%;}}

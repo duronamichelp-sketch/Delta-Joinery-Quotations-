@@ -256,6 +256,43 @@ export function floorPlan(design:ReferenceDesign){
   const corners=[origin,move(origin,u,size.width),move(move(origin,u,size.width),v,size.depth),move(origin,v,size.depth)];
   items.push({index:i,size,unit,origin,u,v,corners,angle});
  }
+ // Join perpendicular cabinet fronts at their nearest outward-facing ends.
+ const fillers:{owner:number;origin:Point;angle:number;width:number;height:number;thickness:number;elevation:number}[]=[];
+ const dot=(a:Point,b:Point)=>a[0]*b[0]+a[1]*b[1];
+ for(let i=1;i<items.length;i++){
+  const b=items[i];if(b.size.solid||b.unit.fillerWidth==='0'||b.unit.fillerReturn==='0')continue;
+  const w1=Math.max(0,Math.min(300,Number(b.unit.fillerWidth??'50')||0));
+  const w2=Math.max(0,Math.min(300,Number(b.unit.fillerReturn??'50')||0));
+  if(!w1||!w2)continue;
+  let best:{a:PlanUnit;pa:Point;pb:Point;da:Point;db:Point;target:Point;score:number}|undefined;
+  for(const a of items.slice(0,i)){
+   if(a.size.solid||Math.abs(dot(a.u,b.u))>.1)continue;
+   for(const ae of [0,1])for(const be of [0,1]){
+    const pa=move(a.origin,a.u,ae*a.size.width),pb=move(b.origin,b.u,be*b.size.width);
+    const da:Point=ae?a.u:[-a.u[0],-a.u[1]],db:Point=be?b.u:[-b.u[0],-b.u[1]];
+    // Inside corner: each cabinet extends away from the other's front.
+    if(dot(da,b.v)>0||dot(db,a.v)>0)continue;
+    const target=move(move(pa,da,w1),db,-w2);
+    const score=Math.hypot(target[0]-pb[0],target[1]-pb[1]);
+    const close=Math.hypot(pa[0]-pb[0],pa[1]-pb[1]);
+    if((score<=110||close<=110)&&(!best||score<best.score))best={a,pa,pb,da,db,target,score};
+   }
+  }
+  if(!best)continue;
+  const {a,pa,pb,da,db,target}=best;
+  const dx=target[0]-pb[0],dz=target[1]-pb[1];
+  b.origin=[b.origin[0]+dx,b.origin[1]+dz];b.corners=b.corners.map(([x,z])=>[x+dx,z+dz]);
+  const corner=move(pa,da,w1);
+  const elevation=Math.max(a.size.legHeight,b.size.legHeight);
+  const height=Math.min(a.size.totalHeight,b.size.totalHeight)-elevation;
+  if(height<=0)continue;
+  const push=(item:PlanUnit,end:Point,dir:Point,width:number)=>{
+   const thickness=item.size.thickness;
+   const start=dot(dir,item.u)>0?end:move(end,dir,width);
+   fillers.push({owner:b.index,origin:move(start,item.v,-thickness),angle:item.angle,width,height,thickness,elevation});
+  };
+  push(a,pa,da,w1);push(b,target,db,w2);
+ }
  const bounds=(points:Point[])=>({minX:Math.min(...points.map(p=>p[0])),maxX:Math.max(...points.map(p=>p[0])),minZ:Math.min(...points.map(p=>p[1])),maxZ:Math.max(...points.map(p=>p[1]))});
  const b=bounds(items.flatMap(item=>item.corners));
  const collisions:string[]=[];
@@ -266,7 +303,7 @@ export function floorPlan(design:ReferenceDesign){
  }));
  const runs:{angle:number;length:number;units:number[]}[]=[];
  items.forEach(item=>{const last=runs[runs.length-1];if(last&&last.angle===item.angle){last.length+=item.size.width;last.units.push(item.index+1);}else runs.push({angle:item.angle,length:item.size.width,units:[item.index+1]});});
- return {items,...b,width:b.maxX-b.minX,depth:b.maxZ-b.minZ,collisions,runs,hasManualPositions:units.some(unit=>unit.placement),hasCorners:items.some(item=>item.angle!==0||item.unit.turn&&item.unit.turn!=='straight')};
+ return {items,fillers,...b,width:b.maxX-b.minX,depth:b.maxZ-b.minZ,collisions,runs,hasManualPositions:units.some(unit=>unit.placement),hasCorners:items.some(item=>item.angle!==0||item.unit.turn&&item.unit.turn!=='straight')};
 }
 
 export function placeUnit(design:ReferenceDesign,plan:NonNullable<ReturnType<typeof floorPlan>>,index:number,delta:DrawingPoint,angle?:number,snapping=true){

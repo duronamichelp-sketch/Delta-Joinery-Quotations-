@@ -172,3 +172,26 @@ body main.dj-reference .dj-reference-actions button{font-size:13px;font-weight:6
 .dj-reference-3d-frame.is-expanded .dj-reference-3d-tools{padding:8px;margin:0;flex-shrink:0;}
 .dj-reference-3d-frame.is-expanded .dj-reference-3d-hint{color:#ddd;margin:0;padding:4px 12px;}
 .dj-reference-3d-frame.is-expanded .dj-reference-3d-host{flex:1;min-height:0;height:auto;border:0;border-radius:0;background:#000;}
+
+/* iOS does not support locking arbitrary HTML fullscreen to landscape.
+   Rotate the entire workspace in portrait, and remove rotation when the
+   device itself is landscape. Canvas sizing uses the unrotated layout box. */
+@media (orientation: portrait) {
+ .dj-reference-3d-frame.is-expanded {
+  inset:auto;
+  top:50%;
+  left:50%;
+  width:100vh;
+  width:100dvh;
+  height:100vw;
+  height:100dvw;
+  transform:translate(-50%,-50%) rotate(90deg);
+  transform-origin:center;
+  padding:0;
+ }
+ .dj-reference-3d-frame.is-expanded .dj-reference-3d-tools {
+  padding:8px 16px;
+  flex-wrap:nowrap;
+ }
+ .dj-reference-3d-frame.is-expanded .dj-reference-3d-hint {font-size:11px;}
+}

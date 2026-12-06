@@ -179,7 +179,10 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
  }
  function aim(clientX:number,clientY:number){
   const rect=canvas.getBoundingClientRect();
-  cursor.set((clientX-rect.left)/rect.width*2-1,1-(clientY-rect.top)/rect.height*2);
+  const rotated=host.closest('.dj-reference-3d-frame.is-expanded')&&window.matchMedia('(orientation: portrait)').matches;
+  const x=rotated?(clientY-rect.top)/rect.height:(clientX-rect.left)/rect.width;
+  const y=rotated?(rect.right-clientX)/rect.width:(clientY-rect.top)/rect.height;
+  cursor.set(x*2-1,1-y*2);
   ray.setFromCamera(cursor,camera);
   return Math.abs(cursor.x)<=1&&Math.abs(cursor.y)<=1;
  }
@@ -187,7 +190,7 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
   return ray.ray.intersectPlane(plane,new THREE.Vector3());
  }
  function start(event:globalThis.PointerEvent){
-  if(event.button!==0||!events.current.editable||drag||staged||!aim(event.clientX,event.clientY))return;
+  if(!event.isTrusted||event.button!==0||!events.current.editable||drag||staged||!aim(event.clientX,event.clientY))return;
   const hit=ray.intersectObjects(targets,false)[0];
   if(hit)dragPlane.constant=-hit.point.y;
   const point=hit&&ray.ray.intersectPlane(dragPlane,new THREE.Vector3());
@@ -249,6 +252,25 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
 
  for(const [event,callback] of [['pointerdown',start],['pointermove',move],['pointerup',finish],['pointercancel',finish],['lostpointercapture',finish]] as const)canvas.addEventListener(event,callback,true);
  controls.addEventListener('change',render);
+ // OrbitControls reads screen-space pointer deltas. Remap them when the
+ // fullscreen surface is rotated, without changing the original raycast events.
+ const orbitPointers=new Set<number>();
+ function remapOrbit(event:globalThis.PointerEvent){
+  const rotated=host.closest('.dj-reference-3d-frame.is-expanded')&&window.matchMedia('(orientation: portrait)').matches;
+  if(!rotated||!event.isTrusted)return;
+  if(event.type==='pointerdown'){
+   if(drag||staged)return;
+   orbitPointers.add(event.pointerId);
+  }
+  if(!orbitPointers.has(event.pointerId))return;
+  const rect=canvas.getBoundingClientRect();
+  const mapped=new globalThis.PointerEvent(event.type,{bubbles:true,cancelable:true,pointerId:event.pointerId,pointerType:event.pointerType,isPrimary:event.isPrimary,button:event.button,buttons:event.buttons,clientX:rect.left+event.clientY-rect.top,clientY:rect.top+rect.right-event.clientX,ctrlKey:event.ctrlKey,shiftKey:event.shiftKey,altKey:event.altKey,metaKey:event.metaKey});
+  event.stopImmediatePropagation();
+  canvas.dispatchEvent(mapped);
+  if(event.type==='pointerup'||event.type==='pointercancel')orbitPointers.delete(event.pointerId);
+ }
+ // Synthetic orbit events must not be interpreted as unit drags.
+ for(const type of ['pointerdown','pointermove','pointerup','pointercancel'] as const)canvas.addEventListener(type,remapOrbit,true);
  const observer=new ResizeObserver(resize);
  observer.observe(host);
  resize();

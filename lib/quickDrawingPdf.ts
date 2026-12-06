@@ -1,4 +1,4 @@
-import {templates,wallView,floorPlan,shelfMeasurements,shelfMm,unitDimensions,type ReferenceDesign} from './quickDrawings';
+import {drawerFronts,templates,wallView,floorPlan,shelfMeasurements,shelfMm,unitDimensions,type ReferenceDesign} from './quickDrawings';
 
 export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable<ReturnType<typeof unitDimensions>>,showDoors:boolean,transparentWalls=false){
  const {jsPDF}=await import('jspdf');
@@ -125,6 +125,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
   add('Inset back',1,u.height-2*u.thickness,u.width-2*u.thickness,'Inside all four panels',u.backThickness);
   add('Fixed shelves',u.shelves,u.width-2*u.thickness,u.shelfDepth,'To front face of back');
   add('Doors',u.doors,u.width/u.doors-5,u.height-5,'5 mm clearance per dimension');
+  for(const p of drawerFronts(unit,u))add('Drawer front',1,p.width,p.height,'Equal spacing; fronts only');
   if(unit.custom)for(const p of unit.pieces??[]){
    if(p.type==='shelf')add('Fixed shelves',1,p.width,u.shelfDepth,'Custom shelf allowance');
    else if(p.type==='divider')add('Divider',1,p.height,u.shelfDepth,'Reference size');

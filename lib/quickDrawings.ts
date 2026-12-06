@@ -248,7 +248,7 @@ export function floorPlan(design:ReferenceDesign){
  return {items,...b,width:b.maxX-b.minX,depth:b.maxZ-b.minZ,collisions,runs,hasManualPositions:units.some(unit=>unit.placement),hasCorners:items.some(item=>item.angle!==0||item.unit.turn&&item.unit.turn!=='straight')};
 }
 
-export function placeUnit(design:ReferenceDesign,plan:NonNullable<ReturnType<typeof floorPlan>>,index:number,delta:DrawingPoint,angle?:number){
+export function placeUnit(design:ReferenceDesign,plan:NonNullable<ReturnType<typeof floorPlan>>,index:number,delta:DrawingPoint,angle?:number,snapping=true){
  const units=plan.items.map(item=>{
   const moving=item.index===index;
   const nextAngle=moving?(angle??item.angle):item.angle;
@@ -265,9 +265,9 @@ export function placeUnit(design:ReferenceDesign,plan:NonNullable<ReturnType<typ
    x+=dx-rotated[0];
    y+=dy-rotated[1];
   }
-  if(moving&&nextAngle===item.angle&&(delta.x||delta.y)){
+  if(moving&&snapping&&nextAngle===item.angle){
    const xs=item.corners.map(p=>p[0]+delta.x),ys=item.corners.map(p=>p[1]+delta.y);
-   const snap=(edges:number[],targets:number[])=>{let best=26;let shift=0;for(const e of edges)for(const t of targets){const diff=t-e;if(Math.abs(diff)<best){best=Math.abs(diff);shift=diff;}}return shift;};
+   const snap=(edges:number[],targets:number[])=>{let best=75;let shift=0;for(const e of edges)for(const t of targets){const diff=t-e;if(Math.abs(diff)<best){best=Math.abs(diff);shift=diff;}}return shift;};
    const others=plan.items.filter(o=>o.index!==index);
    x+=snap([Math.min(...xs),Math.max(...xs)],others.flatMap(o=>o.corners.map(p=>p[0])));
    y+=snap([Math.min(...ys),Math.max(...ys)],others.flatMap(o=>o.corners.map(p=>p[1])));

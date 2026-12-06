@@ -122,12 +122,12 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
   }
   panel(t,0,0,w-2*t,t,d,'#ffffff');
   panel(t,h-t,0,w-2*t,t,d,'#ffffff');
-  panel(t,t,sd,w-2*t,h-2*t,bt,'#ffffff');
-  for(const shelf of size.shelfLevels)panel(t,h-shelf-t,0,w-2*t,t,sd,'#ffffff');
+  panel(t,t,d-bt,w-2*t,h-2*t,bt,'#ffffff');
+  for(const shelf of size.shelfLevels)panel(t,h-shelf-t,5,w-2*t,t,sd,'#ffffff');
   if(unit.custom)for(const piece of unit.pieces??[]){
    if(!pieceFits(piece,size)||piece.type==='door'&&!events.current.showDoors)continue;
    const front=piece.type==='door'||piece.type==='drawer';
-   panel(piece.x,h-piece.y-piece.height,front?-t:0,piece.width,piece.height,front?t:sd,'#ffffff');
+   panel(piece.x,h-piece.y-piece.height,front?-t:piece.type==='shelf'?5:0,piece.width,piece.height,front?t:piece.type==='shelf'?sd:d-bt,'#ffffff');
   }
   if(events.current.showDoors||unit.drawerMode==='internal')for(const p of drawerFronts(unit,size)){panel(p.x,h-p.y-p.height,unit.drawerMode==='internal'?t:-t,p.width,p.height,t,'#ffffff');panel(p.x+p.width*.35,h-p.y-p.height*.5-5,-t-12,p.width*.3,10,12,'#353535');}
   if(events.current.showDoors)for(let index=0;index<size.doors;index++){
@@ -278,6 +278,34 @@ export default function Workspace3D(props:Props){
  const events=useRef(props);
  const draftPointer=useRef<{id:number;x:number;y:number}|null>(null);
  const [unavailable,setUnavailable]=useState(false);
+ const [expanded,setExpanded]=useState(false);
+ const frame=useRef<HTMLDivElement>(null);
+ async function toggleFullscreen(){
+  if(expanded){
+   if(document.fullscreenElement===frame.current)await document.exitFullscreen().catch(()=>{});
+   setExpanded(false);return;
+  }
+  setExpanded(true);
+  try{
+   if(frame.current?.requestFullscreen)await frame.current.requestFullscreen();
+   if(document.fullscreenElement===frame.current){
+    const orientation=screen.orientation as ScreenOrientation & {lock?:(value:string)=>Promise<void>};
+    await orientation?.lock?.('landscape').catch(()=>{});
+   }
+  }catch{/* fixed-position fallback */}
+ }
+ useEffect(()=>{
+  const changed=()=>{if(!document.fullscreenElement){setExpanded(false);screen.orientation?.unlock?.();}};
+  const key=(e:KeyboardEvent)=>{if(e.key==='Escape')setExpanded(false);};
+  document.addEventListener('fullscreenchange',changed);
+  document.addEventListener('keydown',key);
+  return ()=>{document.removeEventListener('fullscreenchange',changed);document.removeEventListener('keydown',key);};
+ },[]);
+ useEffect(()=>{
+  if(!expanded)return;
+  const previous=document.body.style.overflow;document.body.style.overflow='hidden';
+  return ()=>{document.body.style.overflow=previous;};
+ },[expanded]);
  const {plan,draft,activeUnit,onRotate,onPlace}=props;
  events.current=props;
  const size=draft&&unitDimensions(draft);
@@ -316,14 +344,15 @@ export default function Workspace3D(props:Props){
    </button>
    <button type="button" disabled={!size||!props.editable} onClick={()=>onPlace({x:plan.maxX+50,y:plan.minZ})}>Place beside layout</button>
   </div>}
-  {unavailable?<><p>Interactive 3D isn’t available on this device. Use Top view to move units.</p>{(plan.items.length>0?props.fallback:null)}</>:<>
+  {unavailable?<><p>Interactive 3D isn’t available on this device. Use Top view to move units.</p>{(plan.items.length>0?props.fallback:null)}</>:<div ref={frame} className={'dj-reference-3d-frame'+(expanded?' is-expanded':'')}>
    <div className="dj-reference-actions dj-reference-3d-tools">
     <button type="button" disabled={!props.editable||activeUnit>=plan.items.length} onClick={()=>onRotate(-1)}>Rotate left 90°</button>
     <button type="button" disabled={!props.editable||activeUnit>=plan.items.length} onClick={()=>onRotate(1)}>Rotate right 90°</button>
     <button type="button" onClick={()=>runtime.current?.fit()}>Fit view</button>
+    <button type="button" aria-pressed={expanded} onClick={toggleFullscreen}>{expanded?'Exit full screen':'Full screen'}</button>
    </div>
    <p className="dj-reference-3d-hint">Drag a unit to move it. Drag empty space to orbit. Scroll or pinch to zoom.</p>
    <div ref={host} className="dj-reference-3d-host"/>
-  </>}
+  </div>}
  </>;
 }

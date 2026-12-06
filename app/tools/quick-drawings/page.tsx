@@ -350,7 +350,7 @@ export default function QuickDrawings(){
      for(const f of plan?.fillers??[])if(f.owner===i)add('Corner filler',1,f.height,f.width,f.thickness);
     if(unit.custom)for(const p of unit.pieces??[]){
      if(p.type==='shelf')add('Fixed shelves',1,p.width,u.shelfDepth);
-     else if(p.type==='divider')add('Divider',1,p.height,u.shelfDepth);
+     else if(p.type==='divider')add('Divider',1,p.height,u.depth-u.backThickness);
      else add(p.type==='door'?'Doors':'Drawer front',1,p.width,p.height);
     }
    }catch{setNotice('Invalid component size in unit '+(i+1));return;}

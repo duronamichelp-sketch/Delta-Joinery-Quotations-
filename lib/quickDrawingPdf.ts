@@ -133,13 +133,13 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
   add('Top panel',1,u.width-2*u.thickness,u.depth,'Between gables');
   add('Bottom panel',1,u.width-2*u.thickness,u.depth,'Between gables');
   add('Inset back',1,u.height-2*u.thickness,u.width-2*u.thickness,'Inside all four panels',u.backThickness);
-  add('Fixed shelves',u.shelves,u.width-2*u.thickness,u.shelfDepth,'To front face of back');
+  add('Fixed shelves',u.shelves,u.width-2*u.thickness,u.shelfDepth,'5 mm front recess; to front face of back');
   add('Doors',u.doors,u.width/u.doors-5,u.height-5,'5 mm clearance per dimension');
   for(const p of drawerFronts(unit,u))add('Drawer front',1,p.width,p.height,'Equal spacing; fronts only');
   for(const f of plan?.fillers??[])if(f.owner===i)add('Corner filler',1,f.height,f.width,'Carcass height; excludes legs',f.thickness);
   if(unit.custom)for(const p of unit.pieces??[]){
-   if(p.type==='shelf')add('Fixed shelves',1,p.width,u.shelfDepth,'Custom shelf allowance');
-   else if(p.type==='divider')add('Divider',1,p.height,u.shelfDepth,'Reference size');
+   if(p.type==='shelf')add('Fixed shelves',1,p.width,u.shelfDepth,'5 mm front recess');
+   else if(p.type==='divider')add('Divider',1,p.height,u.depth-u.backThickness,'Reference size');
    else add(p.type==='door'?'Doors':'Drawer front',1,p.width,p.height,'Reference size');
   }
   return {i,u,rows};

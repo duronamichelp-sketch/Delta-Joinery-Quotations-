@@ -9,7 +9,7 @@ import DesktopSidebar from '../../DesktopSidebar';
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import {drawingsKey,cuttingHandoffKey, type JoineryDrawing} from '../../../lib/joineryDrawings';
-import {doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type DrawingPoint,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
+import {drawerFronts,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type DrawingPoint,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import './quick-drawings.css';
 
 type SavedDrawing = JoineryDrawing & {reference?:ReferenceDesign};
@@ -223,7 +223,7 @@ export default function QuickDrawings(){
  const pieces=design.custom?(design.pieces??[]):[];
  const selectedPiece=pieces.find(piece=>piece.id===selected);
  const invalidPiece=Boolean(size&&pieces.some(piece=>!pieceFits(piece,size)));
- const hasDoors=[...units,...(draft?[draft]:[])].some(unit=>unit.custom?unit.pieces?.some(piece=>piece.type==='door'):Number(unit.doors)>0);
+ const hasDoors=[...units,...(draft?[draft]:[])].some(unit=>unit.custom?unit.pieces?.some(piece=>piece.type==='door'):Number(unit.doors)>0||Number(unit.drawers)>0);
  function setPieces(items:LayoutPiece[]){
   setDesign(current=>({...current,pieces:items}));
   setDirty(true);
@@ -346,6 +346,7 @@ export default function QuickDrawings(){
     add('Inset back',1,u.height-2*u.thickness,u.width-2*u.thickness,u.backThickness);
     add('Fixed shelves',u.shelves,u.width-2*u.thickness,u.shelfDepth);
     if(u.doors)add('Doors',u.doors,u.width/u.doors-5,u.height-5);
+     for(const front of drawerFronts(unit,u))add('Drawer front',1,front.width,front.height);
     if(unit.custom)for(const p of unit.pieces??[]){
      if(p.type==='shelf')add('Fixed shelves',1,p.width,u.shelfDepth);
      else if(p.type==='divider')add('Divider',1,p.height,u.shelfDepth);
@@ -420,7 +421,7 @@ export default function QuickDrawings(){
      {active.type!=='panel'&&active.type!=='worktop'&&<label>Inset back thickness (mm)<input type="number" min="1" step="any" value={active.backThickness??active.thickness} onChange={event=>editActive(unit=>({...unit,backThickness:event.target.value}))}/><small>Back fits inside gables, top and bottom; shelves stop at front face of back.</small></label>}
      <label>Unit type<select value={active.type} onChange={event=>{
       const preset=fromTemplate(event.target.value as UnitType);
-      editActive(current=>({...current,...preset,id:current.id,name:current.name,notes:current.notes,custom:current.custom,pieces:current.pieces,shelfHeights:undefined}));
+      editActive(current=>({...current,...preset,id:current.id,name:current.name,notes:current.notes,custom:current.custom,pieces:current.pieces,drawers:'0',shelfHeights:undefined}));
       setDirty(true);
      }}>{Object.entries(templates).map(([type,preset])=><option key={type} value={type}>{preset.label}</option>)}</select></label>
      {manualDrawingEnabled&&<label>Layout<select value={design.custom?'custom':'preset'} onChange={event=>changeLayout(event.target.value==='custom')}>
@@ -433,11 +434,12 @@ export default function QuickDrawings(){
        <input type="number" min={key==='shelves'?0:1} max={key==='shelves'?20:10000}
         step={key==='shelves'?1:'any'} value={active[key]} onChange={event=>change(key,event.target.value)}/>
       </label>)}
-      {!active.custom&&active.type!=='panel'&&active.type!=='worktop'&&<label>Doors<select value={active.doors} onChange={event=>change('doors',event.target.value)}>
+      {!active.custom&&active.type!=='panel'&&active.type!=='worktop'&&<label>Doors<select value={active.doors} onChange={event=>editActive(unit=>({...unit,doors:event.target.value,drawers:Number(event.target.value)>0?'0':unit.drawers}))}>
        <option value="0">None</option><option value="1">Single</option><option value="2">Double</option>
       </select></label>}
      </div>
-     {(active.type==='panel'||active.type==='worktop')?<div className="dj-reference-dimensions"><label>Material<input value={active.material??''} placeholder="e.g. Oak, MFC, MDF" onChange={event=>editActive(unit=>({...unit,material:event.target.value}))}/></label><label>Height above floor (mm)<input type="number" min="0" step="any" value={active.elevation??'0'} onChange={event=>editActive(unit=>({...unit,elevation:event.target.value}))}/></label></div>:<div className="dj-reference-dimensions"><button type="button" onClick={()=>editActive(unit=>({...unit,legHeight:Number(unit.legHeight)>0?'0':'100'}))}>{Number(active.legHeight)>0?'Remove legs':'Add legs'}</button>{Number(active.legHeight)>0&&<label>Leg height (mm)<input type="number" min="1" max="1000" value={active.legHeight} onChange={event=>editActive(unit=>({...unit,legHeight:event.target.value}))}/></label>}<strong>Total height: {shelfMm(Number(active.height)+(Number(active.legHeight)||0))} mm</strong></div>}
+     {!active.custom&&active.type!=='panel'&&active.type!=='worktop'&&<div className="dj-reference-dimensions"><label>Drawers<select value={active.drawers??'0'} onChange={event=>editActive(unit=>({...unit,drawers:event.target.value,doors:Number(event.target.value)>0?'0':unit.doors,shelves:Number(event.target.value)>0?'0':unit.shelves,shelfHeights:undefined}))}>{Array.from({length:13},(_,i)=><option key={i} value={i}>{i||'None'}</option>)}</select></label>{Number(active.drawers)>0&&<><label>Drawer gap (mm)<input type="number" min="0" step="0.5" value={active.drawerGap??'2'} onChange={event=>editActive(unit=>({...unit,drawerGap:event.target.value}))}/></label><small>Equal drawer fronts: {shelfMm((Number(active.height)-(Number(active.drawers)+1)*Number(active.drawerGap??'2'))/Number(active.drawers))} mm high</small></>}</div>}
+      {(active.type==='panel'||active.type==='worktop')?<div className="dj-reference-dimensions"><label>Material<input value={active.material??''} placeholder="e.g. Oak, MFC, MDF" onChange={event=>editActive(unit=>({...unit,material:event.target.value}))}/></label><label>Height above floor (mm)<input type="number" min="0" step="any" value={active.elevation??'0'} onChange={event=>editActive(unit=>({...unit,elevation:event.target.value}))}/></label></div>:<div className="dj-reference-dimensions"><button type="button" onClick={()=>editActive(unit=>({...unit,legHeight:Number(unit.legHeight)>0?'0':'100'}))}>{Number(active.legHeight)>0?'Remove legs':'Add legs'}</button>{Number(active.legHeight)>0&&<label>Leg height (mm)<input type="number" min="1" max="1000" value={active.legHeight} onChange={event=>editActive(unit=>({...unit,legHeight:event.target.value}))}/></label>}<strong>Total height: {shelfMm(Number(active.height)+(Number(active.legHeight)||0))} mm</strong></div>}
      {(doorCount===1||doorCount===2)&&<div className="dj-reference-dimensions">
       {Array.from({length:doorCount},(_,index)=><label key={index}>
        {doorCount===1?'Door handle':index===0?'Left door handle':'Right door handle'}
@@ -490,7 +492,7 @@ export default function QuickDrawings(){
        {Object.entries(views).map(([key,title])=><button type="button" key={key} disabled={emptyLayout&&key!=='isometric'} aria-pressed={key===view} onClick={()=>setView(key as View)}>{title}</button>)}
       </div>
       <div className="dj-reference-view-options"><label className="dj-reference-check"><input type="checkbox" style={{accentColor:'#327557'}} checked={transparentWalls} onChange={event=>setTransparentWalls(event.target.checked)}/> Transparent walls</label>
-      {hasDoors&&<label className="dj-reference-check"><input type="checkbox" checked={showDoors} onChange={event=>setShowDoors(event.target.checked)}/> Show doors</label>}
+      {hasDoors&&<label className="dj-reference-check"><input type="checkbox" checked={showDoors} onChange={event=>setShowDoors(event.target.checked)}/> Show doors / drawers</label>}
       </div>
      </div>
      {manualDrawingEnabled&&design.custom&&<div className="dj-reference-custom">

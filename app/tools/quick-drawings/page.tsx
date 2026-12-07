@@ -9,7 +9,7 @@ import DesktopSidebar from '../../DesktopSidebar';
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import {drawingsKey,cuttingHandoffKey, type JoineryDrawing} from '../../../lib/joineryDrawings';
-import {drawingCutParts,panelProfile,resizeDrawingUnit,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
+import {drawingCutParts,panelProfile,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import type {WorkspaceImage} from './Workspace3D';
 import './quick-drawings.css';
 
@@ -256,6 +256,24 @@ export default function QuickDrawings(){
   if(next===design){setNotice('This size does not fit the existing shelves, panels or radius.');return;}
   setDesign(next);
   setNotice('');
+  setDirty(true);
+ }
+ function editDimensions(index:number,dimensions:Partial<Record<UnitSizeField,number>>){
+  if(!plan)return false;
+  const next=updateDrawingDimensions(design,plan,index,dimensions);
+  if(next===design)return false;
+  setDesign(next);
+  setNotice('');
+  setDirty(true);
+  return true;
+ }
+ function flipUnit(index:number){
+  const unit=units[index];
+  if(unit?.type==='panel'&&unit.panelShape){changeRadius(index,flippedPanelShape(unit.panelShape));return;}
+  if(!unit||unit.custom||!Number(unit.doors))return;
+  const flip=(door:number)=>doorHandleSide(unit,door)==='left'?'right':'left';
+  const doorHandles:ReferenceDesign['doorHandles']=[flip(0),flip(1)];
+  setDesign(current=>index===0?{...current,doorHandles}:{...current,adjacentUnits:current.adjacentUnits?.map((row,i)=>i===index-1?{...row,doorHandles}:row)});
   setDirty(true);
  }
  function changeRadius(index:number,shape:PanelShape|undefined){
@@ -551,8 +569,8 @@ export default function QuickDrawings(){
       activeUnit={activeUnit} onSelectUnit={setActiveUnit} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
       return view==='isometric'?<Workspace3D captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} editable={!busy}
        measurements={design.measurements??[]} onAddMeasurement={addMeasurement} onDeleteMeasurement={deleteMeasurement}
-       onResize={resizeUnit} onRadius={changeRadius} onSelect={setActiveUnit} onMove={moveUnit}
-       onRotate={delta=>{const selected=plan.items[activeUnit];if(selected)moveUnit(activeUnit,{x:0,y:0},(selected.angle+delta+4)%4);}}
+       onResize={resizeUnit} onEditDimensions={editDimensions} onFlip={flipUnit} onRadius={changeRadius} onSelect={setActiveUnit} onMove={moveUnit}
+       onRotate={(index,delta)=>{const selected=plan.items[index];if(selected)moveUnit(index,{x:0,y:0},(selected.angle+delta+4)%4);}}
        onPlace={placeDraft} fallback={preview}/>:preview;
      })()}
      {(!size||!plan)&&<p className="dj-reference-error" role="status">Enter valid sizes, corner clearances and shelf heights. Shelves must fit inside each unit without overlapping.</p>}

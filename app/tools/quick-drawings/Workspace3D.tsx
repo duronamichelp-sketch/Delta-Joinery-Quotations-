@@ -1,15 +1,16 @@
 'use client';
 
-import {useEffect,useRef,useState,type PointerEvent} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {drawerFronts,doorFronts,floorPlan,panelProfile,pieceFits,unitDimensions,unitView,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,shelfMm} from '../../../lib/quickDrawings';
+import {drawerFronts,doorFronts,floorPlan,panelProfile,pieceFits,unitDimensions,unitView,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
 import {createCornerMeasure,type CornerDistance} from './cornerMeasure';
 
 type Plan=NonNullable<ReturnType<typeof floorPlan>>;
 export type WorkspaceImage={data:string;width:number;height:number};
 type ResizeAxis='width'|'height'|'depth';
+type PieceMenu={index:number;corner:PanelCorner;x:number;y:number};
 const cornerNames:PanelCorner[]=['bottom-left','bottom-right','top-left','top-right'];
 type Props={
  plan:Plan;
@@ -20,7 +21,9 @@ type Props={
  editable:boolean;
  onSelect:(index:number)=>void;
  onMove:(index:number,delta:DrawingPoint)=>void;
- onRotate:(delta:number)=>void;
+ onRotate:(index:number,delta:number)=>void;
+ onEditDimensions:(index:number,values:Partial<Record<UnitSizeField,number>>)=>boolean;
+ onFlip:(index:number)=>void;
  onPlace:(position:DrawingPoint)=>void;
  fallback:React.ReactNode;
  measurements:DrawingMeasure[];
@@ -33,7 +36,7 @@ type Props={
 type Runtime=ReturnType<typeof createWorkspace>;
 
 function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.MutableRefObject<Props>,measurement:{
- enabled:()=>boolean; resize:()=>boolean; openRadius:(corner:PanelCorner)=>void; update:(value:CornerDistance|null,started:boolean)=>void;
+ enabled:()=>boolean; resize:()=>boolean; openRadius:(index:number,corner:PanelCorner)=>void; menu:(value:PieceMenu|null)=>void; update:(value:CornerDistance|null,started:boolean)=>void;
 }){
  const scene=new THREE.Scene();
  scene.background=new THREE.Color('#000000');
@@ -358,7 +361,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.Mu
   event.stopImmediatePropagation();
   return true;
  }
- function radiusCorner(hit:THREE.Intersection,index:number){
+ function radiusCorner(hit:THREE.Intersection,index:number,edgeOnly:boolean){
   const item=events.current.plan.items[index];
   if(item.unit.type!=='panel')return;
   const {width,height,depth}=item.size;
@@ -369,13 +372,13 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.Mu
   const projected=corners.map(point=>group.localToWorld(point).project(camera));
   const pointer=new THREE.Vector2(cursor.x*host.clientWidth/2,cursor.y*host.clientHeight/2);
   const screen=projected.map(point=>new THREE.Vector2(point.x*host.clientWidth/2,point.y*host.clientHeight/2));
-  if(![[0,1],[0,2],[1,3],[2,3]].some(([i,j])=>{
+  if(edgeOnly&&![[0,1],[0,2],[1,3],[2,3]].some(([i,j])=>{
    const vector=screen[j].clone().sub(screen[i]);
    const step=THREE.MathUtils.clamp(pointer.clone().sub(screen[i]).dot(vector)/Math.max(vector.lengthSq(),.001),0,1);
    return screen[i].clone().addScaledVector(vector,step).distanceTo(pointer)<14;
   }))return;
   const corner=screen.map(point=>point.distanceTo(pointer)).reduce((best,value,i,list)=>value<list[best]?i:best,0);
-  measurement.openRadius(cornerNames[corner]);
+  return cornerNames[corner];
  }
  function start(event:globalThis.PointerEvent){
   if(!event.isTrusted||event.button!==0||drag||staged||resizeDrag||!aim(event.clientX,event.clientY))return;
@@ -445,13 +448,39 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.Mu
   if(event.type==='pointerup'&&point&&Math.hypot(event.clientX-current.clientX,event.clientY-current.clientY)>=4){
    const x=Math.round(point.x-current.start.x),y=Math.round(point.z-current.start.z);
    if(x||y)events.current.onMove(current.index,{x,y});
-  }else if(event.type==='pointerup'&&inside){
+  }else if(event.type==='pointerup'&&inside&&event.pointerType==='touch'){
    const hit=ray.intersectObjects(targets,false)[0];
-   if(hit)radiusCorner(hit,current.index);
+   const corner=hit&&radiusCorner(hit,current.index,true);
+   if(corner)measurement.openRadius(current.index,corner);
   }
   if(updateAfterDrag)refresh();
   else render();
  }
+ let contextStart:{x:number;y:number}|undefined;
+ let contextDragged=false;
+ canvas.addEventListener('pointerdown',event=>{
+  if(event.button!==2)return;
+  contextStart={x:event.clientX,y:event.clientY};
+  contextDragged=false;
+ },true);
+ canvas.addEventListener('pointermove',event=>{
+  if(!(event.buttons&2)||!contextStart||Math.hypot(event.clientX-contextStart.x,event.clientY-contextStart.y)<5)return;
+  contextDragged=true;
+  measurement.menu(null);
+ },true);
+ canvas.addEventListener('contextmenu',event=>{
+  event.preventDefault();
+  if(contextDragged||!events.current.editable||drag||staged||resizeDrag||!aim(event.clientX,event.clientY))return;
+  const hit=ray.intersectObjects(targets,false)[0];
+  if(!hit){measurement.menu(null);return;}
+  const index=Number(hit.object.userData.index);
+  events.current.onSelect(index);
+  measurement.menu({
+   index,corner:radiusCorner(hit,index,false)??'top-right',
+   x:(cursor.x+1)*host.clientWidth/2,y:(1-cursor.y)*host.clientHeight/2,
+  });
+ },true);
+
  function insert(clientX:number,clientY:number,commit:boolean){
   const draft=events.current.draft;
   const size=draft&&unitDimensions(draft);
@@ -535,13 +564,47 @@ export default function Workspace3D(props:Props){
  const overlay=useRef<HTMLDivElement>(null);
  const resizing=useRef(false);
  const [resizeEnabled,setResizeEnabled]=useState(false);
- const [radius,setRadius]=useState<{type:'bend'|'round';corner:PanelCorner;value:string;reverse:boolean}|null>(null);
+ const [menu,setMenu]=useState<PieceMenu|null>(null);
+ const menuElement=useRef<HTMLDivElement>(null);
+ const [dimensions,setDimensions]=useState<{index:number;values:Partial<Record<UnitSizeField,string>>}|null>(null);
+ const [dimensionError,setDimensionError]=useState('');
+ const [radius,setRadius]=useState<{index:number;type:'bend'|'round';corner:PanelCorner;value:string;reverse:boolean}|null>(null);
  const [radiusError,setRadiusError]=useState('');
- function openRadius(corner:PanelCorner){
-  const existing=events.current.plan.items[events.current.activeUnit]?.unit.panelShape;
-  setRadius({type:existing?.type??'round',corner:existing?.type==='round'?existing.corner:corner,value:String(existing?.radius??50),reverse:existing?.type==='bend'&&Boolean(existing.reverse)});
+ function openRadius(index:number,corner:PanelCorner,type?:'round'|'bend'){
+  const item=events.current.plan.items[index];
+  if(!item||item.unit.type!=='panel')return;
+  const existing=item.unit.panelShape;
+  const chosen=type??existing?.type??'round';
+  const {size}=item;
+  const initial=chosen==='bend'?Math.ceil(Math.max(size.width*2/Math.PI,size.thickness)):Math.min(50,size.width/2,size.height/2);
+  setDimensions(null);
+  setRadius({
+   index,type:chosen,corner:existing?.type==='round'&&type===undefined?existing.corner:corner,
+   value:String(existing?.type===chosen?existing.radius:initial),reverse:existing?.type==='bend'&&Boolean(existing.reverse),
+  });
   setRadiusError('');
  }
+ function openDimensions(index:number){
+  const item=events.current.plan.items[index];
+  if(!item)return;
+  const {size,unit}=item;
+  const fields:UnitSizeField[]=unit.type==='panel'?['width','height','thickness']:unit.type==='worktop'?['width','depth','thickness']:['width','height','depth'];
+  setRadius(null);
+  setDimensions({index,values:Object.fromEntries(fields.map(field=>[field,shelfMm(size[field])]))});
+  setDimensionError('');
+ }
+ useLayoutEffect(()=>{
+  if(!menu||!menuElement.current||!host.current)return;
+  const element=menuElement.current;
+  element.style.left=Math.max(0,Math.min(menu.x,host.current.clientWidth-element.offsetWidth-4))+'px';
+  element.style.top=Math.max(0,Math.min(menu.y,host.current.clientHeight-element.offsetHeight-4))+'px';
+  element.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({preventScroll:true});
+  const close=(event:globalThis.PointerEvent)=>{
+   if(!element.contains(event.target as Node))setMenu(null);
+  };
+  document.addEventListener('pointerdown',close,true);
+  return ()=>document.removeEventListener('pointerdown',close,true);
+ },[menu]);
  const runtime=useRef<Runtime|null>(null);
  const events=useRef(props);
  const draftPointer=useRef<{id:number;x:number;y:number}|null>(null);
@@ -588,12 +651,12 @@ export default function Workspace3D(props:Props){
  const {plan,draft,activeUnit,onRotate,onPlace,captureRef}=props;
  events.current=props;
  const size=draft&&unitDimensions(draft);
- useEffect(()=>{setRadius(null);setRadiusError('');},[activeUnit]);
+ useEffect(()=>{setMenu(null);},[expanded]);
  const example=size&&unitView(size,'isometric',props.showDoors);
  useEffect(()=>{
   if(!host.current||!overlay.current)return;
   let workspace:Runtime;
-  try{workspace=createWorkspace(host.current,overlay.current,events,{enabled:()=>measurementEnabled.current,resize:()=>resizing.current,openRadius,update:(value,started)=>setMeasurement(current=>!value&&!started&&!current.started?current:{value,started})});}
+  try{workspace=createWorkspace(host.current,overlay.current,events,{enabled:()=>measurementEnabled.current,resize:()=>resizing.current,openRadius,menu:setMenu,update:(value,started)=>setMeasurement(current=>!value&&!started&&!current.started?current:{value,started})});}
   catch{setUnavailable(true);return;}
   runtime.current=workspace;
   if(captureRef)captureRef.current=workspace.capture;
@@ -604,6 +667,12 @@ export default function Workspace3D(props:Props){
   };
  },[captureRef]);
  useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.transparentWalls,props.measurements]);
+ function toggleResize(){
+  resizing.current=!resizing.current;
+  setResizeEnabled(resizing.current);
+  if(resizing.current&&measuring)toggleMeasure();
+  runtime.current?.render();
+ }
  function endDraft(event:PointerEvent<HTMLButtonElement>){
   const start=draftPointer.current;
   if(start?.id!==event.pointerId)return;
@@ -631,15 +700,13 @@ export default function Workspace3D(props:Props){
   </div>}
   {unavailable?<><p>Interactive 3D isn’t available on this device. Use Top view to move units.</p>{(plan.items.length>0?props.fallback:null)}</>:<div ref={frame} className={'dj-reference-3d-frame'+(expanded?' is-expanded':'')}>
    <div className="dj-reference-actions dj-reference-3d-tools">
-    <button type="button" disabled={!props.editable||activeUnit>=plan.items.length} onClick={()=>onRotate(-1)}>Rotate left 90°</button>
-    <button type="button" disabled={!props.editable||activeUnit>=plan.items.length} onClick={()=>onRotate(1)}>Rotate right 90°</button>
+    <div className="dj-reference-actions dj-reference-touch-tools">
+     <button type="button" disabled={!props.editable||activeUnit>=plan.items.length} onClick={()=>onRotate(activeUnit,-1)}>Rotate left 90°</button>
+     <button type="button" disabled={!props.editable||activeUnit>=plan.items.length} onClick={()=>onRotate(activeUnit,1)}>Rotate right 90°</button>
+     <button type="button" disabled={!props.editable||activeUnit>=plan.items.length} aria-pressed={resizeEnabled} onClick={toggleResize}>Resize corners</button>
+     {plan.items[activeUnit]?.unit.type==='panel'&&<button type="button" onClick={()=>openRadius(activeUnit,'top-right')}>Panel radius</button>}
+    </div>
     <button type="button" onClick={()=>runtime.current?.fit()}>Fit view</button>
-    <button type="button" disabled={!props.editable||activeUnit>=plan.items.length} aria-pressed={resizeEnabled} onClick={()=>{
-     resizing.current=!resizing.current;setResizeEnabled(resizing.current);
-     if(resizing.current&&measuring)toggleMeasure();
-     runtime.current?.render();
-    }}>Resize corners</button>
-    {plan.items[activeUnit]?.unit.type==='panel'&&<button type="button" onClick={()=>openRadius('top-right')}>Panel radius</button>}
     <button type="button" disabled={!plan.items.length} aria-pressed={measuring} onClick={toggleMeasure}>Measure corners</button>
     <button type="button" aria-pressed={expanded} onClick={toggleFullscreen}>{expanded?'Exit full screen':'Full screen'}</button>
    </div>
@@ -648,20 +715,57 @@ export default function Workspace3D(props:Props){
      ?<><strong>{shelfMm(measurement.value.distance)} mm</strong><span> X {shelfMm(measurement.value.x)} · Y {shelfMm(measurement.value.y)} · Z {shelfMm(measurement.value.z)} mm</span></>
      :measurement.started?'Pick the second corner.':'Pick two corners. Click a dimension label to delete it.'}</p>
     {measurement.started&&<button type="button" onClick={()=>runtime.current?.clearMeasure()}>Clear measurement</button>}
-   </div>:<p className="dj-reference-3d-hint">{resizeEnabled?'Drag a blue corner to change width, height or depth.':'Drag a unit to move it. Drag empty space to orbit. Scroll or pinch to zoom.'}</p>}
+   </div>:<p className="dj-reference-3d-hint">{resizeEnabled?'Drag a blue corner to change width, height or depth.':<>Drag a unit to move it. Drag empty space to orbit. <span className="dj-reference-desktop-hint">Right-click a piece for editing options.</span></>}</p>}
    <div className="dj-reference-3d-surface">
     <div ref={host} className="dj-reference-3d-host"/>
     <div ref={overlay} className="dj-reference-dimension-overlay"/>
-    {radius&&plan.items[activeUnit]?.unit.type==='panel'&&<form className="dj-reference-radius-editor" onSubmit={event=>{
+    {menu&&plan.items[menu.index]&&(()=>{
+     const {unit}=plan.items[menu.index];
+     const single=unit.type==='panel';
+     const item=(name:string,action:()=>void,disabled=false)=><button type="button" role="menuitem" disabled={disabled}
+      onClick={()=>{setMenu(null);action();}}>{name}</button>;
+     return <div ref={menuElement} className="dj-reference-piece-menu" role="menu" aria-label="Piece options" onContextMenu={event=>event.preventDefault()}
+      onKeyDown={event=>{
+       if(event.key==='Escape'){event.preventDefault();event.stopPropagation();setMenu(null);return;}
+       if(event.key!=='ArrowDown'&&event.key!=='ArrowUp')return;
+       event.preventDefault();
+       const entries=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+       const index=entries.indexOf(document.activeElement as HTMLButtonElement);
+       entries[(index+(event.key==='ArrowDown'?1:entries.length-1))%entries.length]?.focus();
+      }}>
+      {item('Edit dimensions',()=>openDimensions(menu.index))}
+      {item(resizeEnabled?'Hide resize handles':'Resize corners',toggleResize)}
+      {item('Turn left 90°',()=>onRotate(menu.index,-1))}
+      {item('Turn right 90°',()=>onRotate(menu.index,1))}
+      {single&&item('Round a corner',()=>openRadius(menu.index,menu.corner,'round'))}
+      {single&&item('Bend panel',()=>openRadius(menu.index,menu.corner,'bend'))}
+      {single&&item('Flip panel shape',()=>props.onFlip(menu.index),!unit.panelShape)}
+      {!single&&!unit.custom&&Number(unit.doors)>0&&item('Flip door handles',()=>props.onFlip(menu.index))}
+     </div>;
+    })()}
+    {dimensions&&plan.items[dimensions.index]&&<form className="dj-reference-radius-editor" onSubmit={event=>{
+     event.preventDefault();
+     const values=Object.fromEntries(Object.entries(dimensions.values).map(([key,value])=>[key,Number(value)]));
+     if(props.onEditDimensions(dimensions.index,values))setDimensions(null);
+     else setDimensionError('These dimensions do not fit the existing shelves, panels or radius.');
+    }}>
+     {Object.entries(dimensions.values).map(([key,value])=><label key={key}>{key[0].toUpperCase()+key.slice(1)} (mm)
+      <input type="number" min="1" step="any" required value={value}
+       onChange={event=>setDimensions({...dimensions,values:{...dimensions.values,[key]:event.target.value}})}/>
+     </label>)}
+     {dimensionError&&<p role="alert">{dimensionError}</p>}
+     <div className="dj-reference-actions"><button type="submit">Apply dimensions</button><button type="button" onClick={()=>setDimensions(null)}>Close</button></div>
+    </form>}
+    {radius&&plan.items[radius.index]?.unit.type==='panel'&&<form className="dj-reference-radius-editor" onSubmit={event=>{
      event.preventDefault();
      const value=Number(radius.value);
      const shape:PanelShape=radius.type==='round'?{type:'round',radius:value,corner:radius.corner}:{type:'bend',radius:value,reverse:radius.reverse};
-     if(props.onRadius(activeUnit,shape))setRadius(null);
+     if(props.onRadius(radius.index,shape))setRadius(null);
      else setRadiusError('This radius does not fit the panel. Use a smaller corner radius or a larger bend radius.');
     }}>
      <label>Panel shape<select value={radius.type} onChange={event=>{
       const type=event.target.value as 'round'|'bend';
-      const size=plan.items[activeUnit].size;
+      const size=plan.items[radius.index].size;
       const value=type==='bend'?Math.ceil(Math.max(size.width*2/Math.PI,size.thickness)):Math.min(50,size.width/2,size.height/2);
       setRadius({...radius,type,value:String(value)});
       setRadiusError('');
@@ -672,7 +776,7 @@ export default function Workspace3D(props:Props){
      <label>{radius.type==='bend'?'Centreline radius (mm)':'Corner radius (mm)'}<input type="number" min=".05" step="any" required value={radius.value} onChange={event=>setRadius({...radius,value:event.target.value})}/></label>
      {radius.type==='bend'&&<p>The original width is the developed length along the centreline.</p>}
      {radiusError&&<p role="alert">{radiusError}</p>}
-     <div className="dj-reference-actions"><button type="submit">Apply radius</button><button type="button" onClick={()=>{if(props.onRadius(activeUnit,undefined))setRadius(null);}}>Flatten panel</button><button type="button" onClick={()=>setRadius(null)}>Close</button></div>
+     <div className="dj-reference-actions"><button type="submit">Apply radius</button><button type="button" onClick={()=>{if(props.onRadius(radius.index,undefined))setRadius(null);}}>Flatten panel</button><button type="button" onClick={()=>setRadius(null)}>Close</button></div>
     </form>}
    </div>
   </div>}

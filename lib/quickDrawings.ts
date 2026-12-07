@@ -54,10 +54,6 @@ export type ReferenceDesign = {
 type Point = [number, number];
 type Face = { points: Point[]; fill: string; dashed?: boolean; unitIndex?: number };
 export type PlanUnit={index:number;size:UnitDimensions;unit:ReferenceDesign;origin:Point;u:Point;v:Point;corners:Point[];angle:number};
-type CornerFiller={
- name:'Corner filler'|'Corner filler backing';
- owner:number;origin:Point;angle:number;width:number;height:number;thickness:number;elevation:number;corners:Point[];
-};
 
 export function fromTemplate(type: UnitType): ReferenceDesign {
   const size = templates[type];
@@ -144,15 +140,30 @@ export function elevationWidth(unit:ReferenceDesign,size:UnitDimensions){
  return Math.max(...x)-Math.min(...x);
 }
 
+export type UnitSizeField='width'|'height'|'depth'|'thickness';
+
 export function resizeDrawingUnit(design:ReferenceDesign,plan:NonNullable<ReturnType<typeof floorPlan>>,index:number,axis:'width'|'height'|'depth',value:number){
+ return updateDrawingDimensions(design,plan,index,{[axis]:value});
+}
+
+export function updateDrawingDimensions(design:ReferenceDesign,plan:NonNullable<ReturnType<typeof floorPlan>>,index:number,dimensions:Partial<Record<UnitSizeField,number>>){
  const item=plan.items[index];
- if(!item||!Number.isFinite(value))return design;
- const updated={...item.unit,[axis]:shelfMm(value)};
+ if(!item||Object.values(dimensions).some(value=>!Number.isFinite(value)))return design;
+ const fields=Object.fromEntries(Object.entries(dimensions).map(([field,value])=>[field,shelfMm(value)]));
+ const updated={...item.unit,...fields};
  const size=unitDimensions(updated);
- if(!size||updated.panelShape&&!panelProfile(updated,size)||updated.custom&&updated.pieces?.some(piece=>!pieceFits(piece,size)))return design;
+ if(!size||updated.custom&&updated.pieces?.some(piece=>!pieceFits(piece,size)))return design;
  const fixed=placeUnit(design,plan,-1,{x:0,y:0},undefined,false);
- if(index===0)return {...fixed,[axis]:updated[axis]};
- return {...fixed,adjacentUnits:fixed.adjacentUnits.map((unit,i)=>i===index-1?{...unit,[axis]:updated[axis]}:unit)};
+ if(index===0)return {...fixed,...fields};
+ return {...fixed,adjacentUnits:fixed.adjacentUnits.map((unit,i)=>i===index-1?{...unit,...fields}:unit)};
+}
+
+export function flippedPanelShape(shape:PanelShape):PanelShape {
+ if(shape.type==='bend')return {...shape,reverse:!shape.reverse};
+ const corners:Record<PanelCorner,PanelCorner>={
+  'top-left':'top-right','top-right':'top-left','bottom-left':'bottom-right','bottom-right':'bottom-left',
+ };
+ return {...shape,corner:corners[shape.corner]};
 }
 
 export function drawerFronts(unit:ReferenceDesign,size:UnitDimensions):LayoutPiece[]{
@@ -187,7 +198,7 @@ export function doorFronts(size:UnitDimensions) {
 
 type CutPart={name:string;quantity:number;length:number;width:number;thickness:number;note:string};
 
-export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers:Pick<CornerFiller,'name'|'height'|'width'|'thickness'>[]=[]):CutPart[]{
+export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers:{height:number;width:number;thickness:number}[]=[]):CutPart[]{
  const parts:CutPart[]=[];
  const {width,height,depth,thickness,backThickness,shelfDepth,shelves}=size;
  const add=(name:string,quantity:number,length:number,width:number,note:string,boardThickness=thickness)=>{
@@ -209,7 +220,7 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
  const doors=doorFronts(size);
  if(doors.length)add('Doors',doors.length,doors[0].width,doors[0].height,'5 mm clearance per dimension');
  for(const part of drawerFronts(unit,size))add('Drawer front',1,part.width,part.height,'Equal spacing; fronts only');
- for(const f of fillers)add(f.name,1,f.height,f.width,'Carcass height; excludes legs',f.thickness);
+ for(const f of fillers)add('Corner filler',1,f.height,f.width,'Carcass height; excludes legs',f.thickness);
  if(unit.custom)for(const part of unit.pieces??[]){
   if(part.type==='shelf')add('Fixed shelves',1,part.width,shelfDepth,'5 mm front recess');
   else if(part.type==='divider')add('Divider',1,part.height,depth-backThickness,'Reference size');
@@ -359,7 +370,7 @@ export function floorPlan(design:ReferenceDesign){
   items.push({index:i,size,unit,origin,u,v,corners,angle});
  }
  // Join perpendicular cabinet fronts at their nearest outward-facing ends.
- const fillers:CornerFiller[]=[];
+ const fillers:{owner:number;origin:Point;angle:number;width:number;height:number;thickness:number;elevation:number;corners:Point[]}[]=[];
  const dot=(a:Point,b:Point)=>a[0]*b[0]+a[1]*b[1];
  for(let i=1;i<items.length;i++){
   const b=items[i];if(b.size.solid||b.unit.fillerWidth==='0'||b.unit.fillerReturn==='0')continue;
@@ -388,31 +399,19 @@ export function floorPlan(design:ReferenceDesign){
   const {a,pa,pb,da,db,target}=best;
   const dx=target[0]-pb[0],dz=target[1]-pb[1];
   b.origin=[b.origin[0]+dx,b.origin[1]+dz];b.corners=b.corners.map(([x,z])=>[x+dx,z+dz]);
-  const elevation=Math.max(a.size.legHeight,b.size.legHeight);
+    const elevation=Math.max(a.size.legHeight,b.size.legHeight);
   const height=Math.min(a.size.totalHeight,b.size.totalHeight)-elevation;
   if(height<=0)continue;
-  const push=(name:CornerFiller['name'],origin:Point,angle:number,width:number,thickness:number)=>{
-   const u=axes[angle],v=axes[(angle+1)%4];
-   const right=move(origin,u,width);
-   const corners=[origin,right,move(right,v,thickness),move(origin,v,thickness)];
-   fillers.push({name,owner:b.index,origin,angle,width,height,thickness,elevation,corners});
-  };
-  const addFace=(item:PlanUnit,end:Point,dir:Point,width:number)=>{
+  const push=(item:PlanUnit,end:Point,dir:Point,width:number)=>{
+   const thickness=item.size.thickness;
    const start=dot(dir,item.u)>0?end:move(end,dir,width);
-   push('Corner filler',move(start,item.v,-item.size.thickness),item.angle,width,item.size.thickness);
+   const front=move(start,item.v,-thickness),right=move(front,item.u,width);
+   const corners=[front,right,move(right,item.v,thickness),start];
+   fillers.push({owner:b.index,origin:front,angle:item.angle,width,height,thickness,elevation,corners});
   };
-  const addBacking=(item:PlanUnit,end:Point,dir:Point,depth:number,faceWidth:number)=>{
-   const thickness=Math.min(item.size.thickness,faceWidth);
-   const start=dot(dir,item.u)>0?move(end,dir,thickness):end;
-   // Start at the rear edge of the face board and run along the outside of the gable.
-   push('Corner filler backing',start,(item.angle+1)%4,Math.min(depth,item.size.depth),thickness);
-  };
-  const firstFaceWidth=w1+b.size.thickness;
-  // Extend the first face across the return thickness to close the butt joint.
-  addFace(a,pa,da,firstFaceWidth);
-  addFace(b,target,db,w2);
-  addBacking(a,pa,da,w1,firstFaceWidth);
-  addBacking(b,target,db,w2,w2);
+  // Extend the first panel across the return thickness for a closed butt joint.
+   // The return ends against that panel; neither panel overlaps the other.
+   push(a,pa,da,w1+b.size.thickness);push(b,target,db,w2);
  }
  const bounds=(points:Point[])=>({minX:Math.min(...points.map(p=>p[0])),maxX:Math.max(...points.map(p=>p[0])),minZ:Math.min(...points.map(p=>p[1])),maxZ:Math.max(...points.map(p=>p[1]))});
  const b=bounds([...items,...fillers].flatMap(item=>item.corners));

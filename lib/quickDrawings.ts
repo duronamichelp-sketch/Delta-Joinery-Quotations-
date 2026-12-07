@@ -37,6 +37,7 @@ export type ReferenceDesign = {
   fillerReturn?: string;
   material?: string;
   elevation?: string;
+  upsideDown?: boolean;
   shelves: string;
   doors: string;
   doorHandles?: [HandleSide?, HandleSide?];

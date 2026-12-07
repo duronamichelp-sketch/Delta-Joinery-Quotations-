@@ -267,8 +267,15 @@ export default function QuickDrawings(){
   setDirty(true);
   return true;
  }
- function flipUnit(index:number){
+ function flipUnit(index:number,sideways=false){
   const unit=units[index];
+  if(sideways&&unit&&(unit.type==='panel'||unit.type==='worktop')&&!unit.panelShape){
+   if(!plan)return;
+   const fields:Partial<ReferenceDesign>=unit.type==='panel'?{type:'worktop',depth:unit.height,height:unit.thickness}:{type:'panel',height:unit.depth,depth:unit.thickness};
+   if(!unitDimensions({...unit,...fields}))return;
+   setDesign(current=>{const layout=floorPlan(current);if(!layout)return current;const fixed=placeUnit(current,layout,-1,{x:0,y:0},undefined,false);return index===0?{...fixed,...fields}:{...fixed,adjacentUnits:fixed.adjacentUnits.map((row,i)=>i===index-1?{...row,...fields}:row)};});
+   setDirty(true);return;
+  }
   if(unit?.type==='panel'&&unit.panelShape){changeRadius(index,flippedPanelShape(unit.panelShape));return;}
   if(!unit||unit.custom||!Number(unit.doors))return;
   const flip=(door:number)=>doorHandleSide(unit,door)==='left'?'right':'left';

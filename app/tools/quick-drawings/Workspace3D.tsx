@@ -23,7 +23,7 @@ type Props={
  onMove:(index:number,delta:DrawingPoint)=>void;
  onRotate:(index:number,delta:number)=>void;
  onEditDimensions:(index:number,values:Partial<Record<UnitSizeField,number>>)=>boolean;
- onFlip:(index:number)=>void;
+ onFlip:(index:number,sideways?:boolean)=>void;
  onPlace:(position:DrawingPoint)=>void;
  fallback:React.ReactNode;
  measurements:DrawingMeasure[];
@@ -739,6 +739,7 @@ export default function Workspace3D(props:Props){
       {item('Turn right 90°',()=>onRotate(menu.index,1))}
       {single&&item('Round a corner',()=>openRadius(menu.index,menu.corner,'round'))}
       {single&&item('Bend panel',()=>openRadius(menu.index,menu.corner,'bend'))}
+      {(single||unit.type==='worktop')&&item(unit.type==='worktop'?'Flip upright 90°':'Lay flat 90°',()=>props.onFlip(menu.index,true),Boolean(unit.panelShape))}
       {single&&item('Flip panel shape',()=>props.onFlip(menu.index),!unit.panelShape)}
       {!single&&!unit.custom&&Number(unit.doors)>0&&item('Flip door handles',()=>props.onFlip(menu.index))}
      </div>;

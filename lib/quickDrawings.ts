@@ -175,7 +175,7 @@ export function drawerFronts(unit:ReferenceDesign,size:UnitDimensions):LayoutPie
  const available=size.height-(internal?2*size.thickness:0);
  const zone=Math.min(available,Math.max(1,Number(unit.drawerZone)|| (internal?Math.min(600,available):available)));
  const offset=Math.min(available-zone,Math.max(0,Number(unit.drawerOffset)||0));
- const height=(zone-(count+1)*gap)/count;
+ const height=(zone-(internal?count+1:count)*gap)/count;
  if(!count||height<=0||size.width<=2*inset)return [];
  return Array.from({length:count},(_,i)=>({id:'drawer-'+i,type:'drawer',x:inset,y:size.height-(internal?size.thickness:0)-offset-zone+gap+i*(height+gap),width:size.width-2*inset,height}));
 }
@@ -219,7 +219,7 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
  add('Fixed shelves',shelves,innerWidth,shelfDepth,'5 mm front recess; to front face of back');
  const doors=doorFronts(size);
  if(doors.length)add('Doors',doors.length,doors[0].width,doors[0].height,'5 mm clearance per dimension');
- for(const part of drawerFronts(unit,size))add('Drawer front',1,part.width,part.height,'Equal spacing; fronts only');
+ for(const part of drawerFronts(unit,size))add('Drawer front',1,part.width,part.height,unit.drawerMode==='internal'?'Internal; 50 mm front recess':'External; bottom edge flush when offset is zero');
  for(const f of fillers)add('Corner filler',1,f.height,f.width,'Carcass height; excludes legs',f.thickness);
  if(unit.custom)for(const part of unit.pieces??[]){
   if(part.type==='shelf')add('Fixed shelves',1,part.width,shelfDepth,'5 mm front recess');
@@ -572,7 +572,7 @@ function cornerIsometric(plan:NonNullable<ReturnType<typeof floorPlan>>,showDoor
   panel(t,0,0,w-2*t,t,d,'#c7dde1');panel(t,h-t,0,w-2*t,t,d,'#c7dde1');
   s.shelfLevels.forEach(y=>panel(t,y,5,w-2*t,t,sd,'#d8e6e8'));
   if(unit.custom)for(const p of unit.pieces??[]){if(pieceFits(p,s)&&(p.type!=='door'||showDoors))panel(p.x,p.y,p.type==='door'?-t:p.type==='shelf'?5:0,p.width,p.height,p.type==='door'||p.type==='drawer'?t:p.type==='shelf'?sd:d-bt,'#d7e5df');}
-  if(showDoors||unit.drawerMode==='internal')for(const p of drawerFronts(unit,s))panel(p.x,p.y,unit.drawerMode==='internal'?t:-t,p.width,p.height,t,'#dce4ef');
+  if(showDoors||unit.drawerMode==='internal')for(const p of drawerFronts(unit,s))panel(p.x,p.y,unit.drawerMode==='internal'?50:-t,p.width,p.height,t,'#dce4ef');
   if(showDoors)for(const {left,right,handleLeft,handleRight} of doorFronts(s)){
    panel(left,2.5,-t,right-left,h-5,t,'#d7e5df',[handleLeft,handleRight]);
   }

@@ -221,3 +221,14 @@ body main.dj-reference .dj-quick-filebar button{font-size:12px!important;padding
 body main.dj-reference .dj-reference-unit-list button{font-size:12px!important;}
 body main.dj-reference .dj-reference-spec{background:#f4f4f5;color:#44444a;}
 @media(max-width:767px){body main.dj-reference .dj-reference-header{display:grid;gap:8px;}body main.dj-reference .dj-reference-header h1{font-size:21px;}body main.dj-reference .dj-quick-filebar{width:100%;}}
+
+.dj-reference-measure-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 36px;
+  flex-shrink: 0;
+}
+.dj-reference-measure-readout strong { margin-right: 8px; }
+.dj-reference-3d-frame.is-expanded .dj-reference-measure-readout { padding: 0 8px 4px; }

@@ -1,4 +1,4 @@
-import {drawerFronts,templates,wallView,floorPlan,shelfMeasurements,shelfMm,unitDimensions,type ReferenceDesign} from './quickDrawings';
+import {drawingCutParts,templates,wallView,floorPlan,shelfMeasurements,shelfMm,unitDimensions,type ReferenceDesign} from './quickDrawings';
 
 export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable<ReturnType<typeof unitDimensions>>,showDoors:boolean,transparentWalls=false,workspaceImage?:{data:string;width:number;height:number}){
  const {jsPDF}=await import('jspdf');
@@ -12,7 +12,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  doc.setFont('helvetica','normal');
  doc.setFontSize(11);
  doc.text(doc.splitTextToSize(name,267).slice(0,2),14,25);
- doc.text(`${(design.adjacentUnits?.length??0)>0?'Wall run: '+(1+(design.adjacentUnits?.length??0))+' units':templates[design.type].label} | ${plan?shelfMm(plan.width)+' x '+shelfMm(plan.depth):size.width+' x '+size.depth} mm footprint | ${size.height} mm first unit height`,14,38);
+ doc.text(`${(design.adjacentUnits?.length??0)>0?'Wall run: '+(1+(design.adjacentUnits?.length??0))+' units':templates[design.type].label} | ${plan?shelfMm(plan.width)+' x '+shelfMm(plan.depth):size.width+' x '+size.depth} mm footprint | ${size.totalHeight} mm first unit overall height`,14,38);
  doc.setDrawColor('#88a9ad');
  doc.line(14,42,283,42);
 
@@ -39,6 +39,12 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  const ps=Math.min(255/Math.max(1,plan.width),145/Math.max(1,plan.depth));const px=148.5-plan.width*ps/2,py=45+(145-plan.depth*ps)/2;
  const project=(p:number[])=>[px+(p[0]-plan.minX)*ps,py+(p[1]-plan.minZ)*ps];
  for(const item of [...plan.items].sort((a,b)=>a.size.elevation-b.size.elevation)){const pts=item.corners.map(project),p=pts[0];doc.setFillColor(item.size.solid?'#f0e2c8':'#dceae2');doc.setDrawColor('#28474f');doc.setLineWidth(.3);doc.lines(pts.slice(1).map((q,i)=>[q[0]-pts[i][0],q[1]-pts[i][1]]),p[0],p[1],[1,1],'FD',true);doc.setDrawColor('#24734d');doc.setLineWidth(.6);doc.line(p[0],p[1],pts[1][0],pts[1][1]);doc.setFontSize(8);doc.text('U'+(item.index+1),pts.reduce((a,q)=>a+q[0]/4,0),pts.reduce((a,q)=>a+q[1]/4,0),{align:'center'});}
+ for(const filler of plan.fillers){
+  const pts=filler.corners.map(project),p=pts[0];
+  doc.setFillColor('#c7dde1');doc.setDrawColor('#28474f');doc.setLineWidth(.3);
+  doc.lines(pts.slice(1).map((q,i)=>[q[0]-pts[i][0],q[1]-pts[i][1]]),p[0],p[1],[1,1],'FD',true);
+ }
+
  }
  // Supplemental unfolded elevation for shelf dimensions.
  doc.addPage();
@@ -128,19 +134,8 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
   const u=unitDimensions(unit)!;
   const rows:{label:string;qty:number;size:string;note:string}[]=[];
   const add=(label:string,qty:number,w:number,h:number,note:string,thickness=u.thickness)=>{if(qty>0){rows.push({label,qty,size:shelfMm(w)+' x '+shelfMm(h)+' x '+shelfMm(thickness),note});totals[label]=(totals[label]??0)+qty;}};
-  if(u.solid){add(unit.type==='worktop'?'Worktop':'Single panel',1,u.width,unit.type==='worktop'?u.depth:u.height,'Solid component');return {i,u,rows};}
-  add('Side panels / gables',2,u.height,u.depth,'Full height');
-  add('Top panel',1,u.width-2*u.thickness,u.depth,'Between gables');
-  add('Bottom panel',1,u.width-2*u.thickness,u.depth,'Between gables');
-  add('Inset back',1,u.height-2*u.thickness,u.width-2*u.thickness,'Inside all four panels',u.backThickness);
-  add('Fixed shelves',u.shelves,u.width-2*u.thickness,u.shelfDepth,'5 mm front recess; to front face of back');
-  add('Doors',u.doors,u.width/u.doors-5,u.height-5,'5 mm clearance per dimension');
-  for(const p of drawerFronts(unit,u))add('Drawer front',1,p.width,p.height,'Equal spacing; fronts only');
-  for(const f of plan?.fillers??[])if(f.owner===i)add('Corner filler',1,f.height,f.width,'Carcass height; excludes legs',f.thickness);
-  if(unit.custom)for(const p of unit.pieces??[]){
-   if(p.type==='shelf')add('Fixed shelves',1,p.width,u.shelfDepth,'5 mm front recess');
-   else if(p.type==='divider')add('Divider',1,p.height,u.depth-u.backThickness,'Reference size');
-   else add(p.type==='door'?'Doors':'Drawer front',1,p.width,p.height,'Reference size');
+  for(const part of drawingCutParts(unit,u,plan?.fillers.filter(f=>f.owner===i))){
+   add(part.name,part.quantity,part.length,part.width,part.note,part.thickness);
   }
   return {i,u,rows};
  });

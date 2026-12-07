@@ -9,7 +9,8 @@ import DesktopSidebar from '../../DesktopSidebar';
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import {drawingsKey,cuttingHandoffKey, type JoineryDrawing} from '../../../lib/joineryDrawings';
-import {drawerFronts,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type DrawingPoint,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
+import {drawingCutParts,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type DrawingPoint,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
+import type {WorkspaceImage} from './Workspace3D';
 import './quick-drawings.css';
 
 type SavedDrawing = JoineryDrawing & {reference?:ReferenceDesign};
@@ -160,6 +161,9 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
     fill={face.fill} stroke={highlighted?'#176747':'#28474f'} strokeWidth={highlighted?2:1.35} strokeDasharray={face.dashed?'4 3':undefined}
     vectorEffect="non-scaling-stroke" onClick={!drawing&&'unitIndex' in face&&typeof face.unitIndex==='number'?()=>onSelectUnit(face.unitIndex as number):undefined}/>;
   })}
+  {view==='top'&&plan?.fillers.map((filler,index)=><polygon key={index}
+   points={filler.corners.map(([x,z])=>[x-plan.minX,z-plan.minZ].join(',')).join(' ')}
+   fill="#c7dde1" stroke="#28474f" vectorEffect="non-scaling-stroke" pointerEvents="none"/>)}
   {[selectedPiece,draft].map((piece,index)=>piece&&<rect key={index} x={piece.x} y={piece.y} width={piece.width} height={piece.height}
    fill={index?'#9bd8e4':'none'} fillOpacity=".55" stroke={pieceFits(piece,size)?'#176d8b':'#9e302a'}
    strokeWidth="2" strokeDasharray={index?'5 3':undefined} vectorEffect="non-scaling-stroke" pointerEvents="none"/>)}
@@ -193,6 +197,7 @@ export default function QuickDrawings(){
  const [view,setView]=useState<View>('isometric');
  const [showDoors,setShowDoors]=useState(true);
  const [transparentWalls,setTransparentWalls]=useState(false);
+ const captureRef=useRef<(()=>WorkspaceImage|null)|null>(null);
  const [busy,setBusy]=useState(false);
  const [dirty,setDirty]=useState(false);
  const [magnetic,setMagnetic]=useState(true);
@@ -339,19 +344,8 @@ export default function QuickDrawings(){
     groups.set(groupKey,parts);
    };
    try{
-    if(u.solid){add(unit.type==='worktop'?'Worktop':'Single panel',1,u.width,unit.type==='worktop'?u.depth:u.height);continue;}
-    add('Side panels / gables',2,u.height,u.depth);
-    add('Top panel',1,u.width-2*u.thickness,u.depth);
-    add('Bottom panel',1,u.width-2*u.thickness,u.depth);
-    add('Inset back',1,u.height-2*u.thickness,u.width-2*u.thickness,u.backThickness);
-    add('Fixed shelves',u.shelves,u.width-2*u.thickness,u.shelfDepth);
-    if(u.doors)add('Doors',u.doors,u.width/u.doors-5,u.height-5);
-     for(const front of drawerFronts(unit,u))add('Drawer front',1,front.width,front.height);
-     for(const f of plan?.fillers??[])if(f.owner===i)add('Corner filler',1,f.height,f.width,f.thickness);
-    if(unit.custom)for(const p of unit.pieces??[]){
-     if(p.type==='shelf')add('Fixed shelves',1,p.width,u.shelfDepth);
-     else if(p.type==='divider')add('Divider',1,p.height,u.depth-u.backThickness);
-     else add(p.type==='door'?'Doors':'Drawer front',1,p.width,p.height);
+    for(const part of drawingCutParts(unit,u,plan?.fillers.filter(f=>f.owner===i))){
+     add(part.name,part.quantity,part.length,part.width,part.thickness);
     }
    }catch{setNotice('Invalid component size in unit '+(i+1));return;}
   }
@@ -369,7 +363,8 @@ export default function QuickDrawings(){
   setBusy(true);
   try{
    const {exportQuickDrawing}=await import('../../../lib/quickDrawingPdf');
-   await exportQuickDrawing(design,size,showDoors,transparentWalls);
+   const image=captureRef.current?.()??undefined;
+   await exportQuickDrawing(design,size,showDoors,transparentWalls,image);
   }catch{setNotice('Could not download the PDF. Please try again.');}
   finally{setBusy(false);}
  }
@@ -523,7 +518,7 @@ export default function QuickDrawings(){
      {size&&plan&&(()=>{
       const preview=<Preview design={design} key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
       activeUnit={activeUnit} onSelectUnit={setActiveUnit} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
-      return view==='isometric'?<Workspace3D plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} editable={!busy}
+      return view==='isometric'?<Workspace3D captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} editable={!busy}
        onSelect={setActiveUnit} onMove={moveUnit}
        onRotate={delta=>{const selected=plan.items[activeUnit];if(selected)moveUnit(activeUnit,{x:0,y:0},(selected.angle+delta+4)%4);}}
        onPlace={placeDraft} fallback={preview}/>:preview;

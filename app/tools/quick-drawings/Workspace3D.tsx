@@ -3,9 +3,12 @@
 import {useEffect,useRef,useState,type PointerEvent} from 'react';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {drawerFronts,doorHandleSide,floorPlan,pieceFits,unitDimensions,unitView,type DrawingPoint,type ReferenceDesign,type UnitDimensions} from '../../../lib/quickDrawings';
+import {drawerFronts,doorFronts,floorPlan,pieceFits,unitDimensions,unitView,type DrawingPoint,type ReferenceDesign,type UnitDimensions,shelfMm} from '../../../lib/quickDrawings';
+
+import {createCornerMeasure,type CornerDistance} from './cornerMeasure';
 
 type Plan=NonNullable<ReturnType<typeof floorPlan>>;
+export type WorkspaceImage={data:string;width:number;height:number};
 type Props={
  plan:Plan;
  activeUnit:number;
@@ -18,10 +21,13 @@ type Props={
  onRotate:(delta:number)=>void;
  onPlace:(position:DrawingPoint)=>void;
  fallback:React.ReactNode;
+ captureRef?:React.MutableRefObject<(()=>WorkspaceImage|null)|null>;
 };
 type Runtime=ReturnType<typeof createWorkspace>;
 
-function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props>){
+function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props>,measurement:{
+ enabled:()=>boolean; update:(value:CornerDistance|null,started:boolean)=>void;
+}){
  const scene=new THREE.Scene();
  scene.background=new THREE.Color('#000000');
  const axes=new THREE.AxesHelper(500);
@@ -58,6 +64,7 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
  const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
  const dragPlane=plane.clone();
  const cursor=new THREE.Vector2();
+ const measure=createCornerMeasure(scene,camera,measurement.update);
  let grid:THREE.GridHelper|undefined;
  let staged:THREE.Group|undefined;
  let drag:{pointer:number;index:number;group:THREE.Group;start:THREE.Vector3;origin:THREE.Vector3;clientX:number;clientY:number}|undefined;
@@ -75,17 +82,46 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
   renderer.setSize(width,height);
   render();
  }
+ function fitDistance(view:THREE.PerspectiveCamera,size:THREE.Vector3){
+  const halfField=THREE.MathUtils.degToRad(view.fov/2);
+  const limitingAngle=Math.min(halfField,Math.atan(Math.tan(halfField)*view.aspect));
+  return Math.max(500,size.length()*.58/Math.sin(limitingAngle));
+ }
  function fit(){
   const centre=bounds.getCenter(new THREE.Vector3());
-  const size=bounds.getSize(new THREE.Vector3());
-  const halfField=THREE.MathUtils.degToRad(camera.fov/2);
-  const limitingAngle=Math.min(halfField,Math.atan(Math.tan(halfField)*camera.aspect));
-  const distance=Math.max(500,size.length()*.58/Math.sin(limitingAngle));
+  const distance=fitDistance(camera,bounds.getSize(new THREE.Vector3()));
   controls.target.copy(centre);
   camera.position.copy(centre).add(new THREE.Vector3(.82,.64,-1).normalize().multiplyScalar(distance));
   controls.update();
   render();
  }
+ function capture():WorkspaceImage|null {
+  if(!groups.length||drag||staged||!canvas.width||!canvas.height)return null;
+  const view=camera.clone();
+  const centre=bounds.getCenter(new THREE.Vector3());
+  const direction=camera.position.clone().sub(controls.target).normalize();
+  view.position.copy(centre).addScaledVector(direction,fitDistance(view,bounds.getSize(new THREE.Vector3())));
+  view.lookAt(centre);
+  const background=scene.background;
+  const selection=activeLines.color.clone();
+  const restoreMeasure=measure.setVisible(false);
+  try{
+   scene.background=new THREE.Color('#ffffff');
+   axes.visible=axisLabels.visible=false;
+   if(grid)grid.visible=false;
+   activeLines.color.copy(lines.color);
+   renderer.render(scene,view);
+   return {data:canvas.toDataURL('image/png'),width:canvas.width,height:canvas.height};
+  }finally{
+   scene.background=background;
+   axes.visible=axisLabels.visible=true;
+   if(grid)grid.visible=true;
+   activeLines.color.copy(selection);
+   restoreMeasure();
+   render();
+  }
+ }
+
  function material(color:string){
   let mat=materials.get(color);
   if(!mat){
@@ -111,7 +147,7 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
   if(size.legHeight){
    const l=size.legHeight,inset=Math.min(65,w/4,d/4);
    for(const x of [inset,w-inset])for(const z of [inset,d-inset]){
-    panel(x-18,0,z-18,36,l*.9,36,'#292929');
+    panel(x-18,0,z-18,36,l,36,'#292929');
     panel(x-30,0,z-30,60,l*.12,60,'#292929');
    }
    for(const child of group.children)child.position.y-=l;
@@ -129,14 +165,14 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
    const front=piece.type==='door'||piece.type==='drawer';
    panel(piece.x,h-piece.y-piece.height,front?-t:piece.type==='shelf'?5:0,piece.width,piece.height,front?t:piece.type==='shelf'?sd:d-bt,'#ffffff');
   }
-  if(events.current.showDoors||unit.drawerMode==='internal')for(const p of drawerFronts(unit,size)){panel(p.x,h-p.y-p.height,unit.drawerMode==='internal'?t:-t,p.width,p.height,t,'#ffffff');panel(p.x+p.width*.35,h-p.y-p.height*.5-5,-t-12,p.width*.3,10,12,'#353535');}
-  if(events.current.showDoors)for(let index=0;index<size.doors;index++){
-   const left=w*index/size.doors+2.5;
-   const width=w/size.doors-5;
-   panel(left,2.5,-t,width,h-5,t,'#ffffff');
-   const handle=left+width*(doorHandleSide(unit,index)==='left'?.13:.87);
-   const handleWidth=Math.min(18,width*.16);
-   if(width>0&&h>5)panel(handle-handleWidth/2,h*.43,-t-12,handleWidth,h*.14,12,'#353535');
+  if(events.current.showDoors||unit.drawerMode==='internal')for(const p of drawerFronts(unit,size)){
+   const frontZ=unit.drawerMode==='internal'?t:-t;
+   panel(p.x,h-p.y-p.height,frontZ,p.width,p.height,t,'#ffffff');
+   panel(p.x+p.width*.35,h-p.y-p.height*.5-5,frontZ-12,p.width*.3,10,12,'#353535');
+  }
+  if(events.current.showDoors)for(const {left,width,height,handleLeft,handleRight} of doorFronts(size)){
+   panel(left,2.5,-t,width,height,t,'#ffffff');
+   panel(handleLeft,h*.43,-t-12,handleRight-handleLeft,h*.14,12,'#353535');
   }
   if(selected){
    const outlineBox=new THREE.LineSegments(edges,activeLines);
@@ -175,6 +211,7 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
   grid=new THREE.GridHelper(gridSize,gridSize/gridStep,'#666666','#303030');
   grid.position.set((plan.minX+plan.maxX)/2,-1,(plan.minZ+plan.maxZ)/2);
   scene.add(grid);
+  measure.refresh(build);
   render();
  }
  function aim(clientX:number,clientY:number){
@@ -190,7 +227,18 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
   return ray.ray.intersectPlane(plane,new THREE.Vector3());
  }
  function start(event:globalThis.PointerEvent){
-  if(!event.isTrusted||event.button!==0||!events.current.editable||drag||staged||!aim(event.clientX,event.clientY))return;
+  if(!event.isTrusted||event.button!==0||drag||staged||!aim(event.clientX,event.clientY))return;
+  if(measurement.enabled()){
+   const point=measure.snap(cursor,host.clientWidth,host.clientHeight,event.pointerType==='touch'?24:15);
+   if(point){
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    measure.pick(point);
+    render();
+   }
+   return;
+  }
+  if(!events.current.editable)return;
   const hit=ray.intersectObjects(targets,false)[0];
   if(hit)dragPlane.constant=-hit.point.y;
   const point=hit&&ray.ray.intersectPlane(dragPlane,new THREE.Vector3());
@@ -204,6 +252,10 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
   events.current.onSelect(index);
  }
  function move(event:globalThis.PointerEvent){
+  if(event.isTrusted&&measurement.enabled()&&!drag&&!staged&&event.buttons===0){
+   const snapped=aim(event.clientX,event.clientY)?measure.snap(cursor,host.clientWidth,host.clientHeight,15):undefined;
+   if(measure.hover(snapped))render();
+  }
   if(drag?.pointer!==event.pointerId)return;
   aim(event.clientX,event.clientY);
   const point=ray.ray.intersectPlane(dragPlane,new THREE.Vector3());
@@ -271,14 +323,21 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
  }
  // Synthetic orbit events must not be interpreted as unit drags.
  for(const type of ['pointerdown','pointermove','pointerup','pointercancel'] as const)canvas.addEventListener(type,remapOrbit,true);
+ canvas.addEventListener('pointerleave',()=>{if(measure.hover())render();});
  const observer=new ResizeObserver(resize);
  observer.observe(host);
  resize();
  refresh();
  fit();
- return {refresh,fit,insert,cancelInsert,dispose(){
+ return {refresh,fit,insert,cancelInsert,capture,clearMeasure(){
+  measure.clear();
+  render();
+ },setMeasureCursor(enabled:boolean){
+  canvas.style.cursor=enabled?'crosshair':'';
+ },dispose(){
   observer.disconnect();
   controls.dispose();
+  measure.dispose();
   grid?.dispose();
    axes.dispose();
    axisLabels.children.forEach(child=>{const sprite=child as THREE.Sprite;sprite.material.map?.dispose();sprite.material.dispose();});
@@ -301,6 +360,16 @@ export default function Workspace3D(props:Props){
  const draftPointer=useRef<{id:number;x:number;y:number}|null>(null);
  const [unavailable,setUnavailable]=useState(false);
  const [expanded,setExpanded]=useState(false);
+ const [measuring,setMeasuring]=useState(false);
+ const [measurement,setMeasurement]=useState<{value:CornerDistance|null;started:boolean}>({value:null,started:false});
+ const measurementEnabled=useRef(false);
+ function toggleMeasure(){
+  const enabled=!measurementEnabled.current;
+  measurementEnabled.current=enabled;
+  setMeasuring(enabled);
+  runtime.current?.setMeasureCursor(enabled);
+  runtime.current?.clearMeasure();
+ }
  const frame=useRef<HTMLDivElement>(null);
  async function toggleFullscreen(){
   if(expanded){
@@ -328,18 +397,23 @@ export default function Workspace3D(props:Props){
   const previous=document.body.style.overflow;document.body.style.overflow='hidden';
   return ()=>{document.body.style.overflow=previous;};
  },[expanded]);
- const {plan,draft,activeUnit,onRotate,onPlace}=props;
+ const {plan,draft,activeUnit,onRotate,onPlace,captureRef}=props;
  events.current=props;
  const size=draft&&unitDimensions(draft);
  const example=size&&unitView(size,'isometric',props.showDoors);
  useEffect(()=>{
   if(!host.current)return;
   let workspace:Runtime;
-  try{workspace=createWorkspace(host.current,events);}
+  try{workspace=createWorkspace(host.current,events,{enabled:()=>measurementEnabled.current,update:(value,started)=>setMeasurement(current=>!value&&!started&&!current.started?current:{value,started})});}
   catch{setUnavailable(true);return;}
   runtime.current=workspace;
-  return ()=>{workspace.dispose();runtime.current=null;};
- },[]);
+  if(captureRef)captureRef.current=workspace.capture;
+  return ()=>{
+   if(captureRef?.current===workspace.capture)captureRef.current=null;
+   workspace.dispose();
+   runtime.current=null;
+  };
+ },[captureRef]);
  useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.transparentWalls]);
  function endDraft(event:PointerEvent<HTMLButtonElement>){
   const start=draftPointer.current;
@@ -371,9 +445,15 @@ export default function Workspace3D(props:Props){
     <button type="button" disabled={!props.editable||activeUnit>=plan.items.length} onClick={()=>onRotate(-1)}>Rotate left 90°</button>
     <button type="button" disabled={!props.editable||activeUnit>=plan.items.length} onClick={()=>onRotate(1)}>Rotate right 90°</button>
     <button type="button" onClick={()=>runtime.current?.fit()}>Fit view</button>
+    <button type="button" disabled={!plan.items.length} aria-pressed={measuring} onClick={toggleMeasure}>Measure corners</button>
     <button type="button" aria-pressed={expanded} onClick={toggleFullscreen}>{expanded?'Exit full screen':'Full screen'}</button>
    </div>
-   <p className="dj-reference-3d-hint">Drag a unit to move it. Drag empty space to orbit. Scroll or pinch to zoom.</p>
+   {measuring?<div className="dj-reference-measure-readout">
+    <p className="dj-reference-3d-hint" role="status">{measurement.value
+     ?<><strong>{shelfMm(measurement.value.distance)} mm</strong><span> X {shelfMm(measurement.value.x)} · Y {shelfMm(measurement.value.y)} · Z {shelfMm(measurement.value.z)} mm</span></>
+     :measurement.started?'Pick the second corner.':'Pick the first corner. Drag empty space to orbit.'}</p>
+    {measurement.started&&<button type="button" onClick={()=>runtime.current?.clearMeasure()}>Clear measurement</button>}
+   </div>:<p className="dj-reference-3d-hint">Drag a unit to move it. Drag empty space to orbit. Scroll or pinch to zoom.</p>}
    <div ref={host} className="dj-reference-3d-host"/>
   </div>}
  </>;

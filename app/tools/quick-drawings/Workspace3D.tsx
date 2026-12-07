@@ -24,6 +24,9 @@ type Props={
  onRotate:(index:number,delta:number)=>void;
  onEditDimensions:(index:number,values:Partial<Record<UnitSizeField,number>>)=>boolean;
  onFlip:(index:number,sideways?:boolean)=>void;
+ onElevate:(index:number,value:number,snap?:boolean)=>void;
+ onPlaceOnTop:(index:number)=>void;
+ onUpsideDown:(index:number)=>void;
  onPlace:(position:DrawingPoint)=>void;
  fallback:React.ReactNode;
  measurements:DrawingMeasure[];
@@ -94,7 +97,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.Mu
  let resizeDrag:{pointer:number;index:number;handle:Grab;plane:THREE.Plane;from:number;value:number}|undefined;
  let grid:THREE.GridHelper|undefined;
  let staged:THREE.Group|undefined;
- let drag:{pointer:number;index:number;group:THREE.Group;start:THREE.Vector3;origin:THREE.Vector3;clientX:number;clientY:number}|undefined;
+ let drag:{pointer:number;index:number;group:THREE.Group;start:THREE.Vector3;origin:THREE.Vector3;clientX:number;clientY:number;vertical?:boolean;plane?:THREE.Plane}|undefined;
  let groups:THREE.Group[]=[];
  let targets:THREE.Mesh[]=[];
  let bounds=new THREE.Box3();
@@ -400,7 +403,11 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.Mu
   event.preventDefault();
   event.stopImmediatePropagation();
   const index=Number(hit.object.userData.index),group=groups[index];
-  drag={pointer:event.pointerId,index,group,start:point,origin:group.position.clone(),clientX:event.clientX,clientY:event.clientY};
+  const vertical=event.shiftKey&&events.current.plan.items[index]?.size.solid;
+  const normal=camera.getWorldDirection(new THREE.Vector3());normal.y=0;normal.normalize();
+  const plane=vertical?new THREE.Plane().setFromNormalAndCoplanarPoint(normal,hit.point):undefined;
+  const startPoint=plane?ray.ray.intersectPlane(plane,new THREE.Vector3())??point:point;
+  drag={pointer:event.pointerId,index,group,start:startPoint,origin:group.position.clone(),clientX:event.clientX,clientY:event.clientY,vertical,plane};
   canvas.setPointerCapture(event.pointerId);
   canvas.style.cursor='grabbing';
   events.current.onSelect(index);
@@ -425,9 +432,10 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.Mu
   }
   if(drag?.pointer!==event.pointerId)return;
   aim(event.clientX,event.clientY);
-  const point=ray.ray.intersectPlane(dragPlane,new THREE.Vector3());
+  const point=ray.ray.intersectPlane(drag.plane??dragPlane,new THREE.Vector3());
   if(!point)return;
-  drag.group.position.copy(point.sub(drag.start).add(drag.origin));
+  if(drag.vertical)drag.group.position.y=Math.max(0,drag.origin.y+point.y-drag.start.y);
+  else drag.group.position.copy(point.sub(drag.start).add(drag.origin));
   render();
  }
  function finish(event:globalThis.PointerEvent){
@@ -441,13 +449,14 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.Mu
   if(drag?.pointer!==event.pointerId)return;
   const current=drag;
   const inside=aim(event.clientX,event.clientY);
-  const point=inside&&ray.ray.intersectPlane(dragPlane,new THREE.Vector3());
+  const point=inside&&ray.ray.intersectPlane(current.plane??dragPlane,new THREE.Vector3());
   drag=undefined;
   canvas.style.cursor='';
   current.group.position.copy(current.origin);
   if(event.type==='pointerup'&&point&&Math.hypot(event.clientX-current.clientX,event.clientY-current.clientY)>=4){
    const x=Math.round(point.x-current.start.x),y=Math.round(point.z-current.start.z);
-   if(x||y)events.current.onMove(current.index,{x,y});
+   if(current.vertical)events.current.onElevate(current.index,Math.max(0,Math.round(current.origin.y+point.y-current.start.y)),true);
+   else if(x||y)events.current.onMove(current.index,{x,y});
   }else if(event.type==='pointerup'&&inside&&event.pointerType==='touch'){
    const hit=ray.intersectObjects(targets,false)[0];
    const corner=hit&&radiusCorner(hit,current.index,true);
@@ -715,7 +724,7 @@ export default function Workspace3D(props:Props){
      ?<><strong>{shelfMm(measurement.value.distance)} mm</strong><span> X {shelfMm(measurement.value.x)} · Y {shelfMm(measurement.value.y)} · Z {shelfMm(measurement.value.z)} mm</span></>
      :measurement.started?'Pick the second corner.':'Pick two corners. Click a dimension label to delete it.'}</p>
     {measurement.started&&<button type="button" onClick={()=>runtime.current?.clearMeasure()}>Clear measurement</button>}
-   </div>:<p className="dj-reference-3d-hint">{resizeEnabled?'Drag a blue corner to change width, height or depth.':<>Drag a unit to move it. Drag empty space to orbit. <span className="dj-reference-desktop-hint">Right-click a piece for editing options.</span></>}</p>}
+   </div>:<p className="dj-reference-3d-hint">{resizeEnabled?'Drag a blue corner to change width, height or depth.':<>Drag a unit to move it. Drag empty space to orbit. <span className="dj-reference-desktop-hint">Right-click a piece for editing options. Shift-drag a panel or worktop to raise or lower it.</span></>}</p>}
    <div className="dj-reference-3d-surface">
     <div ref={host} className="dj-reference-3d-host"/>
     <div ref={overlay} className="dj-reference-dimension-overlay"/>
@@ -740,6 +749,8 @@ export default function Workspace3D(props:Props){
       {single&&item('Round a corner',()=>openRadius(menu.index,menu.corner,'round'))}
       {single&&item('Bend panel',()=>openRadius(menu.index,menu.corner,'bend'))}
       {(single||unit.type==='worktop')&&item(unit.type==='worktop'?'Flip upright 90°':'Lay flat 90°',()=>props.onFlip(menu.index,true),Boolean(unit.panelShape))}
+      {(single||unit.type==='worktop')&&item('Place on top of unit',()=>props.onPlaceOnTop(menu.index))}
+      {(single||unit.type==='worktop')&&item('Flip upside down 180°',()=>props.onUpsideDown(menu.index))}
       {single&&item('Flip panel shape',()=>props.onFlip(menu.index),!unit.panelShape)}
       {!single&&!unit.custom&&Number(unit.doors)>0&&item('Flip door handles',()=>props.onFlip(menu.index))}
      </div>;

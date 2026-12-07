@@ -9,7 +9,7 @@ import DesktopSidebar from '../../DesktopSidebar';
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import {drawingsKey,cuttingHandoffKey, type JoineryDrawing} from '../../../lib/joineryDrawings';
-import {drawingCutParts,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type DrawingPoint,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
+import {drawingCutParts,panelProfile,resizeDrawingUnit,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import type {WorkspaceImage} from './Workspace3D';
 import './quick-drawings.css';
 
@@ -133,7 +133,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
    const highlighted=activeUnit===index;
    const moved=unitDraft?.index===index?unitDraft:null;
    const footprint=corners.map(([x,z])=>[x-plan.minX,z-plan.minZ]);
-   const centre=footprint.reduce(([x,z],p)=>[x+p[0]/4,z+p[1]/4],[0,0]);
+   const centre=footprint.reduce(([x,z],p)=>[x+p[0]/footprint.length,z+p[1]/footprint.length],[0,0]);
    const [start,end]=footprint;
    const shape=footprint.map(p=>p.join(',')).join(' ');
    return <g key={index} role="button" aria-pressed={highlighted} aria-label={'Select unit '+(index+1)} tabIndex={0}
@@ -240,6 +240,33 @@ export default function QuickDrawings(){
   window.addEventListener('dj-cloud-received',synced);
   return ()=>window.removeEventListener('dj-cloud-received',synced);
  },[]);
+ function addMeasurement(from:CornerAnchor,to:CornerAnchor){
+  const id=crypto.randomUUID();
+  setDesign(current=>({...current,measurements:[...(current.measurements??[]),{id,from,to}]}));
+  setDirty(true);
+ }
+ function deleteMeasurement(id:string){
+  setDesign(current=>({...current,measurements:current.measurements?.filter(item=>item.id!==id)}));
+  setDirty(true);
+ }
+ function resizeUnit(index:number,axis:'width'|'height'|'depth',value:number){
+  const layout=floorPlan(design);
+  if(!layout)return;
+  const next=resizeDrawingUnit(design,layout,index,axis,value);
+  if(next===design){setNotice('This size does not fit the existing shelves, panels or radius.');return;}
+  setDesign(next);
+  setNotice('');
+  setDirty(true);
+ }
+ function changeRadius(index:number,shape:PanelShape|undefined){
+  const unit=units[index],dimensions=unit&&unitDimensions(unit);
+  if(!dimensions||unit.type!=='panel')return false;
+  const updated={...unit,panelShape:shape};
+  if(shape&&!panelProfile(updated,dimensions))return false;
+  setDesign(current=>index===0?{...current,panelShape:shape}:{...current,adjacentUnits:current.adjacentUnits?.map((row,i)=>i===index-1?{...row,panelShape:shape}:row)});
+  setDirty(true);
+  return true;
+ }
  function editActive(update:(unit:ReferenceDesign)=>ReferenceDesign){
   if(editingDraft){setDraft(current=>current?update(current):current);return;}
   setDesign(current=>activeUnit===0?update(current):({...current,adjacentUnits:(current.adjacentUnits??[]).map((unit,i)=>i===activeUnit-1?update(unit):unit)}));
@@ -345,7 +372,7 @@ export default function QuickDrawings(){
    };
    try{
     for(const part of drawingCutParts(unit,u,plan?.fillers.filter(f=>f.owner===i))){
-     add(part.name,part.quantity,part.length,part.width,part.thickness);
+     add(u.solid&&unit.panelShape?part.name+' · '+part.note:part.name,part.quantity,part.length,part.width,part.thickness);
     }
    }catch{setNotice('Invalid component size in unit '+(i+1));return;}
   }
@@ -393,7 +420,11 @@ export default function QuickDrawings(){
          if(all.length<2)return current;
          const remaining=all.filter((_,index)=>index!==i);
          const first=remaining[0];
-         return {...first,id:current.id,name:current.name,notes:current.notes,turn:undefined,cornerClearance:undefined,adjacentUnits:remaining.slice(1).map(unit=>({...unit,adjacentUnits:undefined}))};
+         const measurements=current.measurements?.filter(row=>row.from.unit!==i&&row.to.unit!==i).map(row=>{
+          const shift=(point:CornerAnchor)=>({...point,unit:point.unit>i?point.unit-1:point.unit});
+          return {...row,from:shift(row.from),to:shift(row.to)};
+         });
+         return {...first,measurements,id:current.id,name:current.name,notes:current.notes,turn:undefined,cornerClearance:undefined,adjacentUnits:remaining.slice(1).map(unit=>({...unit,adjacentUnits:undefined}))};
         });
         setActiveUnit(index=>editingDraft?units.length-1:Math.max(0,Math.min(index>i?index-1:index,units.length-2)));
         setDirty(true);
@@ -519,7 +550,8 @@ export default function QuickDrawings(){
       const preview=<Preview design={design} key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
       activeUnit={activeUnit} onSelectUnit={setActiveUnit} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
       return view==='isometric'?<Workspace3D captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} editable={!busy}
-       onSelect={setActiveUnit} onMove={moveUnit}
+       measurements={design.measurements??[]} onAddMeasurement={addMeasurement} onDeleteMeasurement={deleteMeasurement}
+       onResize={resizeUnit} onRadius={changeRadius} onSelect={setActiveUnit} onMove={moveUnit}
        onRotate={delta=>{const selected=plan.items[activeUnit];if(selected)moveUnit(activeUnit,{x:0,y:0},(selected.angle+delta+4)%4);}}
        onPlace={placeDraft} fallback={preview}/>:preview;
      })()}

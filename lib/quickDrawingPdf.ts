@@ -1,4 +1,4 @@
-import {drawingCutParts,templates,wallView,floorPlan,shelfMeasurements,shelfMm,unitDimensions,type ReferenceDesign} from './quickDrawings';
+import {drawingCutParts,elevationWidth,templates,wallView,floorPlan,shelfMeasurements,shelfMm,unitDimensions,type ReferenceDesign} from './quickDrawings';
 
 export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable<ReturnType<typeof unitDimensions>>,showDoors:boolean,transparentWalls=false,workspaceImage?:{data:string;width:number;height:number}){
  const {jsPDF}=await import('jspdf');
@@ -38,7 +38,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  doc.setTextColor('#183f32');doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text('Actual layout | '+shelfMm(plan.width)+' x '+shelfMm(plan.depth)+' mm | Unit fronts marked in green',14,31);
  const ps=Math.min(255/Math.max(1,plan.width),145/Math.max(1,plan.depth));const px=148.5-plan.width*ps/2,py=45+(145-plan.depth*ps)/2;
  const project=(p:number[])=>[px+(p[0]-plan.minX)*ps,py+(p[1]-plan.minZ)*ps];
- for(const item of [...plan.items].sort((a,b)=>a.size.elevation-b.size.elevation)){const pts=item.corners.map(project),p=pts[0];doc.setFillColor(item.size.solid?'#f0e2c8':'#dceae2');doc.setDrawColor('#28474f');doc.setLineWidth(.3);doc.lines(pts.slice(1).map((q,i)=>[q[0]-pts[i][0],q[1]-pts[i][1]]),p[0],p[1],[1,1],'FD',true);doc.setDrawColor('#24734d');doc.setLineWidth(.6);doc.line(p[0],p[1],pts[1][0],pts[1][1]);doc.setFontSize(8);doc.text('U'+(item.index+1),pts.reduce((a,q)=>a+q[0]/4,0),pts.reduce((a,q)=>a+q[1]/4,0),{align:'center'});}
+ for(const item of [...plan.items].sort((a,b)=>a.size.elevation-b.size.elevation)){const pts=item.corners.map(project),p=pts[0];doc.setFillColor(item.size.solid?'#f0e2c8':'#dceae2');doc.setDrawColor('#28474f');doc.setLineWidth(.3);doc.lines(pts.slice(1).map((q,i)=>[q[0]-pts[i][0],q[1]-pts[i][1]]),p[0],p[1],[1,1],'FD',true);doc.setDrawColor('#24734d');doc.setLineWidth(.6);doc.line(p[0],p[1],pts[1][0],pts[1][1]);doc.setFontSize(8);doc.text('U'+(item.index+1),pts.reduce((a,q)=>a+q[0]/pts.length,0),pts.reduce((a,q)=>a+q[1]/pts.length,0),{align:'center'});}
  for(const filler of plan.fillers){
   const pts=filler.corners.map(project),p=pts[0];
   doc.setFillColor('#c7dde1');doc.setDrawColor('#28474f');doc.setLineWidth(.3);
@@ -68,13 +68,14 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  units.forEach((unit,i)=>{
   const u=unitDimensions(unit)!;
   const left=ex+runX*es,top=ey+(elevation.wallHeight-u.totalHeight)*es,base=top+u.height*es;
-  const width=u.width*es;
-  runX+=u.width;
+  const visibleWidth=elevationWidth(unit,u);
+  const width=visibleWidth*es;
+  runX+=visibleWidth;
   doc.setTextColor('#183f32');doc.setFont('helvetica','bold');
   doc.setFontSize(Math.min(9,Math.max(4,width*0.55)));
   doc.text('U'+(i+1),left+width/2,base+4,{align:'center'});
   doc.setFont('helvetica','normal');
-  doc.text(shelfMm(u.width),left+width/2,base+8,{align:'center'});
+  doc.text(shelfMm(visibleWidth),left+width/2,base+8,{align:'center'});
   if(unit.custom||u.solid)return;
   const levels=[...u.shelfLevels].sort((a,b)=>a-b);
   const starts=[u.thickness,...levels.map(y=>y+u.thickness)];

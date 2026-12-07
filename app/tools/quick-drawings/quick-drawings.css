@@ -232,3 +232,13 @@ body main.dj-reference .dj-reference-spec{background:#f4f4f5;color:#44444a;}
 }
 .dj-reference-measure-readout strong { margin-right: 8px; }
 .dj-reference-3d-frame.is-expanded .dj-reference-measure-readout { padding: 0 8px 4px; }
+
+.dj-reference-3d-surface { position: relative; }
+.dj-reference-3d-frame.is-expanded .dj-reference-3d-surface { display: flex; flex: 1; min-height: 0; }
+.dj-reference-dimension-overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.dj-reference-dimension-tag { position: absolute; display: flex; gap: 3px; transform: translate(-50%, -50%); pointer-events: auto; white-space: nowrap; }
+.dj-reference-dimension-tag[hidden], .dj-reference-delete-dimension[hidden] { display: none; }
+body main.dj-reference .dj-reference-content .dj-reference-dimension-tag button { min-height: 25px; padding: 2px 6px; background: #ffe48c !important; color: #242014 !important; border-color: #b48022 !important; font-size: 12px; }
+.dj-reference-radius-editor { position: absolute; top: 8px; right: 8px; width: min(250px, 85%); max-height: calc(100% - 16px); overflow: auto; display: grid; gap: 8px; padding: 12px; border-radius: 8px; background: #fff; color: #223b33; }
+.dj-reference-radius-editor p { margin: 0; font-size: .75rem; }
+.dj-reference-size-tag { position: absolute; transform: translate(-50%,-145%); color: #172e45; background: #d3eeff; border-radius: 4px; padding: 3px 6px; font-size: 12px; font-weight: 700; }

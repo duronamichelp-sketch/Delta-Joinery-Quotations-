@@ -3,12 +3,14 @@
 import {useEffect,useRef,useState,type PointerEvent} from 'react';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {drawerFronts,doorFronts,floorPlan,pieceFits,unitDimensions,unitView,type DrawingPoint,type ReferenceDesign,type UnitDimensions,shelfMm} from '../../../lib/quickDrawings';
+import {drawerFronts,doorFronts,floorPlan,panelProfile,pieceFits,unitDimensions,unitView,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,shelfMm} from '../../../lib/quickDrawings';
 
 import {createCornerMeasure,type CornerDistance} from './cornerMeasure';
 
 type Plan=NonNullable<ReturnType<typeof floorPlan>>;
 export type WorkspaceImage={data:string;width:number;height:number};
+type ResizeAxis='width'|'height'|'depth';
+const cornerNames:PanelCorner[]=['bottom-left','bottom-right','top-left','top-right'];
 type Props={
  plan:Plan;
  activeUnit:number;
@@ -21,12 +23,17 @@ type Props={
  onRotate:(delta:number)=>void;
  onPlace:(position:DrawingPoint)=>void;
  fallback:React.ReactNode;
+ measurements:DrawingMeasure[];
+ onAddMeasurement:(from:CornerAnchor,to:CornerAnchor)=>void;
+ onDeleteMeasurement:(id:string)=>void;
+ onResize:(index:number,axis:ResizeAxis,value:number)=>void;
+ onRadius:(index:number,shape:PanelShape|undefined)=>boolean;
  captureRef?:React.MutableRefObject<(()=>WorkspaceImage|null)|null>;
 };
 type Runtime=ReturnType<typeof createWorkspace>;
 
-function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props>,measurement:{
- enabled:()=>boolean; update:(value:CornerDistance|null,started:boolean)=>void;
+function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.MutableRefObject<Props>,measurement:{
+ enabled:()=>boolean; resize:()=>boolean; openRadius:(corner:PanelCorner)=>void; update:(value:CornerDistance|null,started:boolean)=>void;
 }){
  const scene=new THREE.Scene();
  scene.background=new THREE.Color('#000000');
@@ -64,7 +71,24 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
  const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
  const dragPlane=plane.clone();
  const cursor=new THREE.Vector2();
- const measure=createCornerMeasure(scene,camera,measurement.update);
+ const measure=createCornerMeasure(scene,camera,overlay,{
+  update:measurement.update,add:(from,to)=>events.current.onAddMeasurement(from,to),remove:id=>events.current.onDeleteMeasurement(id),
+ });
+ const sizeLabel=document.createElement('span');
+ sizeLabel.className='dj-reference-size-tag';
+ sizeLabel.hidden=true;
+ overlay.append(sizeLabel);
+ const resizeTools=new THREE.Group();
+ scene.add(resizeTools);
+ const toolMaterial=new THREE.MeshBasicMaterial({color:'#32b8ff',depthTest:false});
+ const toolGeometry=new THREE.SphereGeometry(1,10,8);
+ const resizeGhost=new THREE.LineSegments(edges,activeLines);
+ resizeGhost.visible=false;
+ scene.add(resizeGhost);
+ const shapes=new Map<string,{geometry:THREE.ExtrudeGeometry;outline:THREE.EdgesGeometry;vertices:THREE.Vector3[]}>();
+ type Grab={axis:ResizeAxis;point:THREE.Vector3;direction:THREE.Vector3;value:number};
+ let handles:Grab[]=[];
+ let resizeDrag:{pointer:number;index:number;handle:Grab;plane:THREE.Plane;from:number;value:number}|undefined;
  let grid:THREE.GridHelper|undefined;
  let staged:THREE.Group|undefined;
  let drag:{pointer:number;index:number;group:THREE.Group;start:THREE.Vector3;origin:THREE.Vector3;clientX:number;clientY:number}|undefined;
@@ -73,7 +97,31 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
  let bounds=new THREE.Box3();
  let updateAfterDrag=false;
 
- function render(){renderer.render(scene,camera);}
+ function render(){
+  build.updateMatrixWorld(true);
+  camera.updateMatrixWorld(true);
+  measure.layout();
+  resizeTools.visible=measurement.resize()&&!measurement.enabled();
+  const scale=THREE.MathUtils.clamp(camera.position.distanceTo(controls.target)*.007,5,85);
+  resizeTools.children.forEach(child=>child.scale.setScalar(scale));
+  sizeLabel.hidden=!resizeDrag;
+  resizeGhost.visible=Boolean(resizeDrag);
+  if(resizeDrag){
+   const {index,handle,value}=resizeDrag;
+   const item=events.current.plan.items[index];
+   const width=handle.axis==='width'?value:item.size.width;
+   const height=handle.axis==='height'?value+item.size.legHeight:item.size.height+item.size.legHeight;
+   const depth=handle.axis==='depth'?value:item.size.depth;
+   resizeGhost.scale.set(width,height,depth);
+   resizeGhost.rotation.y=-item.angle*Math.PI/2;
+   resizeGhost.position.set(item.origin[0]+(width*item.u[0]+depth*item.v[0])/2,item.size.elevation+height/2,item.origin[1]+(width*item.u[1]+depth*item.v[1])/2);
+   const projected=handle.point.clone().addScaledVector(handle.direction,value-handle.value).project(camera);
+   sizeLabel.style.left=((projected.x+1)*50)+'%';
+   sizeLabel.style.top=((1-projected.y)*50)+'%';
+   sizeLabel.textContent=shelfMm(value)+' mm';
+  }
+  renderer.render(scene,camera);
+ }
  function resize(){
   const {clientWidth:width,clientHeight:height}=host;
   if(!width||!height)return;
@@ -105,6 +153,7 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
   const background=scene.background;
   const selection=activeLines.color.clone();
   const restoreMeasure=measure.setVisible(false);
+  const hadTools=resizeTools.visible;resizeTools.visible=false;
   try{
    scene.background=new THREE.Color('#ffffff');
    axes.visible=axisLabels.visible=false;
@@ -118,6 +167,7 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
    if(grid)grid.visible=true;
    activeLines.color.copy(selection);
    restoreMeasure();
+   resizeTools.visible=hadTools;
    render();
   }
  }
@@ -130,50 +180,73 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
   }
   return mat;
  }
- function cabinet(unit:ReferenceDesign,size:UnitDimensions,angle:number,selected:boolean){
+ function cabinet(unit:ReferenceDesign,size:UnitDimensions,angle:number,selected:boolean,index=-1){
   const group=new THREE.Group();
   const {width:w,depth:d,height:h,thickness:t,backThickness:bt,shelfDepth:sd}=size;
   const outline=selected?activeLines:lines;
   group.rotation.y=-angle*Math.PI/2;
-  const panel=(x:number,y:number,z:number,width:number,height:number,depth:number,color:string)=>{
+  const panel=(x:number,y:number,z:number,width:number,height:number,depth:number,color:string,part:string)=>{
    if(Math.min(width,height,depth)<=0)return;
    const body=new THREE.Mesh(box,material(color));
+   body.userData={measureUnit:index,measurePart:part};
    body.position.set(x+width/2,y+height/2,z+depth/2);
    body.scale.set(width,height,depth);
    body.add(new THREE.LineSegments(edges,outline));
    group.add(body);
   };
-  if(size.solid){panel(0,0,0,w,h,d,'#ffffff');return group;}
+  if(size.solid){
+   const profile=panelProfile(unit,size);
+   if(!profile){panel(0,0,0,w,h,d,'#ffffff','solid');return group;}
+   const key=JSON.stringify([unit.panelShape,w,h,t]);
+   let shape=shapes.get(key);
+   if(!shape){
+    const floor=profile.plane==='floor';
+    const path=new THREE.Shape(profile.points.map(([x,y])=>new THREE.Vector2(x,floor?-y:y)));
+    const geometry=new THREE.ExtrudeGeometry(path,{depth:profile.thickness,bevelEnabled:false});
+    if(floor)geometry.rotateX(-Math.PI/2);
+    const vertices=[0,profile.thickness].flatMap(level=>profile.corners.map(i=>{
+     const [x,y]=profile.points[i];
+     return floor?new THREE.Vector3(x,level,y):new THREE.Vector3(x,y,level);
+    }));
+    shape={geometry,outline:new THREE.EdgesGeometry(geometry,20),vertices};
+    shapes.set(key,shape);
+   }
+   const mesh=new THREE.Mesh(shape.geometry,material('#ffffff'));
+   mesh.userData={measureUnit:index,measurePart:unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:'bend',measureVertices:shape.vertices};
+   mesh.add(new THREE.LineSegments(shape.outline,outline));
+   group.add(mesh);
+   return group;
+  }
   if(size.legHeight){
    const l=size.legHeight,inset=Math.min(65,w/4,d/4);
    for(const x of [inset,w-inset])for(const z of [inset,d-inset]){
-    panel(x-18,0,z-18,36,l,36,'#292929');
-    panel(x-30,0,z-30,60,l*.12,60,'#292929');
+    panel(x-18,0,z-18,36,l,36,'#292929','leg-'+Number(x===inset)+Number(z===inset));
+    panel(x-30,0,z-30,60,l*.12,60,'#292929','foot-'+Number(x===inset)+Number(z===inset));
    }
    for(const child of group.children)child.position.y-=l;
   }
   if(!events.current.transparentWalls){
-   panel(0,0,0,t,h,d,'#ffffff');
-   panel(w-t,0,0,t,h,d,'#ffffff');
+   panel(0,0,0,t,h,d,'#ffffff','left');
+   panel(w-t,0,0,t,h,d,'#ffffff','right');
   }
-  panel(t,0,0,w-2*t,t,d,'#ffffff');
-  panel(t,h-t,0,w-2*t,t,d,'#ffffff');
-  panel(t,t,d-bt,w-2*t,h-2*t,bt,'#ffffff');
-  for(const shelf of size.shelfLevels)panel(t,h-shelf-t,5,w-2*t,t,sd,'#ffffff');
+  panel(t,0,0,w-2*t,t,d,'#ffffff','base');
+  panel(t,h-t,0,w-2*t,t,d,'#ffffff','top');
+  panel(t,t,d-bt,w-2*t,h-2*t,bt,'#ffffff','back');
+  size.shelfLevels.forEach((shelf,i)=>panel(t,h-shelf-t,5,w-2*t,t,sd,'#ffffff','shelf-'+i));
   if(unit.custom)for(const piece of unit.pieces??[]){
    if(!pieceFits(piece,size)||piece.type==='door'&&!events.current.showDoors)continue;
    const front=piece.type==='door'||piece.type==='drawer';
-   panel(piece.x,h-piece.y-piece.height,front?-t:piece.type==='shelf'?5:0,piece.width,piece.height,front?t:piece.type==='shelf'?sd:d-bt,'#ffffff');
+   panel(piece.x,h-piece.y-piece.height,front?-t:piece.type==='shelf'?5:0,piece.width,piece.height,front?t:piece.type==='shelf'?sd:d-bt,'#ffffff',piece.id);
   }
   if(events.current.showDoors||unit.drawerMode==='internal')for(const p of drawerFronts(unit,size)){
    const frontZ=unit.drawerMode==='internal'?t:-t;
-   panel(p.x,h-p.y-p.height,frontZ,p.width,p.height,t,'#ffffff');
-   panel(p.x+p.width*.35,h-p.y-p.height*.5-5,frontZ-12,p.width*.3,10,12,'#353535');
+   panel(p.x,h-p.y-p.height,frontZ,p.width,p.height,t,'#ffffff',p.id);
+   panel(p.x+p.width*.35,h-p.y-p.height*.5-5,frontZ-12,p.width*.3,10,12,'#353535','handle-'+p.id);
   }
-  if(events.current.showDoors)for(const {left,width,height,handleLeft,handleRight} of doorFronts(size)){
-   panel(left,2.5,-t,width,height,t,'#ffffff');
-   panel(handleLeft,h*.43,-t-12,handleRight-handleLeft,h*.14,12,'#353535');
-  }
+  if(events.current.showDoors)doorFronts(size).forEach(({left,width,height,handleLeft,handleRight},i)=>{
+   panel(left,2.5,-t,width,height,t,'#ffffff','door-'+i);
+   panel(handleLeft,h*.43,-t-12,handleRight-handleLeft,h*.14,12,'#353535','door-handle-'+i);
+  });
   if(selected){
    const outlineBox=new THREE.LineSegments(edges,activeLines);
    outlineBox.scale.set(w+4,h+4,d+4);
@@ -184,25 +257,64 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
   return group;
  }
  function refresh(){
-  if(drag||staged){updateAfterDrag=true;return;}
+  if(drag||staged||resizeDrag){updateAfterDrag=true;return;}
   updateAfterDrag=false;
   build.clear();
   targets=[];
   const {plan,activeUnit}=events.current;
   groups=plan.items.map(item=>{
    const {size,unit,index,angle,origin}=item;
-   const group=cabinet(unit,size,angle,index===activeUnit);
+   const group=cabinet(unit,size,angle,index===activeUnit,index);
    group.position.set(origin[0],size.elevation,origin[1]);
-   const hitbox=new THREE.Mesh(box,invisible);
-   hitbox.scale.set(size.width,size.solid?size.height:size.totalHeight,size.depth+(size.solid?0:size.thickness));
-   hitbox.position.set(size.width/2,(size.solid?size.height:size.totalHeight)/2,(size.depth-(size.solid?0:size.thickness))/2);
-   hitbox.userData.index=index;
-   group.add(hitbox);
-   targets.push(hitbox);
+   const shaped=unit.panelShape&&group.children[0] instanceof THREE.Mesh;
+   if(shaped){
+    const surface=group.children[0] as THREE.Mesh;
+    surface.userData.index=index;
+    targets.push(surface);
+   }else{
+    const hitbox=new THREE.Mesh(box,invisible);
+    hitbox.scale.set(size.width,size.solid?size.height:size.totalHeight,size.depth+(size.solid?0:size.thickness));
+    hitbox.position.set(size.width/2,(size.solid?size.height:size.totalHeight)/2,(size.depth-(size.solid?0:size.thickness))/2);
+    hitbox.userData.index=index;
+    group.add(hitbox);
+    targets.push(hitbox);
+   }
    build.add(group);
    return group;
   });
-  for(const f of plan.fillers??[]){const g=new THREE.Group();g.rotation.y=-f.angle*Math.PI/2;g.position.set(f.origin[0],f.elevation,f.origin[1]);const mesh=new THREE.Mesh(box,material('#ffffff'));mesh.scale.set(f.width,f.height,f.thickness);mesh.position.set(f.width/2,f.height/2,f.thickness/2);mesh.add(new THREE.LineSegments(edges,lines));g.add(mesh);build.add(g);}
+  const fillers=new Map<number,number>();
+  for(const f of plan.fillers??[]){
+   const group=new THREE.Group();
+   group.rotation.y=-f.angle*Math.PI/2;
+   group.position.set(f.origin[0],f.elevation,f.origin[1]);
+   const mesh=new THREE.Mesh(box,material('#ffffff'));
+   const part=fillers.get(f.owner)??0;
+   fillers.set(f.owner,part+1);
+   mesh.userData={measureUnit:f.owner,measurePart:'filler-'+part};
+   mesh.scale.set(f.width,f.height,f.thickness);
+   mesh.position.set(f.width/2,f.height/2,f.thickness/2);
+   mesh.add(new THREE.LineSegments(edges,lines));
+   group.add(mesh);build.add(group);
+  }
+  handles=[];
+  resizeTools.clear();
+  const selected=plan.items[activeUnit];
+  if(selected){
+   const {origin,u,v,size,unit}=selected;
+   const point=(x:number,y:number,z:number)=>new THREE.Vector3(origin[0]+u[0]*x+v[0]*z,size.elevation+y,origin[1]+u[1]*x+v[1]*z);
+   const {width:w,depth:d,height:h,totalHeight}=size;
+   if(!unit.panelShape||unit.panelShape.type==='round'){
+    handles.push({axis:'width',point:point(w,totalHeight-size.elevation,0),direction:new THREE.Vector3(u[0],0,u[1]),value:w});
+    if(unit.type!=='panel')handles.push({axis:'depth',point:point(w,totalHeight-size.elevation,d),direction:new THREE.Vector3(v[0],0,v[1]),value:d});
+   }
+   if(unit.type!=='worktop')handles.push({axis:'height',point:point(0,h+size.legHeight,0),direction:new THREE.Vector3(0,1,0),value:h});
+   for(const handle of handles){
+    const marker=new THREE.Mesh(toolGeometry,toolMaterial);
+    marker.renderOrder=110;
+    marker.position.copy(handle.point);
+    resizeTools.add(marker);
+   }
+  }
   const height=Math.max(200,...plan.items.map(item=>item.size.totalHeight));
   bounds=new THREE.Box3(new THREE.Vector3(plan.minX,0,plan.minZ),new THREE.Vector3(plan.maxX,height,plan.maxZ));
   const gridStep=Math.max(100,Math.ceil(Math.max(plan.width,plan.depth)/8000)*100);
@@ -211,7 +323,7 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
   grid=new THREE.GridHelper(gridSize,gridSize/gridStep,'#666666','#303030');
   grid.position.set((plan.minX+plan.maxX)/2,-1,(plan.minZ+plan.maxZ)/2);
   scene.add(grid);
-  measure.refresh(build);
+  measure.refresh(build,events.current.measurements);
   render();
  }
  function aim(clientX:number,clientY:number){
@@ -226,8 +338,47 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
  function floorPoint(){
   return ray.ray.intersectPlane(plane,new THREE.Vector3());
  }
+ function handleDistance(point:THREE.Vector3){
+  const screen=point.clone().project(camera);
+  return Math.hypot((screen.x-cursor.x)*host.clientWidth/2,(screen.y-cursor.y)*host.clientHeight/2);
+ }
+ function startResize(event:globalThis.PointerEvent){
+  if(!measurement.resize())return false;
+  const handle=handles.map(candidate=>({candidate,distance:handleDistance(candidate.point)}))
+   .filter(entry=>entry.distance<(event.pointerType==='touch'?24:16)).sort((a,b)=>a.distance-b.distance)[0]?.candidate;
+  if(!handle)return false;
+  const normal=camera.position.clone().sub(handle.point);
+  normal.addScaledVector(handle.direction,-normal.dot(handle.direction)).normalize();
+  const plane=new THREE.Plane().setFromNormalAndCoplanarPoint(normal,handle.point);
+  const position=ray.ray.intersectPlane(plane,new THREE.Vector3());
+  if(!position)return false;
+  resizeDrag={pointer:event.pointerId,index:events.current.activeUnit,handle,plane,from:position.dot(handle.direction),value:handle.value};
+  canvas.setPointerCapture(event.pointerId);
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  return true;
+ }
+ function radiusCorner(hit:THREE.Intersection,index:number){
+  const item=events.current.plan.items[index];
+  if(item.unit.type!=='panel')return;
+  const {width,height,depth}=item.size;
+  const group=groups[index];
+  const local=group.worldToLocal(hit.point.clone());
+  const z=local.z>depth/2?depth:0;
+  const corners=[new THREE.Vector3(0,0,z),new THREE.Vector3(width,0,z),new THREE.Vector3(0,height,z),new THREE.Vector3(width,height,z)];
+  const projected=corners.map(point=>group.localToWorld(point).project(camera));
+  const pointer=new THREE.Vector2(cursor.x*host.clientWidth/2,cursor.y*host.clientHeight/2);
+  const screen=projected.map(point=>new THREE.Vector2(point.x*host.clientWidth/2,point.y*host.clientHeight/2));
+  if(![[0,1],[0,2],[1,3],[2,3]].some(([i,j])=>{
+   const vector=screen[j].clone().sub(screen[i]);
+   const step=THREE.MathUtils.clamp(pointer.clone().sub(screen[i]).dot(vector)/Math.max(vector.lengthSq(),.001),0,1);
+   return screen[i].clone().addScaledVector(vector,step).distanceTo(pointer)<14;
+  }))return;
+  const corner=screen.map(point=>point.distanceTo(pointer)).reduce((best,value,i,list)=>value<list[best]?i:best,0);
+  measurement.openRadius(cornerNames[corner]);
+ }
  function start(event:globalThis.PointerEvent){
-  if(!event.isTrusted||event.button!==0||drag||staged||!aim(event.clientX,event.clientY))return;
+  if(!event.isTrusted||event.button!==0||drag||staged||resizeDrag||!aim(event.clientX,event.clientY))return;
   if(measurement.enabled()){
    const point=measure.snap(cursor,host.clientWidth,host.clientHeight,event.pointerType==='touch'?24:15);
    if(point){
@@ -238,7 +389,7 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
    }
    return;
   }
-  if(!events.current.editable)return;
+  if(!events.current.editable||startResize(event))return;
   const hit=ray.intersectObjects(targets,false)[0];
   if(hit)dragPlane.constant=-hit.point.y;
   const point=hit&&ray.ray.intersectPlane(dragPlane,new THREE.Vector3());
@@ -256,6 +407,19 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
    const snapped=aim(event.clientX,event.clientY)?measure.snap(cursor,host.clientWidth,host.clientHeight,15):undefined;
    if(measure.hover(snapped))render();
   }
+  if(resizeDrag?.pointer===event.pointerId){
+   aim(event.clientX,event.clientY);
+   const {handle,plane,from}=resizeDrag;
+   const point=ray.ray.intersectPlane(plane,new THREE.Vector3());
+   if(point){
+    resizeDrag.value=Math.round(THREE.MathUtils.clamp(handle.value+point.dot(handle.direction)-from,1,10000)*20)/20;
+    const marker=resizeTools.children[handles.indexOf(handle)];
+    marker.position.copy(handle.point).addScaledVector(handle.direction,resizeDrag.value-handle.value);
+    marker.userData.value=resizeDrag.value;
+    render();
+   }
+   return;
+  }
   if(drag?.pointer!==event.pointerId)return;
   aim(event.clientX,event.clientY);
   const point=ray.ray.intersectPlane(dragPlane,new THREE.Vector3());
@@ -264,6 +428,13 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
   render();
  }
  function finish(event:globalThis.PointerEvent){
+  if(resizeDrag?.pointer===event.pointerId){
+   const {index,handle,value}=resizeDrag;
+   resizeDrag=undefined;
+   if(event.type==='pointerup'&&value!==handle.value)events.current.onResize(index,handle.axis,value);
+   refresh();
+   return;
+  }
   if(drag?.pointer!==event.pointerId)return;
   const current=drag;
   const inside=aim(event.clientX,event.clientY);
@@ -274,6 +445,9 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
   if(event.type==='pointerup'&&point&&Math.hypot(event.clientX-current.clientX,event.clientY-current.clientY)>=4){
    const x=Math.round(point.x-current.start.x),y=Math.round(point.z-current.start.z);
    if(x||y)events.current.onMove(current.index,{x,y});
+  }else if(event.type==='pointerup'&&inside){
+   const hit=ray.intersectObjects(targets,false)[0];
+   if(hit)radiusCorner(hit,current.index);
   }
   if(updateAfterDrag)refresh();
   else render();
@@ -311,7 +485,7 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
   const rotated=host.closest('.dj-reference-3d-frame.is-expanded')&&window.matchMedia('(orientation: portrait)').matches;
   if(!rotated||!event.isTrusted)return;
   if(event.type==='pointerdown'){
-   if(drag||staged)return;
+   if(drag||staged||resizeDrag)return;
    orbitPointers.add(event.pointerId);
   }
   if(!orbitPointers.has(event.pointerId))return;
@@ -334,10 +508,13 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
   render();
  },setMeasureCursor(enabled:boolean){
   canvas.style.cursor=enabled?'crosshair':'';
- },dispose(){
+ },render,dispose(){
   observer.disconnect();
   controls.dispose();
   measure.dispose();
+  sizeLabel.remove();
+  toolGeometry.dispose();toolMaterial.dispose();
+  shapes.forEach(shape=>{shape.geometry.dispose();shape.outline.dispose();});
   grid?.dispose();
    axes.dispose();
    axisLabels.children.forEach(child=>{const sprite=child as THREE.Sprite;sprite.material.map?.dispose();sprite.material.dispose();});
@@ -355,6 +532,16 @@ function createWorkspace(host:HTMLDivElement,events:React.MutableRefObject<Props
 
 export default function Workspace3D(props:Props){
  const host=useRef<HTMLDivElement>(null);
+ const overlay=useRef<HTMLDivElement>(null);
+ const resizing=useRef(false);
+ const [resizeEnabled,setResizeEnabled]=useState(false);
+ const [radius,setRadius]=useState<{type:'bend'|'round';corner:PanelCorner;value:string;reverse:boolean}|null>(null);
+ const [radiusError,setRadiusError]=useState('');
+ function openRadius(corner:PanelCorner){
+  const existing=events.current.plan.items[events.current.activeUnit]?.unit.panelShape;
+  setRadius({type:existing?.type??'round',corner:existing?.type==='round'?existing.corner:corner,value:String(existing?.radius??50),reverse:existing?.type==='bend'&&Boolean(existing.reverse)});
+  setRadiusError('');
+ }
  const runtime=useRef<Runtime|null>(null);
  const events=useRef(props);
  const draftPointer=useRef<{id:number;x:number;y:number}|null>(null);
@@ -366,6 +553,7 @@ export default function Workspace3D(props:Props){
  function toggleMeasure(){
   const enabled=!measurementEnabled.current;
   measurementEnabled.current=enabled;
+  if(enabled){resizing.current=false;setResizeEnabled(false);}
   setMeasuring(enabled);
   runtime.current?.setMeasureCursor(enabled);
   runtime.current?.clearMeasure();
@@ -400,11 +588,12 @@ export default function Workspace3D(props:Props){
  const {plan,draft,activeUnit,onRotate,onPlace,captureRef}=props;
  events.current=props;
  const size=draft&&unitDimensions(draft);
+ useEffect(()=>{setRadius(null);setRadiusError('');},[activeUnit]);
  const example=size&&unitView(size,'isometric',props.showDoors);
  useEffect(()=>{
-  if(!host.current)return;
+  if(!host.current||!overlay.current)return;
   let workspace:Runtime;
-  try{workspace=createWorkspace(host.current,events,{enabled:()=>measurementEnabled.current,update:(value,started)=>setMeasurement(current=>!value&&!started&&!current.started?current:{value,started})});}
+  try{workspace=createWorkspace(host.current,overlay.current,events,{enabled:()=>measurementEnabled.current,resize:()=>resizing.current,openRadius,update:(value,started)=>setMeasurement(current=>!value&&!started&&!current.started?current:{value,started})});}
   catch{setUnavailable(true);return;}
   runtime.current=workspace;
   if(captureRef)captureRef.current=workspace.capture;
@@ -414,7 +603,7 @@ export default function Workspace3D(props:Props){
    runtime.current=null;
   };
  },[captureRef]);
- useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.transparentWalls]);
+ useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.transparentWalls,props.measurements]);
  function endDraft(event:PointerEvent<HTMLButtonElement>){
   const start=draftPointer.current;
   if(start?.id!==event.pointerId)return;
@@ -445,16 +634,47 @@ export default function Workspace3D(props:Props){
     <button type="button" disabled={!props.editable||activeUnit>=plan.items.length} onClick={()=>onRotate(-1)}>Rotate left 90°</button>
     <button type="button" disabled={!props.editable||activeUnit>=plan.items.length} onClick={()=>onRotate(1)}>Rotate right 90°</button>
     <button type="button" onClick={()=>runtime.current?.fit()}>Fit view</button>
+    <button type="button" disabled={!props.editable||activeUnit>=plan.items.length} aria-pressed={resizeEnabled} onClick={()=>{
+     resizing.current=!resizing.current;setResizeEnabled(resizing.current);
+     if(resizing.current&&measuring)toggleMeasure();
+     runtime.current?.render();
+    }}>Resize corners</button>
+    {plan.items[activeUnit]?.unit.type==='panel'&&<button type="button" onClick={()=>openRadius('top-right')}>Panel radius</button>}
     <button type="button" disabled={!plan.items.length} aria-pressed={measuring} onClick={toggleMeasure}>Measure corners</button>
     <button type="button" aria-pressed={expanded} onClick={toggleFullscreen}>{expanded?'Exit full screen':'Full screen'}</button>
    </div>
    {measuring?<div className="dj-reference-measure-readout">
     <p className="dj-reference-3d-hint" role="status">{measurement.value
      ?<><strong>{shelfMm(measurement.value.distance)} mm</strong><span> X {shelfMm(measurement.value.x)} · Y {shelfMm(measurement.value.y)} · Z {shelfMm(measurement.value.z)} mm</span></>
-     :measurement.started?'Pick the second corner.':'Pick the first corner. Drag empty space to orbit.'}</p>
+     :measurement.started?'Pick the second corner.':'Pick two corners. Click a dimension label to delete it.'}</p>
     {measurement.started&&<button type="button" onClick={()=>runtime.current?.clearMeasure()}>Clear measurement</button>}
-   </div>:<p className="dj-reference-3d-hint">Drag a unit to move it. Drag empty space to orbit. Scroll or pinch to zoom.</p>}
-   <div ref={host} className="dj-reference-3d-host"/>
+   </div>:<p className="dj-reference-3d-hint">{resizeEnabled?'Drag a blue corner to change width, height or depth.':'Drag a unit to move it. Drag empty space to orbit. Scroll or pinch to zoom.'}</p>}
+   <div className="dj-reference-3d-surface">
+    <div ref={host} className="dj-reference-3d-host"/>
+    <div ref={overlay} className="dj-reference-dimension-overlay"/>
+    {radius&&plan.items[activeUnit]?.unit.type==='panel'&&<form className="dj-reference-radius-editor" onSubmit={event=>{
+     event.preventDefault();
+     const value=Number(radius.value);
+     const shape:PanelShape=radius.type==='round'?{type:'round',radius:value,corner:radius.corner}:{type:'bend',radius:value,reverse:radius.reverse};
+     if(props.onRadius(activeUnit,shape))setRadius(null);
+     else setRadiusError('This radius does not fit the panel. Use a smaller corner radius or a larger bend radius.');
+    }}>
+     <label>Panel shape<select value={radius.type} onChange={event=>{
+      const type=event.target.value as 'round'|'bend';
+      const size=plan.items[activeUnit].size;
+      const value=type==='bend'?Math.ceil(Math.max(size.width*2/Math.PI,size.thickness)):Math.min(50,size.width/2,size.height/2);
+      setRadius({...radius,type,value:String(value)});
+      setRadiusError('');
+     }}><option value="round">Round a corner</option><option value="bend">Bend across the width</option></select></label>
+     {radius.type==='round'?<label>Corner<select value={radius.corner} onChange={event=>setRadius({...radius,corner:event.target.value as PanelCorner})}>
+      {cornerNames.map(corner=><option key={corner} value={corner}>{corner.replace('-',' ')}</option>)}
+     </select></label>:<label><input type="checkbox" checked={radius.reverse} onChange={event=>setRadius({...radius,reverse:event.target.checked})}/> Reverse bend</label>}
+     <label>{radius.type==='bend'?'Centreline radius (mm)':'Corner radius (mm)'}<input type="number" min=".05" step="any" required value={radius.value} onChange={event=>setRadius({...radius,value:event.target.value})}/></label>
+     {radius.type==='bend'&&<p>The original width is the developed length along the centreline.</p>}
+     {radiusError&&<p role="alert">{radiusError}</p>}
+     <div className="dj-reference-actions"><button type="submit">Apply radius</button><button type="button" onClick={()=>{if(props.onRadius(activeUnit,undefined))setRadius(null);}}>Flatten panel</button><button type="button" onClick={()=>setRadius(null)}>Close</button></div>
+    </form>}
+   </div>
   </div>}
  </>;
 }

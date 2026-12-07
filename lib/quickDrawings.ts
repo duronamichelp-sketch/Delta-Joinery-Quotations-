@@ -370,7 +370,11 @@ export function floorPlan(design:ReferenceDesign){
     const da:Point=ae?a.u:[-a.u[0],-a.u[1]],db:Point=be?b.u:[-b.u[0],-b.u[1]];
     // Inside corner: each cabinet extends away from the other's front.
     if(dot(da,b.v)<0||dot(db,a.v)<0)continue;
-    const target=move(move(pa,da,w1),db,-w2);
+    // Locate the joint on the actual exterior door planes, not the carcass fronts.
+     const faceA=move(pa,a.v,-a.size.thickness);
+     const corner=move(faceA,da,w1);
+     const faceB=move(corner,db,-w2);
+     const target=move(faceB,b.v,b.size.thickness);
     const score=Math.hypot(target[0]-pb[0],target[1]-pb[1]);
     const close=Math.hypot(pa[0]-pb[0],pa[1]-pb[1]);
     if((score<=110||close<=110)&&(!best||score<best.score))best={a,pa,pb,da,db,target,score};
@@ -390,7 +394,9 @@ export function floorPlan(design:ReferenceDesign){
    const corners=[front,right,move(right,item.v,thickness),start];
    fillers.push({owner:b.index,origin:front,angle:item.angle,width,height,thickness,elevation,corners});
   };
-  push(a,pa,da,w1);push(b,target,db,w2);
+  // Extend the first panel across the return thickness for a closed butt joint.
+   // The return ends against that panel; neither panel overlaps the other.
+   push(a,pa,da,w1+b.size.thickness);push(b,target,db,w2);
  }
  const bounds=(points:Point[])=>({minX:Math.min(...points.map(p=>p[0])),maxX:Math.max(...points.map(p=>p[0])),minZ:Math.min(...points.map(p=>p[1])),maxZ:Math.max(...points.map(p=>p[1]))});
  const b=bounds([...items,...fillers].flatMap(item=>item.corners));

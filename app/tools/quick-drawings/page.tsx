@@ -9,7 +9,7 @@ import DesktopSidebar from '../../DesktopSidebar';
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import {drawingsKey,cuttingHandoffKey, type JoineryDrawing} from '../../../lib/joineryDrawings';
-import {drawingCutParts,panelProfile,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
+import {drawingCutParts,panelProfile,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type RoomWall,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import type {WorkspaceImage} from './Workspace3D';
 import './quick-drawings.css';
 
@@ -207,6 +207,12 @@ export default function QuickDrawings(){
  const [activeUnit,setActiveUnit]=useState(0);
  const [draft,setDraft]=useState<ReferenceDesign|null>(null);
  const [emptyLayout,setEmptyLayout]=useState(false);
+ const room:RoomLayout=design.room??{walls:[],visible:true};
+ function editRoom(next:RoomLayout){setDesign(current=>({...current,room:next}));setDirty(true);setView('isometric');}
+ function editRoomWall(id:string,key:keyof Omit<RoomWall,'id'>,value:number){
+  if(!Number.isFinite(value)||(['length','height','thickness'].includes(key)&&value<=0))return;
+  editRoom({...room,walls:room.walls.map(w=>w.id===id?{...w,[key]:value}:w)});
+ }
  const units=emptyLayout?[]:[design,...(design.adjacentUnits??[])];
  const editingDraft=draft!==null&&activeUnit===units.length;
  const active=editingDraft?draft:units[activeUnit]??design;
@@ -353,7 +359,7 @@ export default function QuickDrawings(){
  function placeDraft(position:DrawingPoint){
   if(!draft||!unitDimensions(draft)||busy)return;
   if(emptyLayout){
-   setDesign({...draft,id:'',name:design.name,notes:design.notes,placement:{...position,angle:0}});
+   setDesign({...draft,room:design.room,id:'',name:design.name,notes:design.notes,placement:{...position,angle:0}});
    setEmptyLayout(false);
    setDraft(null);
    setActiveUnit(0);
@@ -474,6 +480,17 @@ export default function QuickDrawings(){
     <fieldset className="dj-reference-card dj-reference-controls" disabled={busy}>
      <div className="dj-reference-add"><h3>Add component</h3><div className="dj-reference-actions">
       <button type="button" className="dj-reference-primary" onClick={buildUnit}>{draft?'Edit draft':'Unit'}</button><button type="button" onClick={()=>buildSolid('panel')} aria-label="Add single panel">Panel</button><button type="button" onClick={()=>buildSolid('worktop')} aria-label="Add worktop">Worktop</button></div></div>
+     <details className="dj-quick-group"><summary>Room builder</summary>
+      <div className="dj-reference-actions">
+       <button type="button" onClick={()=>editRoom({...room,visible:true,walls:[...room.walls,{id:crypto.randomUUID(),x:0,z:1000,length:3000,height:2400,thickness:100,angle:0}]})}>Add wall</button>
+       <button type="button" onClick={()=>editRoom({...room,visible:true,floor:{width:4000,depth:3000,x:0,z:0},walls:[{x:0,z:0,length:4000,angle:0},{x:4000,z:0,length:3000,angle:90},{x:4000,z:3000,length:4000,angle:180},{x:0,z:3000,length:3000,angle:270}].map(w=>({...w,id:crypto.randomUUID(),height:2400,thickness:100}))})}>Rectangular room</button>
+       <button type="button" onClick={()=>editRoom({...room,floor:room.floor?undefined:{width:4000,depth:3000,x:0,z:0}})}>{room.floor?'Remove floor':'Add floor'}</button>
+      </div>
+      <label className="dj-reference-check"><input type="checkbox" checked={room.visible} onChange={e=>editRoom({...room,visible:e.target.checked})}/> Show room</label>
+      {room.floor&&<div className="dj-reference-dimensions">{(['width','depth','x','z'] as const).map(key=><label key={key}>Floor {key} (mm)<input type="number" step=".05" key={room.floor![key]} defaultValue={room.floor![key]} onBlur={e=>{const n=Number(e.target.value);if(e.target.value.trim()&&Number.isFinite(n)&&(!['width','depth'].includes(key)||n>0))editRoom({...room,floor:{...room.floor!,[key]:n}});else e.target.value=String(room.floor![key]);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>)}</div>}
+      {room.walls.map((wall,i)=><details key={wall.id}><summary>Wall {i+1} · {wall.length} mm</summary><div className="dj-reference-dimensions">{(['length','height','thickness','x','z','angle'] as const).map(key=><label key={key}>{key==='angle'?'Rotation (°)':key+' (mm)'}<input type="number" step=".05" key={wall[key]} defaultValue={wall[key]} onBlur={e=>{if(e.target.value.trim())editRoomWall(wall.id,key,Number(e.target.value));else e.target.value=String(wall[key]);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>)}</div><button type="button" onClick={()=>editRoom({...room,walls:room.walls.filter(w=>w.id!==wall.id)})}>Remove wall</button></details>)}
+      <small>Walls are room references only, not cutting-list panels. X and Z locate each wall's start point.</small>
+     </details>
      <div className="dj-reference-unit-list" style={{display:'grid',gap:6}}>
       {units.map((unit,i)=><div key={unit.id||i} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',alignItems:'center',gap:8}}>
        <button type="button" aria-pressed={i===activeUnit} onClick={()=>setActiveUnit(i)} style={{textAlign:'left'}}>{unit.type==='panel'?'Panel':unit.type==='worktop'?'Worktop':'Unit'} {i+1} · {unit.width} mm</button>
@@ -487,7 +504,7 @@ export default function QuickDrawings(){
           const shift=(point:CornerAnchor)=>({...point,unit:point.unit>i?point.unit-1:point.unit});
           return {...row,from:shift(row.from),to:shift(row.to)};
          });
-         return {...first,measurements,id:current.id,name:current.name,notes:current.notes,turn:undefined,cornerClearance:undefined,adjacentUnits:remaining.slice(1).map(unit=>({...unit,adjacentUnits:undefined}))};
+         return {...first,room:current.room,measurements,id:current.id,name:current.name,notes:current.notes,turn:undefined,cornerClearance:undefined,adjacentUnits:remaining.slice(1).map(unit=>({...unit,adjacentUnits:undefined}))};
         });
         setActiveUnit(index=>editingDraft?units.length-1:Math.max(0,Math.min(index>i?index-1:index,units.length-2)));
         setDirty(true);
@@ -612,7 +629,7 @@ export default function QuickDrawings(){
      {size&&plan&&(()=>{
       const preview=<Preview design={design} key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
       activeUnit={activeUnit} onSelectUnit={setActiveUnit} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
-      return view==='isometric'?<Workspace3D captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} editable={!busy}
+      return view==='isometric'?<Workspace3D room={design.room} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} editable={!busy}
        measurements={design.measurements??[]} onAddMeasurement={addMeasurement} onDeleteMeasurement={deleteMeasurement}
        onResize={resizeUnit} onEditDimensions={editDimensions} onFlip={flipUnit} onElevate={elevateUnit} onPlaceOnTop={placeOnTop} onUpsideDown={flipUpsideDown} onRadius={changeRadius} onSelect={setActiveUnit} onMove={moveUnit}
        onRotate={(index,delta)=>{const selected=plan.items[index];if(selected)moveUnit(index,{x:0,y:0},(selected.angle+delta+4)%4);}}

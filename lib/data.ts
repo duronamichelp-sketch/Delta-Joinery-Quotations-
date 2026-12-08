@@ -82,8 +82,8 @@ export function pricedDoor(x:QuoteUnit,rates:Record<string,number>,unit?:Unit){
 export const UNIT_HEIGHTS=[150,...Array.from({length:23},(_,i)=>(i+2)*100)];
 export const UNIT_WIDTHS=[150,...Array.from({length:11},(_,i)=>(i+2)*100)];
 export const UNIT_DEPTHS=[300,350,400,450,500,550,600];
-// Delta Joinery MFC 18mm big-piece list rate; includes 15% uplift.
-// Carcass assumption: two sides, top, bottom, and full 18mm back; no doors.
+// Delta Joinery MFC 18.5mm big-piece list rate; includes 15% uplift.
+// Carcass assumption: two sides, top, bottom, and full 18.5mm back; no doors.
 export type UnitMaterial='MFC'|'MDF'|'Veneer';
 export const UNIT_BENCHMARK={MFC:250,MDF:375,Veneer:390} as const;
 // Full five-panel carcass: two sides, top, bottom, and back. Benchmark is 600w x 720h x 550d mm.
@@ -100,9 +100,9 @@ export function measuredTrimPrice(height:number,width:number,material:UnitMateri
 }
 
 export const unitMaterial=(unit:Unit):UnitMaterial=>unit.material||( /veneer/i.test(unit.name)?'Veneer': /\bmdf\b/i.test(unit.name)?'MDF':'MFC');
-// 18 mm carcass panels; internal shelf sits between the sides and stops at the full back.
+// 18.5 mm carcass panels; internal shelf sits between the sides and stops at the full back.
 export function shelfDimensions(unit:Unit){
- return {width:Math.max(0,Number(unit.width)-36),depth:Math.max(0,Number(unit.depth)-18)};
+ return {width:Math.max(0,Number(unit.width)-37),depth:Math.max(0,Number(unit.depth)-18.5)};
 }
 export function shelfArea(unit:Unit){
  const s=shelfDimensions(unit);

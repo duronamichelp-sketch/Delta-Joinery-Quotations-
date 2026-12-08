@@ -37,24 +37,67 @@ export function optimize(settings:Settings,parts:Part[]){
   const edgingSides=partEdges.filter(edge=>p.edgingSides?.includes(edge));
   for(let i=0;i<quantity;i++)expanded.push({id:p.id+':'+i,name:p.name||'Unnamed',w,h,rotate:p.rotate&&!grain,grain,quarterTurns:acrossPartLength?1:0,edgingSides});
  }
- expanded.sort((a,b)=>Math.max(b.w,b.h)-Math.max(a.w,a.h)||b.w*b.h-a.w*a.h);
- type Shelf={y:number;height:number;nextX:number;items:Placement[]};
- const pages:{shelves:Shelf[];nextY:number}[]=[];
- for(const {rotate,...p} of expanded){
-  let found=false;
-  for(let z=0;z<=pages.length;z++){if(z===pages.length)pages.push({shelves:[],nextY:0});const page=pages[z];
-   const rotations=[[p.w,p.h,p.quarterTurns]];if(rotate&&p.w!==p.h)rotations.push([p.h,p.w,p.quarterTurns+1]);
-   for(const [w,h,quarterTurns] of rotations){
-    const placement={...p,w,h,quarterTurns,sheet:z};
-    const shelf=page.shelves.find(s=>h<=s.height&&s.nextX+(s.nextX?K:0)+w<=usableL);
-    if(shelf){const x=shelf.nextX+(shelf.nextX?K:0);shelf.items.push({...placement,x,y:shelf.y});shelf.nextX=x+w;found=true;break}
-    if(w<=usableL&&page.nextY+(page.shelves.length?K:0)+h<=usableW){const y=page.nextY+(page.shelves.length?K:0);page.shelves.push({y,height:h,nextX:w,items:[{...placement,x:0,y}]});page.nextY=y+h;found=true;break}
+ type Rect={x:number;y:number;w:number;h:number};
+ type Item=typeof expanded[number];
+ const rotations=(p:Item)=>p.rotate&&p.w!==p.h?[[p.w,p.h,p.quarterTurns],[p.h,p.w,p.quarterTurns+1]]:[[p.w,p.h,p.quarterTurns]];
+ const eligible=expanded.filter(p=>{
+  if(rotations(p).some(([w,h])=>w<=usableL&&h<=usableW))return true;
+  missing.push(p.name+' ('+fmt(p.w)+' × '+fmt(p.h)+' mm): too large for usable sheet');return false;
+ });
+ const orders:((a:Item,b:Item)=>number)[]=[
+  (a,b)=>b.w*b.h-a.w*a.h,
+  (a,b)=>Math.max(b.w,b.h)-Math.max(a.w,a.h)||b.w*b.h-a.w*a.h,
+  (a,b)=>b.h-a.h||b.w-a.w,
+  (a,b)=>b.w-a.w||b.h-a.h,
+  (a,b)=>Math.min(b.w,b.h)-Math.min(a.w,a.h),
+  (a,b)=>a.w*a.h-b.w*b.h,
+ ];
+ const pack=(order:Item[],mode:number)=>{
+  const pages:{free:Rect[];items:Placement[]}[]=[];
+  for(const p of order){
+   let best:{page:number;r:Rect;w:number;h:number;turn:number;score:number[]}|undefined;
+   const better=(a:number[],b:number[])=>{for(let i=0;i<a.length;i++){if(a[i]!==b[i])return a[i]<b[i];}return false;};
+   for(let z=0;z<=pages.length;z++){
+    const free=pages[z]?.free??[{x:0,y:0,w:usableL+K,h:usableW+K}];
+    for(const r of free)for(const [w,h,turn] of rotations(p)){
+     const dw=r.w-w-K,dh=r.h-h-K;
+     if(dw<0||dh<0)continue;
+     const score=mode===0?[Math.min(dw,dh),Math.max(dw,dh),r.y,r.x]:mode===1?[r.w*r.h-(w+K)*(h+K),Math.min(dw,dh),r.y,r.x]:[r.y+h,r.x,Math.min(dw,dh),Math.max(dw,dh)];
+     if(!best||better(score,best.score))best={page:z,r,w,h,turn,score};
+    }
+    if(best)break;
    }
-   if(found)break;
-   if(z===pages.length-1&&page.shelves.length===0){pages.pop();missing.push(p.name+' ('+fmt(p.w)+' × '+fmt(p.h)+' mm): too large for usable sheet');break}
+   if(!best)continue;
+   const {page:z,r,w,h,turn}=best;
+   if(z===pages.length)pages.push({free:[{x:0,y:0,w:usableL+K,h:usableW+K}],items:[]});
+   const page=pages[z],used={x:r.x,y:r.y,w:w+K,h:h+K};
+   const {rotate,...item}=p;
+   page.items.push({...item,x:r.x,y:r.y,w,h,quarterTurns:turn,sheet:z});
+   const split:Rect[]=[];
+   for(const q of page.free){
+    if(used.x>=q.x+q.w||used.x+used.w<=q.x||used.y>=q.y+q.h||used.y+used.h<=q.y){split.push(q);continue;}
+    if(used.x>q.x)split.push({...q,w:used.x-q.x});
+    if(used.x+used.w<q.x+q.w)split.push({...q,x:used.x+used.w,w:q.x+q.w-used.x-used.w});
+    if(used.y>q.y)split.push({...q,h:used.y-q.y});
+    if(used.y+used.h<q.y+q.h)split.push({...q,y:used.y+used.h,h:q.y+q.h-used.y-used.h});
+   }
+   page.free=split.filter((a,i)=>!split.some((b,j)=>i!==j&&a.x>=b.x&&a.y>=b.y&&a.x+a.w<=b.x+b.w&&a.y+a.h<=b.y+b.h&&(a.w!==b.w||a.h!==b.h||a.x!==b.x||a.y!==b.y||j<i)));
   }
+  return pages.map(p=>p.items);
+ };
+ let sheets:Placement[][]|undefined;
+ const totalArea=eligible.reduce((sum,p)=>sum+p.w*p.h,0);
+ const lower=Math.ceil(totalArea/(usableL*usableW));
+ const score=(pages:Placement[][])=>pages.reduce((sum,p,i)=>sum+(i+1)*p.reduce((area,r)=>area+r.w*r.h,0),0);
+ for(const order of (eligible.length>300?orders.slice(0,2):orders)){
+  for(const mode of (eligible.length>300?[0]:[0,1,2])){
+   const candidate=pack([...eligible].sort(order),mode);
+   if(!sheets||candidate.length<sheets.length||candidate.length===sheets.length&&score(candidate)<score(sheets))sheets=candidate;
+   if(sheets.length<=lower)break;
+  }
+  if(sheets&&sheets.length<=lower)break;
  }
- return {sheets:pages.map(p=>p.shelves.flatMap(s=>s.items)),missing,usableL,usableW};
+ return {sheets:sheets??[],missing,usableL,usableW};
 }
 
 type SheetBounds={usableL:number;usableW:number;kerf:number};

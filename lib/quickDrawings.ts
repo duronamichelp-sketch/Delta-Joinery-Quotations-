@@ -1,5 +1,5 @@
 export const templates = {
-  panel: { label: 'Single panel', width: 600, height: 720, depth: 18, shelves: 0, doors: 0 },
+  panel: { label: 'Single panel', width: 600, height: 720, depth: 18.5, shelves: 0, doors: 0 },
   worktop: { label: 'Worktop', width: 1200, height: 38, depth: 600, shelves: 0, doors: 0 },
   cabinet: { label: 'Cabinet', width: 600, height: 720, depth: 550, shelves: 1, doors: 2 },
   wardrobe: { label: 'Wardrobe', width: 1200, height: 2100, depth: 600, shelves: 2, doors: 2 },
@@ -59,7 +59,7 @@ export type PlanUnit={index:number;size:UnitDimensions;unit:ReferenceDesign;orig
 export function fromTemplate(type: UnitType): ReferenceDesign {
   const size = templates[type];
   return { id: '', name: '', type, width: String(size.width), height: String(size.height),
-    depth: String(size.depth), thickness: type==='worktop'?'38':'18', shelves: String(size.shelves), doors: String(size.doors), notes: '' };
+    depth: String(size.depth), thickness: type==='worktop'?'38':'18.5', shelves: String(size.shelves), doors: String(size.doors), notes: '' };
 }
 
 export function unitDimensions(design: ReferenceDesign) {

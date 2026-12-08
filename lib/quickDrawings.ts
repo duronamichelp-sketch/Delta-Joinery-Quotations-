@@ -18,7 +18,10 @@ export type CornerAnchor={unit:number;part:string;vertex:number};
 export type DrawingMeasure={id:string;from:CornerAnchor;to:CornerAnchor};
 export type PanelCorner='top-left'|'top-right'|'bottom-left'|'bottom-right';
 export type PanelShape={type:'bend';radius:number;reverse?:boolean}|{type:'round';radius:number;corner:PanelCorner};
+export type RoomWall={id:string;x:number;z:number;length:number;height:number;thickness:number;angle:number};
+export type RoomLayout={walls:RoomWall[];floor?:{width:number;depth:number;x:number;z:number};visible:boolean};
 export type ReferenceDesign = {
+  room?:RoomLayout;
   id: string;
   name: string;
   type: UnitType;

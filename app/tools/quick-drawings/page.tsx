@@ -13,7 +13,7 @@ import {drawingCutParts,panelProfile,resizeDrawingUnit,updateDrawingDimensions,f
 import type {WorkspaceImage} from './Workspace3D';
 import './quick-drawings.css';
 
-type SavedDrawing = JoineryDrawing & {reference?:ReferenceDesign};
+type SavedDrawing = JoineryDrawing & {reference?:ReferenceDesign; updatedAt?:string; display?:{showDoors:boolean;transparentWalls:boolean}};
 const manualDrawingEnabled = false;
 const Workspace3D=dynamic(()=>import('./Workspace3D'),{ssr:false,loading:()=> <p role="status">Opening 3D workspace…</p>});
 const views = { front:'Front', side:'Side', top:'Top', isometric:'3D' } as const;
@@ -194,6 +194,8 @@ export default function QuickDrawings(){
  const pathname=usePathname();
  const [design,setDesign]=useState(()=>fromTemplate('cabinet'));
  const [saved,setSaved]=useState<Record<string,SavedDrawing>>({});
+ const [savedSearch,setSavedSearch]=useState('');
+ const [libraryOpen,setLibraryOpen]=useState(false);
  const [view,setView]=useState<View>('isometric');
  const [showDoors,setShowDoors]=useState(true);
  const [transparentWalls,setTransparentWalls]=useState(false);
@@ -390,31 +392,36 @@ export default function QuickDrawings(){
   setView(custom?'front':'isometric');
   setDirty(true);
  }
- function open(next:ReferenceDesign,startEmpty=false){
+ function open(next:ReferenceDesign,startEmpty=false,display?:SavedDrawing['display']){
   if((dirty||draft)&&!window.confirm('Discard the unsaved changes to this drawing?'))return;
   setDesign(next);
   setEmptyLayout(startEmpty);
   setDraft(startEmpty?next:null);
   setActiveUnit(0);
   setTool(next.custom?'shelf':null);
-  setShowDoors(!next.custom);
+  setShowDoors(display?.showDoors??!next.custom);
+  setTransparentWalls(display?.transparentWalls??false);
+  setLibraryOpen(false);
   setSelected('');
   setView(next.custom?'front':'isometric');
   setNotice('');
   setDirty(false);
  }
  async function save(){
-  if(emptyLayout||!account||!size||!validWall||collision||invalidPiece||busy)return;
+  if(busy)return;
+  if(!account||!size||!validWall||invalidPiece||emptyLayout){setNotice('Place a valid unit and sign in before saving.');return;}
+  if(draft&&!window.confirm('Save placed units only? The unplaced draft will not be saved.'))return;
   if(!design.name.trim()){setNotice('Enter a drawing name before saving.');return;}
   const next={...design,id:design.id||crypto.randomUUID(),name:design.name.trim()};
-  const record={id:next.id,name:next.name,panels:[],hardware:[],reference:next};
+  const record:SavedDrawing={id:next.id,name:next.name,panels:[],hardware:[],reference:next,updatedAt:new Date().toISOString(),display:{showDoors,transparentWalls}};
   setBusy(true);
   try{
    await account.saveTool(drawingsKey,{...read<Record<string,SavedDrawing>>(drawingsKey,{}),[next.id]:record});
    setDesign(next);
    setDirty(false);
-   setNotice('Drawing saved.');
-  }catch{setNotice('Could not save this drawing. Please try again.');}
+   setSaved(current=>({...current,[next.id]:record}));
+   setNotice('Full drawing saved to cloud. Find it under Saved drawings.');
+  }catch(error){setNotice('Could not save this drawing: '+(error instanceof Error?error.message:'Cloud save failed. Please try again.'));}
   finally{setBusy(false);}
  }
  function sendToCuttingList(){
@@ -471,11 +478,18 @@ export default function QuickDrawings(){
     <h1>Quick Drawings</h1>
     <div className="dj-reference-actions dj-quick-filebar">
      <button type="button" disabled={busy} onClick={()=>open(fromTemplate(design.type),true)} aria-label="New drawing">New</button>
+     <button type="button" onClick={()=>setLibraryOpen(v=>!v)} aria-expanded={libraryOpen}>Saved drawings</button>
      <button type="button" className="dj-reference-primary" disabled={busy||emptyLayout||!size||!validWall||invalidPiece||!account} onClick={save} aria-label="Save drawing">Save</button>
      <button type="button" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={download} aria-label="Download PDF">PDF</button>
      <button type="button" className="dj-reference-primary" disabled={busy} onClick={sendToCuttingList} aria-label="Send to Cutting List">Cutting list</button>
     </div>
    </header>
+   {libraryOpen&&<section className="dj-reference-card" aria-label="Saved drawings library">
+    <h2>Saved drawings</h2><label>Search by drawing or client name<input value={savedSearch} onChange={e=>setSavedSearch(e.target.value)} placeholder="Search drawings"/></label>
+    <div style={{display:'grid',gap:8}}>{Object.values(saved).filter(item=>item.reference&&item.name.toLowerCase().includes(savedSearch.trim().toLowerCase())).sort((a,b)=>(b.updatedAt??'').localeCompare(a.updatedAt??'')||a.name.localeCompare(b.name)).map(item=><button type="button" key={item.id} disabled={busy} onClick={()=>open(item.reference!,false,item.display)} style={{textAlign:'left'}}>{item.name} · {1+(item.reference?.adjacentUnits?.length??0)} components{item.reference?.room?.walls.length?' · Room included':''}{item.updatedAt?' · '+new Date(item.updatedAt).toLocaleDateString('en-IE'):''} — Open drawing</button>)}</div>
+    {!Object.values(saved).some(item=>item.reference&&item.name.toLowerCase().includes(savedSearch.trim().toLowerCase()))&&<p>No matching saved quick drawings.</p>}
+    <button type="button" onClick={()=>setLibraryOpen(false)}>Close</button>
+   </section>}
    <div className="dj-reference-grid">
     <fieldset className="dj-reference-card dj-reference-controls" disabled={busy}>
      <div className="dj-reference-add"><h3>Add component</h3><div className="dj-reference-actions">
@@ -595,7 +609,7 @@ export default function QuickDrawings(){
      <details className="dj-quick-group"><summary>Drawing details &amp; saved drawings</summary><label>Drawing name<input value={design.name} placeholder="Job or client name" maxLength={100} onChange={event=>change('name',event.target.value)}/></label><label>Job notes<textarea value={design.notes} maxLength={360} rows={3} onChange={event=>change('notes',event.target.value)}/></label>
      <label>Saved drawings<select value={saved[design.id]?.reference?design.id:''} onChange={event=>{
       const next=saved[event.target.value]?.reference;
-      if(next)open(next);
+      if(next)open(next,false,saved[event.target.value]?.display);
      }}><option value="">Open a saved drawing</option>
       {Object.values(saved).filter(item=>item.reference).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
      </select></label></details>

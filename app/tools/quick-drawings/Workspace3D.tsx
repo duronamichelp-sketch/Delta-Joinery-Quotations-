@@ -3,7 +3,7 @@
 import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {drawerFronts,doorFronts,floorPlan,panelProfile,pieceFits,unitDimensions,unitView,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
+import {drawerFronts,doorFronts,floorPlan,panelProfile,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
 import {createCornerMeasure,type CornerDistance} from './cornerMeasure';
 
@@ -13,6 +13,7 @@ type ResizeAxis='width'|'height'|'depth';
 type PieceMenu={index:number;corner:PanelCorner;x:number;y:number};
 const cornerNames:PanelCorner[]=['bottom-left','bottom-right','top-left','top-right'];
 type Props={
+ room?:RoomLayout;
  plan:Plan;
  activeUnit:number;
  draft:ReferenceDesign|null;
@@ -267,7 +268,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.Mu
   updateAfterDrag=false;
   build.clear();
   targets=[];
-  const {plan,activeUnit}=events.current;
+  const {plan,activeUnit,room}=events.current;
   groups=plan.items.map(item=>{
    const {size,unit,index,angle,origin}=item;
    const group=cabinet(unit,size,angle,index===activeUnit,index);
@@ -323,6 +324,27 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.Mu
   }
   const height=Math.max(200,...plan.items.map(item=>item.size.totalHeight));
   bounds=new THREE.Box3(new THREE.Vector3(plan.minX,0,plan.minZ),new THREE.Vector3(plan.maxX,height,plan.maxZ));
+  if(room?.visible){
+   const roomGroup=new THREE.Group();
+   for(const wall of room.walls){
+    const a=wall.angle*Math.PI/180;
+    const mesh=new THREE.Mesh(box,material('#78838c'));
+    mesh.scale.set(wall.length,wall.height,wall.thickness);
+    mesh.rotation.y=-a;
+    mesh.position.set(wall.x+Math.cos(a)*wall.length/2,wall.height/2,wall.z+Math.sin(a)*wall.length/2);
+    mesh.add(new THREE.LineSegments(edges,lines));
+    roomGroup.add(mesh);
+   }
+   if(room.floor){
+    const f=room.floor;
+    const mesh=new THREE.Mesh(box,material('#454b50'));
+    mesh.scale.set(f.width,20,f.depth);
+    mesh.position.set(f.x+f.width/2,-12,f.z+f.depth/2);
+    roomGroup.add(mesh);
+   }
+   build.add(roomGroup);
+   if(roomGroup.children.length){roomGroup.updateMatrixWorld(true);bounds.union(new THREE.Box3().setFromObject(roomGroup));}
+  }
   const gridStep=Math.max(100,Math.ceil(Math.max(plan.width,plan.depth)/8000)*100);
   const gridSize=Math.max(4000,Math.ceil(Math.max(plan.width,plan.depth)*3/gridStep)*gridStep);
   if(grid){scene.remove(grid);grid.dispose();}
@@ -675,7 +697,7 @@ export default function Workspace3D(props:Props){
    runtime.current=null;
   };
  },[captureRef]);
- useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.transparentWalls,props.measurements]);
+ useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.transparentWalls,props.measurements,props.room]);
  function toggleResize(){
   resizing.current=!resizing.current;
   setResizeEnabled(resizing.current);

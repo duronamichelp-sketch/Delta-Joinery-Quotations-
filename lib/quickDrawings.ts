@@ -24,6 +24,7 @@ export type ReferenceDesign = {
   room?:RoomLayout;
   id: string;
   name: string;
+  componentName?: string;
   type: UnitType;
   width: string;
   height: string;

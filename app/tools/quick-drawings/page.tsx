@@ -195,7 +195,7 @@ export default function QuickDrawings(){
  const [design,setDesign]=useState(()=>fromTemplate('cabinet'));
  const [saved,setSaved]=useState<Record<string,SavedDrawing>>({});
  const [savedSearch,setSavedSearch]=useState('');
- const [libraryOpen,setLibraryOpen]=useState(false);
+ const [libraryOpen,setLibraryOpen]=useState(true);
  const [view,setView]=useState<View>('isometric');
  const [showDoors,setShowDoors]=useState(true);
  const [transparentWalls,setTransparentWalls]=useState(false);
@@ -401,6 +401,7 @@ export default function QuickDrawings(){
   setTool(next.custom?'shelf':null);
   setShowDoors(display?.showDoors??!next.custom);
   setTransparentWalls(display?.transparentWalls??false);
+  setSavedSearch('');
   setLibraryOpen(false);
   setSelected('');
   setView(next.custom?'front':'isometric');
@@ -411,8 +412,7 @@ export default function QuickDrawings(){
   if(busy)return;
   if(!account||!size||!validWall||invalidPiece||emptyLayout){setNotice('Place a valid unit and sign in before saving.');return;}
   if(draft&&!window.confirm('Save placed units only? The unplaced draft will not be saved.'))return;
-  if(!design.name.trim()){setNotice('Enter a drawing name before saving.');return;}
-  const next={...design,id:design.id||crypto.randomUUID(),name:design.name.trim()};
+  const next={...design,id:design.id||crypto.randomUUID(),name:design.name.trim()||('Drawing '+new Date().toLocaleString('en-IE'))};
   const record:SavedDrawing={id:next.id,name:next.name,panels:[],hardware:[],reference:next,updatedAt:new Date().toISOString(),display:{showDoors,transparentWalls}};
   setBusy(true);
   try{
@@ -420,6 +420,8 @@ export default function QuickDrawings(){
    setDesign(next);
    setDirty(false);
    setSaved(current=>({...current,[next.id]:record}));
+   setSavedSearch('');
+   setLibraryOpen(true);
    setNotice('Full drawing saved to cloud. Find it under Saved drawings.');
   }catch(error){setNotice('Could not save this drawing: '+(error instanceof Error?error.message:'Cloud save failed. Please try again.'));}
   finally{setBusy(false);}
@@ -478,14 +480,14 @@ export default function QuickDrawings(){
     <h1>Quick Drawings</h1>
     <div className="dj-reference-actions dj-quick-filebar">
      <button type="button" disabled={busy} onClick={()=>open(fromTemplate(design.type),true)} aria-label="New drawing">New</button>
-     <button type="button" onClick={()=>setLibraryOpen(v=>!v)} aria-expanded={libraryOpen}>Saved drawings</button>
+     <button type="button" onClick={()=>{setSavedSearch('');setLibraryOpen(v=>!v);}} aria-expanded={libraryOpen}>Saved drawings</button>
      <button type="button" className="dj-reference-primary" disabled={busy||emptyLayout||!size||!validWall||invalidPiece||!account} onClick={save} aria-label="Save drawing">Save</button>
      <button type="button" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={download} aria-label="Download PDF">PDF</button>
      <button type="button" className="dj-reference-primary" disabled={busy} onClick={sendToCuttingList} aria-label="Send to Cutting List">Cutting list</button>
     </div>
    </header>
    {libraryOpen&&<section className="dj-reference-card" aria-label="Saved drawings library">
-    <h2>Saved drawings</h2><label>Search by drawing or client name<input value={savedSearch} onChange={e=>setSavedSearch(e.target.value)} placeholder="Search drawings"/></label>
+    <h2>Saved projects</h2><label>Optional search by drawing or client name<input value={savedSearch} onChange={e=>setSavedSearch(e.target.value)} placeholder="Search drawings"/></label>
     <div style={{display:'grid',gap:8}}>{Object.values(saved).filter(item=>item.reference&&item.name.toLowerCase().includes(savedSearch.trim().toLowerCase())).sort((a,b)=>(b.updatedAt??'').localeCompare(a.updatedAt??'')||a.name.localeCompare(b.name)).map(item=><button type="button" key={item.id} disabled={busy} onClick={()=>open(item.reference!,false,item.display)} style={{textAlign:'left'}}>{item.name} · {1+(item.reference?.adjacentUnits?.length??0)} components{item.reference?.room?.walls.length?' · Room included':''}{item.updatedAt?' · '+new Date(item.updatedAt).toLocaleDateString('en-IE'):''} — Open drawing</button>)}</div>
     {!Object.values(saved).some(item=>item.reference&&item.name.toLowerCase().includes(savedSearch.trim().toLowerCase()))&&<p>No matching saved quick drawings.</p>}
     <button type="button" onClick={()=>setLibraryOpen(false)}>Close</button>
@@ -507,7 +509,7 @@ export default function QuickDrawings(){
      </details>
      <div className="dj-reference-unit-list" style={{display:'grid',gap:6}}>
       {units.map((unit,i)=><div key={unit.id||i} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',alignItems:'center',gap:8}}>
-       <button type="button" aria-pressed={i===activeUnit} onClick={()=>setActiveUnit(i)} style={{textAlign:'left'}}>{unit.type==='panel'?'Panel':unit.type==='worktop'?'Worktop':'Unit'} {i+1} · {unit.width} mm</button>
+       <button type="button" aria-pressed={i===activeUnit} onClick={()=>setActiveUnit(i)} style={{textAlign:'left'}}>{unit.componentName?.trim()||((unit.type==='panel'?'Panel':unit.type==='worktop'?'Worktop':'Unit')+' '+(i+1))} · {unit.width} mm</button>
        <button type="button" disabled={units.length===1} aria-label={'Remove unit '+(i+1)} onClick={()=>{
         setDesign(current=>{
          const all=[current,...(current.adjacentUnits??[])];
@@ -540,6 +542,7 @@ export default function QuickDrawings(){
      {plan&&!emptyLayout&&<div className="dj-reference-plan-summary"><strong>Overall footprint: {shelfMm(plan.width)} × {shelfMm(plan.depth)} mm</strong>{!plan.hasManualPositions&&plan.runs.map((run,i)=><div key={i}>Run {i+1}: {shelfMm(run.length)} mm of carcasses</div>)}</div>}
      {collision&&<p role="alert" className="dj-reference-error">{plan?.collisions.join('. ')}. Adjust the layout before saving or printing.</p>}
      <h3>{editingDraft?'New object':'Selected object '+(activeUnit+1)}</h3>
+     <label>{active.type==='panel'?'Panel name':active.type==='worktop'?'Worktop name':'Unit name'}<input value={active.componentName??''} maxLength={100} placeholder={active.type==='panel'?'e.g. Left end panel':active.type==='worktop'?'e.g. Island worktop':'e.g. Wall cabinet'} onChange={event=>editActive(unit=>({...unit,componentName:event.target.value}))}/></label>
       {!editingDraft&&activeUnit>0&&active.type!=='panel'&&active.type!=='worktop'&&<details open={Boolean(plan?.fillers.some(f=>f.owner===activeUnit))}><summary>Corner fillers</summary><div className="dj-reference-dimensions"><label>Filler width (mm)<input type="number" min="0" max="300" value={active.fillerWidth??'50'} onChange={event=>editActive(unit=>({...unit,fillerWidth:event.target.value}))}/></label><label>Return width (mm)<input type="number" min="0" max="300" value={active.fillerReturn??'50'} onChange={event=>editActive(unit=>({...unit,fillerReturn:event.target.value}))}/></label><small>Set either width to zero to disable the corner filler.</small></div></details>}
       {!editingDraft&&plan?.items[activeUnit]&&<details><summary>Position (mm)</summary><label className="dj-reference-check"><input type="checkbox" checked={magnetic} onChange={event=>setMagnetic(event.target.checked)}/> Magnetic snapping</label><div className="dj-reference-dimensions">{(['x','y'] as const).map((axis,i)=><label key={axis}>{i?'Forward / back':'Left / right'}<input type="number" step="1" value={plan.items[activeUnit].origin[i]} onChange={event=>{const value=Number(event.target.value);if(Number.isFinite(value))moveUnit(activeUnit,{x:i?0:value-plan.items[activeUnit].origin[0],y:i?value-plan.items[activeUnit].origin[1]:0},undefined,false);}}/></label>)}</div></details>}
      <details className="dj-quick-group"><summary>Dimensions &amp; material</summary><div className="dj-quick-fields">
@@ -606,7 +609,7 @@ export default function QuickDrawings(){
        </div>;
       })}</div><button type="button" onClick={()=>editActive(unit=>({...unit,shelfHeights:undefined}))}>Reset equal spacing</button></details>}
      </div></details>
-     <details className="dj-quick-group"><summary>Drawing details &amp; saved drawings</summary><label>Drawing name<input value={design.name} placeholder="Job or client name" maxLength={100} onChange={event=>change('name',event.target.value)}/></label><label>Job notes<textarea value={design.notes} maxLength={360} rows={3} onChange={event=>change('notes',event.target.value)}/></label>
+     <details className="dj-quick-group"><summary>Drawing details &amp; saved drawings</summary><label>Drawing name<input value={design.name} placeholder="Job or client name (optional)" maxLength={100} onChange={event=>change('name',event.target.value)}/></label><label>Job notes<textarea value={design.notes} maxLength={360} rows={3} onChange={event=>change('notes',event.target.value)}/></label>
      <label>Saved drawings<select value={saved[design.id]?.reference?design.id:''} onChange={event=>{
       const next=saved[event.target.value]?.reference;
       if(next)open(next,false,saved[event.target.value]?.display);

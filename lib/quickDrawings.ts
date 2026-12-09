@@ -99,7 +99,9 @@ export function unitDimensions(design: ReferenceDesign) {
    for(let i=low.i+1;i<=high.i&&i<count;i++)centres[i]=low.centre+(i-low.i)*step;
   }
   const legHeight=Math.max(0,Math.min(1000,Number(design.legHeight)||0));
-  return {solid:false,elevation:0,width,height,legHeight,totalHeight:height+legHeight,depth,thickness,backThickness,shelfDepth,shelves:count,doors:design.custom?0:doors,doorHandles:design.doorHandles,shelfLevels:centres.map(c=>height-c-thickness/2).reverse()};
+  const elevation=Number(design.elevation??0);
+  if(!Number.isFinite(elevation)||elevation<0)return null;
+  return {solid:false,elevation,width,height,legHeight,totalHeight:height+legHeight+elevation,depth,thickness,backThickness,shelfDepth,shelves:count,doors:design.custom?0:doors,doorHandles:design.doorHandles,shelfLevels:centres.map(c=>height-c-thickness/2).reverse()};
 }
 
 export type UnitDimensions=NonNullable<ReturnType<typeof unitDimensions>>;
@@ -403,7 +405,7 @@ export function floorPlan(design:ReferenceDesign){
   const {a,pa,pb,da,db,target}=best;
   const dx=target[0]-pb[0],dz=target[1]-pb[1];
   b.origin=[b.origin[0]+dx,b.origin[1]+dz];b.corners=b.corners.map(([x,z])=>[x+dx,z+dz]);
-    const elevation=Math.max(a.size.legHeight,b.size.legHeight);
+    const elevation=Math.max(a.size.elevation+a.size.legHeight,b.size.elevation+b.size.legHeight);
   const height=Math.min(a.size.totalHeight,b.size.totalHeight)-elevation;
   if(height<=0)continue;
   const push=(item:PlanUnit,end:Point,dir:Point,width:number)=>{
@@ -659,6 +661,6 @@ export function shelfAnnotations(design:ReferenceDesign){
  return units.flatMap((unit,i)=>{
   const size=sizes[i]!,x=offset;offset+=elevationWidth(unit,size);
   const rows=shelfMeasurements(unit);
-  return rows.map((row,j)=>({x:x+size.width*.22,labelX:x+size.width*.55,y:height-size.totalHeight+row.y,previousY:j?height-size.totalHeight+rows[j-1].y:height-size.legHeight,centre:row.centre,spacing:row.spacing,font:Math.min(size.width/16,size.height/(Math.max(rows.length,1)*5),42),unit:i,index:j}));
+  return rows.map((row,j)=>({x:x+size.width*.22,labelX:x+size.width*.55,y:height-size.totalHeight+row.y,previousY:j?height-size.totalHeight+rows[j-1].y:height-size.legHeight-size.elevation,centre:row.centre,spacing:row.spacing,font:Math.min(size.width/16,size.height/(Math.max(rows.length,1)*5),42),unit:i,index:j}));
  });
 }

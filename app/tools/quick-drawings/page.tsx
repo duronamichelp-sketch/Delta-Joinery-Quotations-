@@ -279,7 +279,7 @@ export default function QuickDrawings(){
   if(!Number.isFinite(value))return;
   setDesign(current=>{
    const layout=floorPlan(current),item=layout?.items[index];
-   if(!layout||!item?.size.solid)return current;
+   if(!layout||!item)return current;
    let elevation=Math.max(0,value);
    if(snap){
     const xs=item.corners.map(p=>p[0]),zs=item.corners.map(p=>p[1]);
@@ -298,10 +298,10 @@ export default function QuickDrawings(){
   setDirty(true);
  }
  function placeOnTop(index:number){
-  const item=plan?.items[index];if(!item?.size.solid||!plan)return;
+  const item=plan?.items[index];if(!item||!plan)return;
   const xs=item.corners.map(p=>p[0]),zs=item.corners.map(p=>p[1]);
   const supports=plan.items.filter(other=>other.index!==index&&!other.size.solid&&Math.min(Math.max(...xs),Math.max(...other.corners.map(p=>p[0])))>Math.max(Math.min(...xs),Math.min(...other.corners.map(p=>p[0])))&&Math.min(Math.max(...zs),Math.max(...other.corners.map(p=>p[1])))>Math.max(Math.min(...zs),Math.min(...other.corners.map(p=>p[1]))));
-  if(!supports.length){setNotice('Move the panel over a cabinet first.');return;}
+  if(!supports.length){setNotice('Move the selected item over a cabinet first.');return;}
   elevateUnit(index,Math.max(...supports.map(other=>other.size.totalHeight)));
  }
  function flipUpsideDown(index:number){
@@ -531,7 +531,7 @@ export default function QuickDrawings(){
       <button type="button" onClick={()=>{setDraft(null);setActiveUnit(index=>Math.max(0,Math.min(index,units.length-1)));}}>Discard new unit</button>
      </div>}
      
-     <details className="dj-quick-group"><summary>Position &amp; rotation</summary><div className="dj-quick-fields">{(active.type==='panel'||active.type==='worktop')&&<><label>Height above floor (mm)<input type="number" min="0" step="1" value={active.elevation??'0'} onChange={event=>editActive(unit=>({...unit,elevation:event.target.value}))}/></label>{!editingDraft&&<><button type="button" onClick={()=>placeOnTop(activeUnit)}>Place on top of unit</button><button type="button" disabled={Boolean(active.panelShape)} onClick={()=>flipUnit(activeUnit,true)}>{active.type==='panel'?'Lay flat 90°':'Flip upright 90°'}</button><button type="button" onClick={()=>flipUpsideDown(activeUnit)}>Flip upside down 180°</button></>}</>}
+     <details className="dj-quick-group"><summary>Position &amp; rotation</summary><div className="dj-quick-fields"><label>Height above floor (mm)<input type="number" min="0" step="1" value={active.elevation??'0'} onChange={event=>editActive(unit=>({...unit,elevation:event.target.value}))}/></label>{!editingDraft&&<button type="button" onClick={()=>placeOnTop(activeUnit)}>Place on top of unit</button>}{(active.type==='panel'||active.type==='worktop')&&<>{!editingDraft&&<><button type="button" disabled={Boolean(active.panelShape)} onClick={()=>flipUnit(activeUnit,true)}>{active.type==='panel'?'Lay flat 90°':'Flip upright 90°'}</button><button type="button" onClick={()=>flipUpsideDown(activeUnit)}>Flip upside down 180°</button></>}</>}
      {!editingDraft&&plan&&(plan.hasManualPositions||view==='top')&&<label>Unit front faces<select value={plan.items[activeUnit]?.angle??0} onChange={event=>moveUnit(activeUnit,{x:0,y:0},Number(event.target.value))}>
       {['Top','Right','Bottom','Left'].map((side,i)=><option key={side} value={i}>{side} of plan</option>)}
      </select></label>}

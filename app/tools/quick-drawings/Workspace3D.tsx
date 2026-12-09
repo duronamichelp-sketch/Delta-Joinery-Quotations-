@@ -280,8 +280,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.Mu
     targets.push(surface);
    }else{
     const hitbox=new THREE.Mesh(box,invisible);
-    hitbox.scale.set(size.width,size.solid?size.height:size.totalHeight,size.depth+(size.solid?0:size.thickness));
-    hitbox.position.set(size.width/2,(size.solid?size.height:size.totalHeight)/2,(size.depth-(size.solid?0:size.thickness))/2);
+    hitbox.scale.set(size.width,size.totalHeight-size.elevation,size.depth+(size.solid?0:size.thickness));
+    hitbox.position.set(size.width/2,(size.totalHeight-size.elevation)/2,(size.depth-(size.solid?0:size.thickness))/2);
     hitbox.userData.index=index;
     group.add(hitbox);
     targets.push(hitbox);
@@ -425,7 +425,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.Mu
   event.preventDefault();
   event.stopImmediatePropagation();
   const index=Number(hit.object.userData.index),group=groups[index];
-  const vertical=event.shiftKey&&events.current.plan.items[index]?.size.solid;
+  const vertical=event.shiftKey&&Boolean(events.current.plan.items[index]);
   const normal=camera.getWorldDirection(new THREE.Vector3());normal.y=0;normal.normalize();
   const plane=vertical?new THREE.Plane().setFromNormalAndCoplanarPoint(normal,hit.point):undefined;
   const startPoint=plane?ray.ray.intersectPlane(plane,new THREE.Vector3())??point:point;
@@ -746,7 +746,7 @@ export default function Workspace3D(props:Props){
      ?<><strong>{shelfMm(measurement.value.distance)} mm</strong><span> X {shelfMm(measurement.value.x)} · Y {shelfMm(measurement.value.y)} · Z {shelfMm(measurement.value.z)} mm</span></>
      :measurement.started?'Pick the second corner.':'Pick two corners. Click a dimension label to delete it.'}</p>
     {measurement.started&&<button type="button" onClick={()=>runtime.current?.clearMeasure()}>Clear measurement</button>}
-   </div>:<p className="dj-reference-3d-hint">{resizeEnabled?'Drag a blue corner to change width, height or depth.':<>Drag a unit to move it. Drag empty space to orbit. <span className="dj-reference-desktop-hint">Right-click a piece for editing options. Shift-drag a panel or worktop to raise or lower it.</span></>}</p>}
+   </div>:<p className="dj-reference-3d-hint">{resizeEnabled?'Drag a blue corner to change width, height or depth.':<>Drag a unit to move it. Drag empty space to orbit. <span className="dj-reference-desktop-hint">Right-click a piece for editing options. Shift-drag any unit, panel or worktop to raise or lower it.</span></>}</p>}
    <div className="dj-reference-3d-surface">
     <div ref={host} className="dj-reference-3d-host"/>
     <div ref={overlay} className="dj-reference-dimension-overlay"/>
@@ -771,7 +771,7 @@ export default function Workspace3D(props:Props){
       {single&&item('Round a corner',()=>openRadius(menu.index,menu.corner,'round'))}
       {single&&item('Bend panel',()=>openRadius(menu.index,menu.corner,'bend'))}
       {(single||unit.type==='worktop')&&item(unit.type==='worktop'?'Flip upright 90°':'Lay flat 90°',()=>props.onFlip(menu.index,true),Boolean(unit.panelShape))}
-      {(single||unit.type==='worktop')&&item('Place on top of unit',()=>props.onPlaceOnTop(menu.index))}
+      {item('Place on top of unit',()=>props.onPlaceOnTop(menu.index))}
       {(single||unit.type==='worktop')&&item('Flip upside down 180°',()=>props.onUpsideDown(menu.index))}
       {single&&item('Flip panel shape',()=>props.onFlip(menu.index),!unit.panelShape)}
       {!single&&!unit.custom&&Number(unit.doors)>0&&item('Flip door handles',()=>props.onFlip(menu.index))}

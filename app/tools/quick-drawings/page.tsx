@@ -260,7 +260,7 @@ export default function QuickDrawings(){
  const room:RoomLayout=design.room??{walls:[],visible:true};
  function editRoom(next:RoomLayout){setDesign(current=>({...current,room:next}));setDirty(true);setView('isometric');}
  function editRoomWall(id:string,key:keyof Omit<RoomWall,'id'>,value:number){
-  if(!Number.isFinite(value)||(['length','height','thickness'].includes(key)&&value<=0))return;
+  if(!Number.isFinite(value)||(['length','height','thickness'].includes(key)&&value<=0)||(key==='elevation'&&value<0))return;
   editRoom({...room,walls:room.walls.map(w=>w.id===id?{...w,[key]:value}:w)});
  }
  const units=emptyLayout?[]:[design,...(design.adjacentUnits??[])];
@@ -596,8 +596,8 @@ export default function QuickDrawings(){
        <button type="button" onClick={()=>editRoom({...room,floor:room.floor?undefined:{width:4000,depth:3000,x:0,z:0}})}>{room.floor?'Remove floor':'Add floor'}</button>
       </div>
       <label className="dj-reference-check"><input type="checkbox" checked={room.visible} onChange={e=>editRoom({...room,visible:e.target.checked})}/> Show room</label>
-      {room.floor&&<div className="dj-reference-dimensions">{(['width','depth','x','z'] as const).map(key=><label key={key}>Floor {key} (mm)<input type="number" step=".05" key={room.floor![key]} defaultValue={room.floor![key]} onBlur={e=>{const n=Number(e.target.value);if(e.target.value.trim()&&Number.isFinite(n)&&(!['width','depth'].includes(key)||n>0))editRoom({...room,floor:{...room.floor!,[key]:n}});else e.target.value=String(room.floor![key]);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>)}</div>}
-      {room.walls.map((wall,i)=><details key={wall.id}><summary>Wall {i+1} · {wall.length} mm</summary><div className="dj-reference-dimensions">{(['length','height','thickness','x','z','angle'] as const).map(key=><label key={key}>{key==='angle'?'Rotation (°)':key+' (mm)'}<input type="number" step=".05" key={wall[key]} defaultValue={wall[key]} onBlur={e=>{if(e.target.value.trim())editRoomWall(wall.id,key,Number(e.target.value));else e.target.value=String(wall[key]);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>)}</div><button type="button" onClick={()=>editRoom({...room,walls:room.walls.filter(w=>w.id!==wall.id)})}>Remove wall</button></details>)}
+      {room.floor&&<div className="dj-reference-dimensions">{(['width','depth','x','z','elevation'] as const).map(key=><label key={key}>{key==='elevation'?'Floor height from ground':`Floor ${key}`} (mm)<input type="number" min={key==='elevation'?0:undefined} step=".05" key={room.floor![key]??0} defaultValue={room.floor![key]??0} onBlur={e=>{const n=Number(e.target.value);if(e.target.value.trim()&&Number.isFinite(n)&&(!['width','depth'].includes(key)||n>0)&&(key!=='elevation'||n>=0))editRoom({...room,floor:{...room.floor!,[key]:n}});else e.target.value=String(room.floor![key]??0);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>)}</div>}
+      {room.walls.map((wall,i)=><details key={wall.id}><summary>Wall {i+1} · {wall.length} mm</summary><div className="dj-reference-dimensions">{(['length','height','thickness','x','z','angle','elevation'] as const).map(key=><label key={key}>{key==='angle'?'Rotation (°)':key==='elevation'?'Height from ground (mm)':key+' (mm)'}<input type="number" min={key==='elevation'?0:undefined} step=".05" key={wall[key]??0} defaultValue={wall[key]??0} onBlur={e=>{if(e.target.value.trim())editRoomWall(wall.id,key,Number(e.target.value));else e.target.value=String(wall[key]??0);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>)}</div><button type="button" onClick={()=>editRoom({...room,walls:room.walls.filter(w=>w.id!==wall.id)})}>Remove wall</button></details>)}
       <small>Walls are room references only, not cutting-list panels. X and Z locate each wall's start point.</small>
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='objects'}>

@@ -274,6 +274,17 @@ export default function QuickDrawings(){
  const validWall=Boolean(size&&plan);
  const collision=Boolean(plan?.collisions.length);
  const doorCount=active.custom?0:Number(active.doors);
+ const activeSize=unitDimensions(active);
+ const carcassBase=(Number(active.elevation)||0)+(activeSize?.legHeight??0);
+ const drawerInset=active.drawerMode==='internal'?(activeSize?.thickness??0):0;
+ const drawerAvailable=Math.max(0,(activeSize?.height??0)-2*drawerInset);
+ const drawerSection=Math.min(drawerAvailable,Math.max(1,Number(active.drawerZone)||(active.drawerMode==='internal'?Math.min(600,drawerAvailable):drawerAvailable)));
+ const drawerMaxOffset=Math.max(0,drawerAvailable-drawerSection);
+ const drawerBase=carcassBase+drawerInset;
+ const drawerGround=drawerBase+Math.min(drawerMaxOffset,Math.max(0,Number(active.drawerOffset)||0));
+ function elevationField(){
+  return <label>Height from ground (mm)<input type="number" inputMode="decimal" min="0" step=".05" value={active.elevation??'0'} onChange={event=>{const value=event.target.value;if(value===''||(Number.isFinite(Number(value))&&Number(value)>=0))editActive(unit=>({...unit,elevation:value}));}} onBlur={event=>{if(!event.target.value.trim())editActive(unit=>({...unit,elevation:'0'}));}}/><small>Measured to the bottom of the component, including any fitted legs.{activeSize?' Top: '+shelfMm(activeSize.totalHeight)+' mm above ground.':''}</small></label>;
+ }
  function moveUnit(index:number,delta:DrawingPoint,angle?:number,snap=magnetic){
   setDesign(current=>{
    const layout=floorPlan(current);
@@ -611,6 +622,7 @@ export default function QuickDrawings(){
        }}>Remove</button>
       </div>)}
       {units.length===1&&<small>Keep at least one unit in the drawing.</small>}
+      {!editingDraft&&units.length>0&&elevationField()}
      </div>
      </section>
      {draft&&editingDraft&&(buildTool==='dimensions'||buildTool==='panel'||buildTool==='worktop')&&<div className="dj-reference-actions">
@@ -618,7 +630,7 @@ export default function QuickDrawings(){
       <button type="button" onClick={()=>{setDraft(null);setActiveUnit(index=>Math.max(0,Math.min(index,units.length-1)));}}>Discard new unit</button>
      </div>}
      
-     <section className="dj-quick-fields" hidden={buildTool!=='position'}><label>Height above floor (mm)<input type="number" min="0" step="1" value={active.elevation??'0'} onChange={event=>editActive(unit=>({...unit,elevation:event.target.value}))}/></label>{!editingDraft&&<button type="button" onClick={()=>placeOnTop(activeUnit)}>Place on top of unit</button>}{(active.type==='panel'||active.type==='worktop')&&<>{!editingDraft&&<><button type="button" disabled={Boolean(active.panelShape||active.panelHoles?.length)} onClick={()=>flipUnit(activeUnit,true)}>{active.type==='panel'?'Lay flat 90°':'Flip upright 90°'}</button><button type="button" onClick={()=>flipUpsideDown(activeUnit)}>Flip upside down 180°</button></>}</>}
+     <section className="dj-quick-fields" hidden={buildTool!=='position'}>{elevationField()}{!editingDraft&&<button type="button" onClick={()=>placeOnTop(activeUnit)}>Place on top of unit</button>}{(active.type==='panel'||active.type==='worktop')&&<>{!editingDraft&&<><button type="button" disabled={Boolean(active.panelShape||active.panelHoles?.length)} onClick={()=>flipUnit(activeUnit,true)}>{active.type==='panel'?'Lay flat 90°':'Flip upright 90°'}</button><button type="button" onClick={()=>flipUpsideDown(activeUnit)}>Flip upside down 180°</button></>}</>}
      {!editingDraft&&plan&&(plan.hasManualPositions||view==='top')&&<label>Unit front faces<select value={plan.items[activeUnit]?.angle??0} onChange={event=>moveUnit(activeUnit,{x:0,y:0},Number(event.target.value))}>
       {['Top','Right','Bottom','Left'].map((side,i)=><option key={side} value={i}>{side} of plan</option>)}
      </select></label>}
@@ -652,6 +664,7 @@ export default function QuickDrawings(){
         step="any" value={active[key]} onChange={event=>change(key,event.target.value)}/>
       </label>)}
      </div>
+     {elevationField()}
      {active.type!=='panel'&&active.type!=='worktop'&&<>
       <label>Unit design<select value={active.sideHeights?'custom':'standard'} onChange={event=>{
        const custom=event.target.value==='custom';
@@ -676,7 +689,7 @@ export default function QuickDrawings(){
       </select></label>}
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='drawers'}>
-     {!active.custom&&active.type!=='panel'&&active.type!=='worktop'&&<div className="dj-reference-dimensions"><label>Drawers<select value={active.drawers??'0'} onChange={event=>editActive(unit=>({...unit,drawers:event.target.value,drawerMode:unit.drawerMode??'internal'}))}>{Array.from({length:13},(_,i)=><option key={i} value={i}>{i||'None'}</option>)}</select></label>{Number(active.drawers)>0&&<><label>Drawer gap (mm)<input type="number" min="0" step="0.5" value={active.drawerGap??'2'} onChange={event=>editActive(unit=>({...unit,drawerGap:event.target.value}))}/></label><label>Drawer type<select value={active.drawerMode??'external'} onChange={event=>editActive(unit=>({...unit,drawerMode:event.target.value as 'internal'|'external',doors:event.target.value==='external'?'0':unit.doors}))}><option value="internal">Internal — behind doors</option><option value="external">External</option></select></label><label>Drawer section height (mm)<input type="number" min="1" value={active.drawerZone??''} placeholder="Auto" onChange={event=>editActive(unit=>({...unit,drawerZone:event.target.value}))}/></label><label>Height above carcass base (mm)<input type="number" min="0" value={active.drawerOffset??'0'} onChange={event=>editActive(unit=>({...unit,drawerOffset:event.target.value}))}/></label><small>Drawers divide the selected section evenly.</small></>}</div>}
+     {!active.custom&&active.type!=='panel'&&active.type!=='worktop'&&<div className="dj-reference-dimensions"><label>Drawers<select value={active.drawers??'0'} onChange={event=>editActive(unit=>({...unit,drawers:event.target.value,drawerMode:unit.drawerMode??'internal'}))}>{Array.from({length:13},(_,i)=><option key={i} value={i}>{i||'None'}</option>)}</select></label>{Number(active.drawers)>0&&<><label>Drawer gap (mm)<input type="number" min="0" step="0.5" value={active.drawerGap??'2'} onChange={event=>editActive(unit=>({...unit,drawerGap:event.target.value}))}/></label><label>Drawer type<select value={active.drawerMode??'external'} onChange={event=>editActive(unit=>({...unit,drawerMode:event.target.value as 'internal'|'external',doors:event.target.value==='external'?'0':unit.doors}))}><option value="internal">Internal — behind doors</option><option value="external">External</option></select></label><label>Drawer section height (mm)<input type="number" min="1" value={active.drawerZone??''} placeholder="Auto" onChange={event=>editActive(unit=>({...unit,drawerZone:event.target.value}))}/></label><label>Height above carcass base (mm)<input type="number" min="0" value={active.drawerOffset??'0'} onChange={event=>editActive(unit=>({...unit,drawerOffset:event.target.value}))}/></label>{activeSize&&<label>Drawer section base from ground (mm)<input type="number" inputMode="decimal" min={drawerBase} max={drawerBase+drawerMaxOffset} step=".05" key={'drawer-ground:'+activeUnit+':'+drawerGround+':'+drawerMaxOffset} defaultValue={shelfMm(drawerGround)} onFocus={event=>event.currentTarget.select()} onBlur={event=>{const value=Number(event.target.value),offset=value-drawerBase;if(!event.target.value.trim()||!Number.isFinite(offset)||offset<-.001||offset>drawerMaxOffset+.001){event.target.value=String(shelfMm(drawerGround));setNotice('Adjust the drawer section height to fit within the cabinet.');return;}editActive(unit=>({...unit,drawerOffset:String(shelfMm(Math.max(0,Math.min(drawerMaxOffset,offset))))}));setNotice('');}} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>}<small>Drawers divide the selected section evenly. Reduce the drawer section height to raise it within the cabinet.</small></>}</div>}
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='hinges'}>
      {doorCount===0&&<p>Add a door to set its hinge side.</p>}
@@ -704,18 +717,21 @@ export default function QuickDrawings(){
        const stored=active.shelfHeights?.[slot]??'';
        const rows=shelfMeasurements(active),actual=rows[i];
        const previous=i?rows[i-1]?.centre:0;
-       const commit=(value:string,spacing:boolean)=>{
+       const commit=(value:string,spacing:boolean,ground=false)=>{
         if(value&&!Number.isFinite(Number(value)))return;
         if(value&&spacing&&(Number(value)<0||previous===undefined))return;
-        const centre=spacing?previous!+Number(value)+(i?t:1.5*t):Number(value);
+        const centre=spacing?previous!+Number(value)+(i?t:1.5*t):Number(value)-(ground?carcassBase:0);
         if(value&&(!Number.isFinite(centre)||centre<0))return;
         if(value&&actual&&Math.abs(centre-actual.centre)<.011)return;
-        editActive(unit=>({...unit,shelfHeights:Array.from({length:Number(unit.shelves)},(_,j)=>j===slot?(value?String(centre+Number(unit.thickness)/2):''):unit.shelfHeights?.[j]??'')}));
+        const shelfHeights=Array.from({length:Number(active.shelves)},(_,j)=>j===slot?(value?String(centre+t/2):''):active.shelfHeights?.[j]??'');
+        if(!unitDimensions({...active,shelfHeights})){setNotice('That shelf position does not fit within the cabinet or existing shelf spacing.');return;}
+        editActive(unit=>({...unit,shelfHeights}));setNotice('');
        };
        return <div key={i} className="dj-reference-shelf-row">
         <strong>Shelf {i+1} · {stored?'Locked':'Auto'}</strong>
         <label>Clear gap below<input type="number" inputMode="decimal" min="0" step="any" key={'gap:'+slot+':'+stored+':'+actual?.clearGap} defaultValue={actual?shelfMm(actual.clearGap):''} onFocus={event=>event.currentTarget.select()} onBlur={event=>commit(event.target.value,true)} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>
         <label>Centre from base<input type="number" inputMode="decimal" min="0" step="any" key={'centre:'+slot+':'+stored+':'+actual?.centre} defaultValue={actual?shelfMm(actual.centre):stored?shelfMm(Number(stored)-t/2):''} onFocus={event=>event.currentTarget.select()} onBlur={event=>commit(event.target.value,false)} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>
+        <label>Centre from ground (mm)<input type="number" inputMode="decimal" min={carcassBase} step=".05" key={'ground:'+slot+':'+stored+':'+carcassBase+':'+actual?.centre} defaultValue={actual?shelfMm(actual.centre+carcassBase):''} onFocus={event=>event.currentTarget.select()} onBlur={event=>{commit(event.target.value,false,true);event.target.value=actual?String(shelfMm(actual.centre+carcassBase)):'';}} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>
         {actual&&<small>Centre spacing: {shelfMm(actual.spacing)} mm · {active.thickness} mm thick</small>}
         {stored&&<button type="button" onClick={()=>editActive(unit=>({...unit,shelfHeights:Array.from({length:count},(_,j)=>j===slot?'':unit.shelfHeights?.[j]??'')}))}>Unlock shelf</button>}
        </div>;

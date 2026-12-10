@@ -386,7 +386,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     const mesh=new THREE.Mesh(box,material('#78838c'));
     mesh.scale.set(wall.length,wall.height,wall.thickness);
     mesh.rotation.y=-a;
-    mesh.position.set(wall.x+Math.cos(a)*wall.length/2,wall.height/2,wall.z+Math.sin(a)*wall.length/2);
+    mesh.position.set(wall.x+Math.cos(a)*wall.length/2,(wall.elevation??0)+wall.height/2,wall.z+Math.sin(a)*wall.length/2);
     mesh.add(new THREE.LineSegments(edges,lines));
     roomGroup.add(mesh);
    }
@@ -394,7 +394,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     const f=room.floor;
     const mesh=new THREE.Mesh(box,material('#454b50'));
     mesh.scale.set(f.width,20,f.depth);
-    mesh.position.set(f.x+f.width/2,-12,f.z+f.depth/2);
+    mesh.position.set(f.x+f.width/2,(f.elevation??0)-12,f.z+f.depth/2);
     roomGroup.add(mesh);
    }
    build.add(roomGroup);

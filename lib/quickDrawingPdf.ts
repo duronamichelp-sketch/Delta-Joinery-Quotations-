@@ -1,4 +1,4 @@
-import {drawingCutParts,elevationWidth,templates,wallView,floorPlan,shelfMeasurements,shelfMm,unitDimensions,type ReferenceDesign} from './quickDrawings';
+import {drawingCutParts,elevationWidth,panelHoleAnnotations,templates,wallView,floorPlan,shelfMeasurements,shelfMm,unitDimensions,type ReferenceDesign} from './quickDrawings';
 
 export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable<ReturnType<typeof unitDimensions>>,showDoors:boolean,transparentWalls=false,workspaceImage?:{data:string;width:number;height:number}){
  const {jsPDF}=await import('jspdf');
@@ -64,10 +64,13 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
   doc.lines(steps,ex+p[0]*es,ey+p[1]*es,[1,1],face.fill==='none'?'S':'FD',true);
  }
  doc.setLineDashPattern([],0);
+ const holes=panelHoleAnnotations(design);
+ doc.setFillColor('#ffffff');
+ for(const hole of holes)doc.circle(ex+hole.cx*es,ey+hole.cy*es,hole.diameter*es/2,'FD');
  let runX=0;
  units.forEach((unit,i)=>{
   const u=unitDimensions(unit)!;
-  const left=ex+runX*es,top=ey+(elevation.wallHeight-u.totalHeight)*es,base=top+u.height*es;
+  const left=ex+runX*es,top=ey+(elevation.wallHeight-u.height-u.legHeight-u.elevation)*es,base=top+u.height*es;
   const visibleWidth=elevationWidth(unit,u);
   const width=visibleWidth*es;
   runX+=visibleWidth;
@@ -146,6 +149,23 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
   doc.setFontSize(10);doc.text(title,283,20,{align:'right'});
   doc.setTextColor('#183f32');doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text(subtitle,14,39);
  };
+ for(let offset=0;offset<holes.length;offset+=22){
+  pageHeading('PANEL DRILLING','Round through-holes | Centres from the lower-left of each panel | Dimensions in mm');
+  doc.setFont('helvetica','bold');
+  doc.text('Panel',14,52);
+  doc.text('Diameter',165,52);
+  doc.text('Centre X',205,52);
+  doc.text('Centre Y',245,52);
+  doc.setFont('helvetica','normal');
+  holes.slice(offset,offset+22).forEach((hole,row)=>{
+   const y=59+row*6;
+   const name=units[hole.index].componentName?.trim();
+   doc.text(doc.splitTextToSize('U'+(hole.index+1)+(name?'  '+name:''),143)[0],14,y);
+   doc.text(shelfMm(hole.diameter),165,y);
+   doc.text(shelfMm(hole.x),205,y);
+   doc.text(shelfMm(hole.y),245,y);
+  });
+ }
  // Combine identical component sizes across every independent carcass.
  const combined:Record<string,{label:string;qty:number;size:string;note:string;units:number[]}>={};
  schedules.forEach(schedule=>schedule.rows.forEach(row=>{

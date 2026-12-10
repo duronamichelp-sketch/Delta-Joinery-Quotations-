@@ -6,6 +6,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {drawerFronts,doorFronts,floorPlan,panelProfile,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
 import {createCornerMeasure,type CornerDistance} from './cornerMeasure';
+import {QuickDrawTool} from './QuickDrawTool';
 
 type Plan=NonNullable<ReturnType<typeof floorPlan>>;
 export type WorkspaceImage={data:string;width:number;height:number};
@@ -242,16 +243,23 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    group.add(body);
   };
   if(size.solid){
-   const profile=panelProfile(unit,size);
+   const holes=unit.type==='panel'?unit.panelHoles??[]:[];
+   const profile=panelProfile(unit,size)??(holes.length?{plane:'front' as const,points:[[0,0],[w,0],[w,h],[0,h]],corners:[0,1,2,3],thickness:t}:null);
    if(!profile){panel(0,0,0,w,h,d,'#ffffff','solid');return group;}
-   const key=JSON.stringify([unit.panelShape,w,h,t]);
+   const key=JSON.stringify([unit.panelShape,holes,w,h,t]);
    let shape=shapes.get(key);
    if(!shape){
     const floor=profile.plane==='floor';
     const path=new THREE.Shape(profile.points.map(([x,y])=>new THREE.Vector2(x,floor?-y:y)));
-    const geometry=new THREE.ExtrudeGeometry(path,{depth:profile.thickness,bevelEnabled:false});
+    for(const {x,y,diameter} of holes){
+     const hole=new THREE.Path();
+     hole.absarc(x,y,diameter/2,0,Math.PI*2,true);
+     path.holes.push(hole);
+    }
+    const geometry=new THREE.ExtrudeGeometry(path,{depth:profile.thickness,bevelEnabled:false,curveSegments:24});
     if(floor)geometry.rotateX(-Math.PI/2);
-    const vertices=[0,profile.thickness].flatMap(level=>profile.corners.map(i=>{
+    const vertices=holes.length?[0,w].flatMap(x=>[0,h].flatMap(y=>[0,t].map(z=>new THREE.Vector3(x,y,z))))
+     :[0,profile.thickness].flatMap(level=>profile.corners.map(i=>{
      const [x,y]=profile.points[i];
      return floor?new THREE.Vector3(x,level,y):new THREE.Vector3(x,y,level);
     }));
@@ -259,7 +267,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     shapes.set(key,shape);
    }
    const mesh=new THREE.Mesh(shape.geometry,material('#ffffff'));
-   mesh.userData={measureUnit:index,measurePart:unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:'bend',measureVertices:shape.vertices};
+   mesh.userData={measureUnit:index,measurePart:unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:shape.vertices};
    mesh.add(new THREE.LineSegments(shape.outline,outline));
    group.add(mesh);
    return group;
@@ -273,8 +281,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    for(const child of group.children)child.position.y-=l;
   }
   if(!events.current.transparentWalls){
-   panel(0,0,0,t,h,d,'#ffffff','left');
-   panel(w-t,0,0,t,h,d,'#ffffff','right');
+   panel(0,0,0,t,size.leftHeight,d,'#ffffff','left');
+   panel(w-t,0,0,t,size.rightHeight,d,'#ffffff','right');
   }
   panel(t,0,0,w-2*t,t,d,'#ffffff','base');
   panel(t,h-t,0,w-2*t,t,d,'#ffffff','top');
@@ -296,8 +304,9 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   });
   if(selected){
    const outlineBox=new THREE.LineSegments(edges,activeLines);
-   outlineBox.scale.set(w+4,h+4,d+4);
-   outlineBox.position.set(w/2,h/2,d/2);
+   const overallHeight=Math.max(h,size.leftHeight,size.rightHeight);
+   outlineBox.scale.set(w+4,overallHeight+4,d+4);
+   outlineBox.position.set(w/2,overallHeight/2,d/2);
    group.add(outlineBox);
   }
   if(size.legHeight)for(const child of group.children)child.position.y+=size.legHeight;
@@ -314,7 +323,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const {size,unit,index,angle,origin}=item;
    const group=cabinet(unit,size,angle,index===activeUnit,index);
    group.position.set(origin[0],size.elevation,origin[1]);
-   const shaped=unit.panelShape&&group.children[0] instanceof THREE.Mesh;
+   const shaped=(unit.panelShape||unit.type==='panel'&&unit.panelHoles?.length)&&group.children[0] instanceof THREE.Mesh;
    if(shaped){
     const surface=group.children[0] as THREE.Mesh;
     surface.userData.index=index;
@@ -749,22 +758,21 @@ export default function Workspace3D(props:Props){
   </div>}
   {unavailable?<><p>Interactive 3D isn’t available on this device. Use Top view to move units.</p>{(plan.items.length>0?props.fallback:null)}</>:<div className="dj-reference-3d-frame">
    <div className="dj-reference-actions dj-reference-3d-tools">
-    <button type="button" onClick={()=>runtime.current?.fit()}>Fit view</button>
-    <button type="button" disabled={!plan.items.length} aria-pressed={measuring} onClick={toggleMeasure}>Measure corners</button>
-    {plan.items.length>0&&<button type="button" disabled={!props.editable} onClick={props.onToggleUnitAxes}>{props.showUnitAxes?'Remove unit axis':'Restore unit axis'}</button>}
-    <div className="dj-reference-actions dj-reference-touch-tools">
-     <button type="button" disabled={!props.editable||activeUnit>=plan.items.length} onClick={()=>onRotate(activeUnit,-1)}>Rotate left 90°</button>
-     <button type="button" disabled={!props.editable||activeUnit>=plan.items.length} onClick={()=>onRotate(activeUnit,1)}>Rotate right 90°</button>
-     <button type="button" disabled={!props.editable||activeUnit>=plan.items.length} aria-pressed={resizeEnabled} onClick={toggleResize}>Resize corners</button>
-     {plan.items[activeUnit]?.unit.type==='panel'&&<button type="button" onClick={()=>openRadius(activeUnit,'top-right')}>Panel radius</button>}
-    </div>
+    <QuickDrawTool icon="fit" label="Fit view" onClick={()=>runtime.current?.fit()}/>
+    <QuickDrawTool icon="measure" label="Measure" aria-label="Measure corners" disabled={!plan.items.length} aria-pressed={measuring} onClick={toggleMeasure}/>
+    <QuickDrawTool icon="axes" label="Unit axis" aria-label={props.showUnitAxes?'Remove unit axis':'Restore unit axis'} aria-pressed={props.showUnitAxes} disabled={!props.editable||!plan.items.length} onClick={props.onToggleUnitAxes}/>
+    <QuickDrawTool icon="rotate" label="Rotate left" disabled={!props.editable||activeUnit>=plan.items.length} onClick={()=>onRotate(activeUnit,-1)}/>
+    <QuickDrawTool icon="rotate" className="dj-quick-turn-right" label="Rotate right" disabled={!props.editable||activeUnit>=plan.items.length} onClick={()=>onRotate(activeUnit,1)}/>
+    <QuickDrawTool icon="resize" label="Resize" disabled={!props.editable||activeUnit>=plan.items.length} aria-pressed={resizeEnabled} onClick={toggleResize}/>
+    <QuickDrawTool icon="bend" label="Bend panel" title="Select a panel to bend it" disabled={!props.editable||plan.items[activeUnit]?.unit.type!=='panel'} onClick={()=>openRadius(activeUnit,'top-right','bend')}/>
+    <QuickDrawTool icon="round" label="Round corner" title="Select a panel to round its corner" disabled={!props.editable||plan.items[activeUnit]?.unit.type!=='panel'} onClick={()=>openRadius(activeUnit,'top-right','round')}/>
    </div>
    {measuring?<div className="dj-reference-measure-readout">
     <p className="dj-reference-3d-hint" role="status">{measurement.value
      ?<><strong>{shelfMm(measurement.value.distance)} mm</strong><span> X {shelfMm(measurement.value.x)} · Y {shelfMm(measurement.value.y)} · Z {shelfMm(measurement.value.z)} mm</span></>
      :measurement.started?'Pick the second corner.':'Pick two corners. Click a dimension label to delete it.'}</p>
     {measurement.started&&<button type="button" onClick={()=>runtime.current?.clearMeasure()}>Clear measurement</button>}
-   </div>:<p className="dj-reference-3d-hint">{resizeEnabled?'Drag a blue corner to change width, height or depth.':<>Drag a unit to move it. Drag empty space to orbit. <span className="dj-reference-desktop-hint">Right-click a piece for editing options. Shift-drag any unit, panel or worktop to raise or lower it.</span></>}</p>}
+   </div>:resizeEnabled&&<p className="dj-reference-3d-hint dj-quick-resize-hint">Drag a blue corner to resize the object.</p>}
    <div className="dj-reference-3d-surface">
     <div ref={host} className="dj-reference-3d-host"/>
     <div ref={overlay} className="dj-reference-dimension-overlay"/>
@@ -796,7 +804,7 @@ export default function Workspace3D(props:Props){
       {item('Turn right 90°',()=>onRotate(menu.index,1))}
       {single&&item('Round a corner',()=>openRadius(menu.index,menu.corner,'round'))}
       {single&&item('Bend panel',()=>openRadius(menu.index,menu.corner,'bend'))}
-      {(single||unit.type==='worktop')&&item(unit.type==='worktop'?'Flip upright 90°':'Lay flat 90°',()=>props.onFlip(menu.index,true),Boolean(unit.panelShape))}
+      {(single||unit.type==='worktop')&&item(unit.type==='worktop'?'Flip upright 90°':'Lay flat 90°',()=>props.onFlip(menu.index,true),Boolean(unit.panelShape||unit.panelHoles?.length))}
       {item('Place on top of unit',()=>props.onPlaceOnTop(menu.index))}
       {(single||unit.type==='worktop')&&item('Flip upside down 180°',()=>props.onUpsideDown(menu.index))}
       {single&&item('Flip panel shape',()=>props.onFlip(menu.index),!unit.panelShape)}
@@ -821,7 +829,7 @@ export default function Workspace3D(props:Props){
      const value=Number(radius.value);
      const shape:PanelShape=radius.type==='round'?{type:'round',radius:value,corner:radius.corner}:{type:'bend',radius:value,reverse:radius.reverse};
      if(props.onRadius(radius.index,shape))setRadius(null);
-     else setRadiusError('This radius does not fit the panel. Use a smaller corner radius or a larger bend radius.');
+     else setRadiusError(plan.items[radius.index]?.unit.panelHoles?.length?'Remove the holes before shaping this panel.':'This radius does not fit the panel. Use a smaller corner radius or a larger bend radius.');
     }}>
      <label>Panel shape<select value={radius.type} onChange={event=>{
       const type=event.target.value as 'round'|'bend';

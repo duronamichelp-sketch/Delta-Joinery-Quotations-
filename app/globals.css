@@ -1,6 +1,19 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* iOS Safari zooms when a form control uses a font size below 16px.
+   Layer the important rule so it also overrides page-specific form styles. */
+@layer mobile-form-controls {
+  @media screen and (max-width: 899px), screen and (pointer: coarse) {
+    input:not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="hidden"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"]),
+    select,
+    textarea {
+      font-size: max(16px, 1em) !important;
+    }
+  }
+}
+
 :root{color-scheme:light;--ink:#14231b;--green:#287c50;--line:#e3eae5;--wash:#f5f7f5}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;overflow-x:hidden}

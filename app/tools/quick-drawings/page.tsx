@@ -13,7 +13,7 @@ import {drawingCutParts,panelProfile,resizeDrawingUnit,updateDrawingDimensions,f
 import type {WorkspaceImage} from './Workspace3D';
 import './quick-drawings.css';
 
-type SavedDrawing = JoineryDrawing & {reference?:ReferenceDesign; updatedAt?:string; display?:{showDoors:boolean;transparentWalls:boolean}};
+type SavedDrawing = JoineryDrawing & {reference?:ReferenceDesign; updatedAt?:string; display?:{showDoors:boolean;transparentWalls:boolean;showUnitAxes?:boolean}};
 const manualDrawingEnabled = false;
 const Workspace3D=dynamic(()=>import('./Workspace3D'),{ssr:false,loading:()=> <p role="status">Opening 3D workspace…</p>});
 const views = { front:'Front', side:'Side', top:'Top', isometric:'3D' } as const;
@@ -199,6 +199,7 @@ export default function QuickDrawings(){
  const [view,setView]=useState<View>('isometric');
  const [showDoors,setShowDoors]=useState(true);
  const [transparentWalls,setTransparentWalls]=useState(false);
+ const [showUnitAxes,setShowUnitAxes]=useState(true);
  const captureRef=useRef<(()=>WorkspaceImage|null)|null>(null);
  const [busy,setBusy]=useState(false);
  const [dirty,setDirty]=useState(false);
@@ -401,6 +402,7 @@ export default function QuickDrawings(){
   setTool(next.custom?'shelf':null);
   setShowDoors(display?.showDoors??!next.custom);
   setTransparentWalls(display?.transparentWalls??false);
+  setShowUnitAxes(display?.showUnitAxes??true);
   setSavedSearch('');
   setLibraryOpen(false);
   setSelected('');
@@ -413,7 +415,7 @@ export default function QuickDrawings(){
   if(!account||!size||!validWall||invalidPiece||emptyLayout){setNotice('Place a valid unit and sign in before saving.');return;}
   if(draft&&!window.confirm('Save placed units only? The unplaced draft will not be saved.'))return;
   const next={...design,id:design.id||crypto.randomUUID(),name:design.name.trim()||('Drawing '+new Date().toLocaleString('en-IE'))};
-  const record:SavedDrawing={id:next.id,name:next.name,panels:[],hardware:[],reference:next,updatedAt:new Date().toISOString(),display:{showDoors,transparentWalls}};
+  const record:SavedDrawing={id:next.id,name:next.name,panels:[],hardware:[],reference:next,updatedAt:new Date().toISOString(),display:{showDoors,transparentWalls,showUnitAxes}};
   setBusy(true);
   try{
    await account.saveTool(drawingsKey,{...read<Record<string,SavedDrawing>>(drawingsKey,{}),[next.id]:record});
@@ -511,6 +513,7 @@ export default function QuickDrawings(){
       {units.map((unit,i)=><div key={unit.id||i} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',alignItems:'center',gap:8}}>
        <button type="button" aria-pressed={i===activeUnit} onClick={()=>setActiveUnit(i)} style={{textAlign:'left'}}>{unit.componentName?.trim()||((unit.type==='panel'?'Panel':unit.type==='worktop'?'Worktop':'Unit')+' '+(i+1))} · {unit.width} mm</button>
        <button type="button" disabled={units.length===1} aria-label={'Remove unit '+(i+1)} onClick={()=>{
+        if(i===0)setShowUnitAxes(false);
         setDesign(current=>{
          const all=[current,...(current.adjacentUnits??[])];
          if(all.length<2)return current;
@@ -647,6 +650,7 @@ export default function QuickDrawings(){
       const preview=<Preview design={design} key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
       activeUnit={activeUnit} onSelectUnit={setActiveUnit} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
       return view==='isometric'?<Workspace3D room={design.room} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} editable={!busy}
+       showUnitAxes={showUnitAxes} onToggleUnitAxes={()=>{setShowUnitAxes(value=>!value);setDirty(true);}}
        measurements={design.measurements??[]} onAddMeasurement={addMeasurement} onDeleteMeasurement={deleteMeasurement}
        onResize={resizeUnit} onEditDimensions={editDimensions} onFlip={flipUnit} onElevate={elevateUnit} onPlaceOnTop={placeOnTop} onUpsideDown={flipUpsideDown} onRadius={changeRadius} onSelect={setActiveUnit} onMove={moveUnit}
        onRotate={(index,delta)=>{const selected=plan.items[index];if(selected)moveUnit(index,{x:0,y:0},(selected.angle+delta+4)%4);}}

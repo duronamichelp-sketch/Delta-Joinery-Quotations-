@@ -234,6 +234,7 @@ body main.dj-reference .dj-reference-spec{background:#f4f4f5;color:#44444a;}
 .dj-reference-3d-frame.is-expanded .dj-reference-measure-readout { padding: 0 8px 4px; }
 
 .dj-reference-3d-surface { position: relative; }
+.dj-reference-axis-compass { position: absolute; right: 12px; bottom: 12px; width: 80px; height: 80px; pointer-events: none; }
 .dj-reference-3d-frame.is-expanded .dj-reference-3d-surface { display: flex; flex: 1; min-height: 0; }
 .dj-reference-dimension-overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .dj-reference-dimension-tag { position: absolute; display: flex; gap: 3px; transform: translate(-50%, -50%); pointer-events: auto; white-space: nowrap; }

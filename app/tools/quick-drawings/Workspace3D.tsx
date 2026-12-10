@@ -12,6 +12,11 @@ export type WorkspaceImage={data:string;width:number;height:number};
 type ResizeAxis='width'|'height'|'depth';
 type PieceMenu={index:number;corner:PanelCorner;x:number;y:number};
 const cornerNames:PanelCorner[]=['bottom-left','bottom-right','top-left','top-right'];
+const axisDirections=[
+ {label:'X',color:'#ff6666',direction:new THREE.Vector3(1,0,0)},
+ {label:'Y',color:'#65e989',direction:new THREE.Vector3(0,1,0)},
+ {label:'Z',color:'#72a9ff',direction:new THREE.Vector3(0,0,1)},
+] as const;
 type Props={
  room?:RoomLayout;
  plan:Plan;
@@ -19,6 +24,8 @@ type Props={
  draft:ReferenceDesign|null;
  showDoors:boolean;
  transparentWalls:boolean;
+ showUnitAxes:boolean;
+ onToggleUnitAxes:()=>void;
  editable:boolean;
  onSelect:(index:number)=>void;
  onMove:(index:number,delta:DrawingPoint)=>void;
@@ -39,18 +46,41 @@ type Props={
 };
 type Runtime=ReturnType<typeof createWorkspace>;
 
-function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.MutableRefObject<Props>,measurement:{
+function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGElement,events:React.MutableRefObject<Props>,measurement:{
  enabled:()=>boolean; resize:()=>boolean; openRadius:(index:number,corner:PanelCorner)=>void; menu:(value:PieceMenu|null)=>void; update:(value:CornerDistance|null,started:boolean)=>void;
 }){
  const scene=new THREE.Scene();
  scene.background=new THREE.Color('#000000');
- const axes=new THREE.AxesHelper(500);
- scene.add(axes);
- const axisLabels=new THREE.Group();
- for(const [label,color,x,y,z] of [['X','#ff4545',550,0,0],['Y','#55e477',0,550,0],['Z','#558cff',0,0,550]] as const){
-  const surface=document.createElement('canvas');surface.width=128;surface.height=128;const ctx=surface.getContext('2d')!;ctx.font='bold 80px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=color;ctx.fillText(label,64,64);const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(surface),depthTest:false}));sprite.position.set(x,y,z);sprite.scale.set(110,110,1);axisLabels.add(sprite);
+ const unitAxes=new THREE.Group();
+ const axes=new THREE.AxesHelper(1);
+ axes.setColors(axisDirections[0].color,axisDirections[1].color,axisDirections[2].color);
+ const axisMaterial=axes.material as THREE.LineBasicMaterial;
+ axisMaterial.depthTest=false;
+ axisMaterial.depthWrite=false;
+ axes.renderOrder=10;
+ unitAxes.add(axes);
+ const axisLabels:THREE.Sprite[]=[];
+ for(const {label,color,direction} of axisDirections){
+  const surface=document.createElement('canvas');
+  surface.width=128;
+  surface.height=128;
+  const context=surface.getContext('2d')!;
+  context.font='bold 96px sans-serif';
+  context.textAlign='center';
+  context.textBaseline='middle';
+  context.fillStyle=color;
+  context.fillText(label,64,64);
+  const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(surface),depthTest:false,depthWrite:false}));
+  sprite.position.copy(direction).multiplyScalar(1.16);
+  sprite.scale.set(.24,.24,1);
+  sprite.renderOrder=11;
+  unitAxes.add(sprite);
+  axisLabels.push(sprite);
  }
- scene.add(axisLabels);
+ const compassLines=compass.querySelectorAll('line');
+ const compassLabels=compass.querySelectorAll('text');
+ const inverseCamera=new THREE.Quaternion();
+ const compassDirection=new THREE.Vector3();
  const renderer=new THREE.WebGLRenderer({antialias:true});
  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
  const canvas=renderer.domElement;
@@ -107,6 +137,15 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.Mu
  function render(){
   build.updateMatrixWorld(true);
   camera.updateMatrixWorld(true);
+  inverseCamera.copy(camera.quaternion).invert();
+  axisDirections.forEach(({direction},index)=>{
+   compassDirection.copy(direction).applyQuaternion(inverseCamera);
+   const {x,y}=compassDirection;
+   compassLines[index].setAttribute('x2',String(40+x*23));
+   compassLines[index].setAttribute('y2',String(40-y*23));
+   compassLabels[index].setAttribute('x',String(40+x*31));
+   compassLabels[index].setAttribute('y',String(40-y*31));
+  });
   measure.layout();
   resizeTools.visible=measurement.resize()&&!measurement.enabled();
   const scale=THREE.MathUtils.clamp(camera.position.distanceTo(controls.target)*.007,5,85);
@@ -163,14 +202,14 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.Mu
   const hadTools=resizeTools.visible;resizeTools.visible=false;
   try{
    scene.background=new THREE.Color('#ffffff');
-   axes.visible=axisLabels.visible=false;
+   unitAxes.visible=false;
    if(grid)grid.visible=false;
    activeLines.color.copy(lines.color);
    renderer.render(scene,view);
    return {data:canvas.toDataURL('image/png'),width:canvas.width,height:canvas.height};
   }finally{
    scene.background=background;
-   axes.visible=axisLabels.visible=true;
+   unitAxes.visible=true;
    if(grid)grid.visible=true;
    activeLines.color.copy(selection);
    restoreMeasure();
@@ -266,6 +305,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.Mu
  function refresh(){
   if(drag||staged||resizeDrag){updateAfterDrag=true;return;}
   updateAfterDrag=false;
+  unitAxes.removeFromParent();
   build.clear();
   targets=[];
   const {plan,activeUnit,room}=events.current;
@@ -289,6 +329,11 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.Mu
    build.add(group);
    return group;
   });
+  if(events.current.showUnitAxes&&groups[0]){
+   const {width,height,depth}=plan.items[0].size;
+   unitAxes.scale.setScalar(THREE.MathUtils.clamp(Math.max(width,height,depth)*.24,100,420));
+   groups[0].add(unitAxes);
+  }
   const fillers=new Map<number,number>();
   for(const f of plan.fillers??[]){
    const group=new THREE.Group();
@@ -576,8 +621,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.Mu
   toolGeometry.dispose();toolMaterial.dispose();
   shapes.forEach(shape=>{shape.geometry.dispose();shape.outline.dispose();});
   grid?.dispose();
-   axes.dispose();
-   axisLabels.children.forEach(child=>{const sprite=child as THREE.Sprite;sprite.material.map?.dispose();sprite.material.dispose();});
+  axes.dispose();
+  axisLabels.forEach(sprite=>{sprite.material.map?.dispose();sprite.material.dispose();});
   box.dispose();
   edges.dispose();
   lines.dispose();
@@ -593,6 +638,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,events:React.Mu
 export default function Workspace3D(props:Props){
  const host=useRef<HTMLDivElement>(null);
  const overlay=useRef<HTMLDivElement>(null);
+ const compass=useRef<SVGSVGElement>(null);
  const resizing=useRef(false);
  const [resizeEnabled,setResizeEnabled]=useState(false);
  const [menu,setMenu]=useState<PieceMenu|null>(null);
@@ -685,9 +731,9 @@ export default function Workspace3D(props:Props){
  useEffect(()=>{setMenu(null);},[expanded]);
  const example=size&&unitView(size,'isometric',props.showDoors);
  useEffect(()=>{
-  if(!host.current||!overlay.current)return;
+  if(!host.current||!overlay.current||!compass.current)return;
   let workspace:Runtime;
-  try{workspace=createWorkspace(host.current,overlay.current,events,{enabled:()=>measurementEnabled.current,resize:()=>resizing.current,openRadius,menu:setMenu,update:(value,started)=>setMeasurement(current=>!value&&!started&&!current.started?current:{value,started})});}
+  try{workspace=createWorkspace(host.current,overlay.current,compass.current,events,{enabled:()=>measurementEnabled.current,resize:()=>resizing.current,openRadius,menu:setMenu,update:(value,started)=>setMeasurement(current=>!value&&!started&&!current.started?current:{value,started})});}
   catch{setUnavailable(true);return;}
   runtime.current=workspace;
   if(captureRef)captureRef.current=workspace.capture;
@@ -697,7 +743,7 @@ export default function Workspace3D(props:Props){
    runtime.current=null;
   };
  },[captureRef]);
- useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.transparentWalls,props.measurements,props.room]);
+ useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.transparentWalls,props.showUnitAxes,props.measurements,props.room]);
  function toggleResize(){
   resizing.current=!resizing.current;
   setResizeEnabled(resizing.current);
@@ -739,6 +785,7 @@ export default function Workspace3D(props:Props){
     </div>
     <button type="button" onClick={()=>runtime.current?.fit()}>Fit view</button>
     <button type="button" disabled={!plan.items.length} aria-pressed={measuring} onClick={toggleMeasure}>Measure corners</button>
+    {plan.items.length>0&&<button type="button" disabled={!props.editable} onClick={props.onToggleUnitAxes}>{props.showUnitAxes?'Remove unit axis':'Restore unit axis'}</button>}
     <button type="button" aria-pressed={expanded} onClick={toggleFullscreen}>{expanded?'Exit full screen':'Full screen'}</button>
    </div>
    {measuring?<div className="dj-reference-measure-readout">
@@ -750,6 +797,14 @@ export default function Workspace3D(props:Props){
    <div className="dj-reference-3d-surface">
     <div ref={host} className="dj-reference-3d-host"/>
     <div ref={overlay} className="dj-reference-dimension-overlay"/>
+    <svg ref={compass} className="dj-reference-axis-compass" viewBox="0 0 80 80" role="img" aria-label="3D view orientation">
+     <circle cx="40" cy="40" r="39" fill="#16191d" fillOpacity=".88"/>
+     {axisDirections.map(({label,color})=><g key={label}>
+      <line x1="40" y1="40" x2="40" y2="40" stroke={color} strokeWidth="2.5" strokeLinecap="round"/>
+      <text x="40" y="40" fill={color} fontSize="12" fontWeight="700" textAnchor="middle" dominantBaseline="central">{label}</text>
+     </g>)}
+     <circle cx="40" cy="40" r="2" fill="#e6e9ed"/>
+    </svg>
     {menu&&plan.items[menu.index]&&(()=>{
      const {unit}=plan.items[menu.index];
      const single=unit.type==='panel';

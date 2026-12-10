@@ -6,20 +6,13 @@
   background: #10232c;
   color: #eef7fa;
 }
-.dj-reference-header, .dj-reference-actions, .dj-reference-viewbar {
+.dj-reference-actions, .dj-reference-viewbar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }
-.dj-reference-header, .dj-reference-viewbar { justify-content: space-between; }
-.dj-reference-header h1 { margin: 0; }
-.dj-reference-grid {
-  display: grid;
-  grid-template-columns: minmax(270px,.44fr) minmax(0,1fr);
-  align-items: start;
-  gap: 14px;
-}
+.dj-reference-viewbar { justify-content: space-between; }
 .dj-reference-card {
   min-width: 0;
   margin: 0;
@@ -70,7 +63,6 @@ body main.dj-reference .dj-reference-content :is(input,textarea,select,button):f
   border-radius: 9px;
 }
 .dj-reference-error { padding: 26px 8px; }
-@media (max-width: 899px) { .dj-reference-grid { grid-template-columns: minmax(0,1fr); } }
 .dj-reference-custom {
   margin-top: 12px;
 }
@@ -115,10 +107,7 @@ body main.dj-reference .dj-reference-svg{border:1px solid #dce6df;background:#f8
 .dj-reference-controls small{color:#49685a}
 .dj-reference-spec{padding:9px 12px;border-radius:8px;background:#e8f1eb;font-size:12px;line-height:1.5}
 @media(max-width:767px){
-body main.dj-reference .dj-reference-content{padding:12px 10px 96px!important}
 body main.dj-reference .dj-reference-card{padding:12px!important}
-body main.dj-reference .dj-reference-header h1{font-size:24px}
-body main.dj-reference .dj-reference-header{gap:12px;margin-bottom:12px}
 body main.dj-reference .dj-reference-actions{gap:6px}
 body main.dj-reference .dj-reference-actions button{font-size:13px!important;min-height:40px!important;padding:8px 10px!important}
 body main.dj-reference .dj-reference-dimensions{gap:10px}
@@ -167,34 +156,6 @@ body main.dj-reference .dj-reference-actions{gap:6px;}
 body main.dj-reference .dj-reference-actions button{font-size:13px;font-weight:600;min-height:44px;padding:7px 10px;border-radius:6px;}
 .dj-reference-controls details{border-top:1px solid #dce6df;padding:10px 0;}
 .dj-reference-controls summary{cursor:pointer;font-weight:600;}
-.dj-reference-view-options{display:flex;flex-wrap:wrap;gap:12px;}
-.dj-reference-3d-frame.is-expanded{position:fixed;inset:0;z-index:2147483647;width:100%;height:100%;height:100dvh;background:#000;display:flex;flex-direction:column;box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);}
-.dj-reference-3d-frame.is-expanded .dj-reference-3d-tools{padding:8px;margin:0;flex-shrink:0;}
-.dj-reference-3d-frame.is-expanded .dj-reference-3d-hint{color:#ddd;margin:0;padding:4px 12px;}
-.dj-reference-3d-frame.is-expanded .dj-reference-3d-host{flex:1;min-height:0;height:auto;border:0;border-radius:0;background:#000;}
-
-/* iOS does not support locking arbitrary HTML fullscreen to landscape.
-   Rotate the entire workspace in portrait, and remove rotation when the
-   device itself is landscape. Canvas sizing uses the unrotated layout box. */
-@media (orientation: portrait) {
- .dj-reference-3d-frame.is-expanded {
-  inset:auto;
-  top:50%;
-  left:50%;
-  width:100vh;
-  width:100dvh;
-  height:100vw;
-  height:100dvw;
-  transform:translate(-50%,-50%) rotate(90deg);
-  transform-origin:center;
-  padding:0;
- }
- .dj-reference-3d-frame.is-expanded .dj-reference-3d-tools {
-  padding:8px 16px;
-  flex-wrap:nowrap;
- }
- .dj-reference-3d-frame.is-expanded .dj-reference-3d-hint {font-size:11px;}
-}
 
 /* Neutral, compact Quick Draw property inspector. */
 body main.dj-reference .dj-reference-content{background:#f4f4f5;color:#25272b;}
@@ -215,12 +176,9 @@ body main.dj-reference .dj-reference-controls details[open]>summary:after{conten
 .dj-quick-fields{display:grid;gap:10px;padding:0 0 10px;}
 .dj-reference-plan-summary{font-size:12px;color:#62646b;padding:8px 0;}
 .dj-reference-plan-summary strong{font-weight:550;}
-.dj-quick-filebar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;}
 .dj-reference-add .dj-reference-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));}
-body main.dj-reference .dj-quick-filebar button{font-size:12px!important;padding:6px!important;white-space:normal;}
 body main.dj-reference .dj-reference-unit-list button{font-size:12px!important;}
 body main.dj-reference .dj-reference-spec{background:#f4f4f5;color:#44444a;}
-@media(max-width:767px){body main.dj-reference .dj-reference-header{display:grid;gap:8px;}body main.dj-reference .dj-reference-header h1{font-size:21px;}body main.dj-reference .dj-quick-filebar{width:100%;}}
 
 .dj-reference-measure-readout {
   display: flex;
@@ -231,11 +189,127 @@ body main.dj-reference .dj-reference-spec{background:#f4f4f5;color:#44444a;}
   flex-shrink: 0;
 }
 .dj-reference-measure-readout strong { margin-right: 8px; }
-.dj-reference-3d-frame.is-expanded .dj-reference-measure-readout { padding: 0 8px 4px; }
 
 .dj-reference-3d-surface { position: relative; }
 .dj-reference-axis-compass { position: absolute; right: 12px; bottom: 12px; width: 80px; height: 80px; pointer-events: none; }
-.dj-reference-3d-frame.is-expanded .dj-reference-3d-surface { display: flex; flex: 1; min-height: 0; }
+
+html:has(.dj-quick-workspace) {
+  overflow: hidden !important;
+  scrollbar-gutter: auto !important;
+}
+.dj-quick-workspace {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  padding: 0 !important;
+  overflow: hidden;
+  background: #f4f4f5;
+}
+.dj-quick-workspace .dj-quick-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.dj-quick-toolbar, .dj-quick-title, .dj-quick-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dj-quick-toolbar {
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 6px 12px;
+  border-bottom: 1px solid #e4e4e7;
+  background: #fff;
+}
+.dj-quick-title h1 { margin: 0; font-size: 19px; font-weight: 700; }
+.dj-quick-body { flex: 1; min-height: 0; position: relative; display: flex; }
+.dj-quick-drawing, .dj-quick-drawing .dj-reference-3d-frame {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dj-quick-drawing .dj-reference-viewbar { padding: 4px 12px; }
+.dj-quick-drawing .dj-reference-spec { margin: 0; padding: 4px 8px; }
+.dj-quick-drawing .dj-reference-spec span { margin-left: 8px; }
+.dj-quick-drawing .dj-reference-3d-tools { margin: 0; padding: 4px 12px; }
+.dj-quick-drawing .dj-reference-3d-hint { margin: 0; padding: 2px 12px 6px; }
+.dj-quick-drawing .dj-reference-3d-surface { flex: 1; min-height: 0; overflow: hidden; background: #000; }
+.dj-quick-drawing .dj-reference-3d-host { position: absolute; inset: 0; height: auto; border: 0; border-radius: 0; }
+body main.dj-reference .dj-quick-drawing > .dj-reference-svg { flex: 1; min-height: 0; height: auto; margin: 0; border-radius: 0; }
+.dj-quick-drawing .dj-reference-stage { margin: 0; padding: 4px 12px; gap: 8px; }
+.dj-quick-drawing .dj-reference-stage p { margin: 0; }
+.dj-quick-drawing .dj-reference-draft-grip { display: flex; gap: 5px; }
+.dj-quick-drawing .dj-reference-draft-grip svg { width: 34px; height: 30px; }
+.dj-quick-panel {
+  position: absolute;
+  z-index: 4;
+  inset: 8px 8px auto auto;
+  display: grid;
+  gap: 9px;
+  width: min(360px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+body main.dj-reference .dj-quick-panel { box-shadow: 0 8px 24px #15181e29; }
+.dj-quick-panel[hidden] { display: none; }
+.dj-quick-panel-header { justify-content: space-between; }
+.dj-quick-panel-header h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.dj-quick-file { width: min(220px, calc(100% - 16px)); }
+.dj-quick-notice {
+  position: absolute;
+  z-index: 5;
+  left: 12px;
+  bottom: 12px;
+  max-width: calc(100% - 112px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 4px 20px #0003;
+}
+.dj-quick-notice p { margin: 0; font-size: 13px; }
+
+@media (max-width: 700px) {
+  .dj-quick-toolbar { padding: 4px 8px; gap: 4px; }
+  .dj-quick-toolbar > .dj-reference-actions { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; }
+  .dj-quick-toolbar > .dj-reference-actions button { flex-shrink: 0; }
+  .dj-quick-panel { max-height: min(70%, 480px); }
+  .dj-quick-drawing .dj-reference-stage > div { display: none; }
+  .dj-quick-drawing .dj-reference-spec { display: none; }
+}
+@media (pointer: coarse), (max-width: 700px) {
+  .dj-quick-drawing .dj-reference-3d-tools, .dj-reference-3d-tools .dj-reference-touch-tools { flex-wrap: nowrap; }
+  .dj-quick-drawing .dj-reference-3d-tools { justify-content: flex-start; overflow-x: auto; }
+  .dj-reference-3d-tools > *, .dj-reference-touch-tools button { flex-shrink: 0; }
+}
+@media (max-height: 500px) {
+  .dj-quick-drawing .dj-reference-3d-hint { display: none; }
+}
+/* Landscape fallback for browsers that cannot lock this workspace's orientation. */
+@media (orientation: portrait) {
+  .dj-quick-workspace.is-expanded {
+    inset: auto;
+    top: 50%;
+    left: 50%;
+    width: 100vh;
+    width: 100dvh;
+    height: 100vw;
+    height: 100dvw;
+    transform: translate(-50%, -50%) rotate(90deg);
+  }
+}
 .dj-reference-dimension-overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .dj-reference-dimension-tag { position: absolute; display: flex; gap: 3px; transform: translate(-50%, -50%); pointer-events: auto; white-space: nowrap; }
 .dj-reference-dimension-tag[hidden], .dj-reference-delete-dimension[hidden] { display: none; }

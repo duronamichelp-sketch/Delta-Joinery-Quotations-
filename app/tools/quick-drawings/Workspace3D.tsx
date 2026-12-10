@@ -36,6 +36,7 @@ type Props={
  onPlaceOnTop:(index:number)=>void;
  onUpsideDown:(index:number)=>void;
  onPlace:(position:DrawingPoint)=>void;
+ onPlaceBeside:()=>void;
  fallback:React.ReactNode;
  measurements:DrawingMeasure[];
  onAddMeasurement:(from:CornerAnchor,to:CornerAnchor)=>void;
@@ -401,7 +402,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  }
  function aim(clientX:number,clientY:number){
   const rect=canvas.getBoundingClientRect();
-  const rotated=host.closest('.dj-reference-3d-frame.is-expanded')&&window.matchMedia('(orientation: portrait)').matches;
+  const rotated=host.closest('.dj-quick-workspace.is-expanded')&&window.matchMedia('(orientation: portrait)').matches;
   const x=rotated?(clientY-rect.top)/rect.height:(clientX-rect.left)/rect.width;
   const y=rotated?(rect.right-clientX)/rect.width:(clientY-rect.top)/rect.height;
   cursor.set(x*2-1,1-y*2);
@@ -587,7 +588,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  // fullscreen surface is rotated, without changing the original raycast events.
  const orbitPointers=new Set<number>();
  function remapOrbit(event:globalThis.PointerEvent){
-  const rotated=host.closest('.dj-reference-3d-frame.is-expanded')&&window.matchMedia('(orientation: portrait)').matches;
+  const rotated=host.closest('.dj-quick-workspace.is-expanded')&&window.matchMedia('(orientation: portrait)').matches;
   if(!rotated||!event.isTrusted)return;
   if(event.type==='pointerdown'){
    if(drag||staged||resizeDrag)return;
@@ -686,7 +687,6 @@ export default function Workspace3D(props:Props){
  const events=useRef(props);
  const draftPointer=useRef<{id:number;x:number;y:number}|null>(null);
  const [unavailable,setUnavailable]=useState(false);
- const [expanded,setExpanded]=useState(false);
  const [measuring,setMeasuring]=useState(false);
  const [measurement,setMeasurement]=useState<{value:CornerDistance|null;started:boolean}>({value:null,started:false});
  const measurementEnabled=useRef(false);
@@ -698,37 +698,9 @@ export default function Workspace3D(props:Props){
   runtime.current?.setMeasureCursor(enabled);
   runtime.current?.clearMeasure();
  }
- const frame=useRef<HTMLDivElement>(null);
- async function toggleFullscreen(){
-  if(expanded){
-   if(document.fullscreenElement===frame.current)await document.exitFullscreen().catch(()=>{});
-   setExpanded(false);return;
-  }
-  setExpanded(true);
-  try{
-   if(frame.current?.requestFullscreen)await frame.current.requestFullscreen();
-   if(document.fullscreenElement===frame.current){
-    const orientation=screen.orientation as ScreenOrientation & {lock?:(value:string)=>Promise<void>};
-    await orientation?.lock?.('landscape').catch(()=>{});
-   }
-  }catch{/* fixed-position fallback */}
- }
- useEffect(()=>{
-  const changed=()=>{if(!document.fullscreenElement){setExpanded(false);screen.orientation?.unlock?.();}};
-  const key=(e:KeyboardEvent)=>{if(e.key==='Escape')setExpanded(false);};
-  document.addEventListener('fullscreenchange',changed);
-  document.addEventListener('keydown',key);
-  return ()=>{document.removeEventListener('fullscreenchange',changed);document.removeEventListener('keydown',key);};
- },[]);
- useEffect(()=>{
-  if(!expanded)return;
-  const previous=document.body.style.overflow;document.body.style.overflow='hidden';
-  return ()=>{document.body.style.overflow=previous;};
- },[expanded]);
- const {plan,draft,activeUnit,onRotate,onPlace,captureRef}=props;
+ const {plan,draft,activeUnit,onRotate,onPlaceBeside,captureRef}=props;
  events.current=props;
  const size=draft&&unitDimensions(draft);
- useEffect(()=>{setMenu(null);},[expanded]);
  const example=size&&unitView(size,'isometric',props.showDoors);
  useEffect(()=>{
   if(!host.current||!overlay.current||!compass.current)return;
@@ -773,20 +745,19 @@ export default function Workspace3D(props:Props){
     </svg>}
     Drag to place
    </button>
-   <button type="button" disabled={!size||!props.editable} onClick={()=>onPlace({x:plan.maxX+50,y:plan.minZ})}>Place beside layout</button>
+   <button type="button" disabled={!size||!props.editable} onClick={onPlaceBeside}>Place beside layout</button>
   </div>}
-  {unavailable?<><p>Interactive 3D isn’t available on this device. Use Top view to move units.</p>{(plan.items.length>0?props.fallback:null)}</>:<div ref={frame} className={'dj-reference-3d-frame'+(expanded?' is-expanded':'')}>
+  {unavailable?<><p>Interactive 3D isn’t available on this device. Use Top view to move units.</p>{(plan.items.length>0?props.fallback:null)}</>:<div className="dj-reference-3d-frame">
    <div className="dj-reference-actions dj-reference-3d-tools">
+    <button type="button" onClick={()=>runtime.current?.fit()}>Fit view</button>
+    <button type="button" disabled={!plan.items.length} aria-pressed={measuring} onClick={toggleMeasure}>Measure corners</button>
+    {plan.items.length>0&&<button type="button" disabled={!props.editable} onClick={props.onToggleUnitAxes}>{props.showUnitAxes?'Remove unit axis':'Restore unit axis'}</button>}
     <div className="dj-reference-actions dj-reference-touch-tools">
      <button type="button" disabled={!props.editable||activeUnit>=plan.items.length} onClick={()=>onRotate(activeUnit,-1)}>Rotate left 90°</button>
      <button type="button" disabled={!props.editable||activeUnit>=plan.items.length} onClick={()=>onRotate(activeUnit,1)}>Rotate right 90°</button>
      <button type="button" disabled={!props.editable||activeUnit>=plan.items.length} aria-pressed={resizeEnabled} onClick={toggleResize}>Resize corners</button>
      {plan.items[activeUnit]?.unit.type==='panel'&&<button type="button" onClick={()=>openRadius(activeUnit,'top-right')}>Panel radius</button>}
     </div>
-    <button type="button" onClick={()=>runtime.current?.fit()}>Fit view</button>
-    <button type="button" disabled={!plan.items.length} aria-pressed={measuring} onClick={toggleMeasure}>Measure corners</button>
-    {plan.items.length>0&&<button type="button" disabled={!props.editable} onClick={props.onToggleUnitAxes}>{props.showUnitAxes?'Remove unit axis':'Restore unit axis'}</button>}
-    <button type="button" aria-pressed={expanded} onClick={toggleFullscreen}>{expanded?'Exit full screen':'Full screen'}</button>
    </div>
    {measuring?<div className="dj-reference-measure-readout">
     <p className="dj-reference-3d-hint" role="status">{measurement.value

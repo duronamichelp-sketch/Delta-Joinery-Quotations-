@@ -5,7 +5,6 @@ import {usePathname,useRouter} from 'next/navigation';
 import {isTeamRoute,teamHref} from '../../../lib/workspaceRoutes';
 import {type Part} from '../../../lib/cuttingList';
 import {useEffect,useMemo,useRef,useState,type PointerEvent} from 'react';
-import DesktopSidebar from '../../DesktopSidebar';
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import {drawingsKey,cuttingHandoffKey, type JoineryDrawing} from '../../../lib/joineryDrawings';
@@ -195,7 +194,9 @@ export default function QuickDrawings(){
  const [design,setDesign]=useState(()=>fromTemplate('cabinet'));
  const [saved,setSaved]=useState<Record<string,SavedDrawing>>({});
  const [savedSearch,setSavedSearch]=useState('');
- const [libraryOpen,setLibraryOpen]=useState(true);
+ const [workspacePanel,setWorkspacePanel]=useState<'build'|'saved'|'file'|null>(null);
+ const workspace=useRef<HTMLElement>(null);
+ const [expanded,setExpanded]=useState(false);
  const [view,setView]=useState<View>('isometric');
  const [showDoors,setShowDoors]=useState(true);
  const [transparentWalls,setTransparentWalls]=useState(false);
@@ -210,6 +211,40 @@ export default function QuickDrawings(){
  const [activeUnit,setActiveUnit]=useState(0);
  const [draft,setDraft]=useState<ReferenceDesign|null>(null);
  const [emptyLayout,setEmptyLayout]=useState(false);
+ async function toggleFullscreen(){
+  if(expanded){
+   if(document.fullscreenElement===workspace.current)await document.exitFullscreen().catch(()=>{});
+   setExpanded(false);
+   return;
+  }
+  setExpanded(true);
+  try{
+   await workspace.current?.requestFullscreen?.();
+   if(workspace.current&&document.fullscreenElement===workspace.current){
+    const orientation=screen.orientation as ScreenOrientation & {lock?:(value:string)=>Promise<void>};
+    await orientation?.lock?.('landscape').catch(()=>{});
+   }
+  }catch{/* Use the landscape layout when browser fullscreen is unavailable. */}
+ }
+ useEffect(()=>{
+  const previous=document.body.style.overflow;
+  document.body.style.overflow='hidden';
+  const onFullscreenChange=()=>{
+   if(!document.fullscreenElement){setExpanded(false);screen.orientation?.unlock?.();}
+  };
+  const onKey=(event:KeyboardEvent)=>{
+   if(event.key!=='Escape'||event.defaultPrevented)return;
+   if(!document.fullscreenElement)setExpanded(false);
+   setWorkspacePanel(null);
+  };
+  document.addEventListener('fullscreenchange',onFullscreenChange);
+  document.addEventListener('keydown',onKey);
+  return ()=>{
+   document.body.style.overflow=previous;
+   document.removeEventListener('fullscreenchange',onFullscreenChange);
+   document.removeEventListener('keydown',onKey);
+  };
+ },[]);
  const room:RoomLayout=design.room??{walls:[],visible:true};
  function editRoom(next:RoomLayout){setDesign(current=>({...current,room:next}));setDirty(true);setView('isometric');}
  function editRoomWall(id:string,key:keyof Omit<RoomWall,'id'>,value:number){
@@ -361,6 +396,7 @@ export default function QuickDrawings(){
  }
  function placeDraft(position:DrawingPoint){
   if(!draft||!unitDimensions(draft)||busy)return;
+  setWorkspacePanel(null);
   if(emptyLayout){
    setDesign({...draft,room:design.room,id:'',name:design.name,notes:design.notes,placement:{...position,angle:0}});
    setEmptyLayout(false);
@@ -380,6 +416,9 @@ export default function QuickDrawings(){
   setDraft(null);
   setActiveUnit(units.length);
   setDirty(true);
+ }
+ function placeDraftBeside(){
+  if(plan)placeDraft(emptyLayout?{x:0,y:0}:{x:plan.maxX+50,y:plan.minZ});
  }
  function changeLayout(custom:boolean){
   if(custom===Boolean(design.custom)){
@@ -404,7 +443,7 @@ export default function QuickDrawings(){
   setTransparentWalls(display?.transparentWalls??false);
   setShowUnitAxes(display?.showUnitAxes??true);
   setSavedSearch('');
-  setLibraryOpen(false);
+  setWorkspacePanel(null);
   setSelected('');
   setView(next.custom?'front':'isometric');
   setNotice('');
@@ -423,7 +462,7 @@ export default function QuickDrawings(){
    setDirty(false);
    setSaved(current=>({...current,[next.id]:record}));
    setSavedSearch('');
-   setLibraryOpen(true);
+   setWorkspacePanel(null);
    setNotice('Full drawing saved to cloud. Find it under Saved drawings.');
   }catch(error){setNotice('Could not save this drawing: '+(error instanceof Error?error.message:'Cloud save failed. Please try again.'));}
   finally{setBusy(false);}
@@ -475,29 +514,44 @@ export default function QuickDrawings(){
   }catch{setNotice('Could not download the PDF. Please try again.');}
   finally{setBusy(false);}
  }
- return <main className="dj-desktop dj-unified-page dj-reference">
-  <DesktopSidebar active="tools"/>
-  <div className="dj-unified-content dj-reference-content">
-   <header className="dj-page-header dj-reference-header">
-    <h1>Quick Drawings</h1>
-    <div className="dj-reference-actions dj-quick-filebar">
+ return <main ref={workspace} className={'dj-reference dj-quick-workspace'+(expanded?' is-expanded':'')}>
+  <div className="dj-reference-content dj-quick-shell">
+   <header className="dj-quick-toolbar">
+    <div className="dj-quick-title">
+     <button type="button" onClick={()=>{
+      if((dirty||draft)&&!window.confirm('Leave Quick Draw and discard the unsaved changes?'))return;
+      router.push(isTeamRoute(pathname)?teamHref('/tools'):'/tools');
+     }}>Back to Tools</button>
+     <h1>Quick Draw</h1>
+    </div>
+    <div className="dj-reference-actions" aria-label="Workspace controls">
+     <button type="button" className="dj-reference-primary" aria-expanded={workspacePanel==='build'} aria-controls="quick-draw-build" onClick={()=>setWorkspacePanel(current=>current==='build'?null:'build')}>Build</button>
+     <button type="button" aria-expanded={workspacePanel==='saved'} aria-controls="quick-draw-saved" onClick={()=>{setSavedSearch('');setWorkspacePanel(current=>current==='saved'?null:'saved');}}>Saved drawings</button>
+     <button type="button" aria-expanded={workspacePanel==='file'} aria-controls="quick-draw-file" onClick={()=>setWorkspacePanel(current=>current==='file'?null:'file')}>File</button>
+     <button type="button" aria-pressed={expanded} onClick={toggleFullscreen}>{expanded?'Exit full screen':'Full screen'}</button>
+    </div>
+   </header>
+   <div className="dj-quick-body">
+    <section id="quick-draw-file" className="dj-reference-card dj-quick-panel dj-quick-file" hidden={workspacePanel!=='file'} aria-label="Drawing file actions">
      <button type="button" disabled={busy} onClick={()=>open(fromTemplate(design.type),true)} aria-label="New drawing">New</button>
-     <button type="button" onClick={()=>{setSavedSearch('');setLibraryOpen(v=>!v);}} aria-expanded={libraryOpen}>Saved drawings</button>
      <button type="button" className="dj-reference-primary" disabled={busy||emptyLayout||!size||!validWall||invalidPiece||!account} onClick={save} aria-label="Save drawing">Save</button>
      <button type="button" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={download} aria-label="Download PDF">PDF</button>
      <button type="button" className="dj-reference-primary" disabled={busy} onClick={sendToCuttingList} aria-label="Send to Cutting List">Cutting list</button>
-    </div>
-   </header>
-   {libraryOpen&&<section className="dj-reference-card" aria-label="Saved drawings library">
-    <h2>Saved projects</h2><label>Optional search by drawing or client name<input value={savedSearch} onChange={e=>setSavedSearch(e.target.value)} placeholder="Search drawings"/></label>
+    </section>
+   <section id="quick-draw-saved" className="dj-reference-card dj-quick-panel" hidden={workspacePanel!=='saved'} aria-label="Saved drawings library">
+    <div className="dj-quick-panel-header"><h2>Saved drawings</h2><button type="button" onClick={()=>setWorkspacePanel(null)}>Close</button></div>
+    <label>Search by drawing or client name<input value={savedSearch} onChange={e=>setSavedSearch(e.target.value)} placeholder="Search drawings"/></label>
     <div style={{display:'grid',gap:8}}>{Object.values(saved).filter(item=>item.reference&&item.name.toLowerCase().includes(savedSearch.trim().toLowerCase())).sort((a,b)=>(b.updatedAt??'').localeCompare(a.updatedAt??'')||a.name.localeCompare(b.name)).map(item=><button type="button" key={item.id} disabled={busy} onClick={()=>open(item.reference!,false,item.display)} style={{textAlign:'left'}}>{item.name} · {1+(item.reference?.adjacentUnits?.length??0)} components{item.reference?.room?.walls.length?' · Room included':''}{item.updatedAt?' · '+new Date(item.updatedAt).toLocaleDateString('en-IE'):''} — Open drawing</button>)}</div>
     {!Object.values(saved).some(item=>item.reference&&item.name.toLowerCase().includes(savedSearch.trim().toLowerCase()))&&<p>No matching saved quick drawings.</p>}
-    <button type="button" onClick={()=>setLibraryOpen(false)}>Close</button>
-   </section>}
-   <div className="dj-reference-grid">
-    <fieldset className="dj-reference-card dj-reference-controls" disabled={busy}>
+   </section>
+    <fieldset id="quick-draw-build" className="dj-reference-card dj-reference-controls dj-quick-panel" hidden={workspacePanel!=='build'} disabled={busy} aria-label="Build drawing">
+     <div className="dj-quick-panel-header"><h2>Build</h2><button type="button" onClick={()=>setWorkspacePanel(null)}>Close</button></div>
      <div className="dj-reference-add"><h3>Add component</h3><div className="dj-reference-actions">
       <button type="button" className="dj-reference-primary" onClick={buildUnit}>{draft?'Edit draft':'Unit'}</button><button type="button" onClick={()=>buildSolid('panel')} aria-label="Add single panel">Panel</button><button type="button" onClick={()=>buildSolid('worktop')} aria-label="Add worktop">Worktop</button></div></div>
+     <details className="dj-quick-group"><summary>View options</summary>
+      <label className="dj-reference-check"><input type="checkbox" checked={transparentWalls} onChange={event=>setTransparentWalls(event.target.checked)}/> Transparent walls</label>
+      {hasDoors&&<label className="dj-reference-check"><input type="checkbox" checked={showDoors} onChange={event=>setShowDoors(event.target.checked)}/> Show doors / drawers</label>}
+     </details>
      <details className="dj-quick-group"><summary>Room builder</summary>
       <div className="dj-reference-actions">
        <button type="button" onClick={()=>editRoom({...room,visible:true,walls:[...room.walls,{id:crypto.randomUUID(),x:0,z:1000,length:3000,height:2400,thickness:100,angle:0}]})}>Add wall</button>
@@ -533,6 +587,7 @@ export default function QuickDrawings(){
      </div>
      {draft&&<div className="dj-reference-actions">
       <button type="button" aria-pressed={editingDraft} onClick={buildUnit}>New unit draft</button>
+      <button type="button" className="dj-reference-primary" disabled={!plan||!unitDimensions(draft)} onClick={placeDraftBeside}>Place in drawing</button>
       <button type="button" onClick={()=>{setDraft(null);setActiveUnit(index=>Math.max(0,Math.min(index,units.length-1)));}}>Discard new unit</button>
      </div>}
      
@@ -619,18 +674,15 @@ export default function QuickDrawings(){
      }}><option value="">Open a saved drawing</option>
       {Object.values(saved).filter(item=>item.reference).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
      </select></label></details>
-     {notice&&<p role="status">{notice}</p>}
     </fieldset>
-    <section className="dj-reference-card">
+    <section className="dj-quick-drawing" aria-label="Drawing workspace">
      <div className="dj-reference-viewbar">
       <div className="dj-reference-actions" aria-label="Drawing view">
        {manualDrawingEnabled&&(!design.custom||view!=='front')&&<button type="button" className="dj-reference-primary" disabled={busy}
         onClick={()=>changeLayout(true)}>{design.custom?'Return to drawing':'Draw your own'}</button>}
        {Object.entries(views).map(([key,title])=><button type="button" key={key} disabled={emptyLayout&&key!=='isometric'} aria-pressed={key===view} onClick={()=>setView(key as View)}>{title}</button>)}
       </div>
-      <div className="dj-reference-view-options"><label className="dj-reference-check"><input type="checkbox" style={{accentColor:'#327557'}} checked={transparentWalls} onChange={event=>setTransparentWalls(event.target.checked)}/> Transparent walls</label>
-      {hasDoors&&<label className="dj-reference-check"><input type="checkbox" checked={showDoors} onChange={event=>setShowDoors(event.target.checked)}/> Show doors / drawers</label>}
-      </div>
+      {size&&validWall&&<p className="dj-reference-spec"><strong>{units.length} {units.length===1?'unit':'units'}</strong>{units.length>0&&<span>{units.every(unit=>Number(unit.thickness)===Number(design.thickness))?`${design.thickness} mm panels / shelves`:Array.from(new Set(units.map(unit=>Number(unit.thickness)))).sort((a,b)=>a-b).join(' / ')+' mm panels / shelves'}</span>}</p>}
      </div>
      {manualDrawingEnabled&&design.custom&&<div className="dj-reference-custom">
       <div className="dj-reference-actions" aria-label="Drawing tools">
@@ -645,7 +697,6 @@ export default function QuickDrawings(){
      {view==='front'&&(plan?.hasCorners||plan?.hasManualPositions)&&<p style={{fontSize:12}}>Unfolded front elevations, in unit order.</p>}
      {view==='top'&&plan&&<p style={{fontSize:12}}>Drag a unit to move it. Select a unit to edit it. Green edges show the unit fronts.</p>}
      {view==='front'&&<p style={{fontSize:12}}>Shelf dimensions: ↑ height from base to centre; vertical dimension lines show centre-to-centre spacing. Shelf thickness is shown below each centre label. All measurements in mm.</p>}
-     {size&&validWall&&<p className="dj-reference-spec"><strong>{units.length} {units.length===1?'unit':'units'}</strong>{units.length>0&&<span>{units.every(unit=>Number(unit.thickness)===Number(design.thickness))?`${design.thickness} mm panels / shelves`:Array.from(new Set(units.map(unit=>Number(unit.thickness)))).sort((a,b)=>a-b).join(' / ')+' mm panels / shelves'}</span>}</p>}
      {size&&plan&&(()=>{
       const preview=<Preview design={design} key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
       activeUnit={activeUnit} onSelectUnit={setActiveUnit} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
@@ -654,7 +705,7 @@ export default function QuickDrawings(){
        measurements={design.measurements??[]} onAddMeasurement={addMeasurement} onDeleteMeasurement={deleteMeasurement}
        onResize={resizeUnit} onEditDimensions={editDimensions} onFlip={flipUnit} onElevate={elevateUnit} onPlaceOnTop={placeOnTop} onUpsideDown={flipUpsideDown} onRadius={changeRadius} onSelect={setActiveUnit} onMove={moveUnit}
        onRotate={(index,delta)=>{const selected=plan.items[index];if(selected)moveUnit(index,{x:0,y:0},(selected.angle+delta+4)%4);}}
-       onPlace={placeDraft} fallback={preview}/>:preview;
+       onPlace={placeDraft} onPlaceBeside={placeDraftBeside} fallback={preview}/>:preview;
      })()}
      {(!size||!plan)&&<p className="dj-reference-error" role="status">Enter valid sizes, corner clearances and shelf heights. Shelves must fit inside each unit without overlapping.</p>}
      {invalidPiece&&<p role="status">A component is outside the unit. Adjust its position or size before saving or downloading.</p>}
@@ -680,6 +731,7 @@ export default function QuickDrawings(){
       </>}
      </fieldset>}
     </section>
+    {notice&&<div className="dj-quick-notice"><p role="status">{notice}</p><button type="button" aria-label="Dismiss message" onClick={()=>setNotice('')}>×</button></div>}
    </div>
   </div>
  </main>;

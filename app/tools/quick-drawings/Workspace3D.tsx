@@ -757,7 +757,7 @@ export default function Workspace3D(props:Props){
    <button type="button" disabled={!size||!props.editable} onClick={onPlaceBeside}>Place beside layout</button>
   </div>}
   {unavailable?<><p>Interactive 3D isn’t available on this device. Use Top view to move units.</p>{(plan.items.length>0?props.fallback:null)}</>:<div className="dj-reference-3d-frame">
-   <div className="dj-reference-actions dj-reference-3d-tools">
+   <div className="dj-reference-actions dj-reference-3d-tools" role="group" aria-label="3D tools">
     <QuickDrawTool icon="fit" label="Fit view" onClick={()=>runtime.current?.fit()}/>
     <QuickDrawTool icon="measure" label="Measure" aria-label="Measure corners" disabled={!plan.items.length} aria-pressed={measuring} onClick={toggleMeasure}/>
     <QuickDrawTool icon="axes" label="Unit axis" aria-label={props.showUnitAxes?'Remove unit axis':'Restore unit axis'} aria-pressed={props.showUnitAxes} disabled={!props.editable||!plan.items.length} onClick={props.onToggleUnitAxes}/>

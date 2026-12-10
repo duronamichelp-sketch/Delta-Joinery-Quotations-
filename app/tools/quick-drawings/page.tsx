@@ -528,7 +528,7 @@ export default function QuickDrawings(){
   finally{setBusy(false);}
  }
  return <main ref={workspace} className={'dj-reference dj-quick-workspace'+(expanded?' is-expanded':'')}>
-  <div className="dj-reference-content dj-quick-shell">
+  <div className="dj-reference-content dj-quick-shell" data-view={view}>
    <header className="dj-quick-toolbar">
     <div className="dj-quick-title">
      <QuickDrawTool icon="back" label="Tools" aria-label="Back to Tools" onClick={()=>{

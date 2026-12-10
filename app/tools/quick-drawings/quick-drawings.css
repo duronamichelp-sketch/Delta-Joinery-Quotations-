@@ -125,7 +125,6 @@ body main.dj-reference .dj-reference-check{font-size:12px!important;min-height:3
   background: #f6f9f7;
 }
 .dj-reference-3d-host canvas { display: block; max-width: 100%; }
-.dj-reference-3d-tools { margin-top: 12px; }
 .dj-reference-3d-hint { color: #355747; font-size: .875rem; margin: 8px 0; }
 .dj-reference-stage {
   display: flex;
@@ -204,12 +203,20 @@ html:has(.dj-quick-workspace) {
   background: #f4f4f5;
 }
 .dj-quick-workspace .dj-quick-shell {
+  --quick-top: max(8px, env(safe-area-inset-top));
+  --quick-left: max(8px, env(safe-area-inset-left));
+  --quick-right: max(8px, env(safe-area-inset-right));
+  --quick-row: 53px;
+  --quick-panel-top: calc(var(--quick-top) + 2 * var(--quick-row));
   position: relative;
   min-height: 0;
   height: 100%;
   padding: 0;
   background: #000;
   color: #e9edf3;
+}
+.dj-quick-shell[data-view="isometric"] {
+  --quick-panel-top: calc(var(--quick-top) + 3 * var(--quick-row));
 }
 .dj-quick-body, .dj-quick-drawing, .dj-quick-drawing .dj-reference-3d-frame,
 .dj-quick-drawing .dj-reference-3d-surface, .dj-quick-drawing .dj-reference-3d-host {
@@ -224,27 +231,27 @@ body main.dj-reference .dj-quick-drawing > .dj-reference-svg { height: 100%; mar
 .dj-quick-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .dj-quick-toolbar, .dj-quick-build-dock {
   position: absolute;
-  left: max(8px, env(safe-area-inset-left));
-  right: max(8px, env(safe-area-inset-right));
+  left: var(--quick-left);
+  right: var(--quick-right);
   z-index: 8;
   pointer-events: none;
 }
 .dj-quick-toolbar {
-  top: max(8px, env(safe-area-inset-top));
+  top: var(--quick-top);
   display: flex;
   align-items: flex-start;
   gap: 8px;
 }
 .dj-quick-toolbar .dj-quick-file-dock { margin-left: auto; }
-.dj-quick-build-dock {
-  top: calc(max(8px, env(safe-area-inset-top)) + 53px);
+.dj-quick-build-dock, .dj-quick-drawing .dj-reference-3d-tools {
   right: auto;
   width: max-content;
-  max-width: calc(100% - max(8px, env(safe-area-inset-left)) - max(8px, env(safe-area-inset-right)));
+  max-width: calc(100% - var(--quick-left) - var(--quick-right));
   overflow-x: auto;
   pointer-events: auto;
   scrollbar-width: thin;
 }
+.dj-quick-build-dock { top: calc(var(--quick-top) + var(--quick-row)); }
 .dj-quick-dock, .dj-quick-drawing .dj-reference-3d-tools {
   display: flex;
   align-items: flex-start;
@@ -280,30 +287,30 @@ body main.dj-reference .dj-reference-content button.dj-quick-icon:is(:hover,[ari
 .dj-quick-drawing .dj-reference-3d-tools {
   position: absolute;
   z-index: 3;
-  left: max(8px, env(safe-area-inset-left));
-  bottom: max(8px, env(safe-area-inset-bottom));
-  max-width: calc(100% - 104px);
+  top: calc(var(--quick-top) + 2 * var(--quick-row));
+  left: var(--quick-left);
   margin: 0;
-  overflow-x: auto;
-  scrollbar-width: thin;
 }
 .dj-quick-drawing .dj-reference-measure-readout, .dj-quick-resize-hint {
   position: absolute;
   z-index: 3;
-  bottom: 63px;
-  left: 8px;
+  top: var(--quick-panel-top);
+  left: var(--quick-left);
   padding: 5px 8px;
   margin: 0;
   background: #14171cdd;
   color: #e9edf3;
   border-radius: 7px;
 }
+.dj-reference-stage + .dj-reference-3d-frame :is(.dj-reference-measure-readout,.dj-quick-resize-hint) {
+  top: calc(var(--quick-panel-top) + var(--quick-row));
+}
 .dj-quick-drawing .dj-reference-3d-hint { color: #e9edf3; margin: 0; }
 .dj-quick-drawing .dj-reference-stage {
   position: absolute;
   z-index: 3;
-  bottom: 68px;
-  left: 8px;
+  top: var(--quick-panel-top);
+  left: var(--quick-left);
   margin: 0;
   padding: 4px;
   gap: 4px;
@@ -315,11 +322,11 @@ body main.dj-reference .dj-reference-content button.dj-quick-icon:is(:hover,[ari
 .dj-quick-panel {
   position: absolute;
   z-index: 6;
-  inset: calc(max(8px, env(safe-area-inset-top)) + 104px) max(8px, env(safe-area-inset-right)) auto auto;
+  inset: var(--quick-panel-top) var(--quick-right) auto auto;
   display: grid;
   gap: 9px;
   width: min(335px, calc(100% - 16px));
-  max-height: calc(100% - max(8px, env(safe-area-inset-top)) - 180px);
+  max-height: calc(100% - var(--quick-panel-top) - max(8px, env(safe-area-inset-bottom)));
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -359,8 +366,8 @@ body main.dj-reference .dj-reference-content :is(.dj-quick-panel,.dj-reference-r
 }
 body main.dj-reference .dj-quick-panel :is(details,fieldset) { border-color: #485361; }
 .dj-quick-drawing .dj-reference-radius-editor {
-  top: calc(max(8px, env(safe-area-inset-top)) + 104px);
-  max-height: calc(100% - 172px);
+  top: var(--quick-panel-top);
+  max-height: calc(100% - var(--quick-panel-top) - max(8px, env(safe-area-inset-bottom)));
   z-index: 7;
 }
 .dj-quick-view-note { position: absolute; z-index: 3; bottom: 8px; left: 8px; margin: 0; color: #28474f; font-size: 12px; }

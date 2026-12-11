@@ -1,0 +1,91 @@
+import type {ReferenceDesign,UnitDimensions} from './quickDrawings';
+
+export type FixingZone='carcass'|'back'|'legs'|'shelves';
+export type FixingKind='screw'|'cam'|'rafix'|'lamello'|'biscuit'|'dowel'|'pin'|'bracket'|'bolt';
+export type FixingSpec={id:string;label:string;family:string;kind:FixingKind;diameter:number;length:number;depth?:number;zones:FixingZone[]};
+export type FixingSettings=Partial<Record<FixingZone,string>> & {edgeCount?:number;legCount?:number};
+export type FixingPoint={zone:FixingZone;spec:FixingSpec;position:[number,number,number];direction:[number,number,number];thickness:number;edgeOffset?:number};
+const joints:FixingZone[]=['carcass','shelves'];
+const all:FixingZone[]=['carcass','back','legs','shelves'];
+const screws:FixingSpec[]=[16,20,25,30,35,40,45,50,60,70,80,100].map(length=>({id:'screw-'+length,label:length+' mm wood screw',family:'Wood screws',kind:'screw',diameter:4.5,length,zones:all}));
+const connector=(id:string,label:string,family:string,kind:FixingKind,diameter:number,length:number,depth?:number,zones:FixingZone[]=joints):FixingSpec=>({id,label,family,kind,diameter,length,depth,zones});
+export const fixingCatalog:FixingSpec[]=[
+ ...screws,
+ ...[40,50,60,70].map(length=>connector('confirmat-'+length,'7 x '+length+' mm Confirmat','Confirmat screws','screw',7,length,undefined,['carcass','back','shelves'])),
+ connector('minifix-10','Minifix 10 (Ø10)','Minifix','cam',10,24,8),
+ connector('minifix-12','Minifix 12 (small, Ø12)','Minifix','cam',12,24,9.5),
+ connector('minifix-15','Minifix 15 (large, Ø15)','Minifix','cam',15,34,12.5),
+ connector('rafix-16','Rafix 20 — small, 16 mm board','Rafix','rafix',20,9.5,12.7),
+ connector('rafix-19','Rafix 20 — large, 19 mm board','Rafix','rafix',20,9.5,14.2),
+ connector('tab-18','TAB 18 shelf connector','Rafix / shelf connectors','rafix',18,9,10,['shelves']),
+ connector('clamex-p10','Lamello Clamex P-10','Lamello','lamello',52,20,7),
+ connector('clamex-p14','Lamello Clamex P-14','Lamello','lamello',66,28,7),
+ connector('clamex-medius','Lamello Clamex P-14/10 Medius','Lamello','lamello',66,24,7),
+ connector('clamex-flexus','Lamello Clamex P-14/10 Flexus','Lamello','lamello',66,24,7),
+ connector('tenso-p10','Lamello Tenso P-10','Lamello','lamello',52,20,7),
+ connector('tenso-p14','Lamello Tenso P-14','Lamello','lamello',66,28,7),
+ connector('divario-p18','Lamello Divario P-18','Lamello','lamello',55,36,8, ['shelves']),
+ connector('cabineo-8','Lamello Cabineo 8','Lamello','bolt',20,8,10),
+ connector('cabineo-12','Lamello Cabineo 12','Lamello','bolt',20,12,10),
+ ...[[6,30],[8,30],[8,40],[10,40],[10,50]].map(([diameter,length])=>connector('dowel-'+diameter+'-'+length,diameter+' x '+length+' mm timber dowel','Dowels','dowel',diameter,length)),
+ ...[[0,47,15],[10,53,19],[20,56,23]].map(([size,width,length])=>connector('biscuit-'+size,'Lamello biscuit No. '+size+' (glued)','Biscuits','biscuit',width,length,4)),
+ ...[5,6].map(d=>connector('shelf-pin-'+d,'Ø'+d+' mm shelf support pin','Shelf supports','pin',d,16,undefined,['shelves'])),
+ connector('shelf-bracket','Shelf support angle bracket','Brackets','bracket',20,20,2,['shelves']),
+ connector('angle-bracket','Cabinet angle bracket','Brackets','bracket',25,25,2,['carcass','shelves']),
+ ...[30,40,50].map(length=>connector('connector-m6-'+length,'M6 x '+length+' mm furniture bolt','Furniture bolts','bolt',6,length,undefined,['carcass','shelves'])),
+];
+export const fixingZones: {id:FixingZone;label:string}[]=[{id:'carcass',label:'Carcass — top and bottom'},{id:'back',label:'Inset back'},{id:'legs',label:'Leg mounting'},{id:'shelves',label:'Shelves'}];
+export const defaultFixings:Record<FixingZone,string>={carcass:'screw-60',back:'screw-60',legs:'screw-20',shelves:'minifix-15'};
+export function fixingId(unit:ReferenceDesign,zone:FixingZone){return unit.fixings?.[zone]??defaultFixings[zone];}
+export function fixingSpec(unit:ReferenceDesign,zone:FixingZone){return fixingCatalog.find(f=>f.id===fixingId(unit,zone)&&f.zones.includes(zone));}
+function evenly(length:number,count:number,margin:number){const inset=Math.min(margin,length/3);return count===1?[length/2]:Array.from({length:count},(_,i)=>inset+(length-2*inset)*i/(count-1));}
+export function fixingPoints(unit:ReferenceDesign,size:UnitDimensions):FixingPoint[]{
+ if(size.solid)return [];
+ const {width:w,height:h,depth:d,thickness:t,backThickness:bt,shelfDepth:sd,legHeight:l}=size;
+ const points:FixingPoint[]=[];
+ const count=Math.max(1,Math.min(8,Math.round(Number(unit.fixings?.edgeCount)||2)));
+ const legs=Math.max(1,Math.min(4,Math.round(Number(unit.fixings?.legCount)||4)));
+ function add(zone:FixingZone,x:number,y:number,z:number,dir:FixingPoint['direction'],edgeOffset?:number){
+  const spec=fixingSpec(unit,zone);if(!spec)return;
+  points.push({zone,spec,position:[x,y+l,z],direction:dir,thickness:t,edgeOffset});
+ }
+ // Positions use cabinet-local millimetres. Each end is a single fixing assembly.
+ const horizontal=(zone:FixingZone,y:number,z:number,left=true,right=true)=>{
+  if(left)add(zone,0,y,z,[1,0,0],t);
+  if(right)add(zone,w,y,z,[-1,0,0],t);
+ };
+ const insetFor=(zone:FixingZone)=>Math.max(37,(fixingSpec(unit,zone)?.kind==='lamello'?(fixingSpec(unit,zone)?.diameter??0)/2+5:0));
+ for(const z of evenly(d,count,insetFor('carcass'))){horizontal('carcass',t/2,z);horizontal('carcass',h-t/2,z,size.leftHeight>=h-t/2,size.rightHeight>=h-t/2);}
+ // Four perimeter seams secure the inset back. Never assume a hanging system.
+ for(const y of evenly(Math.max(0,h-2*t),count,37))horizontal('back',t+y,d-bt/2);
+ for(const x of evenly(Math.max(0,w-2*t),count,37)){add('back',t+x,0,d-bt/2,[0,1,0]);add('back',t+x,h,d-bt/2,[0,-1,0]);}
+ if(l>0){
+  const inset=Math.min(65,w/4,d/4),delta=Math.min(10,w/16,d/16);
+  const corners=([[-1,-1],[1,1],[-1,1],[1,-1]] as const).slice(0,legs);
+  for(const x of [inset,w-inset])for(const z of [inset,d-inset])for(const [dx,dz] of corners)add('legs',x+dx*delta,0,z+dz*delta,[0,1,0]);
+ }
+ for(const s of size.shelfLevels)for(const z of evenly(sd,count,insetFor('shelves')))horizontal('shelves',h-s-t/2,5+z);
+ if(unit.custom)for(const p of unit.pieces??[])if(p.type==='shelf'&&p.x>=t-.01&&p.x+p.width<=w-t+.01){
+  for(const z of evenly(sd,count,insetFor('shelves')))horizontal('shelves',h-p.y-p.height/2,5+z,p.x<=t+.01,p.x+p.width>=w-t-.01);
+ }
+ return points;
+}
+export function fixingSchedule(unit:ReferenceDesign,size:UnitDimensions){
+ const rows=new Map<string,{zone:FixingZone;label:string;id:string;quantity:number}>();
+ for(const point of fixingPoints(unit,size)){
+  const key=point.zone+':'+point.spec.id,prev=rows.get(key);
+  if(prev)prev.quantity++;
+  else rows.set(key,{zone:point.zone,label:point.spec.label,id:point.spec.id,quantity:1});
+ }
+ return [...rows.values()];
+}
+export function fixingWarnings(unit:ReferenceDesign,size:UnitDimensions){
+ const warnings:string[]=[];
+ if(size.solid)return warnings;
+ const leg=fixingSpec(unit,'legs');
+ if(size.legHeight&&leg&&leg.length>size.thickness)warnings.push('Check leg plate thickness and screw penetration: '+leg.length+' mm screw, '+size.thickness+' mm bottom panel.');
+ const shelf=fixingSpec(unit,'shelves');
+ if(shelf?.kind==='rafix'&&shelf.id==='rafix-19'&&size.thickness<19)warnings.push('Large Rafix is the nominal 19 mm board variant; verify the exact housing against your board.');
+ if(shelf?.kind==='rafix'&&shelf.id==='rafix-16'&&size.thickness<16)warnings.push('Small Rafix is intended for nominal 16 mm board.');
+ return warnings;
+}

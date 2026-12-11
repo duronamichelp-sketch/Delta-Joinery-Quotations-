@@ -210,6 +210,10 @@ export default function QuickDrawings(){
  const [workspacePanel,setWorkspacePanel]=useState<'build'|'saved'|'file'|null>(null);
  const workspace=useRef<HTMLElement>(null);
  const [expanded,setExpanded]=useState(false);
+ useEffect(()=>{
+  const mobile=window.matchMedia('(pointer: coarse) and (max-width: 1024px), (pointer: coarse) and (max-height: 600px)');
+  if(mobile.matches)setExpanded(true);
+ },[]);
  const [view,setView]=useState<View>('isometric');
  const [showDoors,setShowDoors]=useState(true);
  const [transparentWalls,setTransparentWalls]=useState(false);

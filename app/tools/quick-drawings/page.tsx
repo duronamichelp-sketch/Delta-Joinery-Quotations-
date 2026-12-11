@@ -283,6 +283,7 @@ export default function QuickDrawings(){
  const lastValid=useRef<{size:UnitDimensions;plan:NonNullable<ReturnType<typeof floorPlan>>;design:ReferenceDesign}|null>(null);
  if(size&&plan)lastValid.current={size,plan,design};
  const [mobileDrawing,setMobileDrawing]=useState(false);
+ const [mobilePicker,setMobilePicker]=useState<'view'|'fittings'|null>(null);
  useEffect(()=>{setMobileDrawing(window.matchMedia('(pointer: coarse)').matches);},[]);
  const displayGeometry=size&&plan?{size,plan,design}:mobileDrawing?lastValid.current:null;
  const validWall=Boolean(size&&plan);
@@ -583,7 +584,7 @@ export default function QuickDrawings(){
      }}/>
      <h1 className="dj-quick-sr-only">Quick Draw</h1>
     </div>
-    <label className="dj-quick-select"><span>View</span><select aria-label="Drawing view" value={view} onChange={event=>setView(event.target.value as View)}>{Object.entries(views).map(([key,title])=><option key={key} value={key} disabled={emptyLayout&&key!=='isometric'}>{title}</option>)}</select></label>
+    {mobileDrawing?<button type="button" className="dj-quick-icon" aria-expanded={mobilePicker==='view'} onClick={()=>{setWorkspacePanel(null);setMobilePicker(v=>v==='view'?null:'view');}}>View ▾</button>:<label className="dj-quick-select"><span>View</span><select aria-label="Drawing view" value={view} onChange={event=>setView(event.target.value as View)}>{Object.entries(views).map(([key,title])=><option key={key} value={key} disabled={emptyLayout&&key!=='isometric'}>{title}</option>)}</select></label>}
     <div className="dj-quick-dock dj-quick-build-dock" role="group" aria-label="Build tools">
     {buildTools.filter(([tool])=>!['hinges','drawers','legs','shelves'].includes(tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={tool==='doors'?'Doors / hinges':label} disabled={busy} aria-expanded={workspacePanel==='build'&&buildTool===tool} aria-controls="quick-draw-build" onClick={()=>{
      if(workspacePanel==='build'&&buildTool===tool){setWorkspacePanel(null);return;}
@@ -596,7 +597,7 @@ export default function QuickDrawings(){
      setBuildTool(tool);
      setWorkspacePanel('build');
     }}/>)}
-    <label className="dj-quick-select"><span>Fittings</span><select aria-label="Cabinet fittings" value={['drawers','legs','shelves'].includes(buildTool)&&workspacePanel==='build'?buildTool:''} disabled={busy} onChange={event=>{const tool=event.target.value as BuildTool;if(tool){setBuildTool(tool);setWorkspacePanel('build');}}}><option value="">Choose ▾</option><option value="drawers">Drawers</option><option value="legs">Legs</option><option value="shelves">Shelves</option></select></label>
+    {mobileDrawing?<button type="button" className="dj-quick-icon" disabled={busy} aria-expanded={mobilePicker==='fittings'} onClick={()=>{setWorkspacePanel(null);setMobilePicker(v=>v==='fittings'?null:'fittings');}}>Fittings ▾</button>:<label className="dj-quick-select"><span>Fittings</span><select aria-label="Cabinet fittings" value={['drawers','legs','shelves'].includes(buildTool)&&workspacePanel==='build'?buildTool:''} disabled={busy} onChange={event=>{const tool=event.target.value as BuildTool;if(tool){setBuildTool(tool);setWorkspacePanel('build');}}}><option value="">Choose ▾</option><option value="drawers">Drawers</option><option value="legs">Legs</option><option value="shelves">Shelves</option></select></label>}
      <QuickDrawTool icon="hole" label="Panel holes" disabled={busy} aria-expanded={workspacePanel==='build'&&buildTool==='holes'} aria-controls="quick-draw-build" onClick={()=>{setWorkspacePanel(workspacePanel==='build'&&buildTool==='holes'?null:'build');setBuildTool('holes');}}/>
    </div>
    <div className="dj-quick-3d-dock" ref={setToolbarHost}/>
@@ -607,6 +608,10 @@ export default function QuickDrawings(){
     </div>
    </header>
 <div className="dj-quick-body">
+    {mobileDrawing&&mobilePicker&&workspacePanel===null&&<section className="dj-reference-card dj-quick-panel" aria-label="Mobile drawing options">
+      <div className="dj-quick-panel-header"><h2>{mobilePicker==='view'?'Drawing view':'Cabinet fittings'}</h2><button type="button" onClick={()=>setMobilePicker(null)}>Close</button></div>
+      {mobilePicker==='view'?Object.entries(views).map(([key,title])=><button type="button" key={key} disabled={emptyLayout&&key!=='isometric'} onClick={()=>{setView(key as View);setMobilePicker(null);}}>{title}</button>):(['drawers','legs','shelves'] as const).map(tool=><button type="button" key={tool} onClick={()=>{setBuildTool(tool);setWorkspacePanel('build');setMobilePicker(null);}}>{tool[0].toUpperCase()+tool.slice(1)}</button>)}
+    </section>}
     <section id="quick-draw-file" className="dj-reference-card dj-quick-panel dj-quick-file" hidden={workspacePanel!=='file'} aria-label="Drawing file actions">
      <QuickDrawTool icon="new" label="New" disabled={busy} onClick={()=>open(fromTemplate(design.type),true)} aria-label="New drawing"/>
      <QuickDrawTool icon="save" label="Save" disabled={busy||emptyLayout||!size||!validWall||invalidPiece||!account} onClick={save} aria-label="Save drawing"/>

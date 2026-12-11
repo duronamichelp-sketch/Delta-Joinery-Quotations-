@@ -127,23 +127,14 @@ function panelHolesFit(holes:PanelHole[],width:number,height:number,shape?:Panel
 
 // A circle must remain within the retained quadrant of every rounded corner.
 function roundHoleFits(x:number,y:number,r:number,w:number,h:number,shape:Extract<PanelShape,{type:'round'}>){
- const corners=shape.corners?.length?shape.corners:[shape.corner];
- return corners.every(corner=>{
+ return (shape.corners?.length?shape.corners:[shape.corner]).every(corner=>{
   const R=shape.radius,px=corner.endsWith('left')?x:w-x,py=corner.startsWith('bottom')?y:h-y;
-  // Maximum distance from the arc centre among points of the hole in the removed-corner quadrant.
-  const dx=R-px,dy=R-py;
-  const length=Math.hypot(dx,dy);
-  if(length===0)return true;
-  if(dx>=0&&dy>=0)return length+r<R-1e-6;
   if(px-r>=R||py-r>=R)return true;
-  // If the farthest point falls outside the corner quadrant, the straight edges already bound the hole.
+  const dx=R-px,dy=R-py,dist=Math.hypot(dx,dy);
   const candidates:number[]=[];
-  if(px-r<R&&py-r<R){
-   if(px-r>=0){const fy=py;if(fy<=R)candidates.push(Math.hypot(R-(px-r),R-fy));}
-   if(py-r>=0){const fx=px;if(fx<=R)candidates.push(Math.hypot(R-fx,R-(py-r)));}
-   if(Math.abs(dx)<=r)candidates.push(Math.max(0,dy+Math.sqrt(Math.max(0,r*r-dx*dx))));
-   if(Math.abs(dy)<=r)candidates.push(Math.max(0,dx+Math.sqrt(Math.max(0,r*r-dy*dy))));
-  }
+  if(dx>=0&&dy>=0)candidates.push(dist+r);
+  if(Math.abs(dx)<=r)candidates.push(Math.max(0,dy+Math.sqrt(Math.max(0,r*r-dx*dx))));
+  if(Math.abs(dy)<=r)candidates.push(Math.max(0,dx+Math.sqrt(Math.max(0,r*r-dy*dy))));
   return candidates.every(value=>value<R-1e-6);
  });
 }
@@ -702,7 +693,7 @@ export function panelHoleAnnotations(design:ReferenceDesign){
   const x=left;
   left+=elevationWidth(unit,size);
   if(unit.type!=='panel')return [];
-  return (unit.panelHoles??[]).map(hole=>{const shape=unit.panelShape;const profile=shape?.type==='bend'?panelProfile(unit,size):null;const minX=profile?Math.min(...profile.points.map(p=>p[0])):0;return {...hole,index,cx:x+(shape?.type==='bend'?shape.radius*Math.sin(hole.x/shape.radius)-minX:hole.x),cy:height-size.elevation-hole.y};});
+  return (unit.panelHoles??[]).map(hole=>{const shape=unit.panelShape;const profile=shape?.type==='bend'?panelProfile(unit,size):null;const minX=profile?Math.min(...profile.points.map(p=>p[0])):0;return {...hole,index,cx:x+(shape?.type==='bend'?shape.radius*Math.sin(hole.x/shape.radius)-minX:hole.x),cy:height-size.elevation-hole.y,rx:hole.diameter/2*(shape?.type==='bend'?Math.max(.001,Math.abs(Math.cos(hole.x/shape.radius))):1)};});
  });
 }
 export function shelfMeasurements(design:ReferenceDesign){

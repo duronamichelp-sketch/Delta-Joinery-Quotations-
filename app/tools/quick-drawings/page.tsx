@@ -170,7 +170,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
     fill={face.fill} stroke={highlighted?'#176747':'#28474f'} strokeWidth={highlighted?2:1.35} strokeDasharray={face.dashed?'4 3':undefined}
     vectorEffect="non-scaling-stroke" onClick={!drawing&&'unitIndex' in face&&typeof face.unitIndex==='number'?()=>onSelectUnit(face.unitIndex as number):undefined}/>;
   })}
-  {view==='front'&&panelHoleAnnotations(design).map(hole=><circle key={hole.index+':'+hole.id} cx={hole.cx} cy={hole.cy} r={hole.diameter/2} fill="#f8faf8" stroke="#28474f" vectorEffect="non-scaling-stroke" pointerEvents="none"/>)}
+  {view==='front'&&panelHoleAnnotations(design).map(hole=><ellipse key={hole.index+':'+hole.id} cx={hole.cx} cy={hole.cy} rx={hole.rx} ry={hole.diameter/2} fill="#f8faf8" stroke="#28474f" vectorEffect="non-scaling-stroke" pointerEvents="none"/>)}
   {view==='top'&&plan?.fillers.map((filler,index)=><polygon key={index}
    points={filler.corners.map(([x,z])=>[x-plan.minX,z-plan.minZ].join(',')).join(' ')}
    fill="#c7dde1" stroke="#28474f" vectorEffect="non-scaling-stroke" pointerEvents="none"/>)}

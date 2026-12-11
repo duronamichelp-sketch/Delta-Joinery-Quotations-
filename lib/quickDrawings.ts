@@ -17,7 +17,7 @@ export type DrawingPoint = { x:number; y:number };
 export type CornerAnchor={unit:number;part:string;vertex:number};
 export type DrawingMeasure={id:string;from:CornerAnchor;to:CornerAnchor};
 export type PanelCorner='top-left'|'top-right'|'bottom-left'|'bottom-right';
-export type PanelShape={type:'bend';radius:number;reverse?:boolean}|{type:'round';radius:number;corner:PanelCorner};
+export type PanelShape={type:'bend';radius:number;reverse?:boolean}|{type:'round';radius:number;corner:PanelCorner;corners?:PanelCorner[]};
 export type PanelHole={id:string;x:number;y:number;diameter:number};
 export type RoomWall={id:string;x:number;z:number;length:number;height:number;thickness:number;angle:number;elevation?:number};
 export type RoomLayout={walls:RoomWall[];floor?:{width:number;depth:number;x:number;z:number;elevation?:number};visible:boolean};
@@ -78,8 +78,10 @@ export function unitDimensions(design: ReferenceDesign) {
   if(design.type==='panel'||design.type==='worktop'){
    const h=design.type==='worktop'?thickness:height,d=design.type==='panel'?thickness:depth;
    const elevation=Number(design.elevation??0);
-   if(!Number.isFinite(elevation)||elevation<0||design.type==='panel'&&design.panelShape&&!validPanelShape(design.panelShape,width,h,thickness))return null;
-   if(design.type==='panel'&&design.panelHoles?.length&&(design.panelShape||!panelHolesFit(design.panelHoles,width,h)))return null;
+   if(!Number.isFinite(elevation)||elevation<0)return null;
+   const faceHeight=design.type==='worktop'?d:h;
+   if(design.panelShape&&(!validPanelShape(design.panelShape,width,faceHeight,thickness)||design.type==='worktop'&&design.panelShape.type==='bend'))return null;
+   if(design.type==='panel'&&design.panelHoles?.length&&!panelHolesFit(design.panelHoles,width,h,design.panelShape))return null;
    return {width,height:h,depth:d,thickness,backThickness:0,shelfDepth:d,shelves:0,doors:0,legHeight:0,totalHeight:h+elevation,doorHandles:design.doorHandles,shelfLevels:[] as number[],solid:true,elevation,leftHeight:h,rightHeight:h};
   }
   if (!design.custom && (!design.shelves.trim() || !Number.isInteger(shelves) || shelves < 0 || shelves > 20 || ![0, 1, 2].includes(doors))) return null;
@@ -114,23 +116,46 @@ export function unitDimensions(design: ReferenceDesign) {
 
 export type UnitDimensions=NonNullable<ReturnType<typeof unitDimensions>>;
 
-function panelHolesFit(holes:PanelHole[],width:number,height:number){
+function panelHolesFit(holes:PanelHole[],width:number,height:number,shape?:PanelShape){
  return holes.every(({x,y,diameter},index)=>{
   const radius=diameter/2;
   return Number.isFinite(radius)&&radius>0&&x>radius&&y>radius&&x+radius<width&&y+radius<height&&
-   holes.slice(0,index).every(other=>Math.hypot(x-other.x,y-other.y)>radius+other.diameter/2);
+   holes.slice(0,index).every(other=>Math.hypot(x-other.x,y-other.y)>radius+other.diameter/2)&&
+   (shape?.type!=='round'||roundHoleFits(x,y,radius,width,height,shape));
  });
 }
 
+// A circle must remain within the retained quadrant of every rounded corner.
+function roundHoleFits(x:number,y:number,r:number,w:number,h:number,shape:Extract<PanelShape,{type:'round'}>){
+ const corners=shape.corners?.length?shape.corners:[shape.corner];
+ return corners.every(corner=>{
+  const R=shape.radius,px=corner.endsWith('left')?x:w-x,py=corner.startsWith('bottom')?y:h-y;
+  // Maximum distance from the arc centre among points of the hole in the removed-corner quadrant.
+  const dx=R-px,dy=R-py;
+  const length=Math.hypot(dx,dy);
+  if(length===0)return true;
+  if(dx>=0&&dy>=0)return length+r<R-1e-6;
+  if(px-r>=R||py-r>=R)return true;
+  // If the farthest point falls outside the corner quadrant, the straight edges already bound the hole.
+  const candidates:number[]=[];
+  if(px-r<R&&py-r<R){
+   if(px-r>=0){const fy=py;if(fy<=R)candidates.push(Math.hypot(R-(px-r),R-fy));}
+   if(py-r>=0){const fx=px;if(fx<=R)candidates.push(Math.hypot(R-fx,R-(py-r)));}
+   if(Math.abs(dx)<=r)candidates.push(Math.max(0,dy+Math.sqrt(Math.max(0,r*r-dx*dx))));
+   if(Math.abs(dy)<=r)candidates.push(Math.max(0,dx+Math.sqrt(Math.max(0,r*r-dy*dy))));
+  }
+  return candidates.every(value=>value<R-1e-6);
+ });
+}
 function validPanelShape(shape:PanelShape,width:number,height:number,thickness:number){
  const r=shape.radius;
  return Number.isFinite(r)&&r>0&&(shape.type==='bend'
   ?r>thickness/2&&width/r<=Math.PI
-  :r<=Math.min(width,height)/2&&['bottom-left','bottom-right','top-right','top-left'].includes(shape.corner));
+  :r<=Math.min(width,height)/2&&(shape.corners?.length?shape.corners:[shape.corner]).every(corner=>['bottom-left','bottom-right','top-right','top-left'].includes(corner)));
 }
 
 export function panelProfile(unit:ReferenceDesign,size:UnitDimensions){
- const {width:w,height:h,thickness:t}=size,shape=unit.type==='panel'?unit.panelShape:undefined;
+ const {width:w,thickness:t}=size,h=unit.type==='worktop'?size.depth:size.height,shape=size.solid?unit.panelShape:undefined;
  if(!shape||!validPanelShape(shape,w,h,t))return null;
  const r=shape.radius;
  if(shape.type==='bend'){
@@ -143,16 +168,19 @@ export function panelProfile(unit:ReferenceDesign,size:UnitDimensions){
   return {plane:'floor' as const,points:[...a,...b.reverse()],corners:[0,a.length-1,a.length,2*a.length-1],thickness:h};
  }
  const corners=[[0,0],[w,0],[w,h],[0,h]] as Point[];
- const selected=['bottom-left','bottom-right','top-right','top-left'].indexOf(shape.corner);
+ const selected=(shape.corners?.length?shape.corners:[shape.corner]).map(corner=>['bottom-left','bottom-right','top-right','top-left'].indexOf(corner));
+ const anchors:number[]=[];
+ let position=0;
  const centres=[[r,r],[w-r,r],[w-r,h-r],[r,h-r]];
  const points=corners.flatMap((p,i)=>{
-  if(i!==selected)return [p];
+  if(!selected.includes(i)){anchors.push(position++);return [p];}
+  anchors.push(position,position+16);position+=17;
   return Array.from({length:17},(_,j):Point=>{
    const a=(i+2)*Math.PI/2+j*Math.PI/32;
    return [centres[i][0]+r*Math.cos(a),centres[i][1]+r*Math.sin(a)];
   });
  });
- return {plane:'front' as const,points,corners:points.flatMap((_,i)=>i<=selected||i>=selected+16?[i]:[]),thickness:t};
+ return {plane:unit.type==='worktop'?'floor' as const:'front' as const,points,corners:anchors,thickness:t};
 }
 
 export function elevationWidth(unit:ReferenceDesign,size:UnitDimensions){
@@ -185,7 +213,7 @@ export function flippedPanelShape(shape:PanelShape):PanelShape {
  const corners:Record<PanelCorner,PanelCorner>={
   'top-left':'top-right','top-right':'top-left','bottom-left':'bottom-right','bottom-right':'bottom-left',
  };
- return {...shape,corner:corners[shape.corner]};
+ return {...shape,corner:corners[shape.corner],corners:shape.corners?.map(corner=>corners[corner])};
 }
 
 export function drawerFronts(unit:ReferenceDesign,size:UnitDimensions):LayoutPiece[]{
@@ -227,10 +255,9 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
   if(quantity)parts.push({name,quantity,length,width,thickness:boardThickness,note});
  };
  if(size.solid){
-  const shape=unit.type==='panel'?unit.panelShape:undefined;
-  const note=shape?.type==='round'?'Round '+shape.corner+' R'+shape.radius+' mm'
-   :shape?.type==='bend'?'Developed width; centreline R'+shape.radius+' mm'
-   :unit.type==='panel'&&unit.panelHoles?.length?unit.panelHoles.length+' through hole(s); see drilling schedule':'Solid component';
+  const shape=unit.panelShape;
+  const note=(shape?.type==='round'?'Round '+(shape.corners?.length?shape.corners:[shape.corner]).join(', ')+' R'+shape.radius+' mm'
+   :shape?.type==='bend'?'Developed width; centreline R'+shape.radius+' mm':'Solid component')+(unit.type==='panel'&&unit.panelHoles?.length?'; '+unit.panelHoles.length+' through hole(s); see drilling schedule':'');
   add(unit.type==='worktop'?'Worktop':shape?.type==='bend'?'Bent panel blank':shape?.type==='round'?'Rounded panel blank':'Single panel',1,width,unit.type==='worktop'?depth:height,note);
   return parts;
  }
@@ -582,7 +609,7 @@ function cornerIsometric(plan:NonNullable<ReturnType<typeof floorPlan>>,showDoor
    const profileFace=(points:WorldPoint[],fill:string)=>surfaces.push({points,fill,unitIndex:item.index});
    const point=(p:Point,depth:number)=>floor?world(p[0],h-depth,p[1]):world(p[0],h-p[1],depth);
    const p=profile.points;
-   if(floor)profileFace(p.map(vertex=>point(vertex,h)),'#eef4f3');
+   if(floor)profileFace(p.map(vertex=>point(vertex,profile.thickness)),'#eef4f3');
    else profileFace(p.map(vertex=>point(vertex,cameraX*item.v[0]-item.v[1]<0?0:d)),'#bed6cb');
    const lookX=cameraX*u[0]-u[1],lookZ=cameraX*item.v[0]-item.v[1];
    const winding=p.reduce((sum,c,i)=>{const n=p[(i+1)%p.length];return sum+c[0]*n[1]-c[1]*n[0];},0)>0?1:-1;
@@ -675,7 +702,7 @@ export function panelHoleAnnotations(design:ReferenceDesign){
   const x=left;
   left+=elevationWidth(unit,size);
   if(unit.type!=='panel')return [];
-  return (unit.panelHoles??[]).map(hole=>({...hole,index,cx:x+hole.x,cy:height-size.elevation-hole.y}));
+  return (unit.panelHoles??[]).map(hole=>{const shape=unit.panelShape;const profile=shape?.type==='bend'?panelProfile(unit,size):null;const minX=profile?Math.min(...profile.points.map(p=>p[0])):0;return {...hole,index,cx:x+(shape?.type==='bend'?shape.radius*Math.sin(hole.x/shape.radius)-minX:hole.x),cy:height-size.elevation-hole.y};});
  });
 }
 export function shelfMeasurements(design:ReferenceDesign){

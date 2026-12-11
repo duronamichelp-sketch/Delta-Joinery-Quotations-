@@ -574,9 +574,7 @@ export default function QuickDrawings(){
      }}/>
      <h1 className="dj-quick-sr-only">Quick Draw</h1>
     </div>
-    <div className="dj-quick-dock" role="group" aria-label="Drawing view">
-     {Object.entries(views).map(([key,title])=><QuickDrawTool key={key} icon={key==='isometric'?'cube':key as 'front'|'side'|'top'} label={title} disabled={emptyLayout&&key!=='isometric'} aria-pressed={key===view} onClick={()=>setView(key as View)}/>)}
-    </div>
+    <label className="dj-quick-select"><span>View</span><select aria-label="Drawing view" value={view} onChange={event=>setView(event.target.value as View)}>{Object.entries(views).map(([key,title])=><option key={key} value={key} disabled={emptyLayout&&key!=='isometric'}>{title}</option>)}</select></label>
     <div className="dj-quick-dock dj-quick-build-dock" role="group" aria-label="Build tools">
     {buildTools.filter(([tool])=>!['hinges','drawers','legs','shelves'].includes(tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={tool==='doors'?'Doors / hinges':label} disabled={busy} aria-expanded={workspacePanel==='build'&&buildTool===tool} aria-controls="quick-draw-build" onClick={()=>{
      if(workspacePanel==='build'&&buildTool===tool){setWorkspacePanel(null);return;}

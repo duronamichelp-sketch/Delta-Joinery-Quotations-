@@ -58,7 +58,7 @@ type Props={
 type Runtime=ReturnType<typeof createWorkspace>;
 
 function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGElement,events:React.MutableRefObject<Props>,measurement:{
- enabled:()=>boolean; resize:()=>boolean; openRadius:(index:number,corner:PanelCorner)=>void; menu:(value:PieceMenu|null)=>void; update:(value:CornerDistance|null,started:boolean)=>void;
+ enabled:()=>boolean; resize:()=>boolean; moveMode:()=>boolean; openRadius:(index:number,corner:PanelCorner)=>void; menu:(value:PieceMenu|null)=>void; update:(value:CornerDistance|null,started:boolean)=>void;
 }){
  const scene=new THREE.Scene();
  scene.background=new THREE.Color('#000000');
@@ -556,7 +556,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   return cornerNames[corner];
  }
  function start(event:globalThis.PointerEvent){
-   if(event.pointerType==='touch')return;
+   if(event.pointerType==='touch'&&!measurement.moveMode()&&!measurement.resize())return;
   if(!event.isTrusted||event.button!==0||drag||staged||resizeDrag||!aim(event.clientX,event.clientY))return;
   if(measurement.enabled()){
    const point=measure.snap(cursor,host.clientWidth,host.clientHeight,event.pointerType==='touch'?24:15);
@@ -631,7 +631,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const x=Math.round(point.x-current.start.x),y=Math.round(point.z-current.start.z);
    if(current.vertical)events.current.onElevate(current.index,Math.max(0,Math.round(current.origin.y+point.y-current.start.y)),true);
    else if(x||y)events.current.onMove(current.index,{x,y});
-  }else if(event.type==='pointerup'&&inside&&event.pointerType==='touch'){
+  }else if(event.type==='pointerup'&&inside&&event.pointerType==='touch'&&!measurement.moveMode()){
    const hit=ray.intersectObjects(targets,false)[0];
    const corner=hit&&radiusCorner(hit,current.index,true);
    if(corner)measurement.openRadius(current.index,corner);
@@ -706,13 +706,15 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const p=localTouch(e);
   if(e.type==='pointerdown'){
    fingers.set(e.pointerId,p);canvas.setPointerCapture(e.pointerId);
-   if(fingers.size>1){multiTouch=true;clearHold();return;}
+   if(fingers.size>1){multiTouch=true;clearHold();if(drag){drag.group.position.copy(drag.origin);drag=undefined;canvas.style.cursor='';refresh();}if(resizeDrag){resizeDrag=undefined;refresh();}return;}
    touchStart=p.clone();touchMoved=false;multiTouch=false;held=false;touchHit=undefined;
+   if(!measurement.enabled()&&measurement.resize()&&events.current.editable&&aim(e.clientX,e.clientY)&&startResize(e))return;
    if(aim(e.clientX,e.clientY)&&events.current.editable&&!measurement.enabled()){
     const hit=ray.intersectObjects(targets,false)[0];
     if(hit){
      const index=Number(hit.object.userData.index);
      touchHit={index,corner:radiusCorner(hit,index,false)??'top-right',x:p.x,y:p.y,touch:true};
+     if(measurement.moveMode()&&!events.current.plan.items[index]?.unit.locked){start(e);if(drag)return;}
      holdTimer=setTimeout(()=>{
       if(!touchHit||touchMoved||multiTouch||fingers.size!==1)return;
       held=true;events.current.onSelect(touchHit.index);measurement.menu(touchHit);
@@ -724,6 +726,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const old=fingers.get(e.pointerId);
   if(!old)return;
   if(e.type==='pointermove'){
+   if((drag?.pointer===e.pointerId||resizeDrag?.pointer===e.pointerId)&&!multiTouch){if(touchStart&&p.distanceTo(touchStart)>4){touchMoved=true;clearHold();move(e);}fingers.set(e.pointerId,p);return;}
    if(touchStart&&p.distanceTo(touchStart)>10){if(!touchMoved){touchMoved=true;clearHold();fingers.set(e.pointerId,p);return;}clearHold();}
    if(fingers.size===2){
     const other=Array.from(fingers.entries()).find(([id])=>id!==e.pointerId)?.[1];
@@ -751,6 +754,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    fingers.set(e.pointerId,p);return;
   }
   clearHold();fingers.delete(e.pointerId);
+  if(drag?.pointer===e.pointerId||resizeDrag?.pointer===e.pointerId){finish(e);if(!fingers.size){touchStart=undefined;touchHit=undefined;multiTouch=false;}return;}
   if(e.type==='pointerup'&&!multiTouch&&!touchMoved&&!held){
    if(measurement.enabled()&&aim(e.clientX,e.clientY)){
     const point=measure.snap(cursor,host.clientWidth,host.clientHeight,24);
@@ -821,6 +825,9 @@ export default function Workspace3D(props:Props){
  const overlay=useRef<HTMLDivElement>(null);
  const compass=useRef<SVGSVGElement>(null);
  const resizing=useRef(false);
+ const moving=useRef(false);
+ const [moveEnabled,setMoveEnabled]=useState(false);
+ function setMoveMode(enabled:boolean){moving.current=enabled;setMoveEnabled(enabled);if(enabled){resizing.current=false;setResizeEnabled(false);if(measurementEnabled.current)toggleMeasure();}runtime.current?.render();}
  const [resizeEnabled,setResizeEnabled]=useState(false);
  const [mobileTools,setMobileTools]=useState(false);
  const [toolMenu,setToolMenu]=useState<'rotate'|'shape'|null>(null);
@@ -876,7 +883,7 @@ export default function Workspace3D(props:Props){
  function toggleMeasure(){
   const enabled=!measurementEnabled.current;
   measurementEnabled.current=enabled;
-  if(enabled){resizing.current=false;setResizeEnabled(false);}
+  if(enabled){resizing.current=false;setResizeEnabled(false);moving.current=false;setMoveEnabled(false);}
   setMeasuring(enabled);
   runtime.current?.setMeasureCursor(enabled);
   runtime.current?.clearMeasure();
@@ -889,7 +896,7 @@ export default function Workspace3D(props:Props){
  useEffect(()=>{
   if(!host.current||!overlay.current||!compass.current)return;
   let workspace:Runtime;
-  try{workspace=createWorkspace(host.current,overlay.current,compass.current,events,{enabled:()=>measurementEnabled.current,resize:()=>resizing.current,openRadius,menu:setMenu,update:(value,started)=>setMeasurement(current=>!value&&!started&&!current.started?current:{value,started})});}
+  try{workspace=createWorkspace(host.current,overlay.current,compass.current,events,{enabled:()=>measurementEnabled.current,resize:()=>resizing.current,moveMode:()=>moving.current,openRadius,menu:setMenu,update:(value,started)=>setMeasurement(current=>!value&&!started&&!current.started?current:{value,started})});}
   catch{setUnavailable(true);return;}
   runtime.current=workspace;
   if(captureRef)captureRef.current=workspace.capture;
@@ -903,7 +910,7 @@ export default function Workspace3D(props:Props){
  function toggleResize(){
   resizing.current=!resizing.current;
   setResizeEnabled(resizing.current);
-  if(resizing.current&&measuring)toggleMeasure();
+  if(resizing.current){moving.current=false;setMoveEnabled(false);if(measuring)toggleMeasure();}
   runtime.current?.render();
  }
  function endDraft(event:PointerEvent<HTMLButtonElement>){
@@ -934,6 +941,7 @@ export default function Workspace3D(props:Props){
   {unavailable?<><p>Interactive 3D isn’t available on this device. Use Top view to move units.</p>{(plan.items.length>0?props.fallback:null)}</>:<div className="dj-reference-3d-frame">
    {props.toolbarHost&&createPortal(<div className="dj-reference-actions dj-reference-3d-tools" role="group" aria-label="3D tools">
     <QuickDrawTool icon="fit" label="Fit view" onClick={()=>runtime.current?.fit()}/>
+    {mobileTools&&<QuickDrawTool icon="position" label={moveEnabled?'Moving':'Move'} aria-label="Move objects" aria-pressed={moveEnabled} disabled={!props.editable||!plan.items.length} onClick={()=>setMoveMode(!moving.current)}/>}
     <QuickDrawTool icon="measure" label="Measure" aria-label="Measure corners" disabled={!plan.items.length} aria-pressed={measuring} onClick={toggleMeasure}/>
     <QuickDrawTool icon="axes" label="Unit axis" aria-label={props.showUnitAxes?'Remove unit axis':'Restore unit axis'} aria-pressed={props.showUnitAxes} disabled={!props.editable||!plan.items.length} onClick={props.onToggleUnitAxes}/>
     {mobileTools?<button type="button" className="dj-quick-icon" disabled={!props.editable||activeUnit>=plan.items.length||locked} aria-expanded={toolMenu==='rotate'} onClick={()=>setToolMenu(v=>v==='rotate'?null:'rotate')}>Rotate ▾</button>:<label className="dj-quick-select"><span>Rotate</span><select aria-label="Rotate selected object" value="" disabled={!props.editable||activeUnit>=plan.items.length||locked} onChange={event=>{if(event.target.value)onRotate(activeUnit,Number(event.target.value));}}><option value="">Choose ▾</option><option value="-1">Left 90°</option><option value="1">Right 90°</option></select></label>}
@@ -945,7 +953,7 @@ export default function Workspace3D(props:Props){
      ?<><strong>{shelfMm(measurement.value.distance)} mm</strong><span> X {shelfMm(measurement.value.x)} · Y {shelfMm(measurement.value.y)} · Z {shelfMm(measurement.value.z)} mm</span></>
      :measurement.started?'Pick the second corner.':'Pick two corners. Click a dimension label to delete it.'}</p>
     {measurement.started&&<button type="button" onClick={()=>runtime.current?.clearMeasure()}>Clear measurement</button>}
-   </div>:resizeEnabled&&<p className="dj-reference-3d-hint dj-quick-resize-hint">Drag a blue corner to resize the object.</p>}
+   </div>:moveEnabled?<p className="dj-reference-3d-hint dj-quick-resize-hint">Drag any unlocked object to reposition it. Tap Move again to return to camera controls.</p>:resizeEnabled&&<p className="dj-reference-3d-hint dj-quick-resize-hint">Drag a blue corner to resize the object.</p>}
    <div className="dj-reference-3d-surface">
     <div ref={host} className="dj-reference-3d-host"/>
     <div ref={overlay} className="dj-reference-dimension-overlay"/>
@@ -977,6 +985,7 @@ export default function Workspace3D(props:Props){
       }}>
       {item(unit.locked?'Unlock position':'Lock position',()=>props.onToggleLock(menu.index))}
        {item('Delete object',()=>props.onDeleteObject(menu.index))}
+       {menu.touch&&item('Move object',()=>setMoveMode(true),Boolean(unit.locked))}
        {item('Edit dimensions',()=>openDimensions(menu.index),Boolean(unit.locked))}
       {menu.touch&&unit.type!=='panel'&&unit.type!=='worktop'&&item('Edit legs',()=>props.onOpenLegs(menu.index),Boolean(unit.locked))}
       {item(resizeEnabled?'Hide resize handles':'Resize corners',toggleResize,Boolean(unit.locked))}

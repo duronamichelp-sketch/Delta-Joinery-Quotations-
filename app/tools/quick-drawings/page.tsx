@@ -280,6 +280,11 @@ export default function QuickDrawings(){
   const layout=floorPlan(design);
   return layout&&emptyLayout?{...layout,items:[],fillers:[],collisions:[],runs:[]}:layout;
  },[design,emptyLayout]);
+ const lastValid=useRef<{size:UnitDimensions;plan:NonNullable<ReturnType<typeof floorPlan>>;design:ReferenceDesign}|null>(null);
+ if(size&&plan)lastValid.current={size,plan,design};
+ const [mobileDrawing,setMobileDrawing]=useState(false);
+ useEffect(()=>{setMobileDrawing(window.matchMedia('(pointer: coarse)').matches);},[]);
+ const displayGeometry=size&&plan?{size,plan,design}:mobileDrawing?lastValid.current:null;
  const validWall=Boolean(size&&plan);
  const collision=Boolean(plan?.collisions.length);
  const doorCount=active.custom?0:Number(active.doors);
@@ -740,7 +745,7 @@ export default function QuickDrawings(){
       </label>)}
      </div>}
      </section>
-     <section className="dj-quick-fields" hidden={buildTool!=='legs'}>{(active.type==='panel'||active.type==='worktop')?<p>Select a cabinet to add legs.</p>:<div className="dj-reference-dimensions"><button type="button" onClick={()=>editActive(unit=>({...unit,legHeight:Number(unit.legHeight)>0?'0':'100'}))}>{Number(active.legHeight)>0?'Remove legs':'Add legs'}</button>{Number(active.legHeight)>0&&<label>Leg height (mm)<input type="number" min="1" max="1000" value={active.legHeight} onChange={event=>editActive(unit=>({...unit,legHeight:event.target.value}))}/></label>}<strong>Total height: {shelfMm(Math.max(Number(active.height),Number(active.sideHeights?.left||0),Number(active.sideHeights?.right||0))+(Number(active.legHeight)||0))} mm</strong></div>}
+     <section className="dj-quick-fields" hidden={buildTool!=='legs'}>{(active.type==='panel'||active.type==='worktop')?<p>Select a cabinet to add legs.</p>:<div className="dj-reference-dimensions"><button type="button" onClick={()=>editActive(unit=>({...unit,legHeight:Number(unit.legHeight)>0?'0':'100'}))}>{Number(active.legHeight)>0?'Remove legs':'Add legs'}</button>{Number(active.legHeight)>0&&<label>Leg height (mm)<input type="number" min="1" max="1000" key={'leg-height:'+activeUnit+':'+active.legHeight} defaultValue={active.legHeight} inputMode="decimal" step=".05" disabled={Boolean(active.locked)} onBlur={event=>{const value=Number(event.currentTarget.value);if(!event.currentTarget.value.trim()||!Number.isFinite(value)||value<1||value>1000){event.currentTarget.value=active.legHeight??'100';return;}editActive(unit=>({...unit,legHeight:String(value)}));}} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();event.currentTarget.blur();}}}/></label>}<strong>Total height: {shelfMm(Math.max(Number(active.height),Number(active.sideHeights?.left||0),Number(active.sideHeights?.right||0))+(Number(active.legHeight)||0))} mm</strong></div>}
 </section>
      <section className="dj-quick-fields" hidden={buildTool!=='shelves'}>
      {active.type!=='panel'&&active.type!=='worktop'&&!design.custom&&<label>Shelves<input type="number" min="0" max="20" step="1" value={active.shelves} onChange={event=>change('shelves',event.target.value)}/></label>}
@@ -791,13 +796,14 @@ export default function QuickDrawings(){
      </div>}
      {view==='front'&&(plan?.hasCorners||plan?.hasManualPositions)&&<p className="dj-quick-view-note">Unfolded front elevations, in unit order.</p>}
      {view==='top'&&plan&&<p className="dj-quick-view-note">Drag a unit to move it. Green edges show the unit fronts.</p>}
-     {size&&plan&&(()=>{
-      const preview=<Preview design={design} key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
+     {displayGeometry&&(()=>{
+      const {size,plan,design:visibleDesign}=displayGeometry;
+      const preview=<Preview design={visibleDesign} key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
       activeUnit={activeUnit} onSelectUnit={setActiveUnit} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
-      return view==='isometric'?<Workspace3D toolbarHost={toolbarHost} onToggleLock={toggleLock} onDeleteObject={removeObject} room={design.room} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} showFixings={showFixings} fixingFocus={fixingFocus} fixingsAllUnits={fixingsAllUnits} editable={!busy}
+      return view==='isometric'?<Workspace3D toolbarHost={toolbarHost} onToggleLock={toggleLock} onDeleteObject={removeObject} room={design.room} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} showFixings={showFixings} fixingFocus={fixingFocus} fixingsAllUnits={fixingsAllUnits} editable={!busy&&validWall}
        showUnitAxes={showUnitAxes} onToggleUnitAxes={()=>{setShowUnitAxes(value=>!value);setDirty(true);}}
        measurements={design.measurements??[]} onAddMeasurement={addMeasurement} onDeleteMeasurement={deleteMeasurement}
-       onResize={resizeUnit} onEditDimensions={editDimensions} onFlip={flipUnit} onElevate={elevateUnit} onPlaceOnTop={placeOnTop} onUpsideDown={flipUpsideDown} onRadius={changeRadius} onSelect={setActiveUnit} onMove={moveUnit}
+       onResize={resizeUnit} onEditDimensions={editDimensions} onFlip={flipUnit} onElevate={elevateUnit} onPlaceOnTop={placeOnTop} onUpsideDown={flipUpsideDown} onRadius={changeRadius} onSelect={setActiveUnit} onMove={moveUnit} onOpenLegs={index=>{setActiveUnit(index);setBuildTool('legs');setWorkspacePanel('build');}}
        onRotate={(index,delta)=>{const selected=plan.items[index];if(selected)moveUnit(index,{x:0,y:0},(selected.angle+delta+4)%4);}}
        onPlace={placeDraft} onPlaceBeside={placeDraftBeside} fallback={preview}/>:preview;
      })()}

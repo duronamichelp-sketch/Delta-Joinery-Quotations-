@@ -23,7 +23,7 @@ export function roomParts(room?:RoomLayout):RoomPart[]{
  if(!room?.visible)return [];
  const parts:RoomPart[]=[];
  if(room.floor)parts.push({id:'floor',kind:'floor',corners:floorCorners(room.floor),label:'Floor '+roundRoomMm(room.floor.width)+' × '+roundRoomMm(room.floor.depth)+' mm'});
- for(const [i,w] of room.walls.entries())parts.push({id:w.id,kind:'wall',corners:wallCorners(w),label:'W'+(i+1)+' · '+roundRoomMm(w.length)+' mm'});
+ room.walls.forEach((w,i)=>parts.push({id:w.id,kind:'wall',corners:wallCorners(w),label:'W'+(i+1)+' · '+roundRoomMm(w.length)+' mm'}));
  return parts;
 }
 export function scaledRoomPlan(room:RoomLayout|undefined,items:Footprint[]=[],fillers:Footprint[]=[]){

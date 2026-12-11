@@ -7,7 +7,12 @@ export type FixingSettings=Partial<Record<FixingZone,string>> & {edgeCount?:numb
 export type FixingPoint={zone:FixingZone;spec:FixingSpec;position:[number,number,number];direction:[number,number,number];thickness:number;edgeOffset?:number};
 const joints:FixingZone[]=['carcass','shelves'];
 const all:FixingZone[]=['carcass','back','legs','shelves'];
-const screws:FixingSpec[]=[16,20,25,30,35,40,45,50,60,70,80,100].map(length=>({id:'screw-'+length,label:length+' mm wood screw',family:'Wood screws',kind:'screw',diameter:4.5,length,zones:all}));
+const screwLengths=[16,20,25,30,35,40,45,50,60,70,80,100];
+const screws:FixingSpec[]=screwLengths.map(length=>({id:'screw-'+length,label:(length<=25?'4':'4.5')+' x '+length+' mm wood screw',family:'Wood screws',kind:'screw',diameter:length<=25?4:4.5,length,zones:all}));
+for(const diameter of [3.5,4,5,6])for(const length of screwLengths){
+ if(length<=25&&diameter===4||diameter===3.5&&length>50||diameter===6&&length<30||diameter===5&&length<20)continue;
+ screws.push({id:'screw-'+diameter+'x'+length,label:diameter+' x '+length+' mm wood screw',family:'Wood screws',kind:'screw',diameter,length,zones:all});
+}
 const connector=(id:string,label:string,family:string,kind:FixingKind,diameter:number,length:number,depth?:number,zones:FixingZone[]=joints):FixingSpec=>({id,label,family,kind,diameter,length,depth,zones});
 export const fixingCatalog:FixingSpec[]=[
  ...screws,

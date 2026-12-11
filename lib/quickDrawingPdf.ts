@@ -66,7 +66,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  doc.setLineDashPattern([],0);
  const holes=panelHoleAnnotations(design);
  doc.setFillColor('#ffffff');
- for(const hole of holes)doc.circle(ex+hole.cx*es,ey+hole.cy*es,hole.diameter*es/2,'FD');
+ for(const hole of holes)doc.ellipse(ex+hole.cx*es,ey+hole.cy*es,hole.rx*es,hole.diameter*es/2,'FD');
  let runX=0;
  units.forEach((unit,i)=>{
   const u=unitDimensions(unit)!;

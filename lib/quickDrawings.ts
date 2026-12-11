@@ -1,3 +1,5 @@
+import type {FixingSettings} from './quickDrawFixings';
+
 export const templates = {
   panel: { label: 'Single panel', width: 600, height: 720, depth: 18.5, shelves: 0, doors: 0 },
   worktop: { label: 'Worktop', width: 1200, height: 38, depth: 600, shelves: 0, doors: 0 },
@@ -43,6 +45,7 @@ export type ReferenceDesign = {
   material?: string;
   elevation?: string;
   locked?: boolean;
+  fixings?: FixingSettings;
   upsideDown?: boolean;
   shelves: string;
   doors: string;

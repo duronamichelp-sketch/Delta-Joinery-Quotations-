@@ -1,3 +1,4 @@
+import type {MotionSettings} from './quickDrawMotion';
 import type {FixingSettings} from './quickDrawFixings';
 
 export const templates = {
@@ -46,6 +47,7 @@ export type ReferenceDesign = {
   elevation?: string;
   locked?: boolean;
   fixings?: FixingSettings;
+  motion?: MotionSettings;
   upsideDown?: boolean;
   shelves: string;
   doors: string;

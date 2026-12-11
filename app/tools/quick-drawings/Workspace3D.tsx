@@ -4,16 +4,17 @@ import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from 'react
 import * as THREE from 'three';
 import {createPortal} from 'react-dom';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {drawerFronts,doorFronts,floorPlan,panelProfile,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
+import {floorPlan,panelProfile,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
 import {createCornerMeasure,type CornerDistance} from './cornerMeasure';
 import {QuickDrawTool} from './QuickDrawTool';
 import {fixingPoints,type FixingZone} from '../../../lib/quickDrawFixings';
+import {movingParts,doorMotion,drawerMotion} from '../../../lib/quickDrawMotion';
 
 type Plan=NonNullable<ReturnType<typeof floorPlan>>;
 export type WorkspaceImage={data:string;width:number;height:number};
 type ResizeAxis='width'|'height'|'depth';
-type PieceMenu={index:number;corner:PanelCorner;x:number;y:number;touch?:boolean};
+type PieceMenu={index:number;corner:PanelCorner;x:number;y:number;touch?:boolean;motionPart?:string};
 const cornerNames:PanelCorner[]=['bottom-left','bottom-right','top-left','top-right'];
 const axisDirections=[
  {label:'X',color:'#ff6666',direction:new THREE.Vector3(1,0,0)},
@@ -24,6 +25,8 @@ type Props={
  toolbarHost:HTMLDivElement|null;
  onToggleLock:(index:number)=>void;
  onOpenLegs:(index:number)=>void;
+ onToggleMovingPart:(index:number,id:string)=>void;
+ onOpenMovingFittings:(index:number,kind:'door'|'drawer')=>void;
  onDeleteObject:(index:number)=>void;
  room?:RoomLayout;
  plan:Plan;
@@ -282,14 +285,14 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const outline=selected?activeLines:lines;
   const xray=index>=0&&events.current.showFixings&&!size.solid&&(events.current.fixingsAllUnits||selected);
   group.rotation.y=-angle*Math.PI/2;
-  const panel=(x:number,y:number,z:number,width:number,height:number,depth:number,color:string,part:string)=>{
+  const panel=(x:number,y:number,z:number,width:number,height:number,depth:number,color:string,part:string,parent:THREE.Group=group,motionPart?:string)=>{
    if(Math.min(width,height,depth)<=0)return;
    const body=new THREE.Mesh(box,xray?xrayMaterial:material(color));
-   body.userData={measureUnit:index,measurePart:part};
+   body.userData={measureUnit:index,measurePart:part,motionPart};
    body.position.set(x+width/2,y+height/2,z+depth/2);
    body.scale.set(width,height,depth);
    body.add(new THREE.LineSegments(edges,outline));
-   group.add(body);
+   parent.add(body);
   };
   if(size.solid){
    const holes=unit.panelHoles??[];
@@ -340,20 +343,62 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   panel(t,t,d-bt,w-2*t,h-2*t,bt,'#ffffff','back');
   size.shelfLevels.forEach((shelf,i)=>panel(t,h-shelf-t,5,w-2*t,t,sd,'#ffffff','shelf-'+i));
   if(unit.custom)for(const piece of unit.pieces??[]){
-   if(!pieceFits(piece,size)||piece.type==='door'&&!events.current.showDoors)continue;
-   const front=piece.type==='door'||piece.type==='drawer';
-   panel(piece.x,h-piece.y-piece.height,front?-t:piece.type==='shelf'?5:0,piece.width,piece.height,front?t:piece.type==='shelf'?sd:d-bt,'#ffffff',piece.id);
-  }
-  if(events.current.showDoors||unit.drawerMode==='internal')for(const p of drawerFronts(unit,size)){
-   const frontZ=unit.drawerMode==='internal'?t:-t;
-   panel(p.x,h-p.y-p.height,frontZ,p.width,p.height,t,'#ffffff',p.id);
-   panel(p.x+p.width*.35,h-p.y-p.height*.5-5,frontZ-12,p.width*.3,10,12,'#353535','handle-'+p.id);
-  }
-  if(events.current.showDoors)doorFronts(size).forEach(({left,width,height,handleLeft,handleRight},i)=>{
-   panel(left,2.5,-t,width,height,t,'#ffffff','door-'+i);
-   panel(handleLeft,h*.43,-t-12,handleRight-handleLeft,h*.14,12,'#353535','door-handle-'+i);
-  });
-  if(selected){
+    if(!pieceFits(piece,size)||piece.type==='door'||piece.type==='drawer')continue;
+    panel(piece.x,h-piece.y-piece.height,piece.type==='shelf'?5:0,piece.width,piece.height,piece.type==='shelf'?sd:d-bt,'#ffffff',piece.id);
+   }
+   const hardwareVisible=xray&&events.current.fixingFocus==='all';
+   const hardwareMaterial=hardwareVisible?fixingMaterial:material('#969ca1');
+   const hardwareBox=(parent:THREE.Group,x:number,y:number,z:number,width:number,height:number,depth:number)=>{
+    if(Math.min(width,height,depth)<=0)return;
+    const mesh=new THREE.Mesh(box,hardwareMaterial);mesh.position.set(x+width/2,y+height/2,z+depth/2);mesh.scale.set(width,height,depth);
+    if(hardwareVisible)mesh.renderOrder=101;
+    parent.add(mesh);
+   };
+   for(const p of movingParts(unit,size)){
+    if(!events.current.showDoors&&p.kind==='door')continue;
+    if(!events.current.showDoors&&p.kind==='drawer'&&unit.drawerMode!=='internal')continue;
+    if(p.kind==='door'){
+     const m=doorMotion(unit,p),right=p.hingeSide==='right',pivotX=right?p.x+p.width:p.x;
+     const leaf=new THREE.Group();leaf.name=p.id;leaf.position.set(pivotX,p.y,p.frontZ+t);leaf.rotation.y=(right?-1:1)*m.angle*Math.PI/180;
+     const localX=p.x-pivotX,handleX=localX+(p.handleX??p.width*.87);
+     panel(localX,0,-t,p.width,p.height,t,'#ffffff',p.id,leaf,p.id);
+     const handleHalf=Math.min(9,p.width*.08);
+     panel(handleX-handleHalf,p.height*.43,-t-12,handleHalf*2,p.height*.14,12,'#353535','door-handle-'+p.id.replace(/^door-/,''),leaf,p.id);
+     for(const y of m.positions){
+      const offset=Math.min(22,p.width*.2),cupX=right?-offset:offset;
+      const cup=new THREE.Mesh(fixingCylinder,hardwareMaterial);
+      cup.position.set(cupX,y,2);cup.scale.set(Math.min(17.5,p.width*.18),4,Math.min(17.5,p.width*.18));cup.rotation.x=Math.PI/2;
+      if(hardwareVisible)cup.renderOrder=101;
+      leaf.add(cup);
+      hardwareBox(leaf,Math.min(cupX,right?-3:3),y-6,2,Math.max(3,Math.abs(cupX)-3),12,8);
+      const side=right?Math.min(w-t-2,pivotX-10):Math.max(t-2,pivotX+3);
+      hardwareBox(group,side,p.y+y-12,8,4,24,40);
+     }
+     group.add(leaf);
+    }else{
+     const m=drawerMotion(unit,p);
+     const drawer=new THREE.Group();drawer.name=p.id;drawer.position.set(p.x,p.y,p.frontZ-m.travel);
+     panel(0,0,0,p.width,p.height,t,'#ffffff',p.id,drawer,p.id);
+     panel(p.width*.35,p.height*.5-5,-12,p.width*.3,10,12,'#353535','handle-'+p.id,drawer,p.id);
+     const boxW=Math.max(0,Math.min(p.width,w-2*t-24)),boxH=Math.max(0,Math.min(p.height-8,p.height*.8)),boxD=p.boxDepth??0;
+     const left=(p.width-boxW)/2,sideT=Math.min(12,boxW/4,boxH/2,boxD/4),z=t;
+     if(boxW>0&&boxH>0&&boxD>0&&(m.extension>0||xray)){
+      panel(left,4,z,boxW,sideT,boxD,'#dcdcdc',p.id+'-bottom',drawer,p.id);
+      panel(left,4+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-left',drawer,p.id);
+      panel(left+boxW-sideT,4+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-right',drawer,p.id);
+      panel(left+sideT,4+sideT,z+boxD-sideT,boxW-2*sideT,boxH-sideT,sideT,'#ffffff',p.id+'-back',drawer,p.id);
+     }
+     if(m.runner!=='none'&&boxD>0&&boxW>0&&boxH>0){
+      const railY=4+Math.min(20,boxH/2),railH=Math.min(12,boxH/2);
+      for(const x of [p.x+left-5,p.x+left+boxW]){
+       hardwareBox(group,x,p.y+railY,p.frontZ+t,4,railH,boxD);
+       hardwareBox(drawer,x-p.x,railY+2,t,3,railH*.7,boxD);
+      }
+     }
+     group.add(drawer);
+    }
+   }
+   if(selected){
    const outlineBox=new THREE.LineSegments(edges,activeLines);
    const overallHeight=Math.max(h,size.leftHeight,size.rightHeight);
    outlineBox.scale.set(w+4,overallHeight+4,d+4);
@@ -474,6 +519,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   }
   const height=Math.max(200,...plan.items.map(item=>item.size.totalHeight));
   bounds=new THREE.Box3(new THREE.Vector3(plan.minX,0,plan.minZ),new THREE.Vector3(plan.maxX,height,plan.maxZ));
+  build.updateMatrixWorld(true);
+  for(const group of groups)group.traverse(object=>{if(object instanceof THREE.Mesh&&object.userData.motionPart)bounds.union(new THREE.Box3().setFromObject(object));});
   if(room?.visible){
    const roomGroup=new THREE.Group();
    for(const wall of room.walls){
@@ -650,7 +697,12 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   if(updateAfterDrag)refresh();
   else render();
  }
- let contextStart:{x:number;y:number}|undefined;
+ function contextHit(){
+   const surfaces:THREE.Mesh[]=[];
+   build.traverse(object=>{if(object instanceof THREE.Mesh&&typeof object.userData.measureUnit==='number'&&object.userData.measureUnit>=0&&object.userData.measurePart!==undefined)surfaces.push(object);});
+   return ray.intersectObjects(surfaces,false)[0]??ray.intersectObjects(targets,false)[0];
+  }
+  let contextStart:{x:number;y:number}|undefined;
  let contextDragged=false;
  canvas.addEventListener('pointerdown',event=>{
   if(event.button!==2)return;
@@ -665,12 +717,12 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  canvas.addEventListener('contextmenu',event=>{
   event.preventDefault();
   if(touchDevice||contextDragged||!events.current.editable||drag||staged||resizeDrag||!aim(event.clientX,event.clientY))return;
-  const hit=ray.intersectObjects(targets,false)[0];
+  const hit=contextHit();
   if(!hit){measurement.menu(null);return;}
-  const index=Number(hit.object.userData.index);
+  const index=Number(hit.object.userData.index??hit.object.userData.measureUnit);
   events.current.onSelect(index);
   measurement.menu({
-   index,corner:radiusCorner(hit,index,false)??'top-right',
+   index,corner:radiusCorner(hit,index,false)??'top-right',motionPart:hit.object.userData.motionPart,
    x:(cursor.x+1)*host.clientWidth/2,y:(1-cursor.y)*host.clientHeight/2,
   });
  },true);
@@ -721,10 +773,10 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    touchStart=p.clone();touchMoved=false;multiTouch=false;held=false;touchHit=undefined;
    if(!measurement.enabled()&&measurement.resize()&&events.current.editable&&aim(e.clientX,e.clientY)&&startResize(e))return;
    if(aim(e.clientX,e.clientY)&&events.current.editable&&!measurement.enabled()){
-    const hit=ray.intersectObjects(targets,false)[0];
+    const hit=contextHit();
     if(hit){
-     const index=Number(hit.object.userData.index);
-     touchHit={index,corner:radiusCorner(hit,index,false)??'top-right',x:p.x,y:p.y,touch:true};
+     const index=Number(hit.object.userData.index??hit.object.userData.measureUnit);
+     touchHit={index,corner:radiusCorner(hit,index,false)??'top-right',motionPart:hit.object.userData.motionPart,x:p.x,y:p.y,touch:true};
      if(measurement.moveMode()&&!events.current.plan.items[index]?.unit.locked){start(e);if(drag)return;}
      holdTimer=setTimeout(()=>{
       if(!touchHit||touchMoved||multiTouch||fingers.size!==1)return;
@@ -983,7 +1035,9 @@ export default function Workspace3D(props:Props){
      <circle cx="40" cy="40" r="2" fill="#e6e9ed"/>
     </svg>
     {menu&&plan.items[menu.index]&&(()=>{
-     const {unit}=plan.items[menu.index];
+     const {unit,size}=plan.items[menu.index];
+     const part=movingParts(unit,size).find(p=>p.id===menu.motionPart);
+     const isOpen=part?(part.kind==='door'?doorMotion(unit,part).angle>0:drawerMotion(unit,part).extension>0):false;
      const single=unit.type==='panel';
      const item=(name:string,action:()=>void,disabled=false)=><button type="button" role="menuitem" disabled={disabled}
       onClick={()=>{setMenu(null);action();}}>{name}</button>;
@@ -996,7 +1050,9 @@ export default function Workspace3D(props:Props){
        const index=entries.indexOf(document.activeElement as HTMLButtonElement);
        entries[(index+(event.key==='ArrowDown'?1:entries.length-1))%entries.length]?.focus();
       }}>
-      {item(unit.locked?'Unlock position':'Lock position',()=>props.onToggleLock(menu.index))}
+      {part&&item((isOpen?'Close ':'Open ')+part.label,()=>props.onToggleMovingPart(menu.index,part.id))}
+       {part&&item(part.kind==='door'?'Edit hinges / opening':'Edit runners / extension',()=>props.onOpenMovingFittings(menu.index,part.kind))}
+       {item(unit.locked?'Unlock position':'Lock position',()=>props.onToggleLock(menu.index))}
        {item('Delete object',()=>props.onDeleteObject(menu.index))}
        {menu.touch&&item('Move object',()=>setMoveMode(true),Boolean(unit.locked))}
        {item('Edit dimensions',()=>openDimensions(menu.index),Boolean(unit.locked))}

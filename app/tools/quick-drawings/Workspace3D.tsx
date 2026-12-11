@@ -724,7 +724,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const old=fingers.get(e.pointerId);
   if(!old)return;
   if(e.type==='pointermove'){
-   if(touchStart&&p.distanceTo(touchStart)>10){touchMoved=true;clearHold();}
+   if(touchStart&&p.distanceTo(touchStart)>10){if(!touchMoved){touchMoved=true;clearHold();fingers.set(e.pointerId,p);return;}clearHold();}
    if(fingers.size===2){
     const other=Array.from(fingers.entries()).find(([id])=>id!==e.pointerId)?.[1];
     if(other){
@@ -732,11 +732,15 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      if(before>8&&after>8){
       const offset=camera.position.clone().sub(controls.target);
       const distance=THREE.MathUtils.clamp(offset.length()*before/after,controls.minDistance,controls.maxDistance);
+      const scale=2*offset.length()*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))/Math.max(1,host.clientHeight);
+      const pan=new THREE.Vector3().setFromMatrixColumn(camera.matrix,0).multiplyScalar(-(p.x-old.x)*scale/2)
+        .addScaledVector(new THREE.Vector3().setFromMatrixColumn(camera.matrix,1),(p.y-old.y)*scale/2);
+      controls.target.add(pan);
       camera.position.copy(controls.target).add(offset.setLength(distance));
       controls.update();render();
      }
     }
-   }else if(!multiTouch&&!touchHit&&!held&&touchMoved&&!measurement.enabled()){
+   }else if(!multiTouch&&!held&&touchMoved&&!measurement.enabled()){
     const offset=camera.position.clone().sub(controls.target);
     const spherical=new THREE.Spherical().setFromVector3(offset);
     spherical.theta-=(p.x-old.x)*.005;
@@ -818,6 +822,9 @@ export default function Workspace3D(props:Props){
  const compass=useRef<SVGSVGElement>(null);
  const resizing=useRef(false);
  const [resizeEnabled,setResizeEnabled]=useState(false);
+ const [mobileTools,setMobileTools]=useState(false);
+ const [toolMenu,setToolMenu]=useState<'rotate'|'shape'|null>(null);
+ useEffect(()=>{setMobileTools(window.matchMedia('(pointer: coarse)').matches);},[]);
  const [menu,setMenu]=useState<PieceMenu|null>(null);
  const menuElement=useRef<HTMLDivElement>(null);
  const [dimensions,setDimensions]=useState<{index:number;values:Partial<Record<UnitSizeField,string>>}|null>(null);
@@ -929,9 +936,9 @@ export default function Workspace3D(props:Props){
     <QuickDrawTool icon="fit" label="Fit view" onClick={()=>runtime.current?.fit()}/>
     <QuickDrawTool icon="measure" label="Measure" aria-label="Measure corners" disabled={!plan.items.length} aria-pressed={measuring} onClick={toggleMeasure}/>
     <QuickDrawTool icon="axes" label="Unit axis" aria-label={props.showUnitAxes?'Remove unit axis':'Restore unit axis'} aria-pressed={props.showUnitAxes} disabled={!props.editable||!plan.items.length} onClick={props.onToggleUnitAxes}/>
-    <label className="dj-quick-select"><span>Rotate</span><select aria-label="Rotate selected object" value="" disabled={!props.editable||activeUnit>=plan.items.length||locked} onChange={event=>{if(event.target.value)onRotate(activeUnit,Number(event.target.value));}}><option value="">Choose ▾</option><option value="-1">Left 90°</option><option value="1">Right 90°</option></select></label>
+    {mobileTools?<button type="button" className="dj-quick-icon" disabled={!props.editable||activeUnit>=plan.items.length||locked} aria-expanded={toolMenu==='rotate'} onClick={()=>setToolMenu(v=>v==='rotate'?null:'rotate')}>Rotate ▾</button>:<label className="dj-quick-select"><span>Rotate</span><select aria-label="Rotate selected object" value="" disabled={!props.editable||activeUnit>=plan.items.length||locked} onChange={event=>{if(event.target.value)onRotate(activeUnit,Number(event.target.value));}}><option value="">Choose ▾</option><option value="-1">Left 90°</option><option value="1">Right 90°</option></select></label>}
 <QuickDrawTool icon="resize" label="Resize" disabled={!props.editable||activeUnit>=plan.items.length||locked} aria-pressed={resizeEnabled} onClick={toggleResize}/>
-    <label className="dj-quick-select"><span>Shape</span><select aria-label="Panel shape" value="" disabled={!props.editable||locked||!plan.items[activeUnit]?.size.solid} onChange={event=>{if(event.target.value)openRadius(activeUnit,'top-right',event.target.value as 'bend'|'round');}}><option value="">Choose ▾</option>{plan.items[activeUnit]?.unit.type==='panel'&&<option value="bend">Bend panel</option>}<option value="round">Round corners</option></select></label>
+    {mobileTools?<button type="button" className="dj-quick-icon" disabled={!props.editable||locked||!plan.items[activeUnit]?.size.solid} aria-expanded={toolMenu==='shape'} onClick={()=>setToolMenu(v=>v==='shape'?null:'shape')}>Shape ▾</button>:<label className="dj-quick-select"><span>Shape</span><select aria-label="Panel shape" value="" disabled={!props.editable||locked||!plan.items[activeUnit]?.size.solid} onChange={event=>{if(event.target.value)openRadius(activeUnit,'top-right',event.target.value as 'bend'|'round');}}><option value="">Choose ▾</option>{plan.items[activeUnit]?.unit.type==='panel'&&<option value="bend">Bend panel</option>}<option value="round">Round corners</option></select></label>}
     </div>,props.toolbarHost)}
    {measuring?<div className="dj-reference-measure-readout">
     <p className="dj-reference-3d-hint" role="status">{measurement.value
@@ -942,6 +949,10 @@ export default function Workspace3D(props:Props){
    <div className="dj-reference-3d-surface">
     <div ref={host} className="dj-reference-3d-host"/>
     <div ref={overlay} className="dj-reference-dimension-overlay"/>
+    {mobileTools&&toolMenu&&<div className="dj-reference-radius-editor" role="group" aria-label={toolMenu==='rotate'?'Rotate selected object':'Shape selected object'}>
+      {toolMenu==='rotate'?<><button type="button" disabled={locked||!props.editable||activeUnit>=plan.items.length} onClick={()=>{onRotate(activeUnit,-1);setToolMenu(null);}}>Rotate left 90°</button><button type="button" disabled={locked||!props.editable||activeUnit>=plan.items.length} onClick={()=>{onRotate(activeUnit,1);setToolMenu(null);}}>Rotate right 90°</button></>:<>{plan.items[activeUnit]?.unit.type==='panel'&&<button type="button" onClick={()=>{openRadius(activeUnit,'top-right','bend');setToolMenu(null);}}>Bend panel</button>}<button type="button" onClick={()=>{openRadius(activeUnit,'top-right','round');setToolMenu(null);}}>Round corners</button></>}
+      <button type="button" onClick={()=>setToolMenu(null)}>Close</button>
+    </div>}
     <svg ref={compass} className="dj-reference-axis-compass" viewBox="0 0 80 80" role="img" aria-label="3D view orientation">
      <circle cx="40" cy="40" r="39" fill="#16191d" fillOpacity=".88"/>
      {axisDirections.map(({label,color})=><g key={label}>

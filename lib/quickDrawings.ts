@@ -462,14 +462,16 @@ export function floorPlan(design:ReferenceDesign){
  }
  const bounds=(points:Point[])=>({minX:Math.min(...points.map(p=>p[0])),maxX:Math.max(...points.map(p=>p[0])),minZ:Math.min(...points.map(p=>p[1])),maxZ:Math.max(...points.map(p=>p[1]))});
  const b=bounds([...items,...fillers].flatMap(item=>item.corners));
- const asConvexStrips=(corners:Point[])=>{
-  if(corners.length===4)return [corners];
+ const asConvexStrips=(item:PlanUnit)=>{
+  const corners=item.corners;
+  if(item.unit.panelShape?.type!=='bend')return [corners];
   const half=corners.length/2;
   return Array.from({length:half-1},(_,i)=>[corners[i],corners[i+1],corners[corners.length-2-i],corners[corners.length-1-i]]);
  };
  const intersects=(a:Point[],b:Point[])=>[a,b].every(polygon=>polygon.every(([x,z],i)=>{
   const next=polygon[(i+1)%polygon.length];
   const axis:Point=[next[1]-z,x-next[0]];
+  if(Math.hypot(...axis)<1e-8)return true;
   return Math.min(Math.max(...a.map(p=>dot(p,axis))),Math.max(...b.map(p=>dot(p,axis))))
    -Math.max(Math.min(...a.map(p=>dot(p,axis))),Math.min(...b.map(p=>dot(p,axis))))>1e-6;
  }));
@@ -478,7 +480,7 @@ export function floorPlan(design:ReferenceDesign){
   const x=bounds(a.corners),z=bounds(c.corners);
   if(Math.min(a.size.totalHeight,c.size.totalHeight)<=Math.max(a.size.elevation,c.size.elevation))return;
   if(Math.min(x.maxX,z.maxX)-Math.max(x.minX,z.minX)<=1e-6||Math.min(x.maxZ,z.maxZ)-Math.max(x.minZ,z.minZ)<=1e-6)return;
-  if((a.corners.length===4&&c.corners.length===4)||asConvexStrips(a.corners).some(left=>asConvexStrips(c.corners).some(right=>intersects(left,right)))){
+  if((a.corners.length===4&&c.corners.length===4)||asConvexStrips(a).some(left=>asConvexStrips(c).some(right=>intersects(left,right)))){
    collisions.push('Units '+(a.index+1)+' and '+(c.index+1)+' overlap');
   }
  }));

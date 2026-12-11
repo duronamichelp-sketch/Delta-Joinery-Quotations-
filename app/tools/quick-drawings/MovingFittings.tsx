@@ -1,5 +1,5 @@
 'use client';
-import {doorMotion,drawerMotion,hingeTypes,runnerTypes,movingParts,updateMotion,closeAllMotion,type HingeType,type RunnerType} from '../../../lib/quickDrawMotion';
+import {doorMotion,drawerMotion,hingeTypes,runnerTypes,movingParts,updateMotion,type HingeType,type RunnerType} from '../../../lib/quickDrawMotion';
 import type {ReferenceDesign,UnitDimensions} from '../../../lib/quickDrawings';
 
 export default function MovingFittings({unit,size,kind,onChange,onPreview}:{unit:ReferenceDesign;size:UnitDimensions;kind:'door'|'drawer';onChange:(change:(unit:ReferenceDesign)=>ReferenceDesign)=>void;onPreview:()=>void}){
@@ -13,7 +13,7 @@ export default function MovingFittings({unit,size,kind,onChange,onPreview}:{unit
   <strong>{kind==='door'?'Door operation and hinges':'Drawer operation and runners'}</strong>
   <div className="dj-reference-actions">
    <button type="button" onClick={()=>{onChange(current=>items.reduce((next,p)=>updateMotion(next,parts,p,p.kind==='door'?doorMotion(next,p).maxAngle:100),current));onPreview();}}>Open all {kind==='door'?'doors':'drawers'}</button>
-   <button type="button" onClick={()=>{onChange(current=>kind==='door'?closeAllMotion(current,parts):items.reduce((next,p)=>updateMotion(next,parts,p,0),current));onPreview();}}>Close all {kind==='door'?'doors':'drawers'}</button>
+   <button type="button" onClick={()=>{onChange(current=>items.reduce((next,p)=>updateMotion(next,parts,p,0),current));onPreview();}}>Close all {kind==='door'?'doors':'drawers'}</button>
   </div>
   {items.map(p=>{
    if(p.kind==='door'){
@@ -26,7 +26,7 @@ export default function MovingFittings({unit,size,kind,onChange,onPreview}:{unit
        <label>Hinges per door<select value={m.count} onChange={event=>{patch({count:Number(event.target.value)});onPreview();}}>{[1,2,3,4,5,6,7,8].map(n=><option key={n}>{n}</option>)}</select></label>
        <label>End inset (mm)<input type="number" inputMode="decimal" min="0" max={p.height/2} step="1" key={p.id+':'+m.inset} defaultValue={m.inset} onBlur={event=>{const n=Number(event.currentTarget.value);if(!event.currentTarget.value.trim()||!Number.isFinite(n)||n<0||n>p.height/2){event.currentTarget.value=String(m.inset);return;}patch({inset:n});onPreview();}} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();event.currentTarget.blur();}}}/></label>
       </div>}
-      <label>Opening angle ({Math.round(m.angle)}°)<input type="range" min="0" max={m.maxAngle} step="5" value={m.angle} onChange={event=>changePart(p.id,Number(event.target.value))}/></label>
+      <label>Opening angle ({Math.round(m.angle)}°)<input type="range" min="0" max={m.maxAngle} step="1" value={m.angle} onChange={event=>changePart(p.id,Number(event.target.value))}/></label>
       <button type="button" onClick={()=>changePart(p.id,m.angle>0?0:m.maxAngle)}>{m.angle>0?'Close door':'Open door'}</button>
      </div>
     </details>;

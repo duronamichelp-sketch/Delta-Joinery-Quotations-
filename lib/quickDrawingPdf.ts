@@ -66,6 +66,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  }
  doc.setLineDashPattern([],0);
  const holes=panelHoleAnnotations(design);
+ const drillingHoles=[...holes,...units.flatMap((unit,index)=>unit.type==='worktop'?(unit.panelHoles??[]).map(hole=>({...hole,index})):[])];
  doc.setFillColor('#ffffff');
  for(const hole of holes)doc.ellipse(ex+hole.cx*es,ey+hole.cy*es,hole.rx*es,hole.diameter*es/2,'FD');
  let runX=0;
@@ -150,15 +151,15 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
   doc.setFontSize(10);doc.text(title,283,20,{align:'right'});
   doc.setTextColor('#183f32');doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text(subtitle,14,39);
  };
- for(let offset=0;offset<holes.length;offset+=22){
-  pageHeading('PANEL DRILLING','Round through-holes | Centres from the lower-left of each panel | Dimensions in mm');
+ for(let offset=0;offset<drillingHoles.length;offset+=22){
+  pageHeading('PANEL DRILLING','Round through-holes | Centres from left and bottom / front edges | Dimensions in mm');
   doc.setFont('helvetica','bold');
   doc.text('Panel',14,52);
   doc.text('Diameter',165,52);
   doc.text('Centre X',205,52);
   doc.text('Centre Y',245,52);
   doc.setFont('helvetica','normal');
-  holes.slice(offset,offset+22).forEach((hole,row)=>{
+  drillingHoles.slice(offset,offset+22).forEach((hole,row)=>{
    const y=59+row*6;
    const name=units[hole.index].componentName?.trim();
    doc.text(doc.splitTextToSize('U'+(hole.index+1)+(name?'  '+name:''),143)[0],14,y);

@@ -84,7 +84,7 @@ export function unitDimensions(design: ReferenceDesign) {
    if(!Number.isFinite(elevation)||elevation<0)return null;
    const faceHeight=design.type==='worktop'?d:h;
    if(design.panelShape&&(!validPanelShape(design.panelShape,width,faceHeight,thickness)||design.type==='worktop'&&design.panelShape.type==='bend'))return null;
-   if(design.type==='panel'&&design.panelHoles?.length&&!panelHolesFit(design.panelHoles,width,h,design.panelShape))return null;
+   if(design.panelHoles?.length&&!panelHolesFit(design.panelHoles,width,faceHeight,design.panelShape))return null;
    return {width,height:h,depth:d,thickness,backThickness:0,shelfDepth:d,shelves:0,doors:0,legHeight:0,totalHeight:h+elevation,doorHandles:design.doorHandles,shelfLevels:[] as number[],solid:true,elevation,leftHeight:h,rightHeight:h};
   }
   if (!design.custom && (!design.shelves.trim() || !Number.isInteger(shelves) || shelves < 0 || shelves > 20 || ![0, 1, 2].includes(doors))) return null;
@@ -251,7 +251,7 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
  if(size.solid){
   const shape=unit.panelShape;
   const note=(shape?.type==='round'?'Round '+(shape.corners?.length?shape.corners:[shape.corner]).join(', ')+' R'+shape.radius+' mm'
-   :shape?.type==='bend'?'Developed width; centreline R'+shape.radius+' mm':'Solid component')+(unit.type==='panel'&&unit.panelHoles?.length?'; '+unit.panelHoles.length+' through hole(s); see drilling schedule':'');
+   :shape?.type==='bend'?'Developed width; centreline R'+shape.radius+' mm':'Solid component')+(unit.panelHoles?.length?'; '+unit.panelHoles.length+' through hole(s); see drilling schedule':'');
   add(unit.type==='worktop'?'Worktop':shape?.type==='bend'?'Bent panel blank':shape?.type==='round'?'Rounded panel blank':'Single panel',1,width,unit.type==='worktop'?depth:height,note);
   return parts;
  }

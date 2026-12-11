@@ -387,7 +387,7 @@ export default function QuickDrawings(){
   const shape=unit.panelShape;
   if(shape?.type==='round'){const corners={'top-left':'bottom-left','top-right':'bottom-right','bottom-left':'top-left','bottom-right':'top-right'} as const;const face=unit.type==='worktop'?Number(unit.depth):Number(unit.height);const fields={panelShape:{...shape,corner:corners[shape.corner],corners:shape.corners?.map(corner=>corners[corner])},panelHoles:unit.panelHoles?.map(hole=>({...hole,y:face-hole.y}))};setDesign(current=>index===0?{...current,...fields}:{...current,adjacentUnits:current.adjacentUnits?.map((row,i)=>i===index-1?{...row,...fields}:row)});setDirty(true);return;}
   if(shape?.type==='bend'){changeRadius(index,flippedPanelShape(shape));return;}
-  const fields={upsideDown:!unit.upsideDown,panelHoles:unit.panelHoles?.map(hole=>({...hole,y:Number(unit.height)-hole.y}))};
+  const fields={upsideDown:!unit.upsideDown,panelHoles:unit.panelHoles?.map(hole=>({...hole,y:Number(unit.type==='worktop'?unit.depth:unit.height)-hole.y}))};
   setDesign(current=>index===0?{...current,...fields}:{...current,adjacentUnits:current.adjacentUnits?.map((row,i)=>i===index-1?{...row,...fields}:row)});
   setDirty(true);
  }
@@ -550,7 +550,7 @@ export default function QuickDrawings(){
    };
    try{
     for(const part of drawingCutParts(unit,u,plan?.fillers.filter(f=>f.owner===i))){
-     const name=u.solid&&(unit.panelShape||unit.type==='panel'&&unit.panelHoles?.length)?part.name+' · '+part.note:part.name;
+     const name=u.solid&&(unit.panelShape||unit.panelHoles?.length)?part.name+' · '+part.note:part.name;
      add(name,part.quantity,part.length,part.width,part.thickness);
     }
    }catch{setNotice('Invalid component size in unit '+(i+1));return;}
@@ -722,8 +722,8 @@ export default function QuickDrawings(){
        </>}
       </section>
       <section hidden={buildTool!=='holes'}>
-      {active.type==='panel'?<PanelHoles key={editingDraft?'draft:'+active.id:'placed:'+activeUnit} panel={active} onChange={panelHoles=>editActive(unit=>({...unit,panelHoles}))}/>
-       :<p>{'Select a single panel to add through-holes.'}</p>}
+      {(active.type==='panel'||active.type==='worktop')?<PanelHoles key={editingDraft?'draft:'+active.id:'placed:'+activeUnit} panel={active} onChange={panelHoles=>editActive(unit=>({...unit,panelHoles}))}/>
+       :<p>{'Select a panel or worktop to add through-holes.'}</p>}
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='doors'}>
 

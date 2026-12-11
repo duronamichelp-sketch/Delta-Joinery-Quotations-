@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {shelfMm,unitDimensions,type PanelHole,type ReferenceDesign} from '../../../lib/quickDrawings';
 
-const fields = [['diameter','Diameter (mm)'],['x','Centre from left (mm)'],['y','Centre from bottom (mm)']] as const;
+const fields = [['diameter','Diameter (mm)'],['x','Centre from left (mm)'],['y','Centre from bottom / front (mm)']] as const;
 const emptyHole = {x:'',y:'',diameter:''};
 
 export default function PanelHoles({panel,onChange}:{panel:ReferenceDesign;onChange:(holes:PanelHole[])=>void}){
@@ -29,7 +29,7 @@ export default function PanelHoles({panel,onChange}:{panel:ReferenceDesign;onCha
   }
 
   return <div className="dj-quick-fields">
-    <p>Round through-holes. Centres are measured from the lower-left corner of the panel.</p>
+    <p>Round through-holes. For horizontal worktops, measure from the left and front edges; for upright panels, from the left and bottom edges.</p>
     <div className="dj-reference-dimensions">
       {fields.map(([key,label])=><label key={key}>{label}<input type="number" step="any" min="0" value={values[key]}
         onChange={event=>{setValues({...values,[key]:event.target.value});setError('');}}

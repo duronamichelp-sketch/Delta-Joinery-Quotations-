@@ -292,8 +292,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    group.add(body);
   };
   if(size.solid){
-   const holes=unit.type==='panel'?unit.panelHoles??[]:[];
-   const profile=panelProfile(unit,size)??(holes.length?{plane:'front' as const,points:[[0,0],[w,0],[w,h],[0,h]],corners:[0,1,2,3],thickness:t}:null);
+   const holes=unit.panelHoles??[];
+   const profile=panelProfile(unit,size)??(holes.length?{plane:unit.type==='worktop'?'floor' as const:'front' as const,points:[[0,0],[w,0],[w,unit.type==='worktop'?d:h],[0,unit.type==='worktop'?d:h]] as [number,number][],corners:[0,1,2,3],thickness:t}:null);
    if(!profile){panel(0,0,0,w,h,d,'#ffffff','solid');return group;}
    const key=JSON.stringify([unit.type,unit.panelShape,holes,w,h,d,t]);
    let shape=shapes.get(key);
@@ -304,7 +304,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     const path=new THREE.Shape(points.map(([x,y])=>new THREE.Vector2(x,floor?-y:y)));
     for(const {x,y,diameter} of holes){
      const hole=new THREE.Path();
-     hole.absarc(x,y,diameter/2,0,Math.PI*2,true);
+     hole.absarc(x,floor?-y:y,diameter/2,0,Math.PI*2,true);
      path.holes.push(hole);
     }
     const flat=new THREE.ExtrudeGeometry(path,{depth:bent?t:profile.thickness,bevelEnabled:false,curveSegments:24});
@@ -418,7 +418,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const {size,unit,index,angle,origin}=item;
    const group=cabinet(unit,size,angle,index===activeUnit,index);
    group.position.set(origin[0],size.elevation,origin[1]);
-   const shaped=(unit.panelShape||unit.type==='panel'&&unit.panelHoles?.length)&&group.children[0] instanceof THREE.Mesh;
+   const shaped=(unit.panelShape||unit.panelHoles?.length)&&group.children[0] instanceof THREE.Mesh;
    if(shaped){
     const surface=group.children[0] as THREE.Mesh;
     surface.userData.index=index;

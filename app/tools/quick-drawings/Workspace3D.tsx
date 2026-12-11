@@ -536,6 +536,17 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   event.stopImmediatePropagation();
   return true;
  }
+ // Keep saved corners in component coordinates, but label them from the visible face.
+ function visibleCornerOrder(index:number):PanelCorner[]{
+  const item=events.current.plan.items[index],group=groups[index];
+  if(!item||!group)return [cornerNames[1],cornerNames[0],cornerNames[3],cornerNames[2]];
+  const {width,height,depth}=item.size;
+  camera.updateMatrixWorld(true);
+  group.updateWorldMatrix(true,false);
+  const a=group.localToWorld(new THREE.Vector3(0,height/2,depth/2)).project(camera);
+  const b=group.localToWorld(new THREE.Vector3(width,height/2,depth/2)).project(camera);
+  return b.x>a.x?cornerNames.slice():[cornerNames[1],cornerNames[0],cornerNames[3],cornerNames[2]];
+ }
  function radiusCorner(hit:THREE.Intersection,index:number,edgeOnly:boolean){
   const item=events.current.plan.items[index];
   if(!item.size.solid)return;
@@ -791,7 +802,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  resize();
  refresh();
  fit();
- return {refresh,fit,insert,cancelInsert,capture,clearMeasure(){
+ return {refresh,fit,insert,cancelInsert,capture,visibleCornerOrder,clearMeasure(){
   measure.clear();
   render();
  },setMeasureCursor(enabled:boolean){
@@ -836,18 +847,20 @@ export default function Workspace3D(props:Props){
  const menuElement=useRef<HTMLDivElement>(null);
  const [dimensions,setDimensions]=useState<{index:number;values:Partial<Record<UnitSizeField,string>>}|null>(null);
  const [dimensionError,setDimensionError]=useState('');
- const [radius,setRadius]=useState<{index:number;type:'bend'|'round';corner:PanelCorner;corners:PanelCorner[];value:string;reverse:boolean}|null>(null);
+ const [radius,setRadius]=useState<{index:number;type:'bend'|'round';corner:PanelCorner;corners:PanelCorner[];labelCorners:PanelCorner[];value:string;reverse:boolean}|null>(null);
  const [radiusError,setRadiusError]=useState('');
- function openRadius(index:number,corner:PanelCorner,type?:'round'|'bend'){
+ function openRadius(index:number,corner:PanelCorner|undefined,type?:'round'|'bend'){
   const item=events.current.plan.items[index];
   if(!item||!item.size.solid||item.unit.locked)return;
   const existing=item.unit.panelShape;
   const chosen=item.unit.type==='worktop'?'round':type??existing?.type??'round';
   const {size}=item;
   const initial=chosen==='bend'?Math.ceil(Math.max(size.width*2/Math.PI,size.thickness)):Math.min(50,size.width/2,(item.unit.type==='worktop'?size.depth:size.height)/2);
+  const labelCorners=runtime.current?.visibleCornerOrder(index)??[cornerNames[1],cornerNames[0],cornerNames[3],cornerNames[2]];
+  const selectedCorner=corner??labelCorners[3];
   setDimensions(null);
   setRadius({
-   index,type:chosen,corner:existing?.type==='round'?existing.corner:corner,corners:existing?.type==='round'?(existing.corners?.length?existing.corners:[existing.corner]):[corner],
+   index,type:chosen,labelCorners,corner:existing?.type==='round'?existing.corner:selectedCorner,corners:existing?.type==='round'?(existing.corners?.length?existing.corners:[existing.corner]):[selectedCorner],
    value:String(existing?.type===chosen?existing.radius:initial),reverse:existing?.type==='bend'&&Boolean(existing.reverse),
   });
   setRadiusError('');
@@ -946,7 +959,7 @@ export default function Workspace3D(props:Props){
     <QuickDrawTool icon="axes" label="Unit axis" aria-label={props.showUnitAxes?'Remove unit axis':'Restore unit axis'} aria-pressed={props.showUnitAxes} disabled={!props.editable||!plan.items.length} onClick={props.onToggleUnitAxes}/>
     {mobileTools?<button type="button" className="dj-quick-icon" disabled={!props.editable||activeUnit>=plan.items.length||locked} aria-expanded={toolMenu==='rotate'} onClick={()=>setToolMenu(v=>v==='rotate'?null:'rotate')}>Rotate ▾</button>:<label className="dj-quick-select"><span>Rotate</span><select aria-label="Rotate selected object" value="" disabled={!props.editable||activeUnit>=plan.items.length||locked} onChange={event=>{if(event.target.value)onRotate(activeUnit,Number(event.target.value));}}><option value="">Choose ▾</option><option value="-1">Left 90°</option><option value="1">Right 90°</option></select></label>}
 <QuickDrawTool icon="resize" label="Resize" disabled={!props.editable||activeUnit>=plan.items.length||locked} aria-pressed={resizeEnabled} onClick={toggleResize}/>
-    {mobileTools?<button type="button" className="dj-quick-icon" disabled={!props.editable||locked||!plan.items[activeUnit]?.size.solid} aria-expanded={toolMenu==='shape'} onClick={()=>setToolMenu(v=>v==='shape'?null:'shape')}>Shape ▾</button>:<label className="dj-quick-select"><span>Shape</span><select aria-label="Panel shape" value="" disabled={!props.editable||locked||!plan.items[activeUnit]?.size.solid} onChange={event=>{if(event.target.value)openRadius(activeUnit,'top-right',event.target.value as 'bend'|'round');}}><option value="">Choose ▾</option>{plan.items[activeUnit]?.unit.type==='panel'&&<option value="bend">Bend panel</option>}<option value="round">Round corners</option></select></label>}
+    {mobileTools?<button type="button" className="dj-quick-icon" disabled={!props.editable||locked||!plan.items[activeUnit]?.size.solid} aria-expanded={toolMenu==='shape'} onClick={()=>setToolMenu(v=>v==='shape'?null:'shape')}>Shape ▾</button>:<label className="dj-quick-select"><span>Shape</span><select aria-label="Panel shape" value="" disabled={!props.editable||locked||!plan.items[activeUnit]?.size.solid} onChange={event=>{if(event.target.value)openRadius(activeUnit,undefined,event.target.value as 'bend'|'round');}}><option value="">Choose ▾</option>{plan.items[activeUnit]?.unit.type==='panel'&&<option value="bend">Bend panel</option>}<option value="round">Round corners</option></select></label>}
     </div>,props.toolbarHost)}
    {measuring?<div className="dj-reference-measure-readout">
     <p className="dj-reference-3d-hint" role="status">{measurement.value
@@ -958,7 +971,7 @@ export default function Workspace3D(props:Props){
     <div ref={host} className="dj-reference-3d-host"/>
     <div ref={overlay} className="dj-reference-dimension-overlay"/>
     {mobileTools&&toolMenu&&<div className="dj-reference-radius-editor" role="group" aria-label={toolMenu==='rotate'?'Rotate selected object':'Shape selected object'}>
-      {toolMenu==='rotate'?<><button type="button" disabled={locked||!props.editable||activeUnit>=plan.items.length} onClick={()=>{onRotate(activeUnit,-1);setToolMenu(null);}}>Rotate left 90°</button><button type="button" disabled={locked||!props.editable||activeUnit>=plan.items.length} onClick={()=>{onRotate(activeUnit,1);setToolMenu(null);}}>Rotate right 90°</button></>:<>{plan.items[activeUnit]?.unit.type==='panel'&&<button type="button" onClick={()=>{openRadius(activeUnit,'top-right','bend');setToolMenu(null);}}>Bend panel</button>}<button type="button" onClick={()=>{openRadius(activeUnit,'top-right','round');setToolMenu(null);}}>Round corners</button></>}
+      {toolMenu==='rotate'?<><button type="button" disabled={locked||!props.editable||activeUnit>=plan.items.length} onClick={()=>{onRotate(activeUnit,-1);setToolMenu(null);}}>Rotate left 90°</button><button type="button" disabled={locked||!props.editable||activeUnit>=plan.items.length} onClick={()=>{onRotate(activeUnit,1);setToolMenu(null);}}>Rotate right 90°</button></>:<>{plan.items[activeUnit]?.unit.type==='panel'&&<button type="button" onClick={()=>{openRadius(activeUnit,undefined,'bend');setToolMenu(null);}}>Bend panel</button>}<button type="button" onClick={()=>{openRadius(activeUnit,undefined,'round');setToolMenu(null);}}>Round corners</button></>}
       <button type="button" onClick={()=>setToolMenu(null)}>Close</button>
     </div>}
     <svg ref={compass} className="dj-reference-axis-compass" viewBox="0 0 80 80" role="img" aria-label="3D view orientation">
@@ -1028,7 +1041,7 @@ export default function Workspace3D(props:Props){
       setRadius({...radius,type,value:String(value)});
       setRadiusError('');
      }}><option value="round">Round corners</option>{plan.items[radius.index].unit.type==='panel'&&<option value="bend">Bend across the width</option>}</select></label>
-     {radius.type==='round'?<fieldset><legend>Corners</legend>{cornerNames.map(corner=><label key={corner} style={{display:'flex',alignItems:'center',gap:6}}><input type="checkbox" checked={radius.corners.includes(corner)} onChange={event=>{setRadius({...radius,corners:event.target.checked?[...radius.corners,corner]:radius.corners.filter(c=>c!==corner)});setRadiusError('');}}/>{plan.items[radius.index].unit.type==='worktop'?corner.replace('bottom','front').replace('top','back').replace('-',' '):corner.replace('-',' ')}</label>)}</fieldset>:<label><input type="checkbox" checked={radius.reverse} onChange={event=>setRadius({...radius,reverse:event.target.checked})}/> Reverse bend</label>}
+     {radius.type==='round'?<fieldset><legend>Corners</legend>{cornerNames.map((label,i)=>{const corner=radius.labelCorners[i];return <label key={label} style={{display:'flex',alignItems:'center',gap:6}}><input type="checkbox" checked={radius.corners.includes(corner)} onChange={event=>{setRadius({...radius,corners:event.target.checked?[...radius.corners,corner]:radius.corners.filter(c=>c!==corner)});setRadiusError('');}}/>{plan.items[radius.index].unit.type==='worktop'?label.replace('bottom','front').replace('top','back').replace('-',' '):label.replace('-',' ')}</label>;})}</fieldset>:<label><input type="checkbox" checked={radius.reverse} onChange={event=>setRadius({...radius,reverse:event.target.checked})}/> Reverse bend</label>}
      <label>{radius.type==='bend'?'Centreline radius (mm)':'Corner radius (mm)'}<input type="number" min=".05" step="any" required value={radius.value} onChange={event=>setRadius({...radius,value:event.target.value})}/></label>
      {radius.type==='bend'&&<p>The original width is the developed length along the centreline.</p>}
      {radiusError&&<p role="alert">{radiusError}</p>}

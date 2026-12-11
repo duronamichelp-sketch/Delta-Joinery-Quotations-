@@ -1,4 +1,5 @@
 import {fixingSchedule,fixingZones} from './quickDrawFixings';
+import {movingHardwareSchedule} from './quickDrawMotion';
 import {drawingCutParts,elevationWidth,panelHoleAnnotations,templates,wallView,floorPlan,shelfMeasurements,shelfMm,unitDimensions,type ReferenceDesign} from './quickDrawings';
 
 export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable<ReturnType<typeof unitDimensions>>,showDoors:boolean,transparentWalls=false,workspaceImage?:{data:string;width:number;height:number}){
@@ -207,7 +208,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
   doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text('Identical sizes grouped across the full drawing. Shelves counted as fixed. Inset backs included; hardware excluded.',14,195);
   doc.text('Reference sizes: verify door clearances, machining allowances and site conditions before cutting.',14,199);
  }
- const hardware=units.flatMap((unit,i)=>{const u=unitDimensions(unit);return u?fixingSchedule(unit,u).map(row=>({...row,unit:i+1,name:unit.componentName?.trim()||'Unit '+(i+1)})):[];});
+ const hardware=units.flatMap((unit,i)=>{const u=unitDimensions(unit);if(!u)return [];const name=unit.componentName?.trim()||'Unit '+(i+1);return [...fixingSchedule(unit,u).map(row=>({component:fixingZones.find(z=>z.id===row.zone)?.label??row.zone,label:row.label,quantity:row.quantity,unit:i+1,name})),...movingHardwareSchedule(unit,u).map(row=>({...row,unit:i+1,name}))];});
  for(let offset=0;offset<hardware.length;offset+=19){
   pageHeading('FIXING SCHEDULE','Estimated hardware assemblies by cabinet | Verify actual hardware and joint specification');
   doc.setFont('helvetica','bold');doc.setFontSize(9);
@@ -216,7 +217,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
   hardware.slice(offset,offset+19).forEach((row,index)=>{
    const y=61+index*6.7;
    doc.text(doc.splitTextToSize('U'+row.unit+' '+row.name,60)[0],14,y);
-   doc.text(doc.splitTextToSize(fixingZones.find(z=>z.id===row.zone)?.label??row.zone,67)[0],79,y);
+   doc.text(doc.splitTextToSize(row.component,67)[0],79,y);
    doc.text(doc.splitTextToSize(row.label,122)[0],151,y);
    doc.text(String(row.quantity),283,y,{align:'right'});
   });

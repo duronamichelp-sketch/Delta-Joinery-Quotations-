@@ -42,6 +42,7 @@ export type ReferenceDesign = {
   fillerReturn?: string;
   material?: string;
   elevation?: string;
+  locked?: boolean;
   upsideDown?: boolean;
   shelves: string;
   doors: string;

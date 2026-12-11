@@ -2,6 +2,7 @@
 
 import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
 import * as THREE from 'three';
+import {createPortal} from 'react-dom';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {drawerFronts,doorFronts,floorPlan,panelProfile,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
@@ -19,6 +20,9 @@ const axisDirections=[
  {label:'Z',color:'#72a9ff',direction:new THREE.Vector3(0,0,1)},
 ] as const;
 type Props={
+ toolbarHost:HTMLDivElement|null;
+ onToggleLock:(index:number)=>void;
+ onDeleteObject:(index:number)=>void;
  room?:RoomLayout;
  plan:Plan;
  activeUnit:number;
@@ -426,7 +430,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   return Math.hypot((screen.x-cursor.x)*host.clientWidth/2,(screen.y-cursor.y)*host.clientHeight/2);
  }
  function startResize(event:globalThis.PointerEvent){
-  if(!measurement.resize())return false;
+  if(!measurement.resize()||events.current.plan.items[events.current.activeUnit]?.unit.locked)return false;
   const handle=handles.map(candidate=>({candidate,distance:handleDistance(candidate.point)}))
    .filter(entry=>entry.distance<(event.pointerType==='touch'?24:16)).sort((a,b)=>a.distance-b.distance)[0]?.candidate;
   if(!handle)return false;
@@ -480,6 +484,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   event.preventDefault();
   event.stopImmediatePropagation();
   const index=Number(hit.object.userData.index),group=groups[index];
+   if(events.current.plan.items[index]?.unit.locked){events.current.onSelect(index);return;}
   const vertical=event.shiftKey&&Boolean(events.current.plan.items[index]);
   const normal=camera.getWorldDirection(new THREE.Vector3());normal.y=0;normal.normalize();
   const plane=vertical?new THREE.Plane().setFromNormalAndCoplanarPoint(normal,hit.point):undefined;
@@ -708,6 +713,7 @@ export default function Workspace3D(props:Props){
   runtime.current?.clearMeasure();
  }
  const {plan,draft,activeUnit,onRotate,onPlaceBeside,captureRef}=props;
+ const locked=Boolean(plan.items[activeUnit]?.unit.locked);
  events.current=props;
  const size=draft&&unitDimensions(draft);
  const example=size&&unitView(size,'isometric',props.showDoors);
@@ -757,16 +763,14 @@ export default function Workspace3D(props:Props){
    <button type="button" disabled={!size||!props.editable} onClick={onPlaceBeside}>Place beside layout</button>
   </div>}
   {unavailable?<><p>Interactive 3D isn’t available on this device. Use Top view to move units.</p>{(plan.items.length>0?props.fallback:null)}</>:<div className="dj-reference-3d-frame">
-   <div className="dj-reference-actions dj-reference-3d-tools" role="group" aria-label="3D tools">
+   {props.toolbarHost&&createPortal(<div className="dj-reference-actions dj-reference-3d-tools" role="group" aria-label="3D tools">
     <QuickDrawTool icon="fit" label="Fit view" onClick={()=>runtime.current?.fit()}/>
     <QuickDrawTool icon="measure" label="Measure" aria-label="Measure corners" disabled={!plan.items.length} aria-pressed={measuring} onClick={toggleMeasure}/>
     <QuickDrawTool icon="axes" label="Unit axis" aria-label={props.showUnitAxes?'Remove unit axis':'Restore unit axis'} aria-pressed={props.showUnitAxes} disabled={!props.editable||!plan.items.length} onClick={props.onToggleUnitAxes}/>
-    <QuickDrawTool icon="rotate" label="Rotate left" disabled={!props.editable||activeUnit>=plan.items.length} onClick={()=>onRotate(activeUnit,-1)}/>
-    <QuickDrawTool icon="rotate" className="dj-quick-turn-right" label="Rotate right" disabled={!props.editable||activeUnit>=plan.items.length} onClick={()=>onRotate(activeUnit,1)}/>
-    <QuickDrawTool icon="resize" label="Resize" disabled={!props.editable||activeUnit>=plan.items.length} aria-pressed={resizeEnabled} onClick={toggleResize}/>
-    <QuickDrawTool icon="bend" label="Bend panel" title="Select a panel to bend it" disabled={!props.editable||plan.items[activeUnit]?.unit.type!=='panel'} onClick={()=>openRadius(activeUnit,'top-right','bend')}/>
-    <QuickDrawTool icon="round" label="Round corner" title="Select a panel to round its corner" disabled={!props.editable||plan.items[activeUnit]?.unit.type!=='panel'} onClick={()=>openRadius(activeUnit,'top-right','round')}/>
-   </div>
+    <label className="dj-quick-select"><span>Rotate</span><select aria-label="Rotate selected object" value="" disabled={!props.editable||activeUnit>=plan.items.length||locked} onChange={event=>{if(event.target.value)onRotate(activeUnit,Number(event.target.value));}}><option value="">Choose ▾</option><option value="-1">Left 90°</option><option value="1">Right 90°</option></select></label>
+<QuickDrawTool icon="resize" label="Resize" disabled={!props.editable||activeUnit>=plan.items.length||locked} aria-pressed={resizeEnabled} onClick={toggleResize}/>
+    <label className="dj-quick-select"><span>Shape</span><select aria-label="Panel shape" value="" disabled={!props.editable||locked||plan.items[activeUnit]?.unit.type!=='panel'} onChange={event=>{if(event.target.value)openRadius(activeUnit,'top-right',event.target.value as 'bend'|'round');}}><option value="">Choose ▾</option><option value="bend">Bend panel</option><option value="round">Round corner</option></select></label>
+    </div>,props.toolbarHost)}
    {measuring?<div className="dj-reference-measure-readout">
     <p className="dj-reference-3d-hint" role="status">{measurement.value
      ?<><strong>{shelfMm(measurement.value.distance)} mm</strong><span> X {shelfMm(measurement.value.x)} · Y {shelfMm(measurement.value.y)} · Z {shelfMm(measurement.value.z)} mm</span></>
@@ -798,14 +802,16 @@ export default function Workspace3D(props:Props){
        const index=entries.indexOf(document.activeElement as HTMLButtonElement);
        entries[(index+(event.key==='ArrowDown'?1:entries.length-1))%entries.length]?.focus();
       }}>
-      {item('Edit dimensions',()=>openDimensions(menu.index))}
-      {item(resizeEnabled?'Hide resize handles':'Resize corners',toggleResize)}
-      {item('Turn left 90°',()=>onRotate(menu.index,-1))}
-      {item('Turn right 90°',()=>onRotate(menu.index,1))}
+      {item(unit.locked?'Unlock position':'Lock position',()=>props.onToggleLock(menu.index))}
+       {item('Delete object',()=>props.onDeleteObject(menu.index))}
+       {item('Edit dimensions',()=>openDimensions(menu.index),Boolean(unit.locked))}
+      {item(resizeEnabled?'Hide resize handles':'Resize corners',toggleResize,Boolean(unit.locked))}
+      {item('Turn left 90°',()=>onRotate(menu.index,-1),Boolean(unit.locked))}
+      {item('Turn right 90°',()=>onRotate(menu.index,1),Boolean(unit.locked))}
       {single&&item('Round a corner',()=>openRadius(menu.index,menu.corner,'round'))}
       {single&&item('Bend panel',()=>openRadius(menu.index,menu.corner,'bend'))}
       {(single||unit.type==='worktop')&&item(unit.type==='worktop'?'Flip upright 90°':'Lay flat 90°',()=>props.onFlip(menu.index,true),Boolean(unit.panelShape||unit.panelHoles?.length))}
-      {item('Place on top of unit',()=>props.onPlaceOnTop(menu.index))}
+      {item('Place on top of unit',()=>props.onPlaceOnTop(menu.index),Boolean(unit.locked))}
       {(single||unit.type==='worktop')&&item('Flip upside down 180°',()=>props.onUpsideDown(menu.index))}
       {single&&item('Flip panel shape',()=>props.onFlip(menu.index),!unit.panelShape)}
       {!single&&!unit.custom&&Number(unit.doors)>0&&item('Flip door handles',()=>props.onFlip(menu.index))}

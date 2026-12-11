@@ -16,6 +16,7 @@ const icons = {
   dimensions: 'm4 15 11-11 5 5-11 11zm7-7 2 2m-5 1 2 2m4-8 2 2',
   position: 'M12 2v20M2 12h20M9 5l3-3 3 3m-6 14 3 3 3-3M5 9l-3 3 3 3m14-6 3 3-3 3',
   door: 'M4 21h16M6 21V4h12v17M6 4l9 2v16l-9-1m6-8h.1',
+  fixings: 'M8 3h8v4H8zM10 7v12l2 3 2-3V7m-4 3 4 2m-4 2 4 2M8 5h8',
   hinge: 'M10 5H3v14h7m4-14h7v14h-7M10 3h4v18h-4zM10 9h4m-4 6h4M6 8h.1M6 16h.1M18 8h.1M18 16h.1',
   drawer: 'M3 5h18v14H3zm0 7h18M10 8h4m-4 8h4',
   legs: 'M3 5h18v5H3zm3 5v8m12-8v8M4 19h4m8 0h4',

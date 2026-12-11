@@ -457,3 +457,17 @@ body main.dj-reference .dj-quick-toolbar .dj-quick-select select {
   background: #20252c !important; color: #ecf1f8 !important;
   border-color: #49515d; font-size: 10px !important; color-scheme: dark;
 }
+
+/* Keep mobile controls above the drawing and touch scroll separate from the canvas. */
+@media (pointer: coarse) {
+  .dj-quick-workspace .dj-quick-toolbar { z-index: 20; touch-action: pan-x; overscroll-behavior: contain; }
+  .dj-quick-workspace .dj-quick-toolbar button { touch-action: manipulation; pointer-events: auto; }
+  .dj-quick-workspace .dj-quick-panel, .dj-quick-workspace .dj-reference-radius-editor, .dj-quick-workspace .dj-reference-piece-menu { touch-action: pan-y; overscroll-behavior: contain; }
+  body main.dj-reference .dj-reference-content :is(input,select,textarea) { font-size: 16px !important; }
+  body main.dj-reference .dj-reference-content .dj-reference-piece-menu button { min-height: 38px; touch-action: manipulation; }
+  .dj-quick-workspace, .dj-quick-workspace.is-expanded { height: 100svh; }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .dj-quick-workspace.is-expanded { width: 100svh; height: 100svw; }
+  .dj-quick-workspace .dj-quick-toolbar { touch-action: pan-x pan-y; }
+}

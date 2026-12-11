@@ -98,6 +98,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  host.appendChild(canvas);
  const camera=new THREE.PerspectiveCamera(42,1,1,10000000);
  const controls=new OrbitControls(camera,canvas);
+ const touchDevice=window.matchMedia('(pointer: coarse)').matches;
+ if(touchDevice){canvas.style.touchAction='none';canvas.style.setProperty('-webkit-touch-callout','none');}
  controls.maxPolarAngle=Math.PI/2-.16;
  controls.minPolarAngle=.08;
  controls.minDistance=40;
@@ -553,6 +555,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   return cornerNames[corner];
  }
  function start(event:globalThis.PointerEvent){
+   if(event.pointerType==='touch')return;
   if(!event.isTrusted||event.button!==0||drag||staged||resizeDrag||!aim(event.clientX,event.clientY))return;
   if(measurement.enabled()){
    const point=measure.snap(cursor,host.clientWidth,host.clientHeight,event.pointerType==='touch'?24:15);
@@ -649,7 +652,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  },true);
  canvas.addEventListener('contextmenu',event=>{
   event.preventDefault();
-  if(contextDragged||!events.current.editable||drag||staged||resizeDrag||!aim(event.clientX,event.clientY))return;
+  if(touchDevice||contextDragged||!events.current.editable||drag||staged||resizeDrag||!aim(event.clientX,event.clientY))return;
   const hit=ray.intersectObjects(targets,false)[0];
   if(!hit){measurement.menu(null);return;}
   const index=Number(hit.object.userData.index);
@@ -684,6 +687,74 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   else render();
  }
 
+ // Touch gestures are isolated from mouse orbit and object dragging.
+ const fingers=new Map<number,THREE.Vector2>();
+ let holdTimer:ReturnType<typeof setTimeout>|undefined;
+ let touchStart:THREE.Vector2|undefined;
+ let touchHit:PieceMenu|undefined;
+ let touchMoved=false, multiTouch=false, held=false;
+ function clearHold(){if(holdTimer!==undefined){clearTimeout(holdTimer);holdTimer=undefined;}}
+ function localTouch(e:globalThis.PointerEvent){
+  const rect=canvas.getBoundingClientRect();
+  const rotated=host.closest('.dj-quick-workspace.is-expanded')&&window.matchMedia('(orientation: portrait)').matches;
+  return new THREE.Vector2(rotated?e.clientY-rect.top:e.clientX-rect.left,rotated?rect.right-e.clientX:e.clientY-rect.top);
+ }
+ function touchGesture(e:globalThis.PointerEvent){
+  if(e.pointerType!=='touch')return;
+  e.preventDefault();e.stopImmediatePropagation();
+  const p=localTouch(e);
+  if(e.type==='pointerdown'){
+   fingers.set(e.pointerId,p);canvas.setPointerCapture(e.pointerId);
+   if(fingers.size>1){multiTouch=true;clearHold();return;}
+   touchStart=p.clone();touchMoved=false;multiTouch=false;held=false;touchHit=undefined;
+   if(aim(e.clientX,e.clientY)&&events.current.editable&&!measurement.enabled()){
+    const hit=ray.intersectObjects(targets,false)[0];
+    if(hit){
+     const index=Number(hit.object.userData.index);
+     touchHit={index,corner:radiusCorner(hit,index,false)??'top-right',x:p.x,y:p.y};
+     holdTimer=setTimeout(()=>{
+      if(!touchHit||touchMoved||multiTouch||fingers.size!==1)return;
+      held=true;events.current.onSelect(touchHit.index);measurement.menu(touchHit);
+     },500);
+    }
+   }
+   return;
+  }
+  const old=fingers.get(e.pointerId);
+  if(!old)return;
+  if(e.type==='pointermove'){
+   if(touchStart&&p.distanceTo(touchStart)>10){touchMoved=true;clearHold();}
+   if(fingers.size===2){
+    const other=Array.from(fingers.entries()).find(([id])=>id!==e.pointerId)?.[1];
+    if(other){
+     const before=old.distanceTo(other),after=p.distanceTo(other);
+     if(before>8&&after>8){
+      const offset=camera.position.clone().sub(controls.target);
+      const distance=THREE.MathUtils.clamp(offset.length()*before/after,controls.minDistance,controls.maxDistance);
+      camera.position.copy(controls.target).add(offset.setLength(distance));
+      controls.update();render();
+     }
+    }
+   }else if(!multiTouch&&!touchHit&&!held&&touchMoved&&!measurement.enabled()){
+    const offset=camera.position.clone().sub(controls.target);
+    const spherical=new THREE.Spherical().setFromVector3(offset);
+    spherical.theta-=(p.x-old.x)*.005;
+    spherical.phi=THREE.MathUtils.clamp(spherical.phi-(p.y-old.y)*.005,controls.minPolarAngle,controls.maxPolarAngle);
+    camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(spherical));
+    controls.update();render();
+   }
+   fingers.set(e.pointerId,p);return;
+  }
+  clearHold();fingers.delete(e.pointerId);
+  if(e.type==='pointerup'&&!multiTouch&&!touchMoved&&!held){
+   if(measurement.enabled()&&aim(e.clientX,e.clientY)){
+    const point=measure.snap(cursor,host.clientWidth,host.clientHeight,24);
+    if(point){measure.pick(point);render();}
+   }else if(touchHit){events.current.onSelect(touchHit.index);}
+  }
+  if(!fingers.size){touchStart=undefined;touchHit=undefined;multiTouch=false;}
+ }
+ for(const type of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'] as const)canvas.addEventListener(type,touchGesture,true);
  for(const [event,callback] of [['pointerdown',start],['pointermove',move],['pointerup',finish],['pointercancel',finish],['lostpointercapture',finish]] as const)canvas.addEventListener(event,callback,true);
  controls.addEventListener('change',render);
  // OrbitControls reads screen-space pointer deltas. Remap them when the
@@ -691,7 +762,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  const orbitPointers=new Set<number>();
  function remapOrbit(event:globalThis.PointerEvent){
   const rotated=host.closest('.dj-quick-workspace.is-expanded')&&window.matchMedia('(orientation: portrait)').matches;
-  if(!rotated||!event.isTrusted)return;
+  if(event.pointerType==='touch'||!rotated||!event.isTrusted)return;
   if(event.type==='pointerdown'){
    if(drag||staged||resizeDrag)return;
    orbitPointers.add(event.pointerId);
@@ -718,7 +789,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   canvas.style.cursor=enabled?'crosshair':'';
  },render,dispose(){
   observer.disconnect();
-  controls.dispose();
+  clearHold();
+   controls.dispose();
   measure.dispose();
   sizeLabel.remove();
   toolGeometry.dispose();toolMaterial.dispose();

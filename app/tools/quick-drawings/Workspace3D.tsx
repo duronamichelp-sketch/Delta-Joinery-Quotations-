@@ -4,7 +4,7 @@ import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from 'react
 import * as THREE from 'three';
 import {createPortal} from 'react-dom';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {drawerFronts,doorFronts,floorPlan,panelProfile,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
+import {floorPlan,panelProfile,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
 import {createCornerMeasure,type CornerDistance} from './cornerMeasure';
 import {QuickDrawTool} from './QuickDrawTool';
@@ -362,7 +362,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      const leaf=new THREE.Group();leaf.name=p.id;leaf.position.set(pivotX,p.y,p.frontZ+t);leaf.rotation.y=(right?-1:1)*m.angle*Math.PI/180;
      const localX=p.x-pivotX,handleX=localX+(p.handleX??p.width*.87);
      panel(localX,0,-t,p.width,p.height,t,'#ffffff',p.id,leaf,p.id);
-     panel(handleX-9,p.height*.43,-t-12,18,p.height*.14,12,'#353535','door-handle-'+p.id,leaf,p.id);
+     const handleHalf=Math.min(9,p.width*.08);
+     panel(handleX-handleHalf,p.height*.43,-t-12,handleHalf*2,p.height*.14,12,'#353535','door-handle-'+p.id.replace(/^door-/,''),leaf,p.id);
      for(const y of m.positions){
       const offset=Math.min(22,p.width*.2),cupX=right?-offset:offset;
       const cup=new THREE.Mesh(fixingCylinder,hardwareMaterial);

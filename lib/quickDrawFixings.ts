@@ -82,7 +82,7 @@ export function fixingSchedule(unit:ReferenceDesign,size:UnitDimensions){
   if(prev)prev.quantity++;
   else rows.set(key,{zone:point.zone,label:point.spec.label,id:point.spec.id,quantity:1});
  }
- return [...rows.values()];
+ return Array.from(rows.values());
 }
 export function fixingWarnings(unit:ReferenceDesign,size:UnitDimensions){
  const warnings:string[]=[];

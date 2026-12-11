@@ -1,4 +1,5 @@
 import type {FixingSettings} from './quickDrawFixings';
+import type {FrontSettings} from './quickDrawFronts';
 
 export const templates = {
   panel: { label: 'Single panel', width: 600, height: 720, depth: 18.5, shelves: 0, doors: 0 },
@@ -46,6 +47,7 @@ export type ReferenceDesign = {
   elevation?: string;
   locked?: boolean;
   fixings?: FixingSettings;
+  frontSettings?: FrontSettings;
   upsideDown?: boolean;
   shelves: string;
   doors: string;

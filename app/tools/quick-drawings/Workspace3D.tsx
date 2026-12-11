@@ -8,6 +8,7 @@ import {floorPlan,panelProfile,pieceFits,unitDimensions,unitView,type RoomLayout
 
 import {createCornerMeasure,type CornerDistance} from './cornerMeasure';
 import {QuickDrawTool} from './QuickDrawTool';
+import {floorThickness,roomHasGeometry} from '../../../lib/quickDrawRoom';
 import {fixingPoints,type FixingZone} from '../../../lib/quickDrawFixings';
 import {movingParts,doorMotion,drawerMotion} from '../../../lib/quickDrawMotion';
 
@@ -29,6 +30,7 @@ type Props={
  onOpenMovingFittings:(index:number,kind:'door'|'drawer')=>void;
  onDeleteObject:(index:number)=>void;
  room?:RoomLayout;
+ roomSelection?:string|null;
  plan:Plan;
  activeUnit:number;
  draft:ReferenceDesign|null;
@@ -116,6 +118,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  const activeLines=new THREE.LineBasicMaterial({color:'#29b6ff'});
  const invisible=new THREE.MeshBasicMaterial({visible:false});
  const materials=new Map<string,THREE.MeshLambertMaterial>();
+ const transparentRoomMaterial=new THREE.MeshLambertMaterial({color:'#78838c',transparent:true,opacity:.22,depthWrite:false,side:THREE.DoubleSide});
  const xrayMaterial=new THREE.MeshLambertMaterial({color:'#e4e9ef',transparent:true,opacity:.18,depthWrite:false,side:THREE.DoubleSide});
  const fixingMaterial=new THREE.MeshBasicMaterial({color:'#ff8500',transparent:true,opacity:1,depthTest:false,depthWrite:false});
  const fixingDark=new THREE.MeshBasicMaterial({color:'#bd4a00',transparent:true,opacity:1,depthTest:false,depthWrite:false});
@@ -518,35 +521,40 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    }
   }
   const height=Math.max(200,...plan.items.map(item=>item.size.totalHeight));
-  bounds=new THREE.Box3(new THREE.Vector3(plan.minX,0,plan.minZ),new THREE.Vector3(plan.maxX,height,plan.maxZ));
+  bounds=plan.items.length?new THREE.Box3(new THREE.Vector3(plan.minX,0,plan.minZ),new THREE.Vector3(plan.maxX,height,plan.maxZ)):new THREE.Box3();
   build.updateMatrixWorld(true);
   for(const group of groups)group.traverse(object=>{if(object instanceof THREE.Mesh&&object.userData.motionPart)bounds.union(new THREE.Box3().setFromObject(object));});
   if(room?.visible){
    const roomGroup=new THREE.Group();
    for(const wall of room.walls){
     const a=wall.angle*Math.PI/180;
-    const mesh=new THREE.Mesh(box,material('#78838c'));
+    const mesh=new THREE.Mesh(box,room.transparentWalls?transparentRoomMaterial:material('#78838c'));
     mesh.scale.set(wall.length,wall.height,wall.thickness);
     mesh.rotation.y=-a;
     mesh.position.set(wall.x+Math.cos(a)*wall.length/2,(wall.elevation??0)+wall.height/2,wall.z+Math.sin(a)*wall.length/2);
-    mesh.add(new THREE.LineSegments(edges,lines));
+    mesh.add(new THREE.LineSegments(edges,events.current.roomSelection===wall.id?activeLines:lines));
     roomGroup.add(mesh);
    }
    if(room.floor){
     const f=room.floor;
     const mesh=new THREE.Mesh(box,material('#454b50'));
-    mesh.scale.set(f.width,20,f.depth);
-    mesh.position.set(f.x+f.width/2,(f.elevation??0)-12,f.z+f.depth/2);
+    const thickness=floorThickness(f);
+    mesh.scale.set(f.width,thickness,f.depth);
+    mesh.position.set(f.x+f.width/2,(f.elevation??0)-thickness/2,f.z+f.depth/2);
+    mesh.add(new THREE.LineSegments(edges,events.current.roomSelection==='floor'?activeLines:lines));
     roomGroup.add(mesh);
    }
    build.add(roomGroup);
    if(roomGroup.children.length){roomGroup.updateMatrixWorld(true);bounds.union(new THREE.Box3().setFromObject(roomGroup));}
   }
-  const gridStep=Math.max(100,Math.ceil(Math.max(plan.width,plan.depth)/8000)*100);
-  const gridSize=Math.max(4000,Math.ceil(Math.max(plan.width,plan.depth)*3/gridStep)*gridStep);
+  if(bounds.isEmpty())bounds.set(new THREE.Vector3(0,0,0),new THREE.Vector3(1000,200,1000));
+  const sceneSize=bounds.getSize(new THREE.Vector3()),sceneCentre=bounds.getCenter(new THREE.Vector3());
+  const span=Math.max(sceneSize.x,sceneSize.z);
+  const gridStep=Math.max(100,Math.ceil(span/8000)*100);
+  const gridSize=Math.max(4000,Math.ceil(span*2/gridStep)*gridStep);
   if(grid){scene.remove(grid);grid.dispose();}
   grid=new THREE.GridHelper(gridSize,gridSize/gridStep,'#666666','#303030');
-  grid.position.set((plan.minX+plan.maxX)/2,-1,(plan.minZ+plan.maxZ)/2);
+  grid.position.set(sceneCentre.x,-1,sceneCentre.z);
   scene.add(grid);
   measure.refresh(build,events.current.measurements);
   render();
@@ -876,7 +884,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   activeLines.dispose();
   invisible.dispose();
   materials.forEach(mat=>mat.dispose());
-   xrayMaterial.dispose();fixingMaterial.dispose();fixingDark.dispose();fixingCylinder.dispose();fixingCone.dispose();fixingSphere.dispose();
+   transparentRoomMaterial.dispose();xrayMaterial.dispose();fixingMaterial.dispose();fixingDark.dispose();fixingCylinder.dispose();fixingCone.dispose();fixingSphere.dispose();
   renderer.dispose();
   renderer.forceContextLoss();
   canvas.remove();
@@ -971,7 +979,9 @@ export default function Workspace3D(props:Props){
    runtime.current=null;
   };
  },[captureRef]);
- useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.transparentWalls,props.showUnitAxes,props.measurements,props.room,props.showFixings,props.fixingFocus,props.fixingsAllUnits]);
+ useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.transparentWalls,props.showUnitAxes,props.measurements,props.room,props.roomSelection,props.showFixings,props.fixingFocus,props.fixingsAllUnits]);
+ const hasVisibleRoom=Boolean(props.room?.visible&&roomHasGeometry(props.room));
+ useEffect(()=>{if(hasVisibleRoom)runtime.current?.fit();},[hasVisibleRoom]);
  function toggleResize(){
   resizing.current=!resizing.current;
   setResizeEnabled(resizing.current);

@@ -8,16 +8,18 @@ import {useEffect,useMemo,useRef,useState,type PointerEvent} from 'react';
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import {drawingsKey,cuttingHandoffKey, type JoineryDrawing} from '../../../lib/joineryDrawings';
-import {drawingCutParts,panelHoleAnnotations,panelProfile,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type RoomWall,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
+import {drawingCutParts,panelHoleAnnotations,panelProfile,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import {QuickDrawTool,type QuickIcon} from './QuickDrawTool';
 import PanelHoles from './PanelHoles';
+import RoomBuilder from './RoomBuilder';
+import {emptyRoom,moveRoomPart,roomHasGeometry,scaledRoomPlan,roundRoomMm} from '../../../lib/quickDrawRoom';
 import MovingFittings from './MovingFittings';
 import {movingParts,doorMotion,drawerMotion,updateMotion} from '../../../lib/quickDrawMotion';
 import {fixingCatalog,fixingId,fixingSchedule,fixingWarnings,fixingZones,type FixingZone} from '../../../lib/quickDrawFixings';
 import type {WorkspaceImage} from './Workspace3D';
 import './quick-drawings.css';
 
-type SavedDrawing = JoineryDrawing & {reference?:ReferenceDesign; updatedAt?:string; display?:{showDoors:boolean;transparentWalls:boolean;showUnitAxes?:boolean}};
+type SavedDrawing = JoineryDrawing & {reference?:ReferenceDesign; updatedAt?:string; display?:{showDoors:boolean;transparentWalls:boolean;showUnitAxes?:boolean;roomOnly?:boolean}};
 const buildTools = [
  ['dimensions','unit','Units'],['panel','panel','Panel'],['worktop','worktop','Worktop'],
  ['objects','objects','Objects'],['position','position','Position'],['doors','door','Doors'],
@@ -30,14 +32,20 @@ const manualDrawingEnabled = false;
 const Workspace3D=dynamic(()=>import('./Workspace3D'),{ssr:false,loading:()=> <p role="status">Opening 3D workspace…</p>});
 const views = { front:'Front', side:'Side', top:'Top', isometric:'3D' } as const;
 
-function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,selected,onAdd,activeUnit,onSelectUnit,onMoveUnit}:{
+function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,selected,onAdd,activeUnit,onSelectUnit,onMoveUnit,layout,roomSelection,onSelectRoom,onMoveRoom}:{
  design:ReferenceDesign;
  size:UnitDimensions;view:View;showDoors:boolean;transparentWalls:boolean;pieces:LayoutPiece[];tool:PieceType|null;
  selected:string;onAdd:(piece:LayoutPiece)=>void;
  activeUnit:number;onSelectUnit:(index:number)=>void;onMoveUnit?:(index:number,delta:DrawingPoint)=>void;
+ layout?:ReturnType<typeof floorPlan>;roomSelection:string|null;onSelectRoom:(id:string)=>void;onMoveRoom?:(id:string,delta:DrawingPoint)=>void;
 }){
- const image=wallView(design,view,showDoors,transparentWalls)??{...unitView(size,view,showDoors,pieces,transparentWalls),wallWidth:size.width,wallHeight:size.height,wallDepth:size.depth};
- const plan=floorPlan(design);
+ const baseImage=wallView(design,view,showDoors,transparentWalls)??{...unitView(size,view,showDoors,pieces,transparentWalls),wallWidth:size.width,wallHeight:size.height,wallDepth:size.depth};
+ const plan=layout??floorPlan(design);
+ const top=view==='top'?scaledRoomPlan(design.room,plan?.items??[],plan?.fillers??[]):null;
+ const image=top?{...baseImage,width:top.width,height:top.depth,wallWidth:top.width,wallDepth:top.depth}:baseImage;
+ const minX=top?.minX??plan?.minX??0,minZ=top?.minZ??plan?.minZ??0;
+ const roomDrag=useRef<{id:string;pointer:number;start:DrawingPoint;clientX:number;clientY:number}|null>(null);
+ const [roomDraft,setRoomDraft]=useState<(DrawingPoint&{id:string})|null>(null);
  const unitDrag=useRef<{index:number;pointer:number;start:DrawingPoint;clientX:number;clientY:number}|null>(null);
  const [unitDraft,setUnitDraft]=useState<(DrawingPoint&{index:number})|null>(null);
  const gesture=useRef<{origin:DrawingPoint;pointer:number;clientX:number;clientY:number}|null>(null);
@@ -71,6 +79,16 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   gesture.current={origin,pointer:event.pointerId,clientX:event.clientX,clientY:event.clientY};
   setFeedback('');
  }
+ function startRoom(event:PointerEvent<SVGPolygonElement>,id:string){
+  if(event.button!==0||unitDrag.current||roomDrag.current)return;
+  onSelectRoom(id);
+  const svg=event.currentTarget.ownerSVGElement,matrix=svg?.getScreenCTM();
+  if(!onMoveRoom||!svg||!matrix)return;
+  event.preventDefault();event.stopPropagation();
+  svg.setPointerCapture(event.pointerId);
+  const {clientX,clientY}=event,{x,y}=new DOMPoint(clientX,clientY).matrixTransform(matrix.inverse());
+  roomDrag.current={id,pointer:event.pointerId,start:{x,y},clientX,clientY};
+ }
  function startUnit(event:PointerEvent<SVGPolygonElement>,index:number){
   if(event.button!==0||unitDrag.current)return;
   onSelectUnit(index);
@@ -88,6 +106,8 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   return current?{x:Math.round(current.x-start.x),y:Math.round(current.y-start.y)}:null;
  }
  function update(event:PointerEvent<SVGSVGElement>){
+  const roomMoving=roomDrag.current;
+  if(roomMoving?.pointer===event.pointerId){const delta=unitDelta(event,roomMoving.start);if(delta)setRoomDraft({id:roomMoving.id,...delta});return;}
   const moving=unitDrag.current;
   if(moving?.pointer===event.pointerId){
    const delta=unitDelta(event,moving.start);
@@ -101,6 +121,8 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   if(end)setDraft(makePiece(tool,origin,end,size));
  }
  function finish(event:PointerEvent<SVGSVGElement>){
+  const roomMoving=roomDrag.current;
+  if(roomMoving?.pointer===event.pointerId){roomDrag.current=null;setRoomDraft(null);if(event.type==='pointerup'&&Math.hypot(event.clientX-roomMoving.clientX,event.clientY-roomMoving.clientY)>=4){const delta=unitDelta(event,roomMoving.start);if(delta&&(delta.x||delta.y))onMoveRoom?.(roomMoving.id,delta);}return;}
   const moving=unitDrag.current;
   if(moving?.pointer===event.pointerId){
    unitDrag.current=null;
@@ -136,15 +158,24 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
    {anchor&&<button type="button" onClick={cancelPoint}>Cancel point</button>}
   </div>}
   <svg className={'dj-reference-svg'+(drawing?' dj-reference-drawing':view==='top'&&onMoveUnit?' dj-reference-placement':'')} role={view==='top'?'group':'img'}
-  tabIndex={drawing?0:undefined} onKeyDown={event=>{if(event.key==='Escape'){cancelPoint();unitDrag.current=null;setUnitDraft(null);}}}
+  tabIndex={drawing?0:undefined} onKeyDown={event=>{if(event.key==='Escape'){cancelPoint();unitDrag.current=null;setUnitDraft(null);roomDrag.current=null;setRoomDraft(null);}}}
   onPointerDown={start} onPointerMove={update}
   onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} aria-label={views[view]+' drawing with dimensions'}
   viewBox={`${-gutter} ${-gutter*0.5} ${image.width+2*gutter} ${image.height+gutter*1.6}`}>
+  {top?.parts.map(part=>{
+   const selected=roomSelection===part.id,moved=roomDraft?.id===part.id?roomDraft:null;
+   const points=part.corners.map(([x,z])=>[x-minX,z-minZ]);
+   const centre=points.reduce(([x,z],p)=>[x+p[0]/points.length,z+p[1]/points.length],[0,0]);
+   return <g key={part.id} transform={moved?`translate(${moved.x} ${moved.y})`:undefined}>
+    <polygon points={points.map(p=>p.join(',')).join(' ')} fill={part.kind==='floor'?'#dce2e5':'#82909a'} stroke={selected?'#168ac2':'#4a5964'} strokeWidth={selected?2.5:1.35} vectorEffect="non-scaling-stroke" onPointerDown={e=>startRoom(e,part.id)} style={{cursor:onMoveRoom?'move':undefined}}/>
+    <text x={centre[0]} y={centre[1]} textAnchor="middle" dominantBaseline="central" fontSize={Math.min(font,part.kind==='floor'?140:100)} fill="#263a48" paintOrder="stroke" stroke={part.kind==='wall'?'#e7edf0':'none'} strokeWidth={part.kind==='wall'?9:0} pointerEvents="none">{part.label}</text>
+   </g>;
+  })}
   {view==='top'&&plan?[...plan.items.filter(item=>item.index!==unitDraft?.index),...plan.items.filter(item=>item.index===unitDraft?.index)].map(item=>{
    const {index,corners,size}=item;
    const highlighted=activeUnit===index;
    const moved=unitDraft?.index===index?unitDraft:null;
-   const footprint=corners.map(([x,z])=>[x-plan.minX,z-plan.minZ]);
+   const footprint=corners.map(([x,z])=>[x-minX,z-minZ]);
    const centre=footprint.reduce(([x,z],p)=>[x+p[0]/footprint.length,z+p[1]/footprint.length],[0,0]);
    const [start,end]=footprint;
    const shape=footprint.map(p=>p.join(',')).join(' ');
@@ -175,7 +206,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   })}
   {view==='front'&&panelHoleAnnotations(design).map(hole=><ellipse key={hole.index+':'+hole.id} cx={hole.cx} cy={hole.cy} rx={hole.rx} ry={hole.diameter/2} fill="#f8faf8" stroke="#28474f" vectorEffect="non-scaling-stroke" pointerEvents="none"/>)}
   {view==='top'&&plan?.fillers.map((filler,index)=><polygon key={index}
-   points={filler.corners.map(([x,z])=>[x-plan.minX,z-plan.minZ].join(',')).join(' ')}
+   points={filler.corners.map(([x,z])=>[x-minX,z-minZ].join(',')).join(' ')}
    fill="#c7dde1" stroke="#28474f" vectorEffect="non-scaling-stroke" pointerEvents="none"/>)}
   {[selectedPiece,draft].map((piece,index)=>piece&&<rect key={index} x={piece.x} y={piece.y} width={piece.width} height={piece.height}
    fill={index?'#9bd8e4':'none'} fillOpacity=".55" stroke={pieceFits(piece,size)?'#176d8b':'#9e302a'}
@@ -194,7 +225,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
    </g>
   </g>)}
   <g fill="#203d46" textAnchor="middle" fontSize={font} fontWeight="650">
-   <text x={image.width/2} y={image.height+gutter*.72}>{view==='isometric'? `${image.wallWidth} × ${image.wallHeight} × ${image.wallDepth} mm` : `${view==='top'?image.wallWidth:view==='side'?image.wallDepth:image.wallWidth} mm`}</text>
+   <text x={image.width/2} y={image.height+gutter*.72}>{view==='isometric'? `${image.wallWidth} × ${image.wallHeight} × ${image.wallDepth} mm` : `${roundRoomMm(view==='top'?image.wallWidth:view==='side'?image.wallDepth:image.wallWidth)} mm`}</text>
    {view!=='isometric'&&<text transform={`translate(${-gutter*.67} ${image.height/2}) rotate(-90)`}>{shelfMm(image.height)} mm</text>}
   </g>
  </svg>
@@ -268,19 +299,19 @@ export default function QuickDrawings(){
    document.removeEventListener('keydown',onKey);
   };
  },[]);
- const room:RoomLayout=design.room??{walls:[],visible:true};
- function editRoom(next:RoomLayout){setDesign(current=>({...current,room:next}));setDirty(true);setView('isometric');}
- function editRoomWall(id:string,key:keyof Omit<RoomWall,'id'>,value:number){
-  if(!Number.isFinite(value)||(['length','height','thickness'].includes(key)&&value<=0)||(key==='elevation'&&value<0))return;
-  editRoom({...room,walls:room.walls.map(w=>w.id===id?{...w,[key]:value}:w)});
- }
+ const room:RoomLayout=design.room??emptyRoom();
+ const hasRoom=roomHasGeometry(room);
+ const [roomSelection,setRoomSelection]=useState<string|null>(null);
+ function editRoom(update:(current:RoomLayout)=>RoomLayout){setDesign(current=>({...current,room:update(current.room??emptyRoom())}));setDirty(true);}
+ function selectRoomPart(id:string){setRoomSelection(id);setBuildTool('room');setWorkspacePanel('build');}
+ function moveRoom(id:string,delta:DrawingPoint){editRoom(r=>moveRoomPart(r,id,delta.x,delta.y));}
  const units=emptyLayout?[]:[design,...(design.adjacentUnits??[])];
  const editingDraft=draft!==null&&activeUnit===units.length;
  const active=editingDraft?draft:units[activeUnit]??design;
  const size=unitDimensions(design);
  const plan=useMemo(()=>{
   const layout=floorPlan(design);
-  return layout&&emptyLayout?{...layout,items:[],fillers:[],collisions:[],runs:[]}:layout;
+  return layout&&emptyLayout?{...layout,items:[],fillers:[],collisions:[],runs:[],minX:0,maxX:0,minZ:0,maxZ:0,width:0,depth:0}:layout;
  },[design,emptyLayout]);
  const lastValid=useRef<{size:UnitDimensions;plan:NonNullable<ReturnType<typeof floorPlan>>;design:ReferenceDesign}|null>(null);
  if(size&&plan)lastValid.current={size,plan,design};
@@ -507,7 +538,8 @@ export default function QuickDrawings(){
  function open(next:ReferenceDesign,startEmpty=false,display?:SavedDrawing['display']){
   if((dirty||draft)&&!window.confirm('Discard the unsaved changes to this drawing?'))return;
   setDesign(next);
-  setEmptyLayout(startEmpty);
+  setEmptyLayout(startEmpty||Boolean(display?.roomOnly));
+  setRoomSelection(null);
   setDraft(startEmpty?next:null);
   setActiveUnit(0);
   setTool(next.custom?'shelf':null);
@@ -523,10 +555,10 @@ export default function QuickDrawings(){
  }
  async function save(){
   if(busy)return;
-  if(!account||!size||!validWall||invalidPiece||emptyLayout){setNotice('Place a valid unit and sign in before saving.');return;}
-  if(draft&&!window.confirm('Save placed units only? The unplaced draft will not be saved.'))return;
+  if(!account||!size||!validWall||invalidPiece||(emptyLayout&&!hasRoom)){setNotice('Add a room or place a valid unit and sign in before saving.');return;}
+  if(draft&&!window.confirm('Save the room and placed units only? The unplaced draft will not be saved.'))return;
   const next={...design,id:design.id||crypto.randomUUID(),name:design.name.trim()||('Drawing '+new Date().toLocaleString('en-IE'))};
-  const record:SavedDrawing={id:next.id,name:next.name,panels:[],hardware:[],reference:next,updatedAt:new Date().toISOString(),display:{showDoors,transparentWalls,showUnitAxes}};
+  const record:SavedDrawing={id:next.id,name:next.name,panels:[],hardware:[],reference:next,updatedAt:new Date().toISOString(),display:{showDoors,transparentWalls,showUnitAxes,roomOnly:emptyLayout}};
   setBusy(true);
   try{
    await account.saveTool(drawingsKey,{...read<Record<string,SavedDrawing>>(drawingsKey,{}),[next.id]:record});
@@ -597,7 +629,7 @@ export default function QuickDrawings(){
      }}/>
      <h1 className="dj-quick-sr-only">Quick Draw</h1>
     </div>
-    {mobileDrawing?<button type="button" className="dj-quick-icon" aria-expanded={mobilePicker==='view'} onClick={()=>{setWorkspacePanel(null);setMobilePicker(v=>v==='view'?null:'view');}}>View ▾</button>:<label className="dj-quick-select"><span>View</span><select aria-label="Drawing view" value={view} onChange={event=>setView(event.target.value as View)}>{Object.entries(views).map(([key,title])=><option key={key} value={key} disabled={emptyLayout&&key!=='isometric'}>{title}</option>)}</select></label>}
+    {mobileDrawing?<button type="button" className="dj-quick-icon" aria-expanded={mobilePicker==='view'} onClick={()=>{setWorkspacePanel(null);setMobilePicker(v=>v==='view'?null:'view');}}>View ▾</button>:<label className="dj-quick-select"><span>View</span><select aria-label="Drawing view" value={view} onChange={event=>setView(event.target.value as View)}>{Object.entries(views).map(([key,title])=><option key={key} value={key} disabled={emptyLayout&&key!=='isometric'&&!(key==='top'&&hasRoom)}>{title}</option>)}</select></label>}
     <div className="dj-quick-dock dj-quick-build-dock" role="group" aria-label="Build tools">
     {buildTools.filter(([tool])=>!['hinges','drawers','legs','shelves'].includes(tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={tool==='doors'?'Doors / hinges':label} disabled={busy} aria-expanded={workspacePanel==='build'&&buildTool===tool} aria-controls="quick-draw-build" onClick={()=>{
      if(workspacePanel==='build'&&buildTool===tool){setWorkspacePanel(null);return;}
@@ -623,18 +655,18 @@ export default function QuickDrawings(){
 <div className="dj-quick-body">
     {mobileDrawing&&mobilePicker&&workspacePanel===null&&<section className="dj-reference-card dj-quick-panel" aria-label="Mobile drawing options">
       <div className="dj-quick-panel-header"><h2>{mobilePicker==='view'?'Drawing view':'Cabinet fittings'}</h2><button type="button" onClick={()=>setMobilePicker(null)}>Close</button></div>
-      {mobilePicker==='view'?Object.entries(views).map(([key,title])=><button type="button" key={key} disabled={emptyLayout&&key!=='isometric'} onClick={()=>{setView(key as View);setMobilePicker(null);}}>{title}</button>):(['drawers','legs','shelves'] as const).map(tool=><button type="button" key={tool} onClick={()=>{setBuildTool(tool);setWorkspacePanel('build');setMobilePicker(null);}}>{tool[0].toUpperCase()+tool.slice(1)}</button>)}
+      {mobilePicker==='view'?Object.entries(views).map(([key,title])=><button type="button" key={key} disabled={emptyLayout&&key!=='isometric'&&!(key==='top'&&hasRoom)} onClick={()=>{setView(key as View);setMobilePicker(null);}}>{title}</button>):(['drawers','legs','shelves'] as const).map(tool=><button type="button" key={tool} onClick={()=>{setBuildTool(tool);setWorkspacePanel('build');setMobilePicker(null);}}>{tool[0].toUpperCase()+tool.slice(1)}</button>)}
     </section>}
     <section id="quick-draw-file" className="dj-reference-card dj-quick-panel dj-quick-file" hidden={workspacePanel!=='file'} aria-label="Drawing file actions">
      <QuickDrawTool icon="new" label="New" disabled={busy} onClick={()=>open(fromTemplate(design.type),true)} aria-label="New drawing"/>
-     <QuickDrawTool icon="save" label="Save" disabled={busy||emptyLayout||!size||!validWall||invalidPiece||!account} onClick={save} aria-label="Save drawing"/>
+     <QuickDrawTool icon="save" label="Save" disabled={busy||(emptyLayout&&!hasRoom)||!size||!validWall||invalidPiece||!account} onClick={save} aria-label="Save drawing"/>
      <QuickDrawTool icon="pdf" label="PDF" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={download} aria-label="Download PDF"/>
      <QuickDrawTool icon="cut" label="Cutting list" disabled={busy} onClick={sendToCuttingList} aria-label="Send to Cutting List"/>
     </section>
    <section id="quick-draw-saved" className="dj-reference-card dj-quick-panel" hidden={workspacePanel!=='saved'} aria-label="Saved drawings library">
     <div className="dj-quick-panel-header"><h2>Saved drawings</h2><button type="button" onClick={()=>setWorkspacePanel(null)}>Close</button></div>
     <label>Search by drawing or client name<input value={savedSearch} onChange={e=>setSavedSearch(e.target.value)} placeholder="Search drawings"/></label>
-    <div style={{display:'grid',gap:8}}>{Object.values(saved).filter(item=>item.reference&&item.name.toLowerCase().includes(savedSearch.trim().toLowerCase())).sort((a,b)=>(b.updatedAt??'').localeCompare(a.updatedAt??'')||a.name.localeCompare(b.name)).map(item=><button type="button" key={item.id} disabled={busy} onClick={()=>open(item.reference!,false,item.display)} style={{textAlign:'left'}}>{item.name} · {1+(item.reference?.adjacentUnits?.length??0)} components{item.reference?.room?.walls.length?' · Room included':''}{item.updatedAt?' · '+new Date(item.updatedAt).toLocaleDateString('en-IE'):''} — Open drawing</button>)}</div>
+    <div style={{display:'grid',gap:8}}>{Object.values(saved).filter(item=>item.reference&&item.name.toLowerCase().includes(savedSearch.trim().toLowerCase())).sort((a,b)=>(b.updatedAt??'').localeCompare(a.updatedAt??'')||a.name.localeCompare(b.name)).map(item=><button type="button" key={item.id} disabled={busy} onClick={()=>open(item.reference!,false,item.display)} style={{textAlign:'left'}}>{item.name} · {item.display?.roomOnly?0:1+(item.reference?.adjacentUnits?.length??0)} components{roomHasGeometry(item.reference?.room)?' · Room included':''}{item.updatedAt?' · '+new Date(item.updatedAt).toLocaleDateString('en-IE'):''} — Open drawing</button>)}</div>
     {!Object.values(saved).some(item=>item.reference&&item.name.toLowerCase().includes(savedSearch.trim().toLowerCase()))&&<p>No matching saved quick drawings.</p>}
    </section>
     <fieldset id="quick-draw-build" className="dj-reference-card dj-reference-controls dj-quick-panel" hidden={workspacePanel!=='build'} disabled={busy} aria-label="Build drawing">
@@ -644,15 +676,7 @@ export default function QuickDrawings(){
       {hasDoors&&<label className="dj-reference-check"><input type="checkbox" checked={showDoors} onChange={event=>setShowDoors(event.target.checked)}/> Show doors / drawers</label>}
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='room'}>
-      <div className="dj-reference-actions">
-       <button type="button" onClick={()=>editRoom({...room,visible:true,walls:[...room.walls,{id:crypto.randomUUID(),x:0,z:1000,length:3000,height:2400,thickness:100,angle:0}]})}>Add wall</button>
-       <button type="button" onClick={()=>editRoom({...room,visible:true,floor:{width:4000,depth:3000,x:0,z:0},walls:[{x:0,z:0,length:4000,angle:0},{x:4000,z:0,length:3000,angle:90},{x:4000,z:3000,length:4000,angle:180},{x:0,z:3000,length:3000,angle:270}].map(w=>({...w,id:crypto.randomUUID(),height:2400,thickness:100}))})}>Rectangular room</button>
-       <button type="button" onClick={()=>editRoom({...room,floor:room.floor?undefined:{width:4000,depth:3000,x:0,z:0}})}>{room.floor?'Remove floor':'Add floor'}</button>
-      </div>
-      <label className="dj-reference-check"><input type="checkbox" checked={room.visible} onChange={e=>editRoom({...room,visible:e.target.checked})}/> Show room</label>
-      {room.floor&&<div className="dj-reference-dimensions">{(['width','depth','x','z','elevation'] as const).map(key=><label key={key}>{key==='elevation'?'Floor height from ground':`Floor ${key}`} (mm)<input type="number" min={key==='elevation'?0:undefined} step=".05" key={room.floor![key]??0} defaultValue={room.floor![key]??0} onBlur={e=>{const n=Number(e.target.value);if(e.target.value.trim()&&Number.isFinite(n)&&(!['width','depth'].includes(key)||n>0)&&(key!=='elevation'||n>=0))editRoom({...room,floor:{...room.floor!,[key]:n}});else e.target.value=String(room.floor![key]??0);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>)}</div>}
-      {room.walls.map((wall,i)=><details key={wall.id}><summary>Wall {i+1} · {wall.length} mm</summary><div className="dj-reference-dimensions">{(['length','height','thickness','x','z','angle','elevation'] as const).map(key=><label key={key}>{key==='angle'?'Rotation (°)':key==='elevation'?'Height from ground (mm)':key+' (mm)'}<input type="number" min={key==='elevation'?0:undefined} step=".05" key={wall[key]??0} defaultValue={wall[key]??0} onBlur={e=>{if(e.target.value.trim())editRoomWall(wall.id,key,Number(e.target.value));else e.target.value=String(wall[key]??0);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>)}</div><button type="button" onClick={()=>editRoom({...room,walls:room.walls.filter(w=>w.id!==wall.id)})}>Remove wall</button></details>)}
-      <small>Walls are room references only, not cutting-list panels. X and Z locate each wall's start point.</small>
+      {buildTool==='room'&&<RoomBuilder room={room} selection={roomSelection} onSelect={setRoomSelection} onChange={editRoom} onView={setView}/>}
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='objects'}>
      <div className="dj-reference-unit-list" style={{display:'grid',gap:6}}>
@@ -815,12 +839,12 @@ export default function QuickDrawings(){
       </div>
      </div>}
      {view==='front'&&(plan?.hasCorners||plan?.hasManualPositions)&&<p className="dj-quick-view-note">Unfolded front elevations, in unit order.</p>}
-     {view==='top'&&plan&&<p className="dj-quick-view-note">Drag a unit to move it. Green edges show the unit fronts.</p>}
+     {view==='top'&&plan&&<p className="dj-quick-view-note">Drag a unit, wall or floor to move it. Green edges show unit fronts. All dimensions use the same millimetre scale.</p>}
      {displayGeometry&&(()=>{
       const {size,plan,design:visibleDesign}=displayGeometry;
       const preview=<Preview design={visibleDesign} key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
-      activeUnit={activeUnit} onSelectUnit={setActiveUnit} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
-      return view==='isometric'?<Workspace3D toolbarHost={toolbarHost} onToggleLock={toggleLock} onDeleteObject={removeObject} room={design.room} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} showFixings={showFixings} fixingFocus={fixingFocus} fixingsAllUnits={fixingsAllUnits} editable={!busy&&validWall}
+      activeUnit={activeUnit} onSelectUnit={setActiveUnit} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} layout={plan} roomSelection={roomSelection} onSelectRoom={selectRoomPart} onMoveRoom={view==='top'&&!busy?moveRoom:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
+      return view==='isometric'?<Workspace3D toolbarHost={toolbarHost} onToggleLock={toggleLock} onDeleteObject={removeObject} room={design.room} roomSelection={roomSelection} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} showFixings={showFixings} fixingFocus={fixingFocus} fixingsAllUnits={fixingsAllUnits} editable={!busy&&validWall}
        showUnitAxes={showUnitAxes} onToggleUnitAxes={()=>{setShowUnitAxes(value=>!value);setDirty(true);}}
        measurements={design.measurements??[]} onAddMeasurement={addMeasurement} onDeleteMeasurement={deleteMeasurement}
        onResize={resizeUnit} onEditDimensions={editDimensions} onFlip={flipUnit} onElevate={elevateUnit} onPlaceOnTop={placeOnTop} onUpsideDown={flipUpsideDown} onRadius={changeRadius} onSelect={setActiveUnit} onMove={moveUnit} onOpenLegs={index=>{setActiveUnit(index);setBuildTool('legs');setWorkspacePanel('build');}} onToggleMovingPart={toggleMovingPart} onOpenMovingFittings={(index,kind)=>{setActiveUnit(index);setBuildTool(kind==='door'?'doors':'drawers');setWorkspacePanel('build');}}

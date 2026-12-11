@@ -19,8 +19,8 @@ export type DrawingMeasure={id:string;from:CornerAnchor;to:CornerAnchor};
 export type PanelCorner='top-left'|'top-right'|'bottom-left'|'bottom-right';
 export type PanelShape={type:'bend';radius:number;reverse?:boolean}|{type:'round';radius:number;corner:PanelCorner};
 export type PanelHole={id:string;x:number;y:number;diameter:number};
-export type RoomWall={id:string;x:number;z:number;length:number;height:number;thickness:number;angle:number};
-export type RoomLayout={walls:RoomWall[];floor?:{width:number;depth:number;x:number;z:number};visible:boolean};
+export type RoomWall={id:string;x:number;z:number;length:number;height:number;thickness:number;angle:number;elevation?:number};
+export type RoomLayout={walls:RoomWall[];floor?:{width:number;depth:number;x:number;z:number;elevation?:number};visible:boolean};
 export type ReferenceDesign = {
   room?:RoomLayout;
   id: string;
@@ -42,6 +42,7 @@ export type ReferenceDesign = {
   fillerReturn?: string;
   material?: string;
   elevation?: string;
+  locked?: boolean;
   upsideDown?: boolean;
   shelves: string;
   doors: string;

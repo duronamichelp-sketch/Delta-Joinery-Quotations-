@@ -73,7 +73,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   onSelectUnit(index);
   const svg=event.currentTarget.ownerSVGElement;
   const matrix=svg?.getScreenCTM();
-  if(!onMoveUnit||!svg||!matrix)return;
+  if(!onMoveUnit||!svg||!matrix||plan?.items[index]?.unit.locked)return;
   event.preventDefault();
   svg.setPointerCapture(event.pointerId);
   const {clientX,clientY}=event;
@@ -205,6 +205,7 @@ export default function QuickDrawings(){
  const [design,setDesign]=useState(()=>fromTemplate('cabinet'));
  const [saved,setSaved]=useState<Record<string,SavedDrawing>>({});
  const [savedSearch,setSavedSearch]=useState('');
+ const [toolbarHost,setToolbarHost]=useState<HTMLDivElement|null>(null);
  const [buildTool,setBuildTool]=useState<BuildTool>('dimensions');
  const [workspacePanel,setWorkspacePanel]=useState<'build'|'saved'|'file'|null>(null);
  const workspace=useRef<HTMLElement>(null);
@@ -264,7 +265,7 @@ export default function QuickDrawings(){
  const room:RoomLayout=design.room??{walls:[],visible:true};
  function editRoom(next:RoomLayout){setDesign(current=>({...current,room:next}));setDirty(true);setView('isometric');}
  function editRoomWall(id:string,key:keyof Omit<RoomWall,'id'>,value:number){
-  if(!Number.isFinite(value)||(['length','height','thickness'].includes(key)&&value<=0))return;
+  if(!Number.isFinite(value)||(['length','height','thickness'].includes(key)&&value<=0)||(key==='elevation'&&value<0))return;
   editRoom({...room,walls:room.walls.map(w=>w.id===id?{...w,[key]:value}:w)});
  }
  const units=emptyLayout?[]:[design,...(design.adjacentUnits??[])];
@@ -278,10 +279,21 @@ export default function QuickDrawings(){
  const validWall=Boolean(size&&plan);
  const collision=Boolean(plan?.collisions.length);
  const doorCount=active.custom?0:Number(active.doors);
+ const activeSize=unitDimensions(active);
+ const carcassBase=(Number(active.elevation)||0)+(activeSize?.legHeight??0);
+ const drawerInset=active.drawerMode==='internal'?(activeSize?.thickness??0):0;
+ const drawerAvailable=Math.max(0,(activeSize?.height??0)-2*drawerInset);
+ const drawerSection=Math.min(drawerAvailable,Math.max(1,Number(active.drawerZone)||(active.drawerMode==='internal'?Math.min(600,drawerAvailable):drawerAvailable)));
+ const drawerMaxOffset=Math.max(0,drawerAvailable-drawerSection);
+ const drawerBase=carcassBase+drawerInset;
+ const drawerGround=drawerBase+Math.min(drawerMaxOffset,Math.max(0,Number(active.drawerOffset)||0));
+ function elevationField(){
+  return <label>Height from ground (mm)<input type="number" inputMode="decimal" min="0" step=".05" value={active.elevation??'0'} disabled={Boolean(active.locked)} onChange={event=>{const value=event.target.value;if(value===''||(Number.isFinite(Number(value))&&Number(value)>=0))editActive(unit=>({...unit,elevation:value}));}} onBlur={event=>{if(!event.target.value.trim())editActive(unit=>({...unit,elevation:'0'}));}}/><small>Measured to the bottom of the component, including any fitted legs.{activeSize?' Top: '+shelfMm(activeSize.totalHeight)+' mm above ground.':''}</small></label>;
+ }
  function moveUnit(index:number,delta:DrawingPoint,angle?:number,snap=magnetic){
   setDesign(current=>{
    const layout=floorPlan(current);
-   return layout?.items[index]?placeUnit(current,layout,index,delta,angle,snap):current;
+   return layout?.items[index]&&!layout.items[index].unit.locked?placeUnit(current,layout,index,delta,angle,snap):current;
   });
   setDirty(true);
  }
@@ -310,6 +322,7 @@ export default function QuickDrawings(){
   setDirty(true);
  }
  function resizeUnit(index:number,axis:'width'|'height'|'depth',value:number){
+  if(units[index]?.locked)return;
   const layout=floorPlan(design);
   if(!layout)return;
   const next=resizeDrawingUnit(design,layout,index,axis,value);
@@ -319,6 +332,7 @@ export default function QuickDrawings(){
   setDirty(true);
  }
  function editDimensions(index:number,dimensions:Partial<Record<UnitSizeField,number>>){
+  if(units[index]?.locked)return false;
   if(!plan)return false;
   const next=updateDrawingDimensions(design,plan,index,dimensions);
   if(next===design)return false;
@@ -331,7 +345,7 @@ export default function QuickDrawings(){
   if(!Number.isFinite(value))return;
   setDesign(current=>{
    const layout=floorPlan(current),item=layout?.items[index];
-   if(!layout||!item)return current;
+   if(!layout||!item||item.unit.locked)return current;
    let elevation=Math.max(0,value);
    if(snap){
     const xs=item.corners.map(p=>p[0]),zs=item.corners.map(p=>p[1]);
@@ -350,6 +364,7 @@ export default function QuickDrawings(){
   setDirty(true);
  }
  function placeOnTop(index:number){
+  if(units[index]?.locked)return;
   const item=plan?.items[index];if(!item||!plan)return;
   const xs=item.corners.map(p=>p[0]),zs=item.corners.map(p=>p[1]);
   const supports=plan.items.filter(other=>other.index!==index&&!other.size.solid&&Math.min(Math.max(...xs),Math.max(...other.corners.map(p=>p[0])))>Math.max(Math.min(...xs),Math.min(...other.corners.map(p=>p[0])))&&Math.min(Math.max(...zs),Math.max(...other.corners.map(p=>p[1])))>Math.max(Math.min(...zs),Math.min(...other.corners.map(p=>p[1]))));
@@ -357,6 +372,7 @@ export default function QuickDrawings(){
   elevateUnit(index,Math.max(...supports.map(other=>other.size.totalHeight)));
  }
  function flipUpsideDown(index:number){
+  if(units[index]?.locked)return;
   const unit=units[index];if(!unit||(unit.type!=='panel'&&unit.type!=='worktop'))return;
   const shape=unit.panelShape;
   if(shape?.type==='round'){const corners={'top-left':'bottom-left','top-right':'bottom-right','bottom-left':'top-left','bottom-right':'top-right'} as const;changeRadius(index,{...shape,corner:corners[shape.corner]});return;}
@@ -366,6 +382,7 @@ export default function QuickDrawings(){
   setDirty(true);
  }
  function flipUnit(index:number,sideways=false){
+  if(units[index]?.locked)return;
   const unit=units[index];
   if(sideways&&unit&&(unit.type==='panel'||unit.type==='worktop')&&!unit.panelShape&&!unit.panelHoles?.length){
    if(!plan)return;
@@ -382,6 +399,7 @@ export default function QuickDrawings(){
   setDirty(true);
  }
  function changeRadius(index:number,shape:PanelShape|undefined){
+  if(units[index]?.locked)return false;
   const unit=units[index],dimensions=unit&&unitDimensions(unit);
   if(!dimensions||unit.type!=='panel')return false;
   const updated={...unit,panelShape:shape};
@@ -392,13 +410,28 @@ export default function QuickDrawings(){
  }
  function editActive(update:(unit:ReferenceDesign)=>ReferenceDesign){
   if(editingDraft){setDraft(current=>current?update(current):current);return;}
-  setDesign(current=>activeUnit===0?update(current):({...current,adjacentUnits:(current.adjacentUnits??[]).map((unit,i)=>i===activeUnit-1?update(unit):unit)}));
+  const apply=(unit:ReferenceDesign)=>{const next=update(unit);return unit.locked?{...next,elevation:unit.elevation,placement:unit.placement,turn:unit.turn,width:unit.width,height:unit.height,depth:unit.depth,thickness:unit.thickness,type:unit.type,sideHeights:unit.sideHeights,legHeight:unit.legHeight}:next;};
+  setDesign(current=>activeUnit===0?apply(current):({...current,adjacentUnits:(current.adjacentUnits??[]).map((unit,i)=>i===activeUnit-1?apply(unit):unit)}));
   setDirty(true);
  }
  function change(key:'name'|'notes'|'width'|'height'|'depth'|'thickness'|'shelves'|'doors',value:string){
   if(key==='name'||key==='notes')setDesign(current=>({...current,[key]:value}));
   else editActive(unit=>({...unit,[key]:value}));
   setDirty(true);
+ }
+ function toggleLock(index:number){
+  if(busy||!units[index])return;
+  setDesign(current=>{const layout=floorPlan(current);if(!layout?.items[index])return current;const anchored=placeUnit(current,layout,-1,{x:0,y:0},undefined,false);const locked=!layout.items[index].unit.locked;return index===0?{...anchored,locked}:{...anchored,adjacentUnits:anchored.adjacentUnits?.map((row,i)=>i===index-1?{...row,locked}:row)};});
+  setDirty(true);
+ }
+ function removeObject(index:number){
+  if(busy||!units[index])return;
+  const name=units[index].componentName?.trim()||'this '+(units[index].type==='worktop'?'worktop':units[index].type==='panel'?'panel':'unit');
+  if(!window.confirm('Delete '+name+' from the drawing?'))return;
+  if(index===0)setShowUnitAxes(false);
+  if(units.length===1){setDesign(current=>({...fromTemplate('cabinet'),id:current.id,name:current.name,notes:current.notes,room:current.room}));setEmptyLayout(true);setDraft(null);setActiveUnit(0);setView('isometric');setDirty(true);return;}
+  setDesign(current=>{const layout=floorPlan(current);if(!layout)return current;const anchored=placeUnit(current,layout,-1,{x:0,y:0},undefined,false);const remaining=[anchored,...(anchored.adjacentUnits??[])].filter((_,i)=>i!==index);const measurements=current.measurements?.filter(row=>row.from.unit!==index&&row.to.unit!==index).map(row=>{const shift=(point:CornerAnchor)=>({...point,unit:point.unit>index?point.unit-1:point.unit});return {...row,from:shift(row.from),to:shift(row.to)};});return {...remaining[0],room:current.room,measurements,id:current.id,name:current.name,notes:current.notes,turn:undefined,cornerClearance:undefined,adjacentUnits:remaining.slice(1).map(unit=>({...unit,adjacentUnits:undefined}))};});
+  setActiveUnit(i=>editingDraft?units.length-1:Math.max(0,Math.min(i>index?i-1:i,units.length-2)));setDirty(true);
  }
  function buildUnit(){
   if(!draft||draft.type==='panel'||draft.type==='worktop')setDraft({...fromTemplate('cabinet'),id:crypto.randomUUID()});
@@ -414,7 +447,7 @@ export default function QuickDrawings(){
   if(!draft||!unitDimensions(draft)||busy)return;
   setWorkspacePanel(null);
   if(emptyLayout){
-   setDesign({...draft,room:design.room,id:'',name:design.name,notes:design.notes,placement:{...position,angle:0}});
+   setDesign({...draft,room:design.room,id:design.id,name:design.name,notes:design.notes,placement:{...position,angle:0}});
    setEmptyLayout(false);
    setDraft(null);
    setActiveUnit(0);
@@ -544,14 +577,8 @@ export default function QuickDrawings(){
     <div className="dj-quick-dock" role="group" aria-label="Drawing view">
      {Object.entries(views).map(([key,title])=><QuickDrawTool key={key} icon={key==='isometric'?'cube':key as 'front'|'side'|'top'} label={title} disabled={emptyLayout&&key!=='isometric'} aria-pressed={key===view} onClick={()=>setView(key as View)}/>)}
     </div>
-    <div className="dj-quick-dock dj-quick-file-dock" role="group" aria-label="Workspace controls">
-     <QuickDrawTool icon="files" label="Saved" aria-label="Saved drawings" aria-expanded={workspacePanel==='saved'} aria-controls="quick-draw-saved" onClick={()=>{setSavedSearch('');setWorkspacePanel(current=>current==='saved'?null:'saved');}}/>
-     <QuickDrawTool icon="file" label="File" aria-expanded={workspacePanel==='file'} aria-controls="quick-draw-file" onClick={()=>setWorkspacePanel(current=>current==='file'?null:'file')}/>
-     <QuickDrawTool icon="full" label={expanded?'Exit full screen':'Full screen'} aria-pressed={expanded} onClick={toggleFullscreen}/>
-    </div>
-   </header>
-   <div className="dj-quick-dock dj-quick-build-dock" role="group" aria-label="Build tools">
-    {buildTools.map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={label} disabled={busy} aria-expanded={workspacePanel==='build'&&buildTool===tool} aria-controls="quick-draw-build" onClick={()=>{
+    <div className="dj-quick-dock dj-quick-build-dock" role="group" aria-label="Build tools">
+    {buildTools.filter(([tool])=>!['hinges','drawers','legs','shelves'].includes(tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={tool==='doors'?'Doors / hinges':label} disabled={busy} aria-expanded={workspacePanel==='build'&&buildTool===tool} aria-controls="quick-draw-build" onClick={()=>{
      if(workspacePanel==='build'&&buildTool===tool){setWorkspacePanel(null);return;}
      if((tool==='panel'||tool==='worktop')&&active.type!==tool)buildSolid(tool);
      if(tool==='dimensions'&&(active.type==='panel'||active.type==='worktop')){
@@ -561,9 +588,17 @@ export default function QuickDrawings(){
      setBuildTool(tool);
      setWorkspacePanel('build');
     }}/>)}
-    <QuickDrawTool icon="hole" label="Panel holes" disabled={busy} aria-expanded={workspacePanel==='build'&&buildTool==='holes'} aria-controls="quick-draw-build" onClick={()=>{setWorkspacePanel(workspacePanel==='build'&&buildTool==='holes'?null:'build');setBuildTool('holes');}}/>
+    <label className="dj-quick-select"><span>Fittings</span><select aria-label="Cabinet fittings" value={['drawers','legs','shelves'].includes(buildTool)&&workspacePanel==='build'?buildTool:''} disabled={busy} onChange={event=>{const tool=event.target.value as BuildTool;if(tool){setBuildTool(tool);setWorkspacePanel('build');}}}><option value="">Choose ▾</option><option value="drawers">Drawers</option><option value="legs">Legs</option><option value="shelves">Shelves</option></select></label>
+     <QuickDrawTool icon="hole" label="Panel holes" disabled={busy} aria-expanded={workspacePanel==='build'&&buildTool==='holes'} aria-controls="quick-draw-build" onClick={()=>{setWorkspacePanel(workspacePanel==='build'&&buildTool==='holes'?null:'build');setBuildTool('holes');}}/>
    </div>
-   <div className="dj-quick-body">
+   <div className="dj-quick-3d-dock" ref={setToolbarHost}/>
+<div className="dj-quick-dock dj-quick-file-dock" role="group" aria-label="Workspace controls">
+     <QuickDrawTool icon="files" label="Saved" aria-label="Saved drawings" aria-expanded={workspacePanel==='saved'} aria-controls="quick-draw-saved" onClick={()=>{setSavedSearch('');setWorkspacePanel(current=>current==='saved'?null:'saved');}}/>
+     <QuickDrawTool icon="file" label="File" aria-expanded={workspacePanel==='file'} aria-controls="quick-draw-file" onClick={()=>setWorkspacePanel(current=>current==='file'?null:'file')}/>
+     <QuickDrawTool icon="full" label={expanded?'Exit full screen':'Full screen'} aria-pressed={expanded} onClick={toggleFullscreen}/>
+    </div>
+   </header>
+<div className="dj-quick-body">
     <section id="quick-draw-file" className="dj-reference-card dj-quick-panel dj-quick-file" hidden={workspacePanel!=='file'} aria-label="Drawing file actions">
      <QuickDrawTool icon="new" label="New" disabled={busy} onClick={()=>open(fromTemplate(design.type),true)} aria-label="New drawing"/>
      <QuickDrawTool icon="save" label="Save" disabled={busy||emptyLayout||!size||!validWall||invalidPiece||!account} onClick={save} aria-label="Save drawing"/>
@@ -589,32 +624,18 @@ export default function QuickDrawings(){
        <button type="button" onClick={()=>editRoom({...room,floor:room.floor?undefined:{width:4000,depth:3000,x:0,z:0}})}>{room.floor?'Remove floor':'Add floor'}</button>
       </div>
       <label className="dj-reference-check"><input type="checkbox" checked={room.visible} onChange={e=>editRoom({...room,visible:e.target.checked})}/> Show room</label>
-      {room.floor&&<div className="dj-reference-dimensions">{(['width','depth','x','z'] as const).map(key=><label key={key}>Floor {key} (mm)<input type="number" step=".05" key={room.floor![key]} defaultValue={room.floor![key]} onBlur={e=>{const n=Number(e.target.value);if(e.target.value.trim()&&Number.isFinite(n)&&(!['width','depth'].includes(key)||n>0))editRoom({...room,floor:{...room.floor!,[key]:n}});else e.target.value=String(room.floor![key]);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>)}</div>}
-      {room.walls.map((wall,i)=><details key={wall.id}><summary>Wall {i+1} · {wall.length} mm</summary><div className="dj-reference-dimensions">{(['length','height','thickness','x','z','angle'] as const).map(key=><label key={key}>{key==='angle'?'Rotation (°)':key+' (mm)'}<input type="number" step=".05" key={wall[key]} defaultValue={wall[key]} onBlur={e=>{if(e.target.value.trim())editRoomWall(wall.id,key,Number(e.target.value));else e.target.value=String(wall[key]);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>)}</div><button type="button" onClick={()=>editRoom({...room,walls:room.walls.filter(w=>w.id!==wall.id)})}>Remove wall</button></details>)}
+      {room.floor&&<div className="dj-reference-dimensions">{(['width','depth','x','z','elevation'] as const).map(key=><label key={key}>{key==='elevation'?'Floor height from ground':`Floor ${key}`} (mm)<input type="number" min={key==='elevation'?0:undefined} step=".05" key={room.floor![key]??0} defaultValue={room.floor![key]??0} onBlur={e=>{const n=Number(e.target.value);if(e.target.value.trim()&&Number.isFinite(n)&&(!['width','depth'].includes(key)||n>0)&&(key!=='elevation'||n>=0))editRoom({...room,floor:{...room.floor!,[key]:n}});else e.target.value=String(room.floor![key]??0);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>)}</div>}
+      {room.walls.map((wall,i)=><details key={wall.id}><summary>Wall {i+1} · {wall.length} mm</summary><div className="dj-reference-dimensions">{(['length','height','thickness','x','z','angle','elevation'] as const).map(key=><label key={key}>{key==='angle'?'Rotation (°)':key==='elevation'?'Height from ground (mm)':key+' (mm)'}<input type="number" min={key==='elevation'?0:undefined} step=".05" key={wall[key]??0} defaultValue={wall[key]??0} onBlur={e=>{if(e.target.value.trim())editRoomWall(wall.id,key,Number(e.target.value));else e.target.value=String(wall[key]??0);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>)}</div><button type="button" onClick={()=>editRoom({...room,walls:room.walls.filter(w=>w.id!==wall.id)})}>Remove wall</button></details>)}
       <small>Walls are room references only, not cutting-list panels. X and Z locate each wall's start point.</small>
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='objects'}>
      <div className="dj-reference-unit-list" style={{display:'grid',gap:6}}>
       {units.map((unit,i)=><div key={unit.id||i} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',alignItems:'center',gap:8}}>
-       <button type="button" aria-pressed={i===activeUnit} onClick={()=>setActiveUnit(i)} style={{textAlign:'left'}}>{unit.componentName?.trim()||((unit.type==='panel'?'Panel':unit.type==='worktop'?'Worktop':'Unit')+' '+(i+1))} · {unit.width} mm</button>
-       <button type="button" disabled={units.length===1} aria-label={'Remove unit '+(i+1)} onClick={()=>{
-        if(i===0)setShowUnitAxes(false);
-        setDesign(current=>{
-         const all=[current,...(current.adjacentUnits??[])];
-         if(all.length<2)return current;
-         const remaining=all.filter((_,index)=>index!==i);
-         const first=remaining[0];
-         const measurements=current.measurements?.filter(row=>row.from.unit!==i&&row.to.unit!==i).map(row=>{
-          const shift=(point:CornerAnchor)=>({...point,unit:point.unit>i?point.unit-1:point.unit});
-          return {...row,from:shift(row.from),to:shift(row.to)};
-         });
-         return {...first,room:current.room,measurements,id:current.id,name:current.name,notes:current.notes,turn:undefined,cornerClearance:undefined,adjacentUnits:remaining.slice(1).map(unit=>({...unit,adjacentUnits:undefined}))};
-        });
-        setActiveUnit(index=>editingDraft?units.length-1:Math.max(0,Math.min(index>i?index-1:index,units.length-2)));
-        setDirty(true);
-       }}>Remove</button>
+       <button type="button" aria-pressed={i===activeUnit} onClick={()=>setActiveUnit(i)} style={{textAlign:'left'}}>{unit.componentName?.trim()||((unit.type==='panel'?'Panel':unit.type==='worktop'?'Worktop':'Unit')+' '+(i+1))} · {unit.width} mm{unit.locked?' · Locked':''}</button>
+       <div className="dj-reference-actions"><button type="button" onClick={()=>toggleLock(i)}>{unit.locked?'Unlock':'Lock'}</button><button type="button" onClick={()=>removeObject(i)}>Delete</button></div>
       </div>)}
-      {units.length===1&&<small>Keep at least one unit in the drawing.</small>}
+      {units.length===0&&<small>Add a unit, panel or worktop to start.</small>}
+      {!editingDraft&&units.length>0&&elevationField()}
      </div>
      </section>
      {draft&&editingDraft&&(buildTool==='dimensions'||buildTool==='panel'||buildTool==='worktop')&&<div className="dj-reference-actions">
@@ -622,7 +643,7 @@ export default function QuickDrawings(){
       <button type="button" onClick={()=>{setDraft(null);setActiveUnit(index=>Math.max(0,Math.min(index,units.length-1)));}}>Discard new unit</button>
      </div>}
      
-     <section className="dj-quick-fields" hidden={buildTool!=='position'}><label>Height above floor (mm)<input type="number" min="0" step="1" value={active.elevation??'0'} onChange={event=>editActive(unit=>({...unit,elevation:event.target.value}))}/></label>{!editingDraft&&<button type="button" onClick={()=>placeOnTop(activeUnit)}>Place on top of unit</button>}{(active.type==='panel'||active.type==='worktop')&&<>{!editingDraft&&<><button type="button" disabled={Boolean(active.panelShape||active.panelHoles?.length)} onClick={()=>flipUnit(activeUnit,true)}>{active.type==='panel'?'Lay flat 90°':'Flip upright 90°'}</button><button type="button" onClick={()=>flipUpsideDown(activeUnit)}>Flip upside down 180°</button></>}</>}
+     <section className="dj-quick-fields" hidden={buildTool!=='position'}>{elevationField()}{!editingDraft&&units.length>0&&<button type="button" onClick={()=>toggleLock(activeUnit)}>{active.locked?'Unlock position':'Lock position'}</button>}{!editingDraft&&<button type="button" disabled={Boolean(active.locked)} onClick={()=>placeOnTop(activeUnit)}>Place on top of unit</button>}{(active.type==='panel'||active.type==='worktop')&&<>{!editingDraft&&<><button type="button" disabled={Boolean(active.panelShape||active.panelHoles?.length)} onClick={()=>flipUnit(activeUnit,true)}>{active.type==='panel'?'Lay flat 90°':'Flip upright 90°'}</button><button type="button" onClick={()=>flipUpsideDown(activeUnit)}>Flip upside down 180°</button></>}</>}
      {!editingDraft&&plan&&(plan.hasManualPositions||view==='top')&&<label>Unit front faces<select value={plan.items[activeUnit]?.angle??0} onChange={event=>moveUnit(activeUnit,{x:0,y:0},Number(event.target.value))}>
       {['Top','Right','Bottom','Left'].map((side,i)=><option key={side} value={i}>{side} of plan</option>)}
      </select></label>}
@@ -656,6 +677,7 @@ export default function QuickDrawings(){
         step="any" value={active[key]} onChange={event=>change(key,event.target.value)}/>
       </label>)}
      </div>
+     {elevationField()}
      {active.type!=='panel'&&active.type!=='worktop'&&<>
       <label>Unit design<select value={active.sideHeights?'custom':'standard'} onChange={event=>{
        const custom=event.target.value==='custom';
@@ -680,9 +702,9 @@ export default function QuickDrawings(){
       </select></label>}
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='drawers'}>
-     {!active.custom&&active.type!=='panel'&&active.type!=='worktop'&&<div className="dj-reference-dimensions"><label>Drawers<select value={active.drawers??'0'} onChange={event=>editActive(unit=>({...unit,drawers:event.target.value,drawerMode:unit.drawerMode??'internal'}))}>{Array.from({length:13},(_,i)=><option key={i} value={i}>{i||'None'}</option>)}</select></label>{Number(active.drawers)>0&&<><label>Drawer gap (mm)<input type="number" min="0" step="0.5" value={active.drawerGap??'2'} onChange={event=>editActive(unit=>({...unit,drawerGap:event.target.value}))}/></label><label>Drawer type<select value={active.drawerMode??'external'} onChange={event=>editActive(unit=>({...unit,drawerMode:event.target.value as 'internal'|'external',doors:event.target.value==='external'?'0':unit.doors}))}><option value="internal">Internal — behind doors</option><option value="external">External</option></select></label><label>Drawer section height (mm)<input type="number" min="1" value={active.drawerZone??''} placeholder="Auto" onChange={event=>editActive(unit=>({...unit,drawerZone:event.target.value}))}/></label><label>Height above carcass base (mm)<input type="number" min="0" value={active.drawerOffset??'0'} onChange={event=>editActive(unit=>({...unit,drawerOffset:event.target.value}))}/></label><small>Drawers divide the selected section evenly.</small></>}</div>}
+     {!active.custom&&active.type!=='panel'&&active.type!=='worktop'&&<div className="dj-reference-dimensions"><label>Drawers<select value={active.drawers??'0'} onChange={event=>editActive(unit=>({...unit,drawers:event.target.value,drawerMode:unit.drawerMode??'internal'}))}>{Array.from({length:13},(_,i)=><option key={i} value={i}>{i||'None'}</option>)}</select></label>{Number(active.drawers)>0&&<><label>Drawer gap (mm)<input type="number" min="0" step="0.5" value={active.drawerGap??'2'} onChange={event=>editActive(unit=>({...unit,drawerGap:event.target.value}))}/></label><label>Drawer type<select value={active.drawerMode??'external'} onChange={event=>editActive(unit=>({...unit,drawerMode:event.target.value as 'internal'|'external',doors:event.target.value==='external'?'0':unit.doors}))}><option value="internal">Internal — behind doors</option><option value="external">External</option></select></label><label>Drawer section height (mm)<input type="number" min="1" value={active.drawerZone??''} placeholder="Auto" onChange={event=>editActive(unit=>({...unit,drawerZone:event.target.value}))}/></label><label>Height above carcass base (mm)<input type="number" min="0" value={active.drawerOffset??'0'} onChange={event=>editActive(unit=>({...unit,drawerOffset:event.target.value}))}/></label>{activeSize&&<label>Drawer section base from ground (mm)<input type="number" inputMode="decimal" min={drawerBase} max={drawerBase+drawerMaxOffset} step=".05" key={'drawer-ground:'+activeUnit+':'+drawerGround+':'+drawerMaxOffset} defaultValue={shelfMm(drawerGround)} onFocus={event=>event.currentTarget.select()} onBlur={event=>{const value=Number(event.target.value),offset=value-drawerBase;if(!event.target.value.trim()||!Number.isFinite(offset)||offset<-.001||offset>drawerMaxOffset+.001){event.target.value=String(shelfMm(drawerGround));setNotice('Adjust the drawer section height to fit within the cabinet.');return;}editActive(unit=>({...unit,drawerOffset:String(shelfMm(Math.max(0,Math.min(drawerMaxOffset,offset))))}));setNotice('');}} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>}<small>Drawers divide the selected section evenly. Reduce the drawer section height to raise it within the cabinet.</small></>}</div>}
      </section>
-     <section className="dj-quick-fields" hidden={buildTool!=='hinges'}>
+     <section className="dj-quick-fields" hidden={buildTool!=='hinges'&&buildTool!=='doors'}>
      {doorCount===0&&<p>Add a door to set its hinge side.</p>}
      {(doorCount===1||doorCount===2)&&<div className="dj-reference-dimensions">
       {Array.from({length:doorCount},(_,index)=><label key={index}>
@@ -708,18 +730,21 @@ export default function QuickDrawings(){
        const stored=active.shelfHeights?.[slot]??'';
        const rows=shelfMeasurements(active),actual=rows[i];
        const previous=i?rows[i-1]?.centre:0;
-       const commit=(value:string,spacing:boolean)=>{
+       const commit=(value:string,spacing:boolean,ground=false)=>{
         if(value&&!Number.isFinite(Number(value)))return;
         if(value&&spacing&&(Number(value)<0||previous===undefined))return;
-        const centre=spacing?previous!+Number(value)+(i?t:1.5*t):Number(value);
+        const centre=spacing?previous!+Number(value)+(i?t:1.5*t):Number(value)-(ground?carcassBase:0);
         if(value&&(!Number.isFinite(centre)||centre<0))return;
         if(value&&actual&&Math.abs(centre-actual.centre)<.011)return;
-        editActive(unit=>({...unit,shelfHeights:Array.from({length:Number(unit.shelves)},(_,j)=>j===slot?(value?String(centre+Number(unit.thickness)/2):''):unit.shelfHeights?.[j]??'')}));
+        const shelfHeights=Array.from({length:Number(active.shelves)},(_,j)=>j===slot?(value?String(centre+t/2):''):active.shelfHeights?.[j]??'');
+        if(!unitDimensions({...active,shelfHeights})){setNotice('That shelf position does not fit within the cabinet or existing shelf spacing.');return;}
+        editActive(unit=>({...unit,shelfHeights}));setNotice('');
        };
        return <div key={i} className="dj-reference-shelf-row">
         <strong>Shelf {i+1} · {stored?'Locked':'Auto'}</strong>
         <label>Clear gap below<input type="number" inputMode="decimal" min="0" step="any" key={'gap:'+slot+':'+stored+':'+actual?.clearGap} defaultValue={actual?shelfMm(actual.clearGap):''} onFocus={event=>event.currentTarget.select()} onBlur={event=>commit(event.target.value,true)} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>
         <label>Centre from base<input type="number" inputMode="decimal" min="0" step="any" key={'centre:'+slot+':'+stored+':'+actual?.centre} defaultValue={actual?shelfMm(actual.centre):stored?shelfMm(Number(stored)-t/2):''} onFocus={event=>event.currentTarget.select()} onBlur={event=>commit(event.target.value,false)} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>
+        <label>Centre from ground (mm)<input type="number" inputMode="decimal" min={carcassBase} step=".05" key={'ground:'+slot+':'+stored+':'+carcassBase+':'+actual?.centre} defaultValue={actual?shelfMm(actual.centre+carcassBase):''} onFocus={event=>event.currentTarget.select()} onBlur={event=>{commit(event.target.value,false,true);event.target.value=actual?String(shelfMm(actual.centre+carcassBase)):'';}} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>
         {actual&&<small>Centre spacing: {shelfMm(actual.spacing)} mm · {active.thickness} mm thick</small>}
         {stored&&<button type="button" onClick={()=>editActive(unit=>({...unit,shelfHeights:Array.from({length:count},(_,j)=>j===slot?'':unit.shelfHeights?.[j]??'')}))}>Unlock shelf</button>}
        </div>;
@@ -749,7 +774,7 @@ export default function QuickDrawings(){
      {size&&plan&&(()=>{
       const preview=<Preview design={design} key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
       activeUnit={activeUnit} onSelectUnit={setActiveUnit} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
-      return view==='isometric'?<Workspace3D room={design.room} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} editable={!busy}
+      return view==='isometric'?<Workspace3D toolbarHost={toolbarHost} onToggleLock={toggleLock} onDeleteObject={removeObject} room={design.room} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} editable={!busy}
        showUnitAxes={showUnitAxes} onToggleUnitAxes={()=>{setShowUnitAxes(value=>!value);setDirty(true);}}
        measurements={design.measurements??[]} onAddMeasurement={addMeasurement} onDeleteMeasurement={deleteMeasurement}
        onResize={resizeUnit} onEditDimensions={editDimensions} onFlip={flipUnit} onElevate={elevateUnit} onPlaceOnTop={placeOnTop} onUpsideDown={flipUpsideDown} onRadius={changeRadius} onSelect={setActiveUnit} onMove={moveUnit}

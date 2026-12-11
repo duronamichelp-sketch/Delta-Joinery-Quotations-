@@ -427,3 +427,33 @@ body main.dj-reference .dj-reference-content .dj-reference-piece-menu button {
 body main.dj-reference .dj-reference-content .dj-reference-piece-menu button:is(:hover, :focus-visible) {
   background: #e9edf0 !important;
 }
+
+/* One continuous toolbar, including narrow/mobile screens. */
+.dj-quick-workspace .dj-quick-shell, .dj-quick-workspace .dj-quick-shell[data-view="isometric"] {
+  --quick-panel-top: calc(var(--quick-top) + var(--quick-row) + 8px);
+}
+.dj-quick-workspace .dj-quick-toolbar {
+  overflow-x: auto; overflow-y: hidden; flex-wrap: nowrap;
+  align-items: flex-start; pointer-events: auto; scrollbar-width: thin;
+  gap: 5px; padding-bottom: 4px;
+}
+.dj-quick-toolbar > * { flex: 0 0 auto; }
+.dj-quick-toolbar .dj-quick-build-dock, .dj-quick-toolbar .dj-reference-3d-tools {
+  position: static; inset: auto; width: max-content; max-width: none;
+  overflow: visible; display: flex; flex-wrap: nowrap; gap: 4px; margin: 0; padding: 0;
+}
+.dj-quick-toolbar .dj-quick-3d-dock:empty { display: none; }
+.dj-quick-toolbar .dj-quick-file-dock { margin-left: auto; }
+body main.dj-reference .dj-quick-toolbar button.dj-quick-icon {
+  min-width: 39px; padding-inline: 4px !important; font-size: 10px !important;
+}
+.dj-quick-select {
+  display: grid; align-content: center; justify-items: center; min-height: 47px;
+  padding: 3px 4px; gap: 2px; border: 1px solid #49515d; border-radius: 7px;
+  color: #ecf1f8; background: #14171cdd; font-size: 10px; white-space: nowrap;
+}
+body main.dj-reference .dj-quick-toolbar .dj-quick-select select {
+  min-height: 19px !important; width: 65px; padding: 0 2px !important;
+  background: #20252c !important; color: #ecf1f8 !important;
+  border-color: #49515d; font-size: 10px !important; color-scheme: dark;
+}

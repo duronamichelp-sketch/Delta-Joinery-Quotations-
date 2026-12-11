@@ -13,7 +13,7 @@ import {fixingPoints,type FixingZone} from '../../../lib/quickDrawFixings';
 type Plan=NonNullable<ReturnType<typeof floorPlan>>;
 export type WorkspaceImage={data:string;width:number;height:number};
 type ResizeAxis='width'|'height'|'depth';
-type PieceMenu={index:number;corner:PanelCorner;x:number;y:number};
+type PieceMenu={index:number;corner:PanelCorner;x:number;y:number;touch?:boolean};
 const cornerNames:PanelCorner[]=['bottom-left','bottom-right','top-left','top-right'];
 const axisDirections=[
  {label:'X',color:'#ff6666',direction:new THREE.Vector3(1,0,0)},
@@ -23,6 +23,7 @@ const axisDirections=[
 type Props={
  toolbarHost:HTMLDivElement|null;
  onToggleLock:(index:number)=>void;
+ onOpenLegs:(index:number)=>void;
  onDeleteObject:(index:number)=>void;
  room?:RoomLayout;
  plan:Plan;
@@ -711,7 +712,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     const hit=ray.intersectObjects(targets,false)[0];
     if(hit){
      const index=Number(hit.object.userData.index);
-     touchHit={index,corner:radiusCorner(hit,index,false)??'top-right',x:p.x,y:p.y};
+     touchHit={index,corner:radiusCorner(hit,index,false)??'top-right',x:p.x,y:p.y,touch:true};
      holdTimer=setTimeout(()=>{
       if(!touchHit||touchMoved||multiTouch||fingers.size!==1)return;
       held=true;events.current.onSelect(touchHit.index);measurement.menu(touchHit);
@@ -966,6 +967,7 @@ export default function Workspace3D(props:Props){
       {item(unit.locked?'Unlock position':'Lock position',()=>props.onToggleLock(menu.index))}
        {item('Delete object',()=>props.onDeleteObject(menu.index))}
        {item('Edit dimensions',()=>openDimensions(menu.index),Boolean(unit.locked))}
+      {menu.touch&&unit.type!=='panel'&&unit.type!=='worktop'&&item('Edit legs',()=>props.onOpenLegs(menu.index),Boolean(unit.locked))}
       {item(resizeEnabled?'Hide resize handles':'Resize corners',toggleResize,Boolean(unit.locked))}
       {item('Turn left 90°',()=>onRotate(menu.index,-1),Boolean(unit.locked))}
       {item('Turn right 90°',()=>onRotate(menu.index,1),Boolean(unit.locked))}

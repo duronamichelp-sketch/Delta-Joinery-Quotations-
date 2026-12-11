@@ -170,7 +170,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
     fill={face.fill} stroke={highlighted?'#176747':'#28474f'} strokeWidth={highlighted?2:1.35} strokeDasharray={face.dashed?'4 3':undefined}
     vectorEffect="non-scaling-stroke" onClick={!drawing&&'unitIndex' in face&&typeof face.unitIndex==='number'?()=>onSelectUnit(face.unitIndex as number):undefined}/>;
   })}
-  {view==='front'&&panelHoleAnnotations(design).map(hole=><circle key={hole.index+':'+hole.id} cx={hole.cx} cy={hole.cy} r={hole.diameter/2} fill="#f8faf8" stroke="#28474f" vectorEffect="non-scaling-stroke" pointerEvents="none"/>)}
+  {view==='front'&&panelHoleAnnotations(design).map(hole=><ellipse key={hole.index+':'+hole.id} cx={hole.cx} cy={hole.cy} rx={hole.rx} ry={hole.diameter/2} fill="#f8faf8" stroke="#28474f" vectorEffect="non-scaling-stroke" pointerEvents="none"/>)}
   {view==='top'&&plan?.fillers.map((filler,index)=><polygon key={index}
    points={filler.corners.map(([x,z])=>[x-plan.minX,z-plan.minZ].join(',')).join(' ')}
    fill="#c7dde1" stroke="#28474f" vectorEffect="non-scaling-stroke" pointerEvents="none"/>)}
@@ -375,7 +375,7 @@ export default function QuickDrawings(){
   if(units[index]?.locked)return;
   const unit=units[index];if(!unit||(unit.type!=='panel'&&unit.type!=='worktop'))return;
   const shape=unit.panelShape;
-  if(shape?.type==='round'){const corners={'top-left':'bottom-left','top-right':'bottom-right','bottom-left':'top-left','bottom-right':'top-right'} as const;changeRadius(index,{...shape,corner:corners[shape.corner]});return;}
+  if(shape?.type==='round'){const corners={'top-left':'bottom-left','top-right':'bottom-right','bottom-left':'top-left','bottom-right':'top-right'} as const;const face=unit.type==='worktop'?Number(unit.depth):Number(unit.height);const fields={panelShape:{...shape,corner:corners[shape.corner],corners:shape.corners?.map(corner=>corners[corner])},panelHoles:unit.panelHoles?.map(hole=>({...hole,y:face-hole.y}))};setDesign(current=>index===0?{...current,...fields}:{...current,adjacentUnits:current.adjacentUnits?.map((row,i)=>i===index-1?{...row,...fields}:row)});setDirty(true);return;}
   if(shape?.type==='bend'){changeRadius(index,flippedPanelShape(shape));return;}
   const fields={upsideDown:!unit.upsideDown,panelHoles:unit.panelHoles?.map(hole=>({...hole,y:Number(unit.height)-hole.y}))};
   setDesign(current=>index===0?{...current,...fields}:{...current,adjacentUnits:current.adjacentUnits?.map((row,i)=>i===index-1?{...row,...fields}:row)});
@@ -391,7 +391,7 @@ export default function QuickDrawings(){
    setDesign(current=>{const layout=floorPlan(current);if(!layout)return current;const fixed=placeUnit(current,layout,-1,{x:0,y:0},undefined,false);return index===0?{...fixed,...fields}:{...fixed,adjacentUnits:fixed.adjacentUnits.map((row,i)=>i===index-1?{...row,...fields}:row)};});
    setDirty(true);return;
   }
-  if(unit?.type==='panel'&&unit.panelShape){changeRadius(index,flippedPanelShape(unit.panelShape));return;}
+  if(unit?.panelShape&&(unit.type==='panel'||unit.type==='worktop')){const fields={panelShape:flippedPanelShape(unit.panelShape),panelHoles:unit.panelShape.type==='round'?unit.panelHoles?.map(hole=>({...hole,x:Number(unit.width)-hole.x})):unit.panelHoles};setDesign(current=>index===0?{...current,...fields}:{...current,adjacentUnits:current.adjacentUnits?.map((row,i)=>i===index-1?{...row,...fields}:row)});setDirty(true);return;}
   if(!unit||unit.custom||!Number(unit.doors))return;
   const flip=(door:number)=>doorHandleSide(unit,door)==='left'?'right':'left';
   const doorHandles:ReferenceDesign['doorHandles']=[flip(0),flip(1)];
@@ -401,9 +401,9 @@ export default function QuickDrawings(){
  function changeRadius(index:number,shape:PanelShape|undefined){
   if(units[index]?.locked)return false;
   const unit=units[index],dimensions=unit&&unitDimensions(unit);
-  if(!dimensions||unit.type!=='panel')return false;
+  if(!dimensions||!dimensions.solid)return false;
   const updated={...unit,panelShape:shape};
-  if(shape&&(!panelProfile(updated,dimensions)||unit.panelHoles?.length))return false;
+  if(!unitDimensions(updated))return false;
   setDesign(current=>index===0?{...current,panelShape:shape}:{...current,adjacentUnits:current.adjacentUnits?.map((row,i)=>i===index-1?{...row,panelShape:shape}:row)});
   setDirty(true);
   return true;
@@ -692,8 +692,8 @@ export default function QuickDrawings(){
      </>}
      </section>
      <section hidden={buildTool!=='holes'}>
-      {active.type==='panel'&&!active.panelShape?<PanelHoles key={editingDraft?'draft:'+active.id:'placed:'+activeUnit} panel={active} onChange={panelHoles=>editActive(unit=>({...unit,panelHoles}))}/>
-       :<p>{active.type==='panel'?'Flatten the panel before adding round through-holes.':'Select a single panel to add through-holes.'}</p>}
+      {active.type==='panel'?<PanelHoles key={editingDraft?'draft:'+active.id:'placed:'+activeUnit} panel={active} onChange={panelHoles=>editActive(unit=>({...unit,panelHoles}))}/>
+       :<p>{'Select a single panel to add through-holes.'}</p>}
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='doors'}>
 

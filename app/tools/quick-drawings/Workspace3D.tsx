@@ -9,6 +9,7 @@ import {drawerFronts,doorFronts,floorPlan,panelProfile,pieceFits,unitDimensions,
 import {createCornerMeasure,type CornerDistance} from './cornerMeasure';
 import {QuickDrawTool} from './QuickDrawTool';
 import {fixingPoints,type FixingZone} from '../../../lib/quickDrawFixings';
+import {hingeFor,hingeLevels,runnerFor,opening,operableFronts} from '../../../lib/quickDrawFronts';
 
 type Plan=NonNullable<ReturnType<typeof floorPlan>>;
 export type WorkspaceImage={data:string;width:number;height:number};
@@ -24,12 +25,14 @@ type Props={
  toolbarHost:HTMLDivElement|null;
  onToggleLock:(index:number)=>void;
  onOpenLegs:(index:number)=>void;
+ onOpenFronts:(index:number)=>void;
  onDeleteObject:(index:number)=>void;
  room?:RoomLayout;
  plan:Plan;
  activeUnit:number;
  draft:ReferenceDesign|null;
  showDoors:boolean;
+ showFrontHardware:boolean;
  transparentWalls:boolean;
  showFixings:boolean;
  fixingFocus:'all'|FixingZone;
@@ -290,6 +293,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    body.scale.set(width,height,depth);
    body.add(new THREE.LineSegments(edges,outline));
    group.add(body);
+   return body;
   };
   if(size.solid){
    const holes=unit.panelHoles??[];
@@ -344,14 +348,73 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const front=piece.type==='door'||piece.type==='drawer';
    panel(piece.x,h-piece.y-piece.height,front?-t:piece.type==='shelf'?5:0,piece.width,piece.height,front?t:piece.type==='shelf'?sd:d-bt,'#ffffff',piece.id);
   }
+  const highlight=(index>=0&&selected&&events.current.showFrontHardware)||(xray&&events.current.fixingFocus==='all');
+  const metal=highlight?fixingMaterial:material('#a9aeb3');
+  const up=new THREE.Vector3(0,1,0);
+  function hardwarePart(geometry:THREE.BufferGeometry,pos:THREE.Vector3,scale:THREE.Vector3){
+   const mesh=new THREE.Mesh(geometry,metal);mesh.position.copy(pos);mesh.scale.copy(scale);
+   if(highlight)mesh.renderOrder=101;
+   group.add(mesh);return mesh;
+  }
+  function hardwareBox(x:number,y:number,z:number,ww:number,hh:number,dd:number){
+   return hardwarePart(box,new THREE.Vector3(x,y,z),new THREE.Vector3(ww,hh,dd));
+  }
+  function motionPart(mesh:THREE.Object3D|undefined){
+   if(mesh)mesh.userData.motionPreview=true;
+   return mesh;
+  }
+  const runner=runnerFor(unit,size);
   if(events.current.showDoors||unit.drawerMode==='internal')for(const p of drawerFronts(unit,size)){
-   const frontZ=unit.drawerMode==='internal'?t:-t;
-   panel(p.x,h-p.y-p.height,frontZ,p.width,p.height,t,'#ffffff',p.id);
-   panel(p.x+p.width*.35,h-p.y-p.height*.5-5,frontZ-12,p.width*.3,10,12,'#353535','handle-'+p.id);
+   const travel=runner.travel*opening(unit,p.id)/100;
+   const y=h-p.y-p.height,frontZ=runner.frontZ;
+   const movingPanel=(x:number,yy:number,z:number,ww:number,hh:number,dd:number,color:string,part:string)=>{
+    return motionPart(panel(x,yy,z-travel,ww,hh,dd,color,part));
+   };
+   movingPanel(p.x,y,frontZ,p.width,p.height,t,'#ffffff',p.id);
+   movingPanel(p.x+p.width*.35,y+p.height*.5-5,frontZ-12,p.width*.3,10,12,'#353535','handle-'+p.id);
+   const clear=Math.min(12.5,(w-2*t)/8),bx=t+clear,bw=w-2*bx,by=y+Math.min(4,p.height/8),bh=Math.min(140,Math.max(0,p.height-8));
+   const side=Math.min(12,bw/4,bh/3,runner.length/4),base=Math.min(8,bh/3);
+   if(side>0&&base>0&&runner.length>2*side){
+    const bz=runner.boxZ,bl=runner.length;
+    movingPanel(bx,by,bz,bw,base,bl,'#f1f1f1',p.id+'-bottom');
+    movingPanel(bx,by+base,bz,side,bh-base,bl,'#eeeeee',p.id+'-left');
+    movingPanel(bx+bw-side,by+base,bz,side,bh-base,bl,'#eeeeee',p.id+'-right');
+    movingPanel(bx+side,by+base,bz+bl-side,bw-2*side,bh-base,side,'#eeeeee',p.id+'-back');
+    if(runner.id!=='none'&&(highlight||travel>0)){
+     const trackY=runner.under?by-4:by+Math.min(14,bh/2);
+     for(const x of runner.under?[bx+side+6,bx+bw-side-6]:[t+clear/2,w-t-clear/2]){
+      hardwareBox(x,trackY,bz+bl/2,runner.under?10:4,runner.under?4:Math.min(20,bh),bl);
+      motionPart(hardwareBox(x,trackY+(runner.under?-4:3),bz+bl/2-travel,runner.under?8:3,runner.under?3:Math.min(12,bh),bl));
+     }
+    }
+   }
   }
   if(events.current.showDoors)doorFronts(size).forEach(({left,width,height,handleLeft,handleRight},i)=>{
-   panel(left,2.5,-t,width,height,t,'#ffffff','door-'+i);
-   panel(handleLeft,h*.43,-t-12,handleRight-handleLeft,h*.14,12,'#353535','door-handle-'+i);
+   const key='door-'+i,hinge=hingeFor(unit,size,i),hingeX=hinge.side==='left'?left:left+width;
+   const signed=(hinge.side==='left'?1:-1)*hinge.angle*Math.PI/180*opening(unit,key)/100;
+   const pivot=new THREE.Vector3(hingeX,0,0);
+   const rotation=new THREE.Quaternion().setFromAxisAngle(up,signed);
+   const swung=(point:THREE.Vector3)=>point.sub(pivot).applyQuaternion(rotation).add(pivot);
+   const swing=(mesh:THREE.Object3D|undefined)=>{
+    if(!mesh)return;
+    mesh.position.copy(swung(mesh.position.clone()));mesh.quaternion.premultiply(rotation);motionPart(mesh);
+   };
+   swing(panel(left,2.5,-t,width,height,t,'#ffffff',key));
+   swing(panel(handleLeft,h*.43,-t-12,handleRight-handleLeft,h*.14,12,'#353535','door-handle-'+i));
+   if(hinge.count&&(highlight||Math.abs(signed)>.001)){
+    const inward=hinge.side==='left'?1:-1;
+    const gableX=hinge.side==='left'?t+3:w-t-3;
+    for(const level of hingeLevels(height,hinge.count)){
+     const yy=2.5+level;
+     const plate=hardwareBox(gableX,yy,27,6,Math.min(45,height/4),30);
+     const offset=Math.min(22,width/3),cupX=hingeX+inward*offset;
+     const cup=hinge.cup?hardwarePart(fixingCylinder,new THREE.Vector3(cupX,yy,-Math.min(6,t/2)),new THREE.Vector3(Math.min(17.5,width/5,height/7),Math.min(10,t),Math.min(17.5,width/5,height/7))):hardwareBox(cupX,yy,-2,Math.min(25,width/3),Math.min(40,height/4),4);
+     if(hinge.cup)cup.rotation.x=Math.PI/2;
+     swing(cup);
+     const start=plate.position.clone(),end=cup.position.clone(),delta=end.clone().sub(start),length=delta.length();
+     if(length>0){const arm=hardwarePart(fixingCylinder,start.addScaledVector(delta,.5),new THREE.Vector3(4,length,4));arm.quaternion.setFromUnitVectors(up,delta.normalize());motionPart(arm);}
+    }
+   }
   });
   if(selected){
    const outlineBox=new THREE.LineSegments(edges,activeLines);
@@ -474,6 +537,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   }
   const height=Math.max(200,...plan.items.map(item=>item.size.totalHeight));
   bounds=new THREE.Box3(new THREE.Vector3(plan.minX,0,plan.minZ),new THREE.Vector3(plan.maxX,height,plan.maxZ));
+  build.updateMatrixWorld(true);
+  groups.forEach(group=>group.children.forEach(child=>{if(child.userData.motionPreview)bounds.expandByObject(child); }));
   if(room?.visible){
    const roomGroup=new THREE.Group();
    for(const wall of room.walls){
@@ -906,7 +971,7 @@ export default function Workspace3D(props:Props){
    runtime.current=null;
   };
  },[captureRef]);
- useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.transparentWalls,props.showUnitAxes,props.measurements,props.room,props.showFixings,props.fixingFocus,props.fixingsAllUnits]);
+ useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.showFrontHardware,props.transparentWalls,props.showUnitAxes,props.measurements,props.room,props.showFixings,props.fixingFocus,props.fixingsAllUnits]);
  function toggleResize(){
   resizing.current=!resizing.current;
   setResizeEnabled(resizing.current);
@@ -985,6 +1050,7 @@ export default function Workspace3D(props:Props){
       }}>
       {item(unit.locked?'Unlock position':'Lock position',()=>props.onToggleLock(menu.index))}
        {item('Delete object',()=>props.onDeleteObject(menu.index))}
+       {operableFronts(unit,plan.items[menu.index].size).length>0&&item('Open / close doors and drawers',()=>props.onOpenFronts(menu.index))}
        {menu.touch&&item('Move object',()=>setMoveMode(true),Boolean(unit.locked))}
        {item('Edit dimensions',()=>openDimensions(menu.index),Boolean(unit.locked))}
       {menu.touch&&unit.type!=='panel'&&unit.type!=='worktop'&&item('Edit legs',()=>props.onOpenLegs(menu.index),Boolean(unit.locked))}

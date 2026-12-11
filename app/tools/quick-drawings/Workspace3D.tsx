@@ -111,8 +111,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  const invisible=new THREE.MeshBasicMaterial({visible:false});
  const materials=new Map<string,THREE.MeshLambertMaterial>();
  const xrayMaterial=new THREE.MeshLambertMaterial({color:'#e4e9ef',transparent:true,opacity:.18,depthWrite:false,side:THREE.DoubleSide});
- const fixingMaterial=new THREE.MeshBasicMaterial({color:'#ff8500',depthTest:false,depthWrite:false});
- const fixingDark=new THREE.MeshBasicMaterial({color:'#bd4a00',depthTest:false,depthWrite:false});
+ const fixingMaterial=new THREE.MeshBasicMaterial({color:'#ff8500',transparent:true,opacity:1,depthTest:false,depthWrite:false});
+ const fixingDark=new THREE.MeshBasicMaterial({color:'#bd4a00',transparent:true,opacity:1,depthTest:false,depthWrite:false});
  const fixingCylinder=new THREE.CylinderGeometry(1,1,1,16);
  const fixingCone=new THREE.ConeGeometry(1,1,16);
  const fixingSphere=new THREE.SphereGeometry(1,12,8);

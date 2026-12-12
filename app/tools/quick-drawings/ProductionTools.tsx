@@ -1,16 +1,19 @@
 'use client';
 import {useState} from 'react';
+import {fixingSchedule,fixingWarnings} from '../../../lib/quickDrawFixings';
 import {drawingCutParts,floorPlan,panelProfile,type ReferenceDesign} from '../../../lib/quickDrawings';
 export default function ProductionTools({design,empty}:{design:ReferenceDesign;empty:boolean}){
- const [rate,setRate]=useState(''),[labour,setLabour]=useState(''),[waste,setWaste]=useState('15'),[edgeRate,setEdgeRate]=useState('0'),[hours,setHours]=useState('0'),[hourRate,setHourRate]=useState('0');
+ const [waste,setWaste]=useState('0');
  const plan=empty?null:floorPlan(design);
  const rows=(plan?.items??[]).flatMap(item=>drawingCutParts(item.unit,item.size,plan?.fillers.filter(f=>f.owner===item.index)).flatMap((p,i)=>Array.from({length:p.quantity},(_,j)=>({...p,unitIndex:item.index,id:'U'+(item.index+1)+'-P'+(i+1)+'-'+(j+1)}))));
  const area=rows.reduce((sum,p)=>sum+p.length*p.width/1e6,0);
  const edgeLength=rows.reduce((sum,p)=>{const e=p.edgingSizes;return sum+(e?((e.left?p.width:0)+(e.right?p.width:0)+(e.top?p.length:0)+(e.bottom?p.length:0))/1000:0);},0);
- const total=area*(1+Number(waste)/100)*Number(rate)+edgeLength*Number(edgeRate)+Number(hours)*Number(hourRate)+Number(labour);
- const validCost=rate!==''&&[rate,waste,edgeRate,hours,hourRate,labour].every(v=>Number.isFinite(Number(v))&&Number(v)>=0);
  const overlaps:string[]=[];
  const items=plan?.items??[];
+ const fixings=new Map<string,{label:string;quantity:number}>();
+ for(const item of items)for(const f of fixingSchedule(item.unit,item.size)){const prev=fixings.get(f.id);fixings.set(f.id,{label:f.label,quantity:(prev?.quantity??0)+f.quantity});}
+ const boards=new Map<number,number>();for(const p of rows)boards.set(p.thickness,(boards.get(p.thickness)??0)+p.length*p.width/1e6);
+ const edges=new Map<string,number>();for(const p of rows)for(const edge of ['top','right','bottom','left'] as const){const value=p.edgingSizes?.[edge];if(value){const key=String(value);edges.set(key,(edges.get(key)??0)+(edge==='top'||edge==='bottom'?p.length:p.width)/1000);}}
  for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
   const a=items[i],b=items[j];
   const axes=[a.u,a.v,b.u,b.v];
@@ -20,7 +23,31 @@ export default function ProductionTools({design,empty}:{design:ReferenceDesign;e
   });
   if(intersects&&Math.min(a.size.totalHeight,b.size.totalHeight)-Math.max(a.size.elevation,b.size.elevation)>.05)overlaps.push('Units '+(i+1)+' and '+(j+1));
  }
- function downloadDxf(){
+
+ return <div className="dj-quick-fields">
+  <strong>Manufacturing check</strong>
+  {!plan?<p>Place valid units first.</p>:<><small>{overlaps.length?overlaps.join('; ')+' — possible overlap.':'No overlapping component bounds detected.'} Oriented component envelope check; verify shaped panels, internal clearances and intentional joints.</small>
+  <strong>Overall component dimensions (mm)</strong>
+  {items.map(i=><small key={i.index}>U{i.index+1} · {i.unit.componentName||i.unit.type} · {i.size.width} × {i.size.height} × {i.size.depth}</small>)}
+  <strong>Panel schedule · {rows.length} pieces · {area.toFixed(2)} m² net</strong>
+  <label>Waste allowance (%)<input type="number" min="0" value={waste} onChange={e=>setWaste(e.target.value)}/></label>
+  <strong>Board quantities by thickness</strong>
+  {Array.from(boards).map(([thickness,m2])=><small key={thickness}>{thickness} mm · {m2.toFixed(2)} m² net · {(m2*(1+Math.max(0,Number(waste)||0)/100)).toFixed(2)} m² with allowance</small>)}
+  <strong>Edging · {edgeLength.toFixed(2)} m</strong>
+  {Array.from(edges).map(([edge,m])=><small key={edge}>{edge} · {m.toFixed(2)} m</small>)}
+  <strong>Screws and fixing assemblies (estimated)</strong>
+  {Array.from(fixings).map(([id,f])=><small key={id}>{f.label} × {f.quantity}</small>)}
+  {items.flatMap(i=>fixingWarnings(i.unit,i.size).map((w,j)=><small key={i.index+'-'+j}>Unit {i.index+1}: {w}</small>))}
+  <small>Quantities use cabinet joint defaults and saved fixing settings; verify actual hardware before ordering. Sheet nesting is calculated separately in Cutting List.</small>
+  {rows.map(p=><div key={p.id}><strong>{p.id}</strong> · {p.name}<small> {p.length.toFixed(2)} × {p.width.toFixed(2)} × {p.thickness} mm</small></div>)}</>}
+ </div>;
+}
+
+export function downloadDxf(design:ReferenceDesign){
+ const plan=floorPlan(design);if(!plan)return;
+ const items=plan.items;
+ const rows=items.flatMap(item=>drawingCutParts(item.unit,item.size,plan.fillers.filter(f=>f.owner===item.index)).flatMap((p,i)=>Array.from({length:p.quantity},(_,j)=>({...p,unitIndex:item.index,id:'U'+(item.index+1)+'-P'+(i+1)+'-'+(j+1)}))));
+ if(!rows.length)return;
   let dxf='0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n';
   let x=0;
   for(const p of rows){
@@ -34,23 +61,3 @@ export default function ProductionTools({design,empty}:{design:ReferenceDesign;e
   const url=URL.createObjectURL(new Blob([dxf+'0\nENDSEC\n0\nEOF\n'],{type:'application/dxf'}));
   const link=document.createElement('a');link.href=url;link.download='panel-blanks-mm.dxf';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
- return <div className="dj-quick-fields">
-  <strong>Manufacturing check</strong>
-  {!plan?<p>Place valid units first.</p>:<><small>{overlaps.length?overlaps.join('; ')+' — possible overlap.':'No overlapping component bounds detected.'} Oriented component envelope check; verify shaped panels, internal clearances and intentional joints.</small>
-  <strong>Overall component dimensions (mm)</strong>
-  {items.map(i=><small key={i.index}>U{i.index+1} · {i.unit.componentName||i.unit.type} · {i.size.width} × {i.size.height} × {i.size.depth}</small>)}
-  <strong>Panel schedule · {rows.length} pieces · {area.toFixed(2)} m² net</strong>
-  <button type="button" disabled={!rows.length} onClick={downloadDxf}>Export DXF panel blanks (mm)</button>
-  <small>Includes rounded profiles (segmented approximation) and through-hole circles for solid panels. Bent panels are exported flat at developed length. Not a nested layout or verified CNC toolpath.</small>
-  <label>Board cost per m² (€)<input type="number" min="0" value={rate} onChange={e=>setRate(e.target.value)}/></label>
-  <label>Waste allowance (%)<input type="number" min="0" value={waste} onChange={e=>setWaste(e.target.value)}/></label>
-  <label>Edging rate per metre (€)<input type="number" min="0" value={edgeRate} onChange={e=>setEdgeRate(e.target.value)}/></label>
-  <small>Specified edging: {edgeLength.toFixed(2)} m (straight blank edges)</small>
-  <label>Labour hours<input type="number" min="0" value={hours} onChange={e=>setHours(e.target.value)}/></label>
-  <label>Hourly labour rate (€)<input type="number" min="0" value={hourRate} onChange={e=>setHourRate(e.target.value)}/></label>
-  <label>Additional machining cost (€)<input type="number" min="0" value={labour} onChange={e=>setLabour(e.target.value)}/></label>
-  <strong>Estimated cost: {validCost?'€'+total.toFixed(2):'Enter valid rates'}</strong>
-  <small>Excludes VAT and hardware. Single blended board rate; waste allowance is an estimate, not sheet optimisation.</small>
-  {rows.map(p=><div key={p.id}><strong>{p.id}</strong> · {p.name}<small> {p.length.toFixed(2)} × {p.width.toFixed(2)} × {p.thickness} mm</small></div>)}</>}
- </div>;
-}

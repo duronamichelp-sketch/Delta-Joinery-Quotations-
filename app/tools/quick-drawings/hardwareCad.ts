@@ -3,7 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 
 // Self-contained GLB files use metres under the glTF specification.
 // Retain native proportions and reject assemblies exceeding the available space.
-export async function importHardwareCad(buffer:ArrayBuffer, limits:{width:number;height:number;depth:number}){
+export async function importHardwareCad(buffer:ArrayBuffer, limits:{width:number;height:number;depth:number}, extension=0){
  if(buffer.byteLength>20*1024*1024||buffer.byteLength<20||new DataView(buffer).getUint32(0,true)!==0x46546c67)throw new Error('Choose a self-contained GLB model under 20 MB.');
  const view=new DataView(buffer);
  const jsonLength=view.getUint32(12,true);
@@ -24,6 +24,17 @@ export async function importHardwareCad(buffer:ArrayBuffer, limits:{width:number
  const holder=new THREE.Group();
  root.position.copy(bounds.min).multiplyScalar(-1);
  holder.add(root);
+ // An explicitly authored opening clip is sampled at the requested position.
+ // Do not infer motion from arbitrary animation names or mesh geometry.
+ const opening=gltf.animations.find(clip=>/^(open|opening|extension)$/i.test(clip.name)&&clip.duration>0);
+ if(opening){
+  const mixer=new THREE.AnimationMixer(gltf.scene);
+  const action=mixer.clipAction(opening);
+  action.setLoop(THREE.LoopOnce,1);
+  action.clampWhenFinished=true;
+  action.play();
+  mixer.setTime(opening.duration*Math.max(0,Math.min(1,extension)));
+ }
  return {object:holder,size,animations:gltf.animations};
 }
 export function disposeHardwareCad(root:THREE.Object3D){

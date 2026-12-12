@@ -66,7 +66,7 @@ export default function MovingFittings({unit,size,kind,onChange,onPreview}:{unit
     }}/></label>
     {cadError&&<small role="alert">{cadError}</small>}
     {m.cad&&<div><strong>{m.cad.name}</strong><small> {Math.round(m.cad.width)} × {Math.round(m.cad.height)} × {Math.round(m.cad.depth)} mm</small><button type="button" onClick={()=>{onChange(current=>({...current,motion:{...current.motion,drawers:{...current.motion?.drawers,[p.id]:{...current.motion?.drawers?.[p.id],cad:undefined}}}}));onPreview();}}>Remove imported assembly</button></div>}
-    <small>Import an authorised, closed-position GLB with Y up and front facing negative Z. The assembly moves as one part; individual rails are not articulated.</small>
+    <small>Import an authorised, closed-position GLB with Y up and front facing negative Z. Models with an authored Open, Opening or Extension animation use that animation; other assemblies move as one part.</small>
     <label>Extension ({Math.round(m.extension)}%)<input type="range" min="0" max="100" step="5" value={m.extension} onChange={event=>changePart(p.id,Number(event.target.value))}/></label>
     <button type="button" onClick={()=>changePart(p.id,m.extension>0?0:100)}>{m.extension>0?'Close drawer':'Open drawer'}</button>
    </div></details>;

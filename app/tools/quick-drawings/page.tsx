@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import {usePathname,useRouter} from 'next/navigation';
 import {isTeamRoute,teamHref} from '../../../lib/workspaceRoutes';
-import {type Part} from '../../../lib/cuttingList';
+import {edgingSizesKey,partEdges,type EdgeBanding,type Part} from '../../../lib/cuttingList';
 import {useEffect,useMemo,useRef,useState,type PointerEvent} from 'react';
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
@@ -11,6 +11,8 @@ import {drawingsKey,cuttingHandoffKey, type JoineryDrawing} from '../../../lib/j
 import {drawingCutParts,panelHoleAnnotations,panelProfile,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import {QuickDrawTool,type QuickIcon} from './QuickDrawTool';
 import PanelHoles from './PanelHoles';
+import FinishPicker from './FinishPicker';
+import EdgingPicker from './EdgingPicker';
 import RoomBuilder from './RoomBuilder';
 import {emptyRoom,moveRoomPart,roomHasGeometry,scaledRoomPlan,roundRoomMm} from '../../../lib/quickDrawRoom';
 import MovingFittings from './MovingFittings';
@@ -25,7 +27,7 @@ const buildTools = [
  ['objects','objects','Objects'],['position','position','Position'],['doors','door','Doors'],
  ['hinges','hinge','Hinges'],['drawers','drawer','Drawers'],['legs','legs','Legs'],
  ['shelves','shelf','Shelves'],['room','room','Room'],['view','view','View options'],
- ['fixings','fixings','Fixings'],['details','file','Details'],
+ ['finishes','finish','Finishes'],['edging','edging','Edging'],['fixings','fixings','Fixings'],['details','file','Details'],
 ] as const satisfies readonly (readonly [string,QuickIcon,string])[];
 type BuildTool=(typeof buildTools)[number][0]|'holes';
 const manualDrawingEnabled = false;
@@ -582,21 +584,23 @@ export default function QuickDrawings(){
    const u=unitDimensions(unit);
    if(!u){setNotice('Check dimensions of unit '+(i+1));return;}
    if(unit.custom&&(unit.pieces??[]).some(p=>!pieceFits(p,u))){setNotice('Check custom pieces in unit '+(i+1));return;}
-   const add=(name:string,qty:number,length:number,width:number,thickness=u.thickness)=>{
+   const add=(name:string,qty:number,length:number,width:number,thickness=u.thickness,edgingSizes?:EdgeBanding)=>{
     if(!qty)return;
     if(length<=0||width<=0)throw new Error('Invalid panel dimensions');
     const groupKey=thickness+' mm '+(unit.material?.trim()||'board');
     const parts=groups.get(groupKey)??[];
     const l=shelfMm(length),w=shelfMm(width);
-    const existing=parts.find(p=>p.name===name&&p.length===l&&p.width===w);
+    const edgingSides=partEdges.filter(edge=>edgingSizes?.[edge]);
+    const edgingKey=edgingSizesKey(edgingSizes);
+    const existing=parts.find(p=>p.name===name&&p.length===l&&p.width===w&&edgingSizesKey(p.edgingSizes)===edgingKey);
     if(existing)existing.qty=String(Number(existing.qty)+qty);
-    else parts.push({id:crypto.randomUUID(),name,length:l,width:w,qty:String(qty),grain:false,rotate:true});
+    else parts.push({id:crypto.randomUUID(),name,length:l,width:w,qty:String(qty),grain:false,rotate:true,...(edgingSides.length?{edging:true,edgingSides,edgingSizes}: {})});
     groups.set(groupKey,parts);
    };
    try{
     for(const part of drawingCutParts(unit,u,plan?.fillers.filter(f=>f.owner===i))){
      const name=u.solid&&(unit.panelShape||unit.panelHoles?.length)?part.name+' · '+part.note:part.name;
-     add(name,part.quantity,part.length,part.width,part.thickness);
+     add(name,part.quantity,part.length,part.width,part.thickness,part.edgingSizes);
     }
    }catch{setNotice('Invalid component size in unit '+(i+1));return;}
   }
@@ -633,6 +637,7 @@ export default function QuickDrawings(){
     <div className="dj-quick-dock dj-quick-build-dock" role="group" aria-label="Build tools">
     {buildTools.filter(([tool])=>!['hinges','drawers','legs','shelves'].includes(tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={tool==='doors'?'Doors / hinges':label} disabled={busy} aria-expanded={workspacePanel==='build'&&buildTool===tool} aria-controls="quick-draw-build" onClick={()=>{
      if(workspacePanel==='build'&&buildTool===tool){setWorkspacePanel(null);return;}
+      if(tool==='finishes')setView('isometric');
       if(tool==='fixings'){setShowFixings(true);setFixingFocus('all');setView('isometric');}
      if((tool==='panel'||tool==='worktop')&&active.type!==tool)buildSolid(tool);
      if(tool==='dimensions'&&(active.type==='panel'||active.type==='worktop')){
@@ -741,6 +746,25 @@ export default function QuickDrawings(){
       </div><small>Both sides start at the carcass base. The top, back and doors follow the carcass height.</small></>}
      </>}
      </section>
+     {buildTool==='edging'&&workspacePanel==='build'&&<section className="dj-quick-fields" aria-label="Component edging">
+      {activeSize&&(!emptyLayout||editingDraft)?<EdgingPicker key={activeUnit} unit={active} size={activeSize} fillers={plan?.fillers.filter(f=>f.owner===activeUnit)??[]} onChange={(part,edge,size)=>{
+       editActive(unit=>{
+        const edging={...unit.edging};
+        const sizes={...edging[part]};
+        if(size)sizes[edge]=size;
+        else delete sizes[edge];
+        if(Object.keys(sizes).length)edging[part]=sizes;
+        else delete edging[part];
+        return {...unit,edging};
+       });
+      }}/>:<p>Add a valid unit, panel or worktop to specify edging.</p>}
+     </section>}
+     {buildTool==='finishes'&&workspacePanel==='build'&&<section className="dj-quick-fields" aria-label="Component finishes">
+      {emptyLayout&&!editingDraft?<p>Add a unit, panel or worktop to apply a finish.</p>:<FinishPicker unit={active} onChange={(target,id)=>{
+       editActive(unit=>({...unit,finishes:{...unit.finishes,[target]:id||undefined}}));
+       setView('isometric');
+      }}/>}
+     </section>}
      <section className="dj-quick-fields" hidden={buildTool!=='fixings'}>
        <label className="dj-reference-check"><input type="checkbox" checked={showFixings} onChange={event=>{setShowFixings(event.target.checked);if(event.target.checked)setView('isometric');}}/> Show orange fixings (X-ray)</label>
        <label className="dj-reference-check"><input type="checkbox" checked={fixingsAllUnits} onChange={event=>setFixingsAllUnits(event.target.checked)}/> Show all cabinets</label>

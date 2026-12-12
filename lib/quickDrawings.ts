@@ -1,3 +1,5 @@
+import type {EdgeBanding} from './cuttingList';
+import type {DrawingFinishes} from './quickDrawFinishes';
 import type {MotionSettings} from './quickDrawMotion';
 import type {FixingSettings} from './quickDrawFixings';
 
@@ -45,6 +47,8 @@ export type ReferenceDesign = {
   fillerWidth?: string;
   fillerReturn?: string;
   material?: string;
+  finishes?: DrawingFinishes;
+  edging?: Record<string,EdgeBanding>;
   elevation?: string;
   locked?: boolean;
   fixings?: FixingSettings;
@@ -243,13 +247,14 @@ export function doorFronts(size:UnitDimensions) {
  });
 }
 
-type CutPart={name:string;quantity:number;length:number;width:number;thickness:number;note:string};
+type CutPart={name:string;quantity:number;length:number;width:number;thickness:number;note:string;edgeKey:string;edgingSizes?:EdgeBanding};
 
 export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers:{height:number;width:number;thickness:number}[]=[]):CutPart[]{
  const parts:CutPart[]=[];
  const {width,height,depth,thickness,backThickness,shelfDepth,shelves}=size;
  const add=(name:string,quantity:number,length:number,width:number,note:string,boardThickness=thickness)=>{
-  if(quantity)parts.push({name,quantity,length,width,thickness:boardThickness,note});
+  const edgeKey=size.solid?'solid':name;
+  if(quantity)parts.push({name,quantity,length,width,thickness:boardThickness,note,edgeKey,edgingSizes:unit.edging?.[edgeKey]});
  };
  if(size.solid){
   const shape=unit.panelShape;

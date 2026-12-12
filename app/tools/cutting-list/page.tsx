@@ -4,9 +4,10 @@ import Link from 'next/link';
 import {usePathname} from 'next/navigation';
 import {isTeamRoute, teamHref} from '../../../lib/workspaceRoutes';
 import DesktopSidebar from '../../DesktopSidebar';
+import EdgeBandSizePicker from '../EdgeBandSizePicker';
 import { useDeltaAccount } from '../../CloudSync';
 import { cuttingHandoffKey, type CuttingHandoff } from '../../../lib/joineryDrawings';
-import { canTurnPlacement, edgesOnSheet, fmt, optimize, partEdges, positionFromCorner, restorePositions, snapPosition, startCorners, ticks, turnPlacement, type Part, type PartEdge, type Placement, type PlacementEdit, type Position, type Settings, type StartCorner } from '../../../lib/cuttingList';
+import { canTurnPlacement, edgesOnSheet, edgingDescription, edgingSizesOnSheet, fmt, optimize, partEdges, partEdgeLabels as edgeLabels, positionFromCorner, restorePositions, snapPosition, startCorners, ticks, turnPlacement, type EdgeBandSize, type Part, type PartEdge, type Placement, type PlacementEdit, type Position, type Settings, type StartCorner } from '../../../lib/cuttingList';
 import './cutting-list.css';
 
 const initial:Settings={project:'New Project',material:'18mm MFC',length:'2440',width:'1220',kerf:'3.20',trim:'5'};
@@ -20,7 +21,6 @@ const sheetSizes = [
 const sheetSizeKey=(size:{length:string;width:string})=>Number(size.length)+'x'+Number(size.width);
 const grainOption=(part:Part)=>part.grain?(part.grainAxis==='width'?'width':'length'):'none';
 
-const edgeLabels:Record<PartEdge,string>={top:'Top',right:'Right',bottom:'Bottom',left:'Left'};
 const edgingColor='#702da3';
 
 type MovePanel=(piece:Placement,position:Position)=>void;
@@ -127,7 +127,7 @@ function SheetDrawing({sheet,settings,label,onMove,selectedPanel,onSelect}:{
    bottom:`M${x1} ${y2} H${x2}`,
    left:`M${x1} ${y1} V${y2}`,
   };
-  const edgingDescription=edges.length?' · Edging on sheet: '+edges.map(edge=>edgeLabels[edge]).join(', '):'';
+  const edgingTitle=edges.length?' · Edging on sheet: '+edgingDescription(edges,edgingSizesOnSheet(part)):'';
   const dimensions=`${Number(fmt(part.w))} × ${Number(fmt(part.h))} mm`;
   const rotatedLabel=w<h&&w<dimensions.length*7;
   const labelWidth=rotatedLabel?h:w;
@@ -136,7 +136,7 @@ function SheetDrawing({sheet,settings,label,onMove,selectedPanel,onSelect}:{
   const lineOffset=Math.min(8,labelHeight/4);
   const dimensionSize=sizeFor(dimensions);
   return <>
-   <title>{part.name+' · '+dimensions+edgingDescription}</title>
+   <title>{part.name+' · '+dimensions+edgingTitle}</title>
    <rect className="dj-cut-panel-outline" width={w} height={h} fill="#e4be8d" stroke="#423a31"/>
    {grainEnabled&&<rect width={w} height={h} fill={`url(#${grainPattern})`}/>}
    {edges.length>0&&<path d={edges.map(edge=>edgePaths[edge]).join(' ')} fill="none" stroke={edgingColor} strokeWidth={Math.min(3.2,inset*1.1)} strokeLinecap="round" pointerEvents="none"/>}
@@ -247,7 +247,16 @@ export default function CuttingList(){
  const changeEdging=(id:string,edge:PartEdge,checked:boolean)=>setParts(items=>items.map(part=>{
   if(part.id!==id)return part;
   const edgingSides=partEdges.filter(side=>side===edge?checked:part.edgingSides?.includes(side));
-  return {...part,edging:edgingSides.length>0,edgingSides};
+  const edgingSizes={...part.edgingSizes};
+  if(!checked)delete edgingSizes[edge];
+  return {...part,edging:edgingSides.length>0,edgingSides,edgingSizes};
+ }));
+ const changeBandSize=(id:string,edge:PartEdge,size?:EdgeBandSize)=>setParts(items=>items.map(part=>{
+  if(part.id!==id)return part;
+  const edgingSizes={...part.edgingSizes};
+  if(size)edgingSizes[edge]=size;
+  else delete edgingSizes[edge];
+  return {...part,edgingSizes};
  }));
  const changeGrain=(id:string,option:string)=>updateParts(items=>items.map(part=>part.id===id?{
   ...part,
@@ -371,10 +380,14 @@ export default function CuttingList(){
           <details className="dj-cut-edging">
            <summary aria-label={'Edging for '+name+(edges.length?', '+edges.length+' selected':'')}>{edges.length?edges.length+(edges.length===1?' edge':' edges'):part.edging?'Assign edges':'Choose edges'}</summary>
            <div className="dj-cut-edge-options" role="group" aria-label={'Edges for '+name}>
-            {partEdges.map(edge=><label key={edge} className="dj-cut-part-check">
-             <input type="checkbox" checked={edges.includes(edge)} onChange={event=>changeEdging(part.id,edge,event.target.checked)}/>
-             {edgeLabels[edge]} <span>({edge==='top'||edge==='bottom'?'length':'width'})</span>
-            </label>)}
+            {partEdges.map(edge=><div key={edge}>
+             <label className="dj-cut-part-check">
+              <input type="checkbox" checked={edges.includes(edge)} onChange={event=>changeEdging(part.id,edge,event.target.checked)}/>
+              {edgeLabels[edge]} <span>({edge==='top'||edge==='bottom'?'length':'width'})</span>
+             </label>
+             {edges.includes(edge)&&<EdgeBandSizePicker label={edgeLabels[edge]+' edging size'} emptyLabel="Size not specified"
+              size={part.edgingSizes?.[edge]} onChange={size=>changeBandSize(part.id,edge,size)}/>}
+            </div>)}
            </div>
           </details>
          </td>
@@ -438,7 +451,7 @@ export default function CuttingList(){
  <h1>Cutting List</h1>
  <div className="dj-print-metrics"><span>Material <b>{settings.material}</b></span><span>Sheet <b>{settings.length} × {settings.width} mm</b></span><span>Start corner <b>{startCorners[corner]}</b></span><span>Sheet grain <b>{grainEnabled?'On':'Off'}</b></span><span>Blade kerf <b>{settings.kerf} mm</b></span><span>Trim per edge <b>{settings.trim} mm</b></span><span>Sheets <b>{sheets.length}</b></span><span>Pieces <b>{count}</b></span></div>
  <h2>Parts schedule</h2>
- <table className="dj-print-table"><thead><tr><th>Part</th><th>Length (mm)</th><th>Width (mm)</th><th>Qty</th><th>Part grain</th><th>Edging</th></tr></thead><tbody>{parts.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.length}</td><td>{p.width}</td><td>{p.qty}</td><td>{grainEnabled&&p.grain?(p.grainAxis==='width'?'Along width':'Along length'):'No grain'}</td><td>{partEdges.filter(edge=>p.edgingSides?.includes(edge)).map(edge=>edgeLabels[edge]).join(', ')||(p.edging?'Edges not specified':'None')}</td></tr>)}</tbody></table>
+ <table className="dj-print-table"><thead><tr><th>Part</th><th>Length (mm)</th><th>Width (mm)</th><th>Qty</th><th>Part grain</th><th>Edging</th></tr></thead><tbody>{parts.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.length}</td><td>{p.width}</td><td>{p.qty}</td><td>{grainEnabled&&p.grain?(p.grainAxis==='width'?'Along width':'Along length'):'No grain'}</td><td>{edgingDescription(partEdges.filter(edge=>p.edgingSides?.includes(edge)),p.edgingSizes)||(p.edging?'Edges not specified':'None')}</td></tr>)}</tbody></table>
  {automatic.missing.length>0&&<p style={{color:'#963d25'}}>Unplaced pieces: {automatic.missing.join('; ')}</p>}
  <div className="dj-print-note">Measurements calculated in 0.05 mm increments. Confirm the sheet size, kerf and cutting order before cutting. Check grain direction when grain is enabled.</div>
  {sheets.map((sheet,index)=><section className={index===0&&parts.length<=6&&sheet.length<=8?"dj-print-sheet dj-first-sheet":"dj-print-sheet"} key={index}><div className="dj-print-sheet-header"><b>Sheet {index+1} of {sheets.length}</b><span>{settings.length} × {settings.width} mm · {settings.material}</span></div>

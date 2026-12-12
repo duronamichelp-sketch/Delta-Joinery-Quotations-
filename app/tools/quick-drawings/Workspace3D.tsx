@@ -7,6 +7,8 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {floorPlan,panelProfile,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
 import {createCornerMeasure,type CornerDistance} from './cornerMeasure';
+import {drawingFinish,type FinishPattern} from '../../../lib/quickDrawFinishes';
+import {finishTexture} from './finishTexture';
 import {QuickDrawTool} from './QuickDrawTool';
 import {floorThickness,roomHasGeometry} from '../../../lib/quickDrawRoom';
 import {fixingPoints,type FixingZone} from '../../../lib/quickDrawFixings';
@@ -117,7 +119,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  const lines=new THREE.LineBasicMaterial({color:'#444444',transparent:true,opacity:.9});
  const activeLines=new THREE.LineBasicMaterial({color:'#29b6ff'});
  const invisible=new THREE.MeshBasicMaterial({visible:false});
- const materials=new Map<string,THREE.MeshLambertMaterial>();
+ const materials=new Map<string,THREE.Material>();
+ const finishMaps=new Map<FinishPattern,THREE.Texture>();
  const transparentRoomMaterial=new THREE.MeshLambertMaterial({color:'#78838c',transparent:true,opacity:.22,depthWrite:false,side:THREE.DoubleSide});
  const xrayMaterial=new THREE.MeshLambertMaterial({color:'#e4e9ef',transparent:true,opacity:.18,depthWrite:false,side:THREE.DoubleSide});
  const fixingMaterial=new THREE.MeshBasicMaterial({color:'#ff8500',transparent:true,opacity:1,depthTest:false,depthWrite:false});
@@ -251,6 +254,26 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   }
   return mat;
  }
+ function surface(color:string,id?:string){
+  const finish=drawingFinish(id);
+  if(!finish)return material(color);
+  const key='finish:'+finish.id;
+  const cached=materials.get(key);
+  if(cached)return cached;
+  let map:THREE.Texture|undefined;
+  if(finish.pattern){
+   map=finishMaps.get(finish.pattern)??finishTexture(finish.pattern);
+   if(map)finishMaps.set(finish.pattern,map);
+  }
+  const transparent=finish.opacity!==undefined;
+  const mat=new THREE.MeshPhysicalMaterial({
+   color:finish.color,map:map??null,roughness:finish.roughness??(finish.pattern==='metal'?.44:.75),
+   clearcoat:transparent?.7:finish.pattern==='metal'?.45:0,
+   transparent,opacity:finish.opacity??1,depthWrite:!transparent,
+  });
+  materials.set(key,mat);
+  return mat;
+ }
  // Subdivide the developed drilled blank before wrapping it around the centreline.
  function bendBlank(flat:THREE.BufferGeometry,w:number,t:number,r:number,reverse:boolean){
   type P=[number,number,number];
@@ -288,9 +311,9 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const outline=selected?activeLines:lines;
   const xray=index>=0&&events.current.showFixings&&!size.solid&&(events.current.fixingsAllUnits||selected);
   group.rotation.y=-angle*Math.PI/2;
-  const panel=(x:number,y:number,z:number,width:number,height:number,depth:number,color:string,part:string,parent:THREE.Group=group,motionPart?:string)=>{
+  const panel=(x:number,y:number,z:number,width:number,height:number,depth:number,color:string,part:string,parent:THREE.Group=group,motionPart?:string,finishId=color==='#ffffff'?unit.finishes?.body:undefined)=>{
    if(Math.min(width,height,depth)<=0)return;
-   const body=new THREE.Mesh(box,xray?xrayMaterial:material(color));
+   const body=new THREE.Mesh(box,xray?xrayMaterial:surface(color,finishId));
    body.userData={measureUnit:index,measurePart:part,motionPart};
    body.position.set(x+width/2,y+height/2,z+depth/2);
    body.scale.set(width,height,depth);
@@ -316,6 +339,13 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     const flat=new THREE.ExtrudeGeometry(path,{depth:bent?t:profile.thickness,bevelEnabled:false,curveSegments:24});
     const geometry=bent&&unit.panelShape?.type==='bend'?bendBlank(flat,w,t,unit.panelShape.radius,Boolean(unit.panelShape.reverse)):flat;
     if(floor)geometry.rotateX(-Math.PI/2);
+    const positions=geometry.getAttribute('position');
+    const uv=new Float32Array(positions.count*2);
+    for(let i=0;i<positions.count;i++){
+     uv[i*2]=positions.getX(i)/w;
+     uv[i*2+1]=floor?positions.getZ(i)/d:positions.getY(i)/h;
+    }
+    geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
     const vertices=[0,profile.thickness].flatMap(level=>profile.corners.map(i=>{
      const [x,y]=profile.points[i];
      return profile.plane==='floor'?new THREE.Vector3(x,level,y):new THREE.Vector3(x,y,level);
@@ -323,7 +353,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     shape={geometry,outline:new THREE.EdgesGeometry(geometry,20),vertices};
     shapes.set(key,shape);
    }
-   const mesh=new THREE.Mesh(shape.geometry,material('#ffffff'));
+   const mesh=new THREE.Mesh(shape.geometry,surface('#ffffff',unit.finishes?.body));
    mesh.userData={measureUnit:index,measurePart:unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:shape.vertices};
    mesh.add(new THREE.LineSegments(shape.outline,outline));
    group.add(mesh);
@@ -364,9 +394,9 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      const m=doorMotion(unit,p),right=p.hingeSide==='right',pivotX=right?p.x+p.width:p.x;
      const leaf=new THREE.Group();leaf.name=p.id;leaf.position.set(pivotX,p.y,p.frontZ+t);leaf.rotation.y=(right?-1:1)*m.angle*Math.PI/180;
      const localX=p.x-pivotX,handleX=localX+(p.handleX??p.width*.87);
-     panel(localX,0,-t,p.width,p.height,t,'#ffffff',p.id,leaf,p.id);
+     panel(localX,0,-t,p.width,p.height,t,'#ffffff',p.id,leaf,p.id,unit.finishes?.front??unit.finishes?.body);
      const handleHalf=Math.min(9,p.width*.08);
-     panel(handleX-handleHalf,p.height*.43,-t-12,handleHalf*2,p.height*.14,12,'#353535','door-handle-'+p.id.replace(/^door-/,''),leaf,p.id);
+     panel(handleX-handleHalf,p.height*.43,-t-12,handleHalf*2,p.height*.14,12,'#353535','door-handle-'+p.id.replace(/^door-/,''),leaf,p.id,unit.finishes?.handle);
      for(const y of m.positions){
       const offset=Math.min(22,p.width*.2),cupX=right?-offset:offset;
       const cup=new THREE.Mesh(fixingCylinder,hardwareMaterial);
@@ -381,8 +411,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     }else{
      const m=drawerMotion(unit,p);
      const drawer=new THREE.Group();drawer.name=p.id;drawer.position.set(p.x,p.y,p.frontZ-m.travel);
-     panel(0,0,0,p.width,p.height,t,'#ffffff',p.id,drawer,p.id);
-     panel(p.width*.35,p.height*.5-5,-12,p.width*.3,10,12,'#353535','handle-'+p.id,drawer,p.id);
+     panel(0,0,0,p.width,p.height,t,'#ffffff',p.id,drawer,p.id,unit.finishes?.front??unit.finishes?.body);
+     panel(p.width*.35,p.height*.5-5,-12,p.width*.3,10,12,'#353535','handle-'+p.id,drawer,p.id,unit.finishes?.handle);
      const boxW=Math.max(0,Math.min(p.width,w-2*t-24)),boxH=Math.max(0,Math.min(p.height-8,p.height*.8)),boxD=p.boxDepth??0;
      const left=(p.width-boxW)/2,sideT=Math.min(12,boxW/4,boxH/2,boxD/4),z=t;
      if(boxW>0&&boxH>0&&boxD>0&&(m.extension>0||xray)){
@@ -492,7 +522,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const group=new THREE.Group();
    group.rotation.y=-f.angle*Math.PI/2;
    group.position.set(f.origin[0],f.elevation,f.origin[1]);
-   const mesh=new THREE.Mesh(box,material('#ffffff'));
+   const owner=plan.items[f.owner]?.unit;
+   const mesh=new THREE.Mesh(box,surface('#ffffff',owner?.finishes?.front??owner?.finishes?.body));
    const part=fillers.get(f.owner)??0;
    fillers.set(f.owner,part+1);
    mesh.userData={measureUnit:f.owner,measurePart:'filler-'+part};
@@ -884,6 +915,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   activeLines.dispose();
   invisible.dispose();
   materials.forEach(mat=>mat.dispose());
+  finishMaps.forEach(map=>map.dispose());
    transparentRoomMaterial.dispose();xrayMaterial.dispose();fixingMaterial.dispose();fixingDark.dispose();fixingCylinder.dispose();fixingCone.dispose();fixingSphere.dispose();
   renderer.dispose();
   renderer.forceContextLoss();

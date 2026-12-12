@@ -25,7 +25,7 @@ const buildTools = [
  ['dimensions','unit','Units'],['panel','panel','Panel'],['worktop','worktop','Worktop'],
  ['objects','objects','Objects'],['position','position','Position'],['doors','door','Doors'],
  ['drawers','drawer','Drawers'],['legs','legs','Legs'],
- ['shelves','shelf','Shelves'],['room','room','Room'],['view','view','View options'],
+ ['shelves','shelf','Shelves'],['trim','panel','Trim & LED'],['room','room','Room'],['view','view','View options'],
  ['finishes','finish','Materials'],['edging','edging','Edging'],['production','file','Material take-off'],['details','file','Details'],
 ] as const satisfies readonly (readonly [string,QuickIcon,string])[];
 type BuildTool=(typeof buildTools)[number][0]|'holes';
@@ -664,7 +664,7 @@ export default function QuickDrawings(){
 <div className="dj-quick-body">
     {mobilePicker&&workspacePanel===null&&<section className="dj-reference-card dj-quick-panel dj-glass-picker" aria-label="Drawing tool options">
       <div className="dj-quick-panel-header"><h2>{mobilePicker==='view'?'Drawing view':mobilePicker[0].toUpperCase()+mobilePicker.slice(1)}</h2><button type="button" onClick={()=>setMobilePicker(null)}>Close</button></div>
-      {mobilePicker==='view'?<div className="dj-glass-picker-grid">{Object.entries(views).map(([key,title])=><button type="button" key={key} aria-pressed={view===key} disabled={emptyLayout&&key!=='isometric'&&!(key==='top'&&hasRoom)} onClick={()=>{setView(key as View);setMobilePicker(null);}}>{title}</button>)}<button type="button" onClick={()=>{setBuildTool('view');setWorkspacePanel('build');setMobilePicker(null);}}>View options</button></div>:<div className="dj-glass-picker-grid">{buildTools.filter(([tool])=>(({build:['dimensions','panel','worktop','doors','drawers','legs','shelves','room'],modify:['position','objects'],materials:['finishes','edging'],production:['production','details'],fittings:['drawers','legs','shelves']} as Record<string,string[]>)[mobilePicker]??[]).includes(tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={label} onClick={()=>{
+      {mobilePicker==='view'?<div className="dj-glass-picker-grid">{Object.entries(views).map(([key,title])=><button type="button" key={key} aria-pressed={view===key} disabled={emptyLayout&&key!=='isometric'&&!(key==='top'&&hasRoom)} onClick={()=>{setView(key as View);setMobilePicker(null);}}>{title}</button>)}<button type="button" onClick={()=>{setBuildTool('view');setWorkspacePanel('build');setMobilePicker(null);}}>View options</button></div>:<div className="dj-glass-picker-grid">{buildTools.filter(([tool])=>(({build:['dimensions','panel','worktop','doors','drawers','legs','shelves','trim','room'],modify:['position','objects'],materials:['finishes','edging'],production:['production','details'],fittings:['drawers','legs','shelves']} as Record<string,string[]>)[mobilePicker]??[]).includes(tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={label} onClick={()=>{
        if((tool==='panel'||tool==='worktop')&&active.type!==tool)buildSolid(tool);
        if(tool==='dimensions'&&(active.type==='panel'||active.type==='worktop')){const cabinet=units.findIndex(unit=>unit.type!=='panel'&&unit.type!=='worktop');if(cabinet>=0)setActiveUnit(cabinet);else buildUnit();}
        if(tool==='finishes')setView('isometric');
@@ -810,6 +810,20 @@ export default function QuickDrawings(){
       </label>)}
      </div>}
       </section>
+     <section className="dj-quick-fields" hidden={buildTool!=='trim'}>
+ {active.type==='panel'||active.type==='worktop'?<p>Select a cabinet for trim and recessed top lighting.</p>:<>
+ <label><input type="checkbox" checked={!!active.trim?.plinth} onChange={e=>{const checked=e.target.checked;editActive(u=>({...u,legHeight:checked&&!(Number(u.legHeight)>0)?'100':u.legHeight,trim:{...u.trim,plinth:checked}}));}}/> Front plinth</label>
+ {active.trim?.plinth&&<label>Plinth setback (mm)<input type="number" min="0" max={Math.max(0,Number(active.depth)-Number(active.thickness))} value={active.trim.setback??50} onChange={e=>{const v=Math.max(0,Math.min(Number(active.depth)-Number(active.thickness),Number(e.target.value)||0));editActive(u=>({...u,trim:{...u.trim,setback:v}}));}}/></label>}
+ <label>Cornice height (mm; 0 = off)<input type="number" min="0" max="200" value={active.trim?.cornice??0} onChange={e=>{const v=Math.max(0,Math.min(200,Number(e.target.value)||0));editActive(u=>({...u,trim:{...u.trim,cornice:v}}));}}/></label>
+ <label>Door style<select value={active.trim?.doorStyle??'flat'} onChange={e=>{const v=e.target.value as 'flat'|'shaker'|'framed';editActive(u=>({...u,trim:{...u.trim,doorStyle:v}}));}}><option value="flat">Flat</option><option value="shaker">Shaker</option><option value="framed">Framed</option></select></label>
+ <label><input type="checkbox" checked={!!active.trim?.led} onChange={e=>{const v=e.target.checked;editActive(u=>({...u,trim:{...u.trim,led:v}}));}}/> Recessed LED in underside of top panel</label>
+ {active.trim?.led&&<>
+ {([['grooveWidth','Groove width (mm)',12],['grooveDepth','Groove depth (mm)',6],['grooveOffset','Distance from front (mm)',35]] as const).map(([k,label,initial])=><label key={k}>{label}<input type="number" min={k==='grooveOffset'?0:0.5} step="0.5" value={active.trim?.[k]??initial} onChange={e=>{const v=Number(e.target.value);editActive(u=>({...u,trim:{...u.trim,[k]:v}}));}}/></label>)}
+ <label>Light colour<select value={active.trim.temperature??3000} onChange={e=>{const v=Number(e.target.value);editActive(u=>({...u,trim:{...u.trim,temperature:v}}));}}><option value={3000}>Warm white</option><option value={4000}>Neutral white</option><option value={6000}>Cool white</option></select></label>
+ <small>Full internal width. Groove must fit within panel depth and leave material above it.</small>
+ </>}
+ </>}
+ </section>
      <section className="dj-quick-fields" hidden={buildTool!=='legs'}>{(active.type==='panel'||active.type==='worktop')?<p>Select a cabinet to add legs.</p>:<div className="dj-reference-dimensions"><button type="button" onClick={()=>editActive(unit=>({...unit,legHeight:Number(unit.legHeight)>0?'0':'100'}))}>{Number(active.legHeight)>0?'Remove legs':'Add legs'}</button>{Number(active.legHeight)>0&&<label>Leg height (mm)<input type="number" min="1" max="1000" key={'leg-height:'+activeUnit+':'+active.legHeight} defaultValue={active.legHeight} inputMode="decimal" step=".05" disabled={Boolean(active.locked)} onBlur={event=>{const value=Number(event.currentTarget.value);if(!event.currentTarget.value.trim()||!Number.isFinite(value)||value<1||value>1000){event.currentTarget.value=active.legHeight??'100';return;}editActive(unit=>({...unit,legHeight:String(value)}));}} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();event.currentTarget.blur();}}}/></label>}<strong>Total height: {shelfMm(Math.max(Number(active.height),Number(active.sideHeights?.left||0),Number(active.sideHeights?.right||0))+(Number(active.legHeight)||0))} mm</strong></div>}
 </section>
      <section className="dj-quick-fields" hidden={buildTool!=='shelves'}>

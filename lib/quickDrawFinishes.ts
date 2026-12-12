@@ -18,6 +18,7 @@ function samples(rows:Sample[],pattern?:FinishPattern):DrawingFinish[]{
 }
 
 export const finishGroups:FinishGroup[]=[
+ {label:'Painted cabinet colours (visual approximations)',finishes:samples([['paint-cream','Warm cream','#e5ddcb'],['paint-sage','Sage green','#899783'],['paint-olive','Olive green','#646b50'],['paint-forest','Forest green','#344f42'],['paint-navy','Midnight navy','#253b50'],['paint-charcoal','Charcoal','#414449'],['paint-taupe','Taupe','#a29586'],['paint-mushroom','Mushroom','#b4a99b'],['paint-clay','Clay','#b78570'],['paint-black','Soft black','#242629'],['paint-white','Pure white','#f8f7f3'],['paint-dove','Dove grey','#c5c6c3']])},
  {label:'FINSA woodgrain',finishes:samples([
   ['lissa-oak','Lissa Oak','#bb9a71','49D','Mesura'],['cambrian-oak','Cambrian Oak','#b5a08a','03R','Atlas'],
   ['olmo-sabi','Olmo Sabi','#aa8973','4AR','Boreal'],['olmo-grace','Olmo Grace','#a7896c','449B','Etna'],

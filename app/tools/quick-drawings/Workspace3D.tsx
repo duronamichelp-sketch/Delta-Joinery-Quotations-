@@ -447,7 +447,29 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    panel(w-t,0,0,t,size.rightHeight,d,'#ffffff','right');
   }
   panel(t,0,0,w-2*t,t,d,'#ffffff','base');
-  panel(t,h-t,0,w-2*t,t,d,'#ffffff','top');
+  const trim=unit.trim;
+  const gw=Number(trim?.grooveWidth??12),gd=Number(trim?.grooveDepth??6),go=Number(trim?.grooveOffset??35);
+  const led=trim?.led&&gw>0&&gd>0&&gd<t&&go>=0&&go+gw<d;
+  if(led){
+   // Three board sections leave a real open underside channel.
+   panel(t,h-t,0,w-2*t,t,go,'#ffffff','top-front');
+   panel(t,h-t+gd,go,w-2*t,t-gd,gw,'#ffffff','top-groove-ceiling');
+   panel(t,h-t,go+gw,w-2*t,t,d-go-gw,'#ffffff','top-rear');
+   const channel=new THREE.Mesh(box,material('#78818a'));channel.scale.set(w-2*t,Math.min(1,gd/3),gw);
+   channel.position.set(w/2,h-t+gd-.5,go+gw/2);group.add(channel);
+   const kelvin=trim.temperature??3000;
+   const glow=kelvin<=3000?'#ffe2a1':kelvin<=4000?'#fff5dc':'#e5f4ff';
+   const strip=new THREE.Mesh(box,material(glow));strip.scale.set(w-2*t,Math.min(1,gd/3),gw*.65);
+   strip.position.set(w/2,h-t+gd-Math.min(1,gd/3)-.5,go+gw/2);group.add(strip);
+   const light=new THREE.PointLight(glow,15000,Math.max(w,h),1.5);
+   light.position.set(w/2,h-t-10,go+gw/2);group.add(light);
+  }else panel(t,h-t,0,w-2*t,t,d,'#ffffff','top');
+  if(trim?.plinth&&size.legHeight>0)panel(0,-size.legHeight,Math.max(0,Math.min(d-t,trim.setback??50)),w,size.legHeight,t,'#ffffff','plinth',group,undefined,unit.finishes?.front??unit.finishes?.body,frontImage);
+  if(trim?.cornice&&trim.cornice>0){
+   const ch=Math.min(200,trim.cornice),cy=Math.max(h,size.leftHeight,size.rightHeight);
+   panel(0,cy,-t,w,ch*.65,t,'#ffffff','cornice',group,undefined,unit.finishes?.front??unit.finishes?.body,frontImage);
+   panel(-t/2,cy+ch*.65,-t*1.5,w+t,ch*.35,t*1.5,'#ffffff','cornice-cap',group,undefined,unit.finishes?.front??unit.finishes?.body,frontImage);
+  }
   panel(t,t,d-bt,w-2*t,h-2*t,bt,'#ffffff','back');
   size.shelfLevels.forEach((shelf,i)=>panel(t,h-shelf-t,5,w-2*t,t,sd,'#ffffff','shelf-'+i));
   if(unit.custom)for(const piece of unit.pieces??[]){
@@ -469,7 +491,23 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      const m=doorMotion(unit,p),right=p.hingeSide==='right',pivotX=right?p.x+p.width:p.x;
      const leaf=new THREE.Group();leaf.name=p.id;leaf.position.set(pivotX,p.y,p.frontZ+t);leaf.rotation.y=(right?-1:1)*m.angle*Math.PI/180;
      const localX=p.x-pivotX,handleX=localX+(p.handleX??p.width*.87);
-     panel(localX,0,-t,p.width,p.height,t,'#ffffff',p.id,leaf,p.id,unit.finishes?.front??unit.finishes?.body,frontImage);
+     const style=unit.trim?.doorStyle??'flat';
+     if(style==='flat')panel(localX,0,-t,p.width,p.height,t,'#ffffff',p.id,leaf,p.id,unit.finishes?.front??unit.finishes?.body,frontImage);
+     else {
+      const rail=Math.min(65,p.width*.22,p.height*.22),recess=Math.min(t*.35,6),finish=unit.finishes?.front??unit.finishes?.body;
+      panel(localX,0,-t,rail,p.height,t,'#ffffff',p.id,leaf,p.id,finish,frontImage);
+      panel(localX+p.width-rail,0,-t,rail,p.height,t,'#ffffff',p.id,leaf,p.id,finish,frontImage);
+      panel(localX+rail,0,-t,p.width-2*rail,rail,t,'#ffffff',p.id,leaf,p.id,finish,frontImage);
+      panel(localX+rail,p.height-rail,-t,p.width-2*rail,rail,t,'#ffffff',p.id,leaf,p.id,finish,frontImage);
+      panel(localX+rail,rail,-t+recess,p.width-2*rail,p.height-2*rail,t-recess,'#ffffff',p.id,leaf,p.id,finish,frontImage);
+      if(style==='framed'){
+       const bead=Math.min(8,rail/3);
+       panel(localX+rail,rail,-t,p.width-2*rail,bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage);
+       panel(localX+rail,p.height-rail-bead,-t,p.width-2*rail,bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage);
+       panel(localX+rail,rail+bead,-t,bead,p.height-2*rail-2*bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage);
+       panel(localX+p.width-rail-bead,rail+bead,-t,bead,p.height-2*rail-2*bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage);
+      }
+     }
      const handleHalf=Math.min(9,p.width*.08);
      panel(handleX-handleHalf,p.height*.43,-t-12,handleHalf*2,p.height*.14,12,'#353535','door-handle-'+p.id.replace(/^door-/,''),leaf,p.id,unit.finishes?.handle);
      for(const y of m.positions){

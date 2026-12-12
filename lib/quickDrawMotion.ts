@@ -47,7 +47,8 @@ export const hardwareDocuments:Record<string,{name:string;url:string}>={
 };
 export const hardwareDocumentation=(id:string)=>hardwareDocuments[id.split('-')[0]];
 
-export type MotionSettings={doors?:Record<string,{angle?:number;hinge?:HingeType;count?:number;inset?:number}>;drawers?:Record<string,{extension?:number;runner?:RunnerType;system?:DrawerSystem}>};
+export type HardwareCadAsset={name:string;data:string;width:number;height:number;depth:number};
+export type MotionSettings={doors?:Record<string,{angle?:number;hinge?:HingeType;count?:number;inset?:number}>;drawers?:Record<string,{extension?:number;runner?:RunnerType;system?:DrawerSystem;cad?:HardwareCadAsset}>};
 export type MovingPart={id:string;kind:'door'|'drawer';label:string;x:number;y:number;width:number;height:number;frontZ:number;hingeSide?:'left'|'right';handleX?:number;boxDepth?:number};
 const finite=(value:unknown,fallback:number)=>typeof value==='number'&&Number.isFinite(value)?value:fallback;
 const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
@@ -77,9 +78,9 @@ export function doorMotion(unit:ReferenceDesign,part:MovingPart){
 export function drawerMotion(unit:ReferenceDesign,part:MovingPart){
  const settings=unit.motion?.drawers?.[part.id],runner=runnerTypes.find(item=>item.id===settings?.runner)??runnerTypes[2];
  const system=drawerSystems.find(item=>item.id===settings?.system);
- const maxTravel=Math.max(0,(part.boxDepth??0)*(system?1:runner.fraction));
+ const maxTravel=Math.max(0,(settings?.cad?.depth??part.boxDepth??0)*(system?1:runner.fraction));
  const extension=clamp(finite(settings?.extension,0),0,100);
- return {runner:runner.id,system:system?.id,maxTravel,extension,travel:maxTravel*extension/100};
+ return {cad:settings?.cad,runner:runner.id,system:system?.id,maxTravel,extension,travel:maxTravel*extension/100};
 }
 export function updateMotion(unit:ReferenceDesign,parts:MovingPart[],part:MovingPart,value:number):ReferenceDesign{
  if(!Number.isFinite(value))return unit;
@@ -111,7 +112,8 @@ export function movingHardwareSchedule(unit:ReferenceDesign,size:UnitDimensions)
   }else{
    const motion=drawerMotion(unit,p);
    const system=drawerSystems.find(item=>item.id===motion.system);
-   if(system)result.push({label:system.label+' drawer system',quantity:1,component:p.label});
+   if(motion.cad)result.push({label:motion.cad.name,quantity:1,component:p.label});
+   else if(system)result.push({label:system.label+' drawer system',quantity:1,component:p.label});
    else{
     const label=runnerTypes.find(x=>x.id===motion.runner)?.label;
     if(label&&motion.runner!=='none')result.push({label:label+' runner (pair)',quantity:1,component:p.label});

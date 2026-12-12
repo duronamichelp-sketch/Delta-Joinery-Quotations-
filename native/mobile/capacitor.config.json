@@ -1,0 +1,9 @@
+{
+  "appId": "ie.deltajoinery.workstation",
+  "appName": "Delta Joinery Workstation",
+  "webDir": "www",
+  "server": {
+    "url": "https://delta-joinery-quotations-veylo-networks.vercel.app",
+    "cleartext": false
+  }
+}

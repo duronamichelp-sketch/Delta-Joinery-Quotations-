@@ -1,0 +1,36 @@
+{
+  "name": "delta-joinery-workstation",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Delta Joinery Workstation",
+  "author": "Delta Joinery",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "39.2.7",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "ie.deltajoinery.workstation",
+    "productName": "Delta Joinery Workstation",
+    "files": [
+      "main.cjs",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": "dmg"
+    },
+    "linux": {
+      "target": "AppImage"
+    },
+    "directories": {
+      "output": "dist"
+    }
+  }
+}

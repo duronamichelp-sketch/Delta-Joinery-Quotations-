@@ -39,6 +39,8 @@ export default function ProductionTools({design,empty}:{design:ReferenceDesign;e
   {Array.from(fixings).map(([id,f])=><small key={id}>{f.label} × {f.quantity}</small>)}
   {items.flatMap(i=>fixingWarnings(i.unit,i.size).map((w,j)=><small key={i.index+'-'+j}>Unit {i.index+1}: {w}</small>))}
   <small>Quantities use cabinet joint defaults and saved fixing settings; verify actual hardware before ordering. Sheet nesting is calculated separately in Cutting List.</small>
+  <strong>LED channel schedule</strong>
+  {items.filter(i=>!i.size.solid&&i.unit.trim?.led).map(i=>{const g=i.unit.trim!,gw=Number(g.grooveWidth??12),gd=Number(g.grooveDepth??6),go=Number(g.grooveOffset??35);const valid=gw>0&&gd>0&&gd<i.size.thickness&&go>=0&&go+gw<i.size.depth;return <small key={i.index}>U{i.index+1}: {valid?((i.size.width-2*i.size.thickness)/1000).toFixed(3)+' m LED strip and channel; groove '+gw+' × '+gd+' mm; offset '+go+' mm from front; underside':'Invalid groove dimensions — correct before machining'}</small>;})}
   {rows.map(p=><div key={p.id}><strong>{p.id}</strong> · {p.name}<small> {p.length.toFixed(2)} × {p.width.toFixed(2)} × {p.thickness} mm</small></div>)}</>}
  </div>;
 }
@@ -56,6 +58,13 @@ export function downloadDxf(design:ReferenceDesign){
    const pts=profile?profile.points.map(([px,py])=>[x+px,py]):[[x,0],[x+p.length,0],[x+p.length,p.width],[x,p.width]];
    for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];dxf+='0\nLINE\n8\n'+p.id+'\n10\n'+a[0]+'\n20\n'+a[1]+'\n30\n0\n11\n'+b[0]+'\n21\n'+b[1]+'\n31\n0\n';}
    if(item?.size.solid)for(const h of item.unit.panelHoles??[])dxf+='0\nCIRCLE\n8\n'+p.id+'-HOLES\n10\n'+(x+h.x)+'\n20\n'+h.y+'\n30\n0\n40\n'+h.diameter/2+'\n';
+   if(p.name==='Top panel'&&item?.unit.trim?.led){
+    const g=item.unit.trim,gw=Number(g.grooveWidth??12),gd=Number(g.grooveDepth??6),go=Number(g.grooveOffset??35);
+    if(gw>0&&gd>0&&gd<p.thickness&&go>=0&&go+gw<p.width){
+     const layer=p.id+'-GROOVE-D'+String(gd).replace('.','_');
+     for(const y of [go,go+gw])dxf+='0\nLINE\n8\n'+layer+'\n10\n'+x+'\n20\n'+y+'\n30\n0\n11\n'+(x+p.length)+'\n21\n'+y+'\n31\n0\n';
+    }
+   }
    x+=p.length+20;
   }
   const url=URL.createObjectURL(new Blob([dxf+'0\nENDSEC\n0\nEOF\n'],{type:'application/dxf'}));

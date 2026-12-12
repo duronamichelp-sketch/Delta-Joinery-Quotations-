@@ -8,16 +8,8 @@
   "currency": "EUR",
   "plans": [
     {
-      "id": "starter",
+      "id": "full-access",
       "monthlyCents": 2999
-    },
-    {
-      "id": "professional",
-      "monthlyCents": 5999
-    },
-    {
-      "id": "business",
-      "monthlyCents": 12999
     }
   ],
   "trialDays": 14,

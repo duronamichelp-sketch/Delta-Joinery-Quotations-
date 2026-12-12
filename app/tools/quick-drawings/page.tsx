@@ -651,10 +651,16 @@ export default function QuickDrawings(){
      <QuickDrawTool icon="save" label="Save" disabled={busy||(emptyLayout&&!hasRoom)||!size||!validWall||invalidPiece||!account} onClick={save}/>
      <QuickDrawTool icon="files" label="Saved" aria-expanded={workspacePanel==='saved'} onClick={()=>{setMobilePicker(null);setSavedSearch('');setWorkspacePanel(current=>current==='saved'?null:'saved');}}/>
      <QuickDrawTool icon="file" label="File" aria-expanded={workspacePanel==='file'} onClick={()=>{setMobilePicker(null);setWorkspacePanel(current=>current==='file'?null:'file');}}/>
-     <QuickDrawTool icon="full" label={expanded?'Exit full screen':'Full screen'} aria-pressed={expanded} onClick={toggleFullscreen}/>
+     <QuickDrawTool icon="full" label={expanded?'Exit':'Full screen'} aria-pressed={expanded} onClick={toggleFullscreen}/>
     </div>
-    <div className="dj-quick-3d-dock" ref={setToolbarHost}/>
    </header>
+   <div className="dj-quick-3d-dock dj-glass-navigation" ref={setToolbarHost}/>
+   <div className="dj-glass-view-cube" role="group" aria-label="View navigation">
+    <button type="button" className="dj-cube-top" aria-pressed={view==='top'} disabled={emptyLayout&&!hasRoom} onClick={()=>setView('top')}>TOP</button>
+    <button type="button" className="dj-cube-front" aria-pressed={view==='front'} disabled={emptyLayout} onClick={()=>setView('front')}>FRONT</button>
+    <button type="button" className="dj-cube-side" aria-pressed={view==='side'} disabled={emptyLayout} onClick={()=>setView('side')}>SIDE</button>
+    <button type="button" className="dj-cube-perspective" aria-pressed={view==='isometric'} onClick={()=>setView('isometric')}>3D</button>
+   </div>
 <div className="dj-quick-body">
     {mobilePicker&&workspacePanel===null&&<section className="dj-reference-card dj-quick-panel dj-glass-picker" aria-label="Drawing tool options">
       <div className="dj-quick-panel-header"><h2>{mobilePicker==='view'?'Drawing view':mobilePicker[0].toUpperCase()+mobilePicker.slice(1)}</h2><button type="button" onClick={()=>setMobilePicker(null)}>Close</button></div>

@@ -30,6 +30,7 @@ export type RoomFloor={width:number;depth:number;x:number;z:number;elevation?:nu
 export type RoomLayout={walls:RoomWall[];floor?:RoomFloor;visible:boolean;transparentWalls?:boolean};
 export type ReferenceDesign = {
   room?:RoomLayout;
+  trim?:{plinth?:boolean;setback?:number;cornice?:number;led?:boolean;grooveWidth?:number;grooveDepth?:number;grooveOffset?:number;temperature?:number;doorStyle?:'flat'|'shaker'|'framed'};
   id: string;
   name: string;
   componentName?: string;
@@ -271,7 +272,10 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
   add('Side panels / gables',1,size.leftHeight,depth,'Left gable');
   add('Side panels / gables',1,size.rightHeight,depth,'Right gable');
  }
- add('Top panel',1,innerWidth,depth,'Between gables');
+ const g=unit.trim; const groove=g?.led&&Number(g.grooveWidth??12)>0&&Number(g.grooveDepth??6)>0&&Number(g.grooveDepth??6)<thickness&&Number(g.grooveOffset??35)>=0&&Number(g.grooveOffset??35)+Number(g.grooveWidth??12)<depth;
+ add('Top panel',1,innerWidth,depth,groove?'Underside LED groove: '+(g?.grooveWidth??12)+' mm wide × '+(g?.grooveDepth??6)+' mm deep; '+(g?.grooveOffset??35)+' mm from front; full panel length':'Between gables');
+ if(g?.plinth&&size.legHeight>0)add('Plinth',1,width,size.legHeight,'Front plinth; setback '+(g.setback??50)+' mm');
+ if(g?.cornice&&g.cornice>0)add('Cornice',1,width,g.cornice,'Front cornice blank');
  add('Bottom panel',1,innerWidth,depth,'Between gables');
  add('Inset back',1,height-2*thickness,innerWidth,'Inside all four panels',backThickness);
  add('Fixed shelves',shelves,innerWidth,shelfDepth,'5 mm front recess; to front face of back');

@@ -169,6 +169,20 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
    doc.text(shelfMm(hole.y),245,y);
   });
  }
+ const ledRows=units.flatMap((unit,i)=>{const u=unitDimensions(unit),g=unit.trim;if(!u||u.solid||!g?.led)return [];return [{i,u,gw:Number(g.grooveWidth??12),gd:Number(g.grooveDepth??6),go:Number(g.grooveOffset??35)}];});
+ for(const {i,u,gw,gd,go} of ledRows){
+  pageHeading('LED GROOVE | U'+(i+1),'Top panel underside | All dimensions in mm | Verify selected LED profile before routing');
+  const length=u.width-2*u.thickness,valid=gw>0&&gd>0&&gd<u.thickness&&go>=0&&go+gw<u.depth;
+  doc.setFontSize(11);
+  if(!valid){doc.text('INVALID GROOVE: correct dimensions before machining.',14,55);continue;}
+  doc.text('Panel: '+shelfMm(length)+' x '+shelfMm(u.depth)+' x '+shelfMm(u.thickness),14,53);
+  doc.text('Groove: '+shelfMm(gw)+' wide x '+shelfMm(gd)+' deep; full length '+shelfMm(length)+'; offset '+shelfMm(go)+' from front.',14,61);
+  const scale=Math.min(250/length,105/u.depth),x=23,y=77;
+  doc.setDrawColor('#28474f');doc.setLineWidth(.3);doc.rect(x,y,length*scale,u.depth*scale);
+  doc.setDrawColor('#2976a9');doc.setLineWidth(.5);doc.rect(x,y+go*scale,length*scale,gw*scale);
+  doc.setFontSize(9);doc.text('FRONT EDGE',x,y-3);doc.text('Underside view | Blue outline = routed channel',14,194);
+  doc.text('DXF groove layer identifies depth; not a verified machine toolpath.',14,199);
+ }
  // Combine identical component sizes across every independent carcass.
  const combined:Record<string,{label:string;qty:number;size:string;note:string;units:number[]}>={};
  schedules.forEach(schedule=>schedule.rows.forEach(row=>{
@@ -198,7 +212,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
    doc.text(row.label,17,baseline);
    doc.setFont('helvetica','bold');doc.text(String(row.qty),86,baseline,{align:'right'});
    doc.setFont('helvetica','normal');doc.text(row.size,94,baseline);
-   doc.text(row.note,175,baseline);
+   doc.text(row.note.length>40?row.note.slice(0,37)+'...':row.note,175,baseline);
    const ref=row.units.join(', ');
    doc.text(ref.length>30?row.units.length+' units':ref,243,baseline);
   });

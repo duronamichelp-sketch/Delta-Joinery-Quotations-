@@ -69,7 +69,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  enabled:()=>boolean; resize:()=>boolean; moveMode:()=>boolean; openRadius:(index:number,corner:PanelCorner)=>void; menu:(value:PieceMenu|null)=>void; update:(value:CornerDistance|null,started:boolean)=>void;
 }){
  const scene=new THREE.Scene();
- scene.background=new THREE.Color('#000000');
+ scene.background=new THREE.Color('#10151d');
  const unitAxes=new THREE.Group();
  const axes=new THREE.AxesHelper(1);
  axes.setColors(axisDirections[0].color,axisDirections[1].color,axisDirections[2].color);
@@ -214,7 +214,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  }
  function fit(){
   const centre=bounds.getCenter(new THREE.Vector3());
-  const distance=fitDistance(camera,bounds.getSize(new THREE.Vector3()));
+  const distance=fitDistance(camera,bounds.getSize(new THREE.Vector3()))*.83;
   controls.target.copy(centre);
   camera.position.copy(centre).add(new THREE.Vector3(.82,.64,-1).normalize().multiplyScalar(distance));
   controls.update();
@@ -665,7 +665,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const gridStep=Math.max(100,Math.ceil(span/8000)*100);
   const gridSize=Math.max(4000,Math.ceil(span*2/gridStep)*gridStep);
   if(grid){scene.remove(grid);grid.dispose();}
-  grid=new THREE.GridHelper(gridSize,gridSize/gridStep,'#666666','#303030');
+  grid=new THREE.GridHelper(gridSize,gridSize/gridStep,'#455365','#222b37');
   grid.position.set(sceneCentre.x,-1,sceneCentre.z);
   scene.add(grid);
   measure.refresh(build,events.current.measurements);
@@ -1133,7 +1133,7 @@ export default function Workspace3D(props:Props){
   </div>}
   {unavailable?<><p>Interactive 3D isn’t available on this device. Use Top view to move units.</p>{(plan.items.length>0?props.fallback:null)}</>:<div className="dj-reference-3d-frame">
    {props.toolbarHost&&createPortal(<div className="dj-reference-actions dj-reference-3d-tools" role="group" aria-label="3D tools">
-    <QuickDrawTool icon="fit" label="Fit view" onClick={()=>runtime.current?.fit()}/>
+    <QuickDrawTool icon="fit" label="Fit" onClick={()=>runtime.current?.fit()}/>
     {mobileTools&&<QuickDrawTool icon="position" label={moveEnabled?'Moving':'Move'} aria-label="Move objects" aria-pressed={moveEnabled} disabled={!props.editable||!plan.items.length} onClick={()=>setMoveMode(!moving.current)}/>}
     <QuickDrawTool icon="measure" label="Measure" aria-label="Measure corners" disabled={!plan.items.length} aria-pressed={measuring} onClick={toggleMeasure}/>
     <QuickDrawTool icon="axes" label="Unit axis" aria-label={props.showUnitAxes?'Remove unit axis':'Restore unit axis'} aria-pressed={props.showUnitAxes} disabled={!props.editable||!plan.items.length} onClick={props.onToggleUnitAxes}/>
@@ -1179,7 +1179,7 @@ export default function Workspace3D(props:Props){
        entries[(index+(event.key==='ArrowDown'?1:entries.length-1))%entries.length]?.focus();
       }}>
       {part&&item((isOpen?'Close ':'Open ')+part.label,()=>props.onToggleMovingPart(menu.index,part.id))}
-       {part&&item(part.kind==='door'?'Edit hinges / opening':'Edit runners / extension',()=>props.onOpenMovingFittings(menu.index,part.kind))}
+       {part&&item(part.kind==='door'?'Edit door':'Edit drawer',()=>props.onOpenMovingFittings(menu.index,part.kind))}
        {item(unit.locked?'Unlock position':'Lock position',()=>props.onToggleLock(menu.index))}
        {item('Delete object',()=>props.onDeleteObject(menu.index))}
        {menu.touch&&item('Move object',()=>setMoveMode(true),Boolean(unit.locked))}

@@ -244,6 +244,11 @@ export default function QuickDrawings(){
  const [toolbarHost,setToolbarHost]=useState<HTMLDivElement|null>(null);
  const [buildTool,setBuildTool]=useState<BuildTool>('dimensions');
  const [workspacePanel,setWorkspacePanel]=useState<'build'|'saved'|'file'|null>(null);
+ const buildPanel=useRef<HTMLFieldSetElement>(null);
+ const showingHardware=workspacePanel==='build'&&['doors','hinges','drawers'].includes(buildTool);
+ useEffect(()=>{
+  if(workspacePanel==='build'&&buildPanel.current)buildPanel.current.scrollTop=0;
+ },[workspacePanel,buildTool]);
  const workspace=useRef<HTMLElement>(null);
  const [expanded,setExpanded]=useState(false);
  useEffect(()=>{
@@ -325,6 +330,7 @@ export default function QuickDrawings(){
  const collision=Boolean(plan?.collisions.length);
  const doorCount=active.custom?0:Number(active.doors);
  const activeSize=unitDimensions(active);
+ const hardwareCabinet=(!emptyLayout||editingDraft)&&active.type!=='panel'&&active.type!=='worktop';
  const carcassBase=(Number(active.elevation)||0)+(activeSize?.legHeight??0);
  const drawerInset=active.drawerMode==='internal'?(activeSize?.thickness??0):0;
  const drawerAvailable=Math.max(0,(activeSize?.height??0)-2*drawerInset);
@@ -640,6 +646,14 @@ export default function QuickDrawings(){
        setBuildTool('finishes');
        setWorkspacePanel('build');
       }}/>
+     <QuickDrawTool icon="hinge" label="Hardware" disabled={busy}
+      aria-expanded={showingHardware} aria-controls="quick-draw-build" onClick={()=>{
+       if(showingHardware){setWorkspacePanel(null);return;}
+       const parts=hardwareCabinet&&activeSize?movingParts(active,activeSize):[];
+       setBuildTool(parts.some(part=>part.kind==='drawer')&&!parts.some(part=>part.kind==='door')?'drawers':'hinges');
+       setMobilePicker(null);
+       setWorkspacePanel('build');
+      }}/>
     </div>
     {mobileDrawing?<button type="button" className="dj-quick-icon" aria-expanded={mobilePicker==='view'} onClick={()=>{setWorkspacePanel(null);setMobilePicker(v=>v==='view'?null:'view');}}>View ▾</button>:<label className="dj-quick-select"><span>View</span><select aria-label="Drawing view" value={view} onChange={event=>setView(event.target.value as View)}>{Object.entries(views).map(([key,title])=><option key={key} value={key} disabled={emptyLayout&&key!=='isometric'&&!(key==='top'&&hasRoom)}>{title}</option>)}</select></label>}
     <div className="dj-quick-dock dj-quick-build-dock" role="group" aria-label="Build tools">
@@ -681,8 +695,12 @@ export default function QuickDrawings(){
     <div style={{display:'grid',gap:8}}>{Object.values(saved).filter(item=>item.reference&&item.name.toLowerCase().includes(savedSearch.trim().toLowerCase())).sort((a,b)=>(b.updatedAt??'').localeCompare(a.updatedAt??'')||a.name.localeCompare(b.name)).map(item=><button type="button" key={item.id} disabled={busy} onClick={()=>open(item.reference!,false,item.display)} style={{textAlign:'left'}}>{item.name} · {item.display?.roomOnly?0:1+(item.reference?.adjacentUnits?.length??0)} components{roomHasGeometry(item.reference?.room)?' · Room included':''}{item.updatedAt?' · '+new Date(item.updatedAt).toLocaleDateString('en-IE'):''} — Open drawing</button>)}</div>
     {!Object.values(saved).some(item=>item.reference&&item.name.toLowerCase().includes(savedSearch.trim().toLowerCase()))&&<p>No matching saved quick drawings.</p>}
    </section>
-    <fieldset id="quick-draw-build" className="dj-reference-card dj-reference-controls dj-quick-panel" hidden={workspacePanel!=='build'} disabled={busy} aria-label="Build drawing">
+    <fieldset id="quick-draw-build" ref={buildPanel} className="dj-reference-card dj-reference-controls dj-quick-panel" hidden={workspacePanel!=='build'} disabled={busy} aria-label="Build drawing">
      <div className="dj-quick-panel-header"><h2>{buildTool==='holes'?'Panel holes':buildTools.find(([tool])=>tool===buildTool)?.[2]}</h2><button type="button" onClick={()=>setWorkspacePanel(null)}>Close</button></div>
+     {showingHardware&&<div className="dj-reference-actions dj-hardware-tabs" role="group" aria-label="Hardware categories">
+      <button type="button" aria-pressed={buildTool!=='drawers'} onClick={()=>setBuildTool('hinges')}>Door hinges</button>
+      <button type="button" aria-pressed={buildTool==='drawers'} onClick={()=>setBuildTool('drawers')}>Drawer boxes and runners</button>
+     </div>}
      <section hidden={buildTool!=='view'}>
       <label className="dj-reference-check"><input type="checkbox" checked={transparentWalls} onChange={event=>setTransparentWalls(event.target.checked)}/> Transparent walls</label>
       {hasDoors&&<label className="dj-reference-check"><input type="checkbox" checked={showDoors} onChange={event=>setShowDoors(event.target.checked)}/> Show doors / drawers</label>}
@@ -796,19 +814,21 @@ export default function QuickDrawings(){
       {(active.type==='panel'||active.type==='worktop')?<PanelHoles key={editingDraft?'draft:'+active.id:'placed:'+activeUnit} panel={active} onChange={panelHoles=>editActive(unit=>({...unit,panelHoles}))}/>
        :<p>{'Select a panel or worktop to add through-holes.'}</p>}
      </section>
-     <section className="dj-quick-fields" hidden={buildTool!=='doors'}>
-
-      {!active.custom&&active.type!=='panel'&&active.type!=='worktop'&&<label>Doors<select value={active.doors} onChange={event=>editActive(unit=>({...unit,doors:event.target.value,drawers:unit.drawers}))}>
+     <section className="dj-quick-fields" hidden={buildTool!=='doors'&&buildTool!=='hinges'}>
+      {!hardwareCabinet&&<p>Select a cabinet to choose hinges.</p>}
+      {hardwareCabinet&&!active.custom&&<label>Doors<select value={active.doors} onChange={event=>editActive(unit=>({...unit,doors:event.target.value,drawers:unit.drawers}))}>
        <option value="0">None</option><option value="1">Single</option><option value="2">Double</option>
       </select></label>}
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='drawers'}>
-     {!active.custom&&active.type!=='panel'&&active.type!=='worktop'&&<div className="dj-reference-dimensions"><label>Drawers<select value={active.drawers??'0'} onChange={event=>editActive(unit=>({...unit,drawers:event.target.value,drawerMode:unit.drawerMode??'internal'}))}>{Array.from({length:13},(_,i)=><option key={i} value={i}>{i||'None'}</option>)}</select></label>{Number(active.drawers)>0&&<><label>Drawer gap (mm)<input type="number" min="0" step="0.5" value={active.drawerGap??'2'} onChange={event=>editActive(unit=>({...unit,drawerGap:event.target.value}))}/></label><label>Drawer type<select value={active.drawerMode??'external'} onChange={event=>editActive(unit=>({...unit,drawerMode:event.target.value as 'internal'|'external',doors:event.target.value==='external'?'0':unit.doors}))}><option value="internal">Internal — behind doors</option><option value="external">External</option></select></label><label>Drawer section height (mm)<input type="number" min="1" value={active.drawerZone??''} placeholder="Auto" onChange={event=>editActive(unit=>({...unit,drawerZone:event.target.value}))}/></label><label>Height above carcass base (mm)<input type="number" min="0" value={active.drawerOffset??'0'} onChange={event=>editActive(unit=>({...unit,drawerOffset:event.target.value}))}/></label>{activeSize&&<label>Drawer section base from ground (mm)<input type="number" inputMode="decimal" min={drawerBase} max={drawerBase+drawerMaxOffset} step=".05" key={'drawer-ground:'+activeUnit+':'+drawerGround+':'+drawerMaxOffset} defaultValue={shelfMm(drawerGround)} onFocus={event=>event.currentTarget.select()} onBlur={event=>{const value=Number(event.target.value),offset=value-drawerBase;if(!event.target.value.trim()||!Number.isFinite(offset)||offset<-.001||offset>drawerMaxOffset+.001){event.target.value=String(shelfMm(drawerGround));setNotice('Adjust the drawer section height to fit within the cabinet.');return;}editActive(unit=>({...unit,drawerOffset:String(shelfMm(Math.max(0,Math.min(drawerMaxOffset,offset))))}));setNotice('');}} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>}<small>Drawers divide the selected section evenly. Reduce the drawer section height to raise it within the cabinet.</small></>}</div>}
-     {activeSize&&<MovingFittings key={'drawer:'+activeUnit} unit={active} size={activeSize} kind="drawer" onChange={editActive} onPreview={previewMotion}/>}
+      {!hardwareCabinet&&<p>Select a cabinet to choose drawer hardware.</p>}
+     {hardwareCabinet&&activeSize&&<MovingFittings key={'drawer:'+activeUnit} unit={active} size={activeSize} kind="drawer" onChange={editActive} onPreview={previewMotion}/>}
+     {hardwareCabinet&&!active.custom&&<div className="dj-reference-dimensions"><label>Drawers<select value={active.drawers??'0'} onChange={event=>editActive(unit=>({...unit,drawers:event.target.value,drawerMode:unit.drawerMode??'internal'}))}>{Array.from({length:13},(_,i)=><option key={i} value={i}>{i||'None'}</option>)}</select></label>{Number(active.drawers)>0&&<><label>Drawer gap (mm)<input type="number" min="0" step="0.5" value={active.drawerGap??'2'} onChange={event=>editActive(unit=>({...unit,drawerGap:event.target.value}))}/></label><label>Drawer type<select value={active.drawerMode??'external'} onChange={event=>editActive(unit=>({...unit,drawerMode:event.target.value as 'internal'|'external',doors:event.target.value==='external'?'0':unit.doors}))}><option value="internal">Internal — behind doors</option><option value="external">External</option></select></label><label>Drawer section height (mm)<input type="number" min="1" value={active.drawerZone??''} placeholder="Auto" onChange={event=>editActive(unit=>({...unit,drawerZone:event.target.value}))}/></label><label>Height above carcass base (mm)<input type="number" min="0" value={active.drawerOffset??'0'} onChange={event=>editActive(unit=>({...unit,drawerOffset:event.target.value}))}/></label>{activeSize&&<label>Drawer section base from ground (mm)<input type="number" inputMode="decimal" min={drawerBase} max={drawerBase+drawerMaxOffset} step=".05" key={'drawer-ground:'+activeUnit+':'+drawerGround+':'+drawerMaxOffset} defaultValue={shelfMm(drawerGround)} onFocus={event=>event.currentTarget.select()} onBlur={event=>{const value=Number(event.target.value),offset=value-drawerBase;if(!event.target.value.trim()||!Number.isFinite(offset)||offset<-.001||offset>drawerMaxOffset+.001){event.target.value=String(shelfMm(drawerGround));setNotice('Adjust the drawer section height to fit within the cabinet.');return;}editActive(unit=>({...unit,drawerOffset:String(shelfMm(Math.max(0,Math.min(drawerMaxOffset,offset))))}));setNotice('');}} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>}<small>Drawers divide the selected section evenly. Reduce the drawer section height to raise it within the cabinet.</small></>}</div>}
       </section>
      <section className="dj-quick-fields" hidden={buildTool!=='hinges'&&buildTool!=='doors'}>
-     {doorCount===0&&<p>Add a door to set its hinge side.</p>}
-     {(doorCount===1||doorCount===2)&&<div className="dj-reference-dimensions">
+     {hardwareCabinet&&activeSize&&<MovingFittings key={'door:'+activeUnit} unit={active} size={activeSize} kind="door" onChange={editActive} onPreview={previewMotion}/>}
+
+     {hardwareCabinet&&(doorCount===1||doorCount===2)&&<div className="dj-reference-dimensions">
       {Array.from({length:doorCount},(_,index)=><label key={index}>
        {doorCount===1?'Door hinge':index===0?'Left door hinge':'Right door hinge'}
        <select value={doorHandleSide(active,index)==='left'?'right':'left'} onChange={event=>{
@@ -821,7 +841,6 @@ export default function QuickDrawings(){
        }}><option value="left">Left side</option><option value="right">Right side</option></select>
       </label>)}
      </div>}
-     {activeSize&&<MovingFittings key={'door:'+activeUnit} unit={active} size={activeSize} kind="door" onChange={editActive} onPreview={previewMotion}/>}
       </section>
      <section className="dj-quick-fields" hidden={buildTool!=='legs'}>{(active.type==='panel'||active.type==='worktop')?<p>Select a cabinet to add legs.</p>:<div className="dj-reference-dimensions"><button type="button" onClick={()=>editActive(unit=>({...unit,legHeight:Number(unit.legHeight)>0?'0':'100'}))}>{Number(active.legHeight)>0?'Remove legs':'Add legs'}</button>{Number(active.legHeight)>0&&<label>Leg height (mm)<input type="number" min="1" max="1000" key={'leg-height:'+activeUnit+':'+active.legHeight} defaultValue={active.legHeight} inputMode="decimal" step=".05" disabled={Boolean(active.locked)} onBlur={event=>{const value=Number(event.currentTarget.value);if(!event.currentTarget.value.trim()||!Number.isFinite(value)||value<1||value>1000){event.currentTarget.value=active.legHeight??'100';return;}editActive(unit=>({...unit,legHeight:String(value)}));}} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();event.currentTarget.blur();}}}/></label>}<strong>Total height: {shelfMm(Math.max(Number(active.height),Number(active.sideHeights?.left||0),Number(active.sideHeights?.right||0))+(Number(active.legHeight)||0))} mm</strong></div>}
 </section>

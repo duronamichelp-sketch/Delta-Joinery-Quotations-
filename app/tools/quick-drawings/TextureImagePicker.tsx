@@ -23,7 +23,7 @@ export default function TextureImagePicker({image,onChange}:{image?:FinishImage;
   }finally{if(id===request.current)setBusy(false);}
  }
  return <div className="dj-quick-fields">
-  <label>{image?'Replace texture image':'Use your own texture image'}
+  <label>{image?'Replace texture image':'Upload texture image'}
    <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={upload}/>
   </label>
   {busy&&<small role="status">Preparing texture…</small>}

@@ -25,6 +25,8 @@ export default function FinishPicker({unit,onChange,onImageChange}:{unit:Referen
    <option value="front">Doors and drawer fronts</option>
    <option value="handle">Handles</option>
   </select></label>}
+  {activeTarget!=='handle'&&<TextureImagePicker key={activeTarget} image={unit.finishImages?.[activeTarget]}
+   onChange={image=>onImageChange(activeTarget,image)}/>}
   <label>Search finishes<input type="search" value={search} onChange={event=>setSearch(event.currentTarget.value)} placeholder="Name, FINSA code or material"/></label>
   <div className="dj-finish-current">
    <span>{selected?.name??(activeTarget==='front'?'Matches cabinet body':'Default finish')}</span>
@@ -34,8 +36,6 @@ export default function FinishPicker({unit,onChange,onImageChange}:{unit:Referen
    <a href={manufacturer} target="_blank" rel="noreferrer">FINSA product information</a>
    <a href={finsaSuperPanSpec} target="_blank" rel="noreferrer">SuperPan Decor data sheet (PDF)</a>
   </div>}
-  {activeTarget!=='handle'&&<TextureImagePicker key={activeTarget} image={unit.finishImages?.[activeTarget]}
-   onChange={image=>onImageChange(activeTarget,image)}/>}
   {groups.length?groups.map(group=><div key={group.label} className="dj-finish-group">
    <h3>{group.label}</h3>
    <div className="dj-finish-grid">{group.finishes.map(finish=><button type="button" key={finish.id} aria-pressed={selected?.id===finish.id} onClick={()=>onChange(activeTarget,finish.id)}>

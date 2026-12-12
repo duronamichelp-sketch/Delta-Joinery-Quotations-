@@ -491,3 +491,5 @@ body main.dj-reference .dj-quick-toolbar .dj-quick-select select {
 .dj-finish-chip[data-pattern=textile]{background-image:repeating-linear-gradient(0deg,#0002 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,#0002 0 1px,transparent 1px 3px)}
 .dj-finish-chip[data-pattern=metal]{background-image:linear-gradient(145deg,transparent 15%,#fff5 50%,transparent 80%)}
 .dj-finish-chip[data-pattern=stone]{background-image:repeating-linear-gradient(40deg,transparent 0 7px,#0002 8px,transparent 10px 15px)}
+
+body main.dj-reference .dj-quick-panel .dj-hardware-tabs button[aria-pressed=true]{border-color:#79b9dc !important;background:#203544 !important}

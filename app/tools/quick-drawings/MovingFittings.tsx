@@ -19,11 +19,11 @@ export default function MovingFittings({unit,size,kind,onChange,onPreview}:{unit
    <button type="button" onClick={()=>{onChange(current=>items.reduce((next,p)=>updateMotion(next,parts,p,p.kind==='door'?doorMotion(next,p).maxAngle:100),current));onPreview();}}>Open all {kind==='door'?'doors':'drawers'}</button>
    <button type="button" onClick={()=>{onChange(current=>items.reduce((next,p)=>updateMotion(next,parts,p,0),current));onPreview();}}>Close all {kind==='door'?'doors':'drawers'}</button>
   </div>
-  {items.map(p=>{
+  {items.map((p,index)=>{
    if(p.kind==='door'){
     const m=doorMotion(unit,p);
     const patch=(fields:NonNullable<NonNullable<ReferenceDesign['motion']>['doors']>[string])=>onChange(current=>({...current,motion:{...current.motion,doors:{...current.motion?.doors,[p.id]:{...current.motion?.doors?.[p.id],...fields}}}}));
-    return <details key={p.id} open={items.length===1||undefined}><summary>{p.label} · {Math.round(m.angle)}°</summary>
+    return <details key={p.id} open={index===0||undefined}><summary>{p.label} · {Math.round(m.angle)}°</summary>
      <div className="dj-quick-fields">
       <label>Hinge type<select value={m.hinge} onChange={event=>{const hinge=event.target.value as HingeType;const max=hingeTypes.find(h=>h.id===hinge)?.angle??110;patch({hinge,angle:Math.min(m.angle,max)});onPreview();}}>{hingeTypes.map(h=><option key={h.id} value={h.id}>{h.label}</option>)}</select></label>
       {documentation(m.hinge)}
@@ -37,7 +37,7 @@ export default function MovingFittings({unit,size,kind,onChange,onPreview}:{unit
     </details>;
    }
    const m=drawerMotion(unit,p);
-   return <details key={p.id} open={items.length===1||undefined}><summary>{p.label} · {Math.round(m.travel)} mm extended</summary><div className="dj-quick-fields">
+   return <details key={p.id} open={index===0||undefined}><summary>{p.label} · {Math.round(m.travel)} mm extended</summary><div className="dj-quick-fields">
     <label>Drawer box system<select value={m.system??''} onChange={event=>{
      const system=event.currentTarget.value as DrawerSystem|'';
      onChange(current=>({...current,motion:{...current.motion,drawers:{...current.motion?.drawers,[p.id]:{...current.motion?.drawers?.[p.id],system:system||undefined}}}}));

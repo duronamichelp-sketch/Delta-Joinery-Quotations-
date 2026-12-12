@@ -15,7 +15,7 @@ import FinishPicker from './FinishPicker';
 import EdgingPicker from './EdgingPicker';
 import RoomBuilder from './RoomBuilder';
 import {emptyRoom,moveRoomPart,roomHasGeometry,scaledRoomPlan,roundRoomMm} from '../../../lib/quickDrawRoom';
-import ProductionTools from './ProductionTools';
+import ProductionTools, {downloadDxf} from './ProductionTools';
 import {movingParts,doorMotion,drawerMotion,updateMotion} from '../../../lib/quickDrawMotion';
 import type {WorkspaceImage} from './Workspace3D';
 import './quick-drawings.css';
@@ -26,7 +26,7 @@ const buildTools = [
  ['objects','objects','Objects'],['position','position','Position'],['doors','door','Doors'],
  ['drawers','drawer','Drawers'],['legs','legs','Legs'],
  ['shelves','shelf','Shelves'],['room','room','Room'],['view','view','View options'],
- ['finishes','finish','Materials'],['edging','edging','Edging'],['production','file','Manufacturing'],['details','file','Details'],
+ ['finishes','finish','Materials'],['edging','edging','Edging'],['production','file','Material take-off'],['details','file','Details'],
 ] as const satisfies readonly (readonly [string,QuickIcon,string])[];
 type BuildTool=(typeof buildTools)[number][0]|'holes';
 const manualDrawingEnabled = false;
@@ -675,7 +675,8 @@ export default function QuickDrawings(){
     <section id="quick-draw-file" className="dj-reference-card dj-quick-panel dj-quick-file" hidden={workspacePanel!=='file'} aria-label="Drawing file actions">
      <QuickDrawTool icon="new" label="New" disabled={busy} onClick={()=>open(fromTemplate(design.type),true)} aria-label="New drawing"/>
      <QuickDrawTool icon="save" label="Save" disabled={busy||(emptyLayout&&!hasRoom)||!size||!validWall||invalidPiece||!account} onClick={save} aria-label="Save drawing"/>
-     <QuickDrawTool icon="pdf" label="PDF" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={download} aria-label="Download PDF"/>
+     <QuickDrawTool icon="pdf" label="Print / PDF" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={download} aria-label="Download PDF"/>
+     <QuickDrawTool icon="file" label="Export DXF" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={()=>downloadDxf(design)} aria-label="Export DXF"/>
      <QuickDrawTool icon="cut" label="Cutting list" disabled={busy} onClick={sendToCuttingList} aria-label="Send to Cutting List"/>
     </section>
    <section id="quick-draw-saved" className="dj-reference-card dj-quick-panel" hidden={workspacePanel!=='saved'} aria-label="Saved drawings library">

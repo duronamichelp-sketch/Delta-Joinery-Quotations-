@@ -13,6 +13,7 @@ import {finishTexture} from './finishTexture';
 import {QuickDrawTool} from './QuickDrawTool';
 import {floorThickness,roomHasGeometry} from '../../../lib/quickDrawRoom';
 import {fixingPoints,type FixingZone} from '../../../lib/quickDrawFixings';
+import {importHardwareCad,disposeHardwareCad} from './hardwareCad';
 import {movingParts,doorMotion,drawerMotion} from '../../../lib/quickDrawMotion';
 
 type Plan=NonNullable<ReturnType<typeof floorPlan>>;
@@ -330,6 +331,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   });
  }
  function disposeImageGeometry(group:THREE.Object3D){
+  group.userData.cadDisposed=true;
+  group.traverse(object=>{object.userData.cadDisposed=true;if(object.userData.importedCad)disposeHardwareCad(object);});
   group.traverse(object=>{
    if(object instanceof THREE.Mesh&&object.geometry.userData.finishUV)object.geometry.dispose();
   });
@@ -490,13 +493,27 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      panel(p.width*.35,p.height*.5-5,-12,p.width*.3,10,12,'#353535','handle-'+p.id,drawer,p.id,unit.finishes?.handle);
      const boxW=Math.max(0,Math.min(p.width,w-2*t-24)),boxH=Math.max(0,Math.min(p.height-8,p.height*.8)),boxD=p.boxDepth??0;
      const left=(p.width-boxW)/2,sideT=Math.min(12,boxW/4,boxH/2,boxD/4),z=t;
-     if(boxW>0&&boxH>0&&boxD>0&&(m.extension>0||xray)){
+     const cad=m.cad;
+     const cadFits=!!cad&&cad.width<=Math.min(p.width,w-2*t)&&cad.height<=p.height&&cad.depth<=boxD;
+     if(cadFits&&cad){
+      const holder=new THREE.Group();holder.position.set((p.width-cad.width)/2,0,t);drawer.add(holder);
+      if(/^data:.*;base64,/.test(cad.data)){
+       const data=cad.data.slice(cad.data.indexOf(',')+1);
+       Promise.resolve().then(()=>Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer).then(buffer=>importHardwareCad(buffer,{width:Math.min(p.width,w-2*t),height:p.height,depth:boxD})).then(model=>{
+        if(disposed||holder.userData.cadDisposed){disposeHardwareCad(model.object);return;}
+        model.object.userData.importedCad=true;
+        model.object.traverse(object=>{if(object instanceof THREE.Mesh)object.userData={...object.userData,measureUnit:index,motionPart:p.id};});
+        holder.add(model.object);render();
+       }).catch(()=>{if(!disposed&&!holder.userData.cadDisposed){hardwareBox(holder,0,0,0,cad.width,Math.min(3,cad.height),cad.depth);render();}});
+      }
+     }
+     if(!cadFits&&boxW>0&&boxH>0&&boxD>0&&(m.extension>0||xray)){
       panel(left,4,z,boxW,sideT,boxD,'#dcdcdc',p.id+'-bottom',drawer,p.id);
       panel(left,4+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-left',drawer,p.id);
       panel(left+boxW-sideT,4+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-right',drawer,p.id);
       panel(left+sideT,4+sideT,z+boxD-sideT,boxW-2*sideT,boxH-sideT,sideT,'#ffffff',p.id+'-back',drawer,p.id);
      }
-     if((m.system||m.runner!=='none')&&boxD>0&&boxW>0&&boxH>0){
+     if(!cadFits&&(m.system||m.runner!=='none')&&boxD>0&&boxW>0&&boxH>0){
       const railY=4+Math.min(20,boxH/2),railH=Math.min(12,boxH/2);
       for(const x of [p.x+left-5,p.x+left+boxW]){
        hardwareBox(group,x,p.y+railY,p.frontZ+t,4,railH,boxD);

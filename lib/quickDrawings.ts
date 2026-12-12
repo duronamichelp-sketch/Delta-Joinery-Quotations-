@@ -1,3 +1,4 @@
+import type {FinishImages} from './quickDrawTexture';
 import type {EdgeBanding} from './cuttingList';
 import type {DrawingFinishes} from './quickDrawFinishes';
 import type {MotionSettings} from './quickDrawMotion';
@@ -48,6 +49,7 @@ export type ReferenceDesign = {
   fillerReturn?: string;
   material?: string;
   finishes?: DrawingFinishes;
+  finishImages?: FinishImages;
   edging?: Record<string,EdgeBanding>;
   elevation?: string;
   locked?: boolean;

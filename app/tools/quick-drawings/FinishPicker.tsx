@@ -1,15 +1,18 @@
+import TextureImagePicker from './TextureImagePicker';
+import type {FinishImage} from '../../../lib/quickDrawTexture';
 import {useState} from 'react';
-import {drawingFinish,finishGroups,finishSearchKey,type DrawingFinishes} from '../../../lib/quickDrawFinishes';
+import {drawingFinish,finishGroups,finishSearchKey,finsaProductPage,finsaSuperPanSpec,type DrawingFinishes} from '../../../lib/quickDrawFinishes';
 import type {ReferenceDesign} from '../../../lib/quickDrawings';
 
 type Target=keyof DrawingFinishes;
 
-export default function FinishPicker({unit,onChange}:{unit:ReferenceDesign;onChange:(target:Target,id:string)=>void}){
+export default function FinishPicker({unit,onChange,onImageChange}:{unit:ReferenceDesign;onChange:(target:Target,id:string)=>void;onImageChange:(target:Target,image?:FinishImage)=>void}){
  const [target,setTarget]=useState<Target>('body');
  const [search,setSearch]=useState('');
  const solid=unit.type==='panel'||unit.type==='worktop';
  const activeTarget=solid?'body':target;
  const selected=drawingFinish(unit.finishes?.[activeTarget]);
+ const manufacturer=finsaProductPage(selected?.id??(activeTarget==='front'?unit.finishes?.body:undefined));
  const terms=finishSearchKey(search.trim()).split(/\s+/).filter(Boolean);
  const groups=finishGroups.map(group=>({...group,finishes:group.finishes.filter(finish=>{
   const label=finishSearchKey([group.label,finish.name,finish.code,finish.texture].join(' '));
@@ -27,6 +30,12 @@ export default function FinishPicker({unit,onChange}:{unit:ReferenceDesign;onCha
    <span>{selected?.name??(activeTarget==='front'?'Matches cabinet body':'Default finish')}</span>
    {selected&&<button type="button" onClick={()=>onChange(activeTarget,'')}>Reset finish</button>}
   </div>
+  {manufacturer&&<div className="dj-finish-current">
+   <a href={manufacturer} target="_blank" rel="noreferrer">FINSA product information</a>
+   <a href={finsaSuperPanSpec} target="_blank" rel="noreferrer">SuperPan Decor data sheet (PDF)</a>
+  </div>}
+  {activeTarget!=='handle'&&<TextureImagePicker key={activeTarget} image={unit.finishImages?.[activeTarget]}
+   onChange={image=>onImageChange(activeTarget,image)}/>}
   {groups.length?groups.map(group=><div key={group.label} className="dj-finish-group">
    <h3>{group.label}</h3>
    <div className="dj-finish-grid">{group.finishes.map(finish=><button type="button" key={finish.id} aria-pressed={selected?.id===finish.id} onClick={()=>onChange(activeTarget,finish.id)}>

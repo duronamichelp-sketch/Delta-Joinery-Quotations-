@@ -7,6 +7,12 @@ export const hingeTypes = [
  {id:'wide-155',label:'Wide-angle (155°)',angle:155},
  {id:'wide-170',label:'Wide-angle (170°)',angle:170},
  {id:'narrow-95',label:'Restricted angle (95°)',angle:95},
+ {id:'blum-clip-top-110',label:'Blum CLIP top BLUMOTION (110°)',angle:110},
+ {id:'blum-clip-top-155',label:'Blum CLIP top BLUMOTION (155°)',angle:155},
+ {id:'hettich-sensys-110',label:'Hettich Sensys (110°)',angle:110},
+ {id:'hettich-sensys-165',label:'Hettich Sensys (165°)',angle:165},
+ {id:'grass-tiomos-110',label:'GRASS Tiomos (110°)',angle:110},
+ {id:'salice-silentia-110',label:'Salice Silentia+ (110°)',angle:110},
 ] as const;
 export type HingeType=(typeof hingeTypes)[number]['id'];
 export const runnerTypes=[
@@ -14,9 +20,34 @@ export const runnerTypes=[
  {id:'standard',label:'Standard partial extension',fraction:.75},
  {id:'full',label:'Full extension',fraction:1},
  {id:'soft-close',label:'Soft-close full extension',fraction:1},
+ {id:'blum-movento',label:'Blum MOVENTO',fraction:1},
+ {id:'blum-tandem-full',label:'Blum TANDEM (full extension)',fraction:1},
+ {id:'hettich-actro-5d',label:'Hettich Actro 5D',fraction:1},
+ {id:'hettich-quadro-you',label:'Hettich Quadro YOU',fraction:1},
+ {id:'grass-dynapro',label:'GRASS Dynapro',fraction:1},
+ {id:'salice-progressa',label:'Salice Progressa',fraction:1},
 ] as const;
 export type RunnerType=(typeof runnerTypes)[number]['id'];
-export type MotionSettings={doors?:Record<string,{angle?:number;hinge?:HingeType;count?:number;inset?:number}>;drawers?:Record<string,{extension?:number;runner?:RunnerType}>};
+export const drawerSystems=[
+ {id:'blum-legrabox',label:'Blum LEGRABOX'},
+ {id:'blum-merivobox',label:'Blum MERIVOBOX'},
+ {id:'blum-tandembox',label:'Blum TANDEMBOX'},
+ {id:'hettich-avantech-you',label:'Hettich AvanTech YOU'},
+ {id:'hettich-arcitech',label:'Hettich ArciTech'},
+ {id:'grass-vionaro',label:'GRASS Vionaro'},
+ {id:'grass-nova-pro-scala',label:'GRASS Nova Pro Scala'},
+ {id:'salice-lineabox-easy',label:'Salice Lineabox Easy'},
+] as const;
+export type DrawerSystem=(typeof drawerSystems)[number]['id'];
+export const hardwareDocuments:Record<string,{name:string;url:string}>={
+ blum:{name:'Blum Product Configurator',url:'https://www.blum.com/ie/en/services/planning-construction-product-selection/product-configurator/'},
+ hettich:{name:'Hettich product information',url:'https://www.hettich.com/en-ie/products/drawer-systems'},
+ grass:{name:'GRASS product catalogue',url:'https://www.grass.eu/en/products/'},
+ salice:{name:'Salice product catalogue',url:'https://www.salice.com/ww/en'},
+};
+export const hardwareDocumentation=(id:string)=>hardwareDocuments[id.split('-')[0]];
+
+export type MotionSettings={doors?:Record<string,{angle?:number;hinge?:HingeType;count?:number;inset?:number}>;drawers?:Record<string,{extension?:number;runner?:RunnerType;system?:DrawerSystem}>};
 export type MovingPart={id:string;kind:'door'|'drawer';label:string;x:number;y:number;width:number;height:number;frontZ:number;hingeSide?:'left'|'right';handleX?:number;boxDepth?:number};
 const finite=(value:unknown,fallback:number)=>typeof value==='number'&&Number.isFinite(value)?value:fallback;
 const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
@@ -45,9 +76,10 @@ export function doorMotion(unit:ReferenceDesign,part:MovingPart){
 }
 export function drawerMotion(unit:ReferenceDesign,part:MovingPart){
  const settings=unit.motion?.drawers?.[part.id],runner=runnerTypes.find(item=>item.id===settings?.runner)??runnerTypes[2];
- const maxTravel=Math.max(0,(part.boxDepth??0)*runner.fraction);
+ const system=drawerSystems.find(item=>item.id===settings?.system);
+ const maxTravel=Math.max(0,(part.boxDepth??0)*(system?1:runner.fraction));
  const extension=clamp(finite(settings?.extension,0),0,100);
- return {runner:runner.id,maxTravel,extension,travel:maxTravel*extension/100};
+ return {runner:runner.id,system:system?.id,maxTravel,extension,travel:maxTravel*extension/100};
 }
 export function updateMotion(unit:ReferenceDesign,parts:MovingPart[],part:MovingPart,value:number):ReferenceDesign{
  if(!Number.isFinite(value))return unit;
@@ -77,8 +109,13 @@ export function movingHardwareSchedule(unit:ReferenceDesign,size:UnitDimensions)
    const motion=doorMotion(unit,p);const label=hingeTypes.find(x=>x.id===motion.hinge)?.label;
    if(label&&motion.count)result.push({label,quantity:motion.count,component:p.label});
   }else{
-   const motion=drawerMotion(unit,p);const label=runnerTypes.find(x=>x.id===motion.runner)?.label;
-   if(label&&motion.runner!=='none')result.push({label:label+' runner (pair)',quantity:1,component:p.label});
+   const motion=drawerMotion(unit,p);
+   const system=drawerSystems.find(item=>item.id===motion.system);
+   if(system)result.push({label:system.label+' drawer system',quantity:1,component:p.label});
+   else{
+    const label=runnerTypes.find(x=>x.id===motion.runner)?.label;
+    if(label&&motion.runner!=='none')result.push({label:label+' runner (pair)',quantity:1,component:p.label});
+   }
   }
  }
  return result;

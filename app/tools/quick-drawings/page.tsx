@@ -767,8 +767,11 @@ export default function QuickDrawings(){
       }}/>:<p>Add a valid unit, panel or worktop to specify edging.</p>}
      </section>}
      {buildTool==='finishes'&&workspacePanel==='build'&&<section className="dj-quick-fields" aria-label="Component finishes">
-      {emptyLayout&&!editingDraft?<p>Add a unit, panel or worktop to apply a finish.</p>:<FinishPicker unit={active} onChange={(target,id)=>{
+      {emptyLayout&&!editingDraft?<p>Add a unit, panel or worktop to apply a finish.</p>:<FinishPicker key={activeUnit+':'+active.id} unit={active} onChange={(target,id)=>{
        editActive(unit=>({...unit,finishes:{...unit.finishes,[target]:id||undefined}}));
+       setView('isometric');
+      }} onImageChange={(target,image)=>{
+       editActive(unit=>({...unit,finishImages:{...unit.finishImages,[target]:image}}));
        setView('isometric');
       }}/>}
      </section>}

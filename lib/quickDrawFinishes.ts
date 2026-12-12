@@ -19,7 +19,7 @@ function samples(rows:Sample[],pattern?:FinishPattern):DrawingFinish[]{
 
 export const finishGroups:FinishGroup[]=[
  {label:'FINSA woodgrain',finishes:samples([
-  ['lissa-oak','Lissa Oak','#bb9a71'],['cambrian-oak','Cambrian Oak','#b5a08a'],
+  ['lissa-oak','Lissa Oak','#bb9a71','49D','Mesura'],['cambrian-oak','Cambrian Oak','#b5a08a','03R','Atlas'],
   ['olmo-sabi','Olmo Sabi','#aa8973','4AR','Boreal'],['olmo-grace','Olmo Grace','#a7896c','449B','Etna'],
   ['olmo-bovary','Olmo Bovary','#b28e65','98P','Atlas'],['olmo-volga','Olmo Volga','#9a7958','04R','Atlas'],
   ['olmo-toronto','Olmo Toronto','#a98b71','08R','Etna'],['roble-aurora','Roble Aurora','#b79266','98V','Atlas'],
@@ -88,3 +88,16 @@ export const finishGroups:FinishGroup[]=[
 const finishes=new Map(finishGroups.flatMap(group=>group.finishes.map(finish=>[finish.id,finish] as const)));
 export const drawingFinish=(id?:string)=>id?finishes.get(id):undefined;
 export const finishSearchKey=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+
+const finsaProductPages:Record<string,string>={
+ 'lino-cancun':'https://www.finsa.com/en/fp/duo-12g-tx/duo/lino-canc%C3%BAn/textil',
+ 'lino-habana':'https://www.finsa.com/en/fp/duo-13g-tx/duo/lino-habana/textil',
+ 'olmo-sabi':'https://www.finsa.com/en/fp/duo-4ar-boreal/duo/olmo-sabi/boreal',
+ 'lissa-oak':'https://www.finsa.com/en/fp/duo-49d-mesura/duo/lissa-oak/mesura',
+};
+export function finsaProductPage(id?:string){
+ if(!id)return undefined;
+ return finsaProductPages[id]??(finishGroups.some(group=>group.label.startsWith('FINSA')&&group.finishes.some(finish=>finish.id===id))
+  ?'https://www.finsa.com/en/material-selector':undefined);
+}
+export const finsaSuperPanSpec='https://www.finsa.com/documents/d/guest/superpan-decor.pdf-6';

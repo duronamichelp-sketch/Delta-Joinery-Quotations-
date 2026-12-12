@@ -1,8 +1,11 @@
 'use client';
+import {useState} from 'react';
+import {importHardwareCad,disposeHardwareCad} from './hardwareCad';
 import {doorMotion,drawerMotion,hingeTypes,runnerTypes,drawerSystems,hardwareDocumentation,movingParts,updateMotion,type DrawerSystem,type HingeType,type RunnerType} from '../../../lib/quickDrawMotion';
 import type {ReferenceDesign,UnitDimensions} from '../../../lib/quickDrawings';
 
 export default function MovingFittings({unit,size,kind,onChange,onPreview}:{unit:ReferenceDesign;size:UnitDimensions;kind:'door'|'drawer';onChange:(change:(unit:ReferenceDesign)=>ReferenceDesign)=>void;onPreview:()=>void}){
+ const [cadError,setCadError]=useState('');
  const documentation=(id:string)=>{
   const docs=hardwareDocumentation(id);
   return docs&&<a href={docs.url} target="_blank" rel="noreferrer">{docs.name}</a>;
@@ -48,6 +51,22 @@ export default function MovingFittings({unit,size,kind,onChange,onPreview}:{unit
     </select></label>
     {!m.system&&<label>Runner type<select value={m.runner} onChange={event=>{const runner=event.target.value as RunnerType;onChange(current=>({...current,motion:{...current.motion,drawers:{...current.motion?.drawers,[p.id]:{...current.motion?.drawers?.[p.id],runner}}}}));onPreview();}}>{runnerTypes.map(r=><option key={r.id} value={r.id}>{r.label}</option>)}</select></label>}
     {documentation(m.system??m.runner)}
+    <label>Import actual hardware assembly (GLB)<input type="file" accept=".glb" onChange={async event=>{
+     const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(!file)return;
+     setCadError('');
+     try{
+      if(file.size>500000)throw new Error('Use an optimised GLB under 500 KB for drawing storage.');
+      const buffer=await file.arrayBuffer();
+      const model=await importHardwareCad(buffer,{width:Math.min(p.width,size.width-2*size.thickness),height:p.height,depth:p.boxDepth??0});
+      const {x,y,z}=model.size;disposeHardwareCad(model.object);
+      const data=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Cannot read model'));reader.readAsDataURL(file);});
+      onChange(current=>({...current,motion:{...current.motion,drawers:{...current.motion?.drawers,[p.id]:{...current.motion?.drawers?.[p.id],cad:{name:file.name.replace(/\.glb$/i,''),data,width:x,height:y,depth:z}}}}}));
+      onPreview();
+     }catch(error){setCadError(error instanceof Error?error.message:'Cannot import model');}
+    }}/></label>
+    {cadError&&<small role="alert">{cadError}</small>}
+    {m.cad&&<div><strong>{m.cad.name}</strong><small> {Math.round(m.cad.width)} × {Math.round(m.cad.height)} × {Math.round(m.cad.depth)} mm</small><button type="button" onClick={()=>{onChange(current=>({...current,motion:{...current.motion,drawers:{...current.motion?.drawers,[p.id]:{...current.motion?.drawers?.[p.id],cad:undefined}}}}));onPreview();}}>Remove imported assembly</button></div>}
+    <small>Import an authorised, closed-position GLB with Y up and front facing negative Z. The assembly moves as one part; individual rails are not articulated.</small>
     <label>Extension ({Math.round(m.extension)}%)<input type="range" min="0" max="100" step="5" value={m.extension} onChange={event=>changePart(p.id,Number(event.target.value))}/></label>
     <button type="button" onClick={()=>changePart(p.id,m.extension>0?0:100)}>{m.extension>0?'Close drawer':'Open drawer'}</button>
    </div></details>;

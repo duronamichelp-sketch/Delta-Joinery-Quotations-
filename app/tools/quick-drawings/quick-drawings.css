@@ -635,3 +635,58 @@ body main.dj-reference.dj-quick-workspace .dj-glass-view-cube button[aria-presse
  .dj-quick-workspace .dj-glass-view-cube {grid-template-columns:repeat(2,32px);}
  body main.dj-reference.dj-quick-workspace .dj-glass-view-cube button {min-height:23px;padding:1px;font-size:9px;}
 }
+
+
+/* Mobile glass layout: size to the workspace rather than the physical screen.
+   Container queries also cover the iOS rotated landscape fallback. */
+.dj-quick-workspace .dj-quick-shell { container-type:inline-size; }
+@media (pointer:coarse),(max-width:767px) {
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell {
+  --quick-top: max(6px,env(safe-area-inset-top));
+  --quick-left: max(6px,env(safe-area-inset-left));
+  --quick-right: max(6px,env(safe-area-inset-right));
+  --quick-bottom: max(6px,env(safe-area-inset-bottom));
+  --quick-panel-top:calc(var(--quick-top) + 56px);
+ }
+ .dj-quick-workspace .dj-quick-toolbar {display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px;height:calc(100% - var(--quick-top) - var(--quick-bottom));touch-action:auto;pointer-events:none;}
+ .dj-quick-workspace .dj-quick-toolbar .dj-quick-title {padding:2px;min-width:0;}
+ .dj-quick-workspace .dj-quick-toolbar .dj-glass-categories {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1px;max-width:none;width:100%;padding:2px;overflow:visible;}
+ body main.dj-reference.dj-quick-workspace .dj-quick-toolbar button.dj-quick-icon {
+  min-width:0;width:100%;min-height:44px!important;padding:2px 1px!important;font-size:10px!important;line-height:1.12;white-space:normal;
+ }
+ .dj-quick-workspace .dj-quick-toolbar .dj-quick-icon svg {width:18px;height:18px;}
+ .dj-quick-workspace .dj-quick-toolbar .dj-quick-file-dock,
+ .dj-quick-workspace.is-expanded .dj-quick-toolbar .dj-quick-file-dock {
+  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1px;width:min(330px,calc(100% - 44px));max-width:none;overflow:visible;padding:2px;
+ }
+ .dj-quick-workspace .dj-glass-view-cube {
+  top:var(--quick-panel-top);left:auto;right:var(--quick-right);padding:3px;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;width:152px;
+ }
+ .dj-quick-workspace :is(.dj-cube-top,.dj-cube-perspective) {grid-column:auto;}
+ body main.dj-reference.dj-quick-workspace .dj-glass-view-cube button {min-height:36px;font-size:9px;padding:1px;}
+ .dj-quick-workspace .dj-glass-navigation {
+  top:calc(var(--quick-panel-top) + 45px);left:var(--quick-left);right:auto;
+  width:49px;max-width:none;max-height:calc(100% - var(--quick-panel-top) - 109px);
+  overflow:auto;touch-action:pan-y;padding:2px;
+ }
+ .dj-quick-workspace .dj-glass-navigation .dj-reference-3d-tools {display:grid;grid-template-columns:minmax(0,1fr);width:100%;gap:2px;min-width:0;}
+ .dj-quick-workspace .dj-glass-navigation .dj-reference-3d-tools > * {width:100%;min-width:0;}
+ body main.dj-reference.dj-quick-workspace .dj-glass-navigation button.dj-quick-icon {
+  min-width:0;min-height:44px!important;padding:3px 1px!important;font-size:10px!important;line-height:1.1;white-space:normal;
+ }
+ .dj-quick-workspace .dj-glass-navigation .dj-quick-icon svg {width:17px;height:17px;}
+ .dj-quick-workspace .dj-quick-panel {top:calc(var(--quick-panel-top) + 45px);width:min(300px,calc(100% - 67px));max-height:calc(100% - var(--quick-panel-top) - 108px);z-index:10;}
+ .dj-quick-workspace .dj-reference-axis-compass {width:39px;height:39px;bottom:var(--quick-bottom);right:var(--quick-right);}
+ .dj-quick-workspace .dj-quick-notice {left:60px;bottom:calc(var(--quick-bottom) + 58px);max-width:calc(100% - 72px);}
+ .dj-quick-workspace .dj-quick-drawing :is(.dj-reference-measure-readout,.dj-quick-resize-hint,.dj-reference-stage) {left:60px;top:calc(var(--quick-panel-top) + 45px);max-width:calc(100% - 72px);}
+ .dj-quick-workspace .dj-quick-drawing .dj-reference-radius-editor {top:calc(var(--quick-panel-top) + 45px);max-height:calc(100% - var(--quick-panel-top) - 108px);}
+}
+@container (min-width:600px) {
+ @media (pointer:coarse),(max-width:767px) {
+  .dj-quick-workspace .dj-quick-toolbar {grid-template-columns:48px minmax(0,360px);}
+  .dj-quick-workspace .dj-glass-navigation {width:auto;top:var(--quick-panel-top);left:var(--quick-left);right:calc(var(--quick-right) + 160px);max-height:none;overflow:visible;padding:3px;touch-action:manipulation;}
+  .dj-quick-workspace .dj-glass-navigation .dj-reference-3d-tools {grid-template-columns:repeat(7,minmax(0,1fr));}
+  .dj-quick-workspace .dj-quick-panel {width:min(300px,calc(100% - 24px));}
+  .dj-quick-workspace .dj-quick-drawing :is(.dj-reference-measure-readout,.dj-quick-resize-hint,.dj-reference-stage) {left:var(--quick-left);}
+ }
+}

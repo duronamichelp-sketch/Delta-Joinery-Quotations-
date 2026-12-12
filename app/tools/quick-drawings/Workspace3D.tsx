@@ -499,9 +499,11 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
       const holder=new THREE.Group();holder.position.set((p.width-cad.width)/2,0,t);drawer.add(holder);
       if(/^data:.*;base64,/.test(cad.data)){
        const data=cad.data.slice(cad.data.indexOf(',')+1);
-       Promise.resolve().then(()=>Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer).then(buffer=>importHardwareCad(buffer,{width:Math.min(p.width,w-2*t),height:p.height,depth:boxD})).then(model=>{
+       Promise.resolve().then(()=>Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer).then(buffer=>importHardwareCad(buffer,{width:Math.min(p.width,w-2*t),height:p.height,depth:boxD},m.extension/100)).then(model=>{
         if(disposed||holder.userData.cadDisposed){disposeHardwareCad(model.object);return;}
         model.object.userData.importedCad=true;
+        // Authored opening animation already provides the assembly travel.
+        if(model.animations.some(clip=>/^(open|opening|extension)$/i.test(clip.name)&&clip.duration>0))holder.position.z+=m.travel;
         model.object.traverse(object=>{if(object instanceof THREE.Mesh)object.userData={...object.userData,measureUnit:index,motionPart:p.id};});
         holder.add(model.object);render();
        }).catch(()=>{if(!disposed&&!holder.userData.cadDisposed){hardwareBox(holder,0,0,0,cad.width,Math.min(3,cad.height),cad.depth);render();}});

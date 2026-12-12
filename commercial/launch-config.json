@@ -1,0 +1,34 @@
+{
+  "product": "Furniture Design Studio",
+  "status": "development",
+  "deltaJoinery": {
+    "billing": "free",
+    "productionChanges": false
+  },
+  "currency": "EUR",
+  "plans": [
+    {
+      "id": "starter",
+      "monthlyCents": 2999
+    },
+    {
+      "id": "professional",
+      "monthlyCents": 5999
+    },
+    {
+      "id": "business",
+      "monthlyCents": 12999
+    }
+  ],
+  "trialDays": 14,
+  "releaseTargets": [
+    "windows",
+    "web"
+  ],
+  "requirements": {
+    "isolatedDatabase": true,
+    "serverSideEntitlements": true,
+    "signedInstallers": true,
+    "commercialRightsConfirmed": false
+  }
+}

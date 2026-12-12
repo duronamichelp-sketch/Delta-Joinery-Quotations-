@@ -3,7 +3,7 @@ import type {FinishPattern} from '../../../lib/quickDrawFinishes';
 
 export function finishTexture(pattern:FinishPattern){
  const canvas=document.createElement('canvas');
- canvas.width=canvas.height=256;
+ canvas.width=canvas.height=512;
  const context=canvas.getContext('2d');
  if(!context)return undefined;
  const {width,height}=canvas;
@@ -15,9 +15,10 @@ export function finishTexture(pattern:FinishPattern){
   let brightness:number;
   switch(pattern){
    case 'wood':{
-    const grain=x+.9*Math.sin(y*.037+x*.078)+1.9*Math.sin(y*.018);
-    const pores=Math.pow(.5+.5*Math.sin(grain*2.7),10);
-    brightness=237+9*Math.sin(grain*.21)-24*pores+13*noise;
+    const grain=x+3.4*Math.sin(y*.014+x*.018)+7*Math.sin(y*.007+x*.005);
+    const pores=Math.pow(.5+.5*Math.sin(grain*1.38),12);
+    const bands=12*Math.sin(grain*.067)+7*Math.sin(grain*.23+y*.008);
+    brightness=232+bands-27*pores+8*noise;
     break;
    }
    case 'textile':
@@ -42,6 +43,7 @@ export function finishTexture(pattern:FinishPattern){
  context.putImageData(image,0,0);
  const map=new THREE.CanvasTexture(canvas);
  map.colorSpace=THREE.SRGBColorSpace;
- map.wrapS=map.wrapT=THREE.RepeatWrapping;
+ map.wrapS=map.wrapT=THREE.MirroredRepeatWrapping;
+ map.anisotropy=4;
  return map;
 }

@@ -15,6 +15,7 @@ import FinishPicker from './FinishPicker';
 import EdgingPicker from './EdgingPicker';
 import RoomBuilder from './RoomBuilder';
 import {emptyRoom,moveRoomPart,roomHasGeometry,scaledRoomPlan,roundRoomMm} from '../../../lib/quickDrawRoom';
+import ProductionTools from './ProductionTools';
 import {movingParts,doorMotion,drawerMotion,updateMotion} from '../../../lib/quickDrawMotion';
 import type {WorkspaceImage} from './Workspace3D';
 import './quick-drawings.css';
@@ -25,7 +26,7 @@ const buildTools = [
  ['objects','objects','Objects'],['position','position','Position'],['doors','door','Doors'],
  ['drawers','drawer','Drawers'],['legs','legs','Legs'],
  ['shelves','shelf','Shelves'],['room','room','Room'],['view','view','View options'],
- ['finishes','finish','Materials'],['edging','edging','Edging'],['details','file','Details'],
+ ['finishes','finish','Materials'],['edging','edging','Edging'],['production','file','Manufacturing'],['details','file','Details'],
 ] as const satisfies readonly (readonly [string,QuickIcon,string])[];
 type BuildTool=(typeof buildTools)[number][0]|'holes';
 const manualDrawingEnabled = false;
@@ -236,7 +237,11 @@ export default function QuickDrawings(){
  const account=useDeltaAccount();
  const router=useRouter();
  const pathname=usePathname();
- const [design,setDesign]=useState(()=>fromTemplate('cabinet'));
+ const [history,setHistory]=useState(()=>({past:[] as ReferenceDesign[],present:fromTemplate('cabinet'),future:[] as ReferenceDesign[]}));
+ const design=history.present;
+ function setDesign(action:ReferenceDesign|((current:ReferenceDesign)=>ReferenceDesign)){setHistory(h=>{const next=typeof action==='function'?action(h.present):action;return next===h.present?h:{past:[...h.past.slice(-49),h.present],present:next,future:[]};});}
+ function undo(){setHistory(h=>h.past.length?{past:h.past.slice(0,-1),present:h.past[h.past.length-1],future:[h.present,...h.future]}:h);setActiveUnit(0);setDirty(true);}
+ function redo(){setHistory(h=>h.future.length?{past:[...h.past,h.present],present:h.future[0],future:h.future.slice(1)}:h);setActiveUnit(0);setDirty(true);}
  const [saved,setSaved]=useState<Record<string,SavedDrawing>>({});
  const [savedSearch,setSavedSearch]=useState('');
  const [toolbarHost,setToolbarHost]=useState<HTMLDivElement|null>(null);
@@ -255,6 +260,9 @@ export default function QuickDrawings(){
  const [view,setView]=useState<View>('isometric');
  const [showDoors,setShowDoors]=useState(true);
  const [transparentWalls,setTransparentWalls]=useState(false);
+ const showFixings=false;
+ const fixingFocus='all' as const;
+ const fixingsAllUnits=false;
  const [showUnitAxes,setShowUnitAxes]=useState(true);
  const captureRef=useRef<(()=>WorkspaceImage|null)|null>(null);
  const [busy,setBusy]=useState(false);
@@ -539,7 +547,7 @@ export default function QuickDrawings(){
  }
  function open(next:ReferenceDesign,startEmpty=false,display?:SavedDrawing['display']){
   if((dirty||draft)&&!window.confirm('Discard the unsaved changes to this drawing?'))return;
-  setDesign(next);
+  setHistory({past:[],present:next,future:[]});
   setEmptyLayout(startEmpty||Boolean(display?.roomOnly));
   setRoomSelection(null);
   setDraft(startEmpty?next:null);
@@ -658,6 +666,7 @@ export default function QuickDrawings(){
    </div>
    <div className="dj-quick-3d-dock" ref={setToolbarHost}/>
 <div className="dj-quick-dock dj-quick-file-dock" role="group" aria-label="Workspace controls">
+ <button type="button" disabled={busy||emptyLayout||!!draft||!history.past.length} onClick={undo}>Undo</button><button type="button" disabled={busy||emptyLayout||!!draft||!history.future.length} onClick={redo}>Redo</button>
      <QuickDrawTool icon="files" label="Saved" aria-label="Saved drawings" aria-expanded={workspacePanel==='saved'} aria-controls="quick-draw-saved" onClick={()=>{setSavedSearch('');setWorkspacePanel(current=>current==='saved'?null:'saved');}}/>
      <QuickDrawTool icon="file" label="File" aria-expanded={workspacePanel==='file'} aria-controls="quick-draw-file" onClick={()=>setWorkspacePanel(current=>current==='file'?null:'file')}/>
      <QuickDrawTool icon="full" label={expanded?'Exit full screen':'Full screen'} aria-pressed={expanded} onClick={toggleFullscreen}/>
@@ -665,7 +674,7 @@ export default function QuickDrawings(){
    </header>
 <div className="dj-quick-body">
     {mobileDrawing&&mobilePicker&&workspacePanel===null&&<section className="dj-reference-card dj-quick-panel" aria-label="Mobile drawing options">
-      <div className="dj-quick-panel-header"><h2>{mobilePicker==='view'?'Drawing view':'Cabinet fittings'}</h2><button type="button" onClick={()=>setMobilePicker(null)}>Close</button></div>
+      <div className="dj-quick-panel-header"><h2>{mobilePicker==='view'?'Drawing view':'Cabinet components'}</h2><button type="button" onClick={()=>setMobilePicker(null)}>Close</button></div>
       {mobilePicker==='view'?Object.entries(views).map(([key,title])=><button type="button" key={key} disabled={emptyLayout&&key!=='isometric'&&!(key==='top'&&hasRoom)} onClick={()=>{setView(key as View);setMobilePicker(null);}}>{title}</button>):(['drawers','legs','shelves'] as const).map(tool=><button type="button" key={tool} onClick={()=>{setBuildTool(tool);setWorkspacePanel('build');setMobilePicker(null);}}>{tool[0].toUpperCase()+tool.slice(1)}</button>)}
     </section>}
     <section id="quick-draw-file" className="dj-reference-card dj-quick-panel dj-quick-file" hidden={workspacePanel!=='file'} aria-label="Drawing file actions">
@@ -682,6 +691,7 @@ export default function QuickDrawings(){
    </section>
     <fieldset id="quick-draw-build" ref={buildPanel} className="dj-reference-card dj-reference-controls dj-quick-panel" hidden={workspacePanel!=='build'} disabled={busy} aria-label="Build drawing">
      <div className="dj-quick-panel-header"><h2>{buildTool==='holes'?'Panel holes':buildTools.find(([tool])=>tool===buildTool)?.[2]}</h2><button type="button" onClick={()=>setWorkspacePanel(null)}>Close</button></div>
+     <section hidden={buildTool!=='production'}>{buildTool==='production'&&<ProductionTools design={design} empty={emptyLayout}/>}</section>
      <section hidden={buildTool!=='view'}>
       <label className="dj-reference-check"><input type="checkbox" checked={transparentWalls} onChange={event=>setTransparentWalls(event.target.checked)}/> Transparent walls</label>
       {hasDoors&&<label className="dj-reference-check"><input type="checkbox" checked={showDoors} onChange={event=>setShowDoors(event.target.checked)}/> Show doors / drawers</label>}
@@ -792,7 +802,7 @@ export default function QuickDrawings(){
 
      {hardwareCabinet&&(doorCount===1||doorCount===2)&&<div className="dj-reference-dimensions">
       {Array.from({length:doorCount},(_,index)=><label key={index}>
-       {doorCount===1?'Door hinge':index===0?'Left door hinge':'Right door hinge'}
+       {doorCount===1?'Door opening side':index===0?'Left door opening side':'Right door opening side'}
        <select value={doorHandleSide(active,index)==='left'?'right':'left'} onChange={event=>{
         const side:HandleSide=event.target.value==='left'?'right':'left';
         editActive(unit=>{
@@ -859,7 +869,7 @@ export default function QuickDrawings(){
       const {size,plan,design:visibleDesign}=displayGeometry;
       const preview=<Preview design={visibleDesign} key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
       activeUnit={activeUnit} onSelectUnit={setActiveUnit} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} layout={plan} roomSelection={roomSelection} onSelectRoom={selectRoomPart} onMoveRoom={view==='top'&&!busy?moveRoom:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
-      return view==='isometric'?<Workspace3D toolbarHost={toolbarHost} onToggleLock={toggleLock} onDeleteObject={removeObject} room={design.room} roomSelection={roomSelection} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} showFixings={false} fixingFocus="all" fixingsAllUnits={false} editable={!busy&&validWall}
+      return view==='isometric'?<Workspace3D toolbarHost={toolbarHost} onToggleLock={toggleLock} onDeleteObject={removeObject} room={design.room} roomSelection={roomSelection} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} showFixings={showFixings} fixingFocus={fixingFocus} fixingsAllUnits={fixingsAllUnits} editable={!busy&&validWall}
        showUnitAxes={showUnitAxes} onToggleUnitAxes={()=>{setShowUnitAxes(value=>!value);setDirty(true);}}
        measurements={design.measurements??[]} onAddMeasurement={addMeasurement} onDeleteMeasurement={deleteMeasurement}
        onResize={resizeUnit} onEditDimensions={editDimensions} onFlip={flipUnit} onElevate={elevateUnit} onPlaceOnTop={placeOnTop} onUpsideDown={flipUpsideDown} onRadius={changeRadius} onSelect={setActiveUnit} onMove={moveUnit} onOpenLegs={index=>{setActiveUnit(index);setBuildTool('legs');setWorkspacePanel('build');}} onToggleMovingPart={toggleMovingPart} onOpenMovingFittings={(index,kind)=>{setActiveUnit(index);setBuildTool(kind==='door'?'doors':'drawers');setWorkspacePanel('build');}}

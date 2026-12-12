@@ -27,7 +27,7 @@ const buildTools = [
  ['objects','objects','Objects'],['position','position','Position'],['doors','door','Doors'],
  ['hinges','hinge','Hinges'],['drawers','drawer','Drawers'],['legs','legs','Legs'],
  ['shelves','shelf','Shelves'],['room','room','Room'],['view','view','View options'],
- ['finishes','finish','Finishes'],['edging','edging','Edging'],['fixings','fixings','Fixings'],['details','file','Details'],
+ ['finishes','finish','Materials'],['edging','edging','Edging'],['fixings','fixings','Fixings'],['details','file','Details'],
 ] as const satisfies readonly (readonly [string,QuickIcon,string])[];
 type BuildTool=(typeof buildTools)[number][0]|'holes';
 const manualDrawingEnabled = false;
@@ -632,12 +632,19 @@ export default function QuickDrawings(){
       router.push(isTeamRoute(pathname)?teamHref('/tools'):'/tools');
      }}/>
      <h1 className="dj-quick-sr-only">Quick Draw</h1>
+     <QuickDrawTool icon="finish" label="Materials" disabled={busy}
+      aria-expanded={workspacePanel==='build'&&buildTool==='finishes'} aria-controls="quick-draw-build" onClick={()=>{
+       if(workspacePanel==='build'&&buildTool==='finishes'){setWorkspacePanel(null);return;}
+       setMobilePicker(null);
+       setView('isometric');
+       setBuildTool('finishes');
+       setWorkspacePanel('build');
+      }}/>
     </div>
     {mobileDrawing?<button type="button" className="dj-quick-icon" aria-expanded={mobilePicker==='view'} onClick={()=>{setWorkspacePanel(null);setMobilePicker(v=>v==='view'?null:'view');}}>View ▾</button>:<label className="dj-quick-select"><span>View</span><select aria-label="Drawing view" value={view} onChange={event=>setView(event.target.value as View)}>{Object.entries(views).map(([key,title])=><option key={key} value={key} disabled={emptyLayout&&key!=='isometric'&&!(key==='top'&&hasRoom)}>{title}</option>)}</select></label>}
     <div className="dj-quick-dock dj-quick-build-dock" role="group" aria-label="Build tools">
-    {buildTools.filter(([tool])=>!['hinges','drawers','legs','shelves'].includes(tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={tool==='doors'?'Doors / hinges':label} disabled={busy} aria-expanded={workspacePanel==='build'&&buildTool===tool} aria-controls="quick-draw-build" onClick={()=>{
+    {buildTools.filter(([tool])=>!['hinges','drawers','legs','shelves','finishes'].includes(tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={tool==='doors'?'Doors / hinges':label} disabled={busy} aria-expanded={workspacePanel==='build'&&buildTool===tool} aria-controls="quick-draw-build" onClick={()=>{
      if(workspacePanel==='build'&&buildTool===tool){setWorkspacePanel(null);return;}
-      if(tool==='finishes')setView('isometric');
       if(tool==='fixings'){setShowFixings(true);setFixingFocus('all');setView('isometric');}
      if((tool==='panel'||tool==='worktop')&&active.type!==tool)buildSolid(tool);
      if(tool==='dimensions'&&(active.type==='panel'||active.type==='worktop')){

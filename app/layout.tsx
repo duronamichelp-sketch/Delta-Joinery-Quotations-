@@ -4,6 +4,7 @@ import MobileNavigation from './MobileNavigation';
 import NumberFieldSelection from './NumberFieldSelection';
 import RouteReset from './RouteReset';
 import type { Metadata } from 'next';
+import VolkrynFooter from './VolkrynFooter';
 import { Inter } from 'next/font/google';
 
 const inter = Inter({ subsets: ['latin'] });
@@ -35,7 +36,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className={inter.className}><NumberFieldSelection/><CloudSync><RouteReset/><MobileNavigation/>{children}</CloudSync></body>
+      <body className={inter.className}><NumberFieldSelection/><CloudSync><RouteReset/><MobileNavigation/>{children}</CloudSync><VolkrynFooter /></body>
     </html>
   );
 }

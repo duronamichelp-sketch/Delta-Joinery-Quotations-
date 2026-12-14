@@ -1,4 +1,5 @@
 'use client';
+import {useStaffTranslation} from '../staffLanguage';
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -17,6 +18,8 @@ const quickTools = [
 ];
 
 export default function TeamDashboard() {
+ const tr=useStaffTranslation();
+
   const now = useLiveNow();
   const [records, setRecords] = useState<TimeRecords>({});
   const [addressCount, setAddressCount] = useState(0);
@@ -55,45 +58,45 @@ export default function TeamDashboard() {
       <DesktopSidebar active="home" />
       <div className="dj-glass-stage">
         <header className="dj-glass-welcome">
-          <h1>{greeting}</h1>
+          <h1>{tr(greeting)}</h1>
           <p><time dateTime={todayKey}>{now.toLocaleDateString('en-IE', { weekday: 'long', day: 'numeric', month: 'long' })}</time></p>
         </header>
         <section className="dj-glass-cards" aria-label="Workspace shortcuts">
           <Link href={teamHref('/hours')}>
             <span className="gold" aria-hidden="true">◷</span>
-            <b>My Hours</b>
+            <b>{tr("My Hours")}</b>
             <small>{hoursThisWeek.toFixed(1)} hrs this week</small>
           </Link>
           <Link href={teamHref('/tools/addresses')}>
             <span aria-hidden="true">⌖</span>
-            <b>Addresses</b>
+            <b>{tr("Addresses")}</b>
             <small>{addressCount} saved {addressCount === 1 ? 'location' : 'locations'}</small>
           </Link>
         </section>
         <div className="dj-team-dashboard-panels">
           <section className="dj-glass-panel hours">
-            <h2>Today’s Hours</h2>
+            <h2>{tr("Today’s Hours")}</h2>
             <div className="hours-ring">
               <strong>{hoursToday.toFixed(1)}</strong>
-              <small>Hours</small>
+              <small>{tr("Hours")}</small>
             </div>
             <div className="hours-meta">
-              <span>Start<br /><b>{today?.start || '—'}</b></span>
-              <span>Finish<br /><b>{today?.finish || '—'}</b></span>
+              <span>{tr("Start")}<br /><b>{today?.start || '—'}</b></span>
+              <span>{tr("Finish")}<br /><b>{today?.finish || '—'}</b></span>
             </div>
-            <Link href={teamHref('/hours')}>Add Entry</Link>
+            <Link href={teamHref('/hours')}>{tr("Add Entry")}</Link>
           </section>
           <section className="dj-glass-panel quick">
-            <div className="head"><h2>Quick Tools</h2></div>
+            <div className="head"><h2>{tr("Quick Tools")}</h2></div>
             <div className="quick4">
               {quickTools.map(tool => (
-                <Link key={tool.name} href={teamHref(tool.href)}>
+                <Link key={tr(tool.name)} href={teamHref(tool.href)}>
                   <span aria-hidden="true">{tool.icon}</span>
                   <b>{tool.name}</b>
                 </Link>
               ))}
             </div>
-            <Link className="dj-team-all-tools" href={teamHref('/tools')}>View all tools</Link>
+            <Link className="dj-team-all-tools" href={teamHref('/tools')}>{tr("View all tools")}</Link>
           </section>
         </div>
       </div>

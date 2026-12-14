@@ -287,6 +287,21 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    transparent,opacity:finish.opacity??1,depthWrite:!transparent,
   });
   materials.set(key,mat);
+  if(finish.id==='oak-veneer'){
+   const base='https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/oak_veneer_05/oak_veneer_05_';
+   const loadMap=(suffix:string,apply:(texture:THREE.Texture)=>void)=>{
+    const texture=new THREE.TextureLoader().setCrossOrigin('anonymous').load(base+suffix+'_2k.jpg',loaded=>{
+     if(disposed){loaded.dispose();return;}
+     apply(loaded);mat.needsUpdate=true;render();
+    },undefined,()=>texture.dispose());
+    texture.wrapS=texture.wrapT=THREE.MirroredRepeatWrapping;
+    texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+    finishMaps.set(('oak-veneer-'+suffix) as FinishPattern,texture);
+   };
+   loadMap('diff',texture=>{texture.colorSpace=THREE.SRGBColorSpace;mat.map=texture;mat.color.set('#ffffff');});
+   loadMap('nor_gl',texture=>{mat.normalMap=texture;mat.normalScale.set(.35,.35);});
+   loadMap('rough',texture=>{mat.roughnessMap=texture;mat.roughness=1;});
+  }
   return mat;
  }
  function imageSurface(image:FinishImage,id?:string){

@@ -1,4 +1,5 @@
 'use client';
+import {useStaffTranslation} from '../../staffLanguage';
 import {useState} from 'react';
 import type {RoomLayout,RoomWall,RoomFloor} from '../../../lib/quickDrawings';
 import {floorThickness,nextRoomWall,rectangularRoom,roundRoomMm,roomHasGeometry,scaledRoomPlan,wallEnd,type RectangleRoom} from '../../../lib/quickDrawRoom';
@@ -9,6 +10,8 @@ function NumberField({label,value,min,onCommit}:{label:string;value:number;min?:
   onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}}}/></label>;
 }
 export default function RoomBuilder({room,selection,onSelect,onChange,onView}:{room:RoomLayout;selection:string|null;onSelect:(id:string|null)=>void;onChange:(update:(room:RoomLayout)=>RoomLayout)=>void;onView:(view:'top'|'isometric')=>void}){
+ const tr=useStaffTranslation();
+
  const [rectangle,setRectangle]=useState<RectangleRoom>({width:room.floor?.width??4000,depth:room.floor?.depth??3000,height:room.walls[0]?.height??2400,thickness:room.walls[0]?.thickness??100,x:room.floor?.x??0,z:room.floor?.z??0,elevation:room.floor?.elevation??0});
  const [message,setMessage]=useState('');
  const selectedWall=room.walls.find(w=>w.id===selection);
@@ -21,7 +24,7 @@ export default function RoomBuilder({room,selection,onSelect,onChange,onView}:{r
  };
  return <div className="dj-quick-fields">
   <small>All dimensions are in millimetres. Top plan and 3D share the cabinet coordinate system (X across, Z depth, Y up).</small>
-  <div className="dj-reference-actions"><button type="button" onClick={()=>onView('top')}>Top plan</button><button type="button" onClick={()=>onView('isometric')}>3D view</button></div>
+  <div className="dj-reference-actions"><button type="button" onClick={()=>onView('top')}>{tr("Top plan")}</button><button type="button" onClick={()=>onView('isometric')}>{tr("3D view")}</button></div>
   <details><summary>Build a rectangular room</summary>
    <div className="dj-reference-dimensions">
     {([['width','Internal width (mm)',1],['depth','Internal depth (mm)',1],['height','Wall height (mm)',1],['thickness','Wall thickness (mm)',1],['x','Floor start X (mm)',undefined],['z','Floor start Z (mm)',undefined],['elevation','Floor level (mm)',0]] as const).map(([key,label,min])=><NumberField key={key} label={label} min={min} value={rectangle[key]} onCommit={n=>setRectangle(r=>({...r,[key]:n}))}/>)}
@@ -33,10 +36,10 @@ export default function RoomBuilder({room,selection,onSelect,onChange,onView}:{r
    <small>Wall thickness is added outside the internal floor dimensions.</small>
   </details>
   <div className="dj-reference-actions">
-   <button type="button" onClick={addWall}>Add wall</button>
-   {!room.floor&&<button type="button" onClick={()=>{onChange(r=>({...r,visible:true,floor:{width:4000,depth:3000,x:0,z:0,elevation:0,thickness:20}}));onSelect('floor');}}>Add floor</button>}
+   <button type="button" onClick={addWall}>{tr("Add wall")}</button>
+   {!room.floor&&<button type="button" onClick={()=>{onChange(r=>({...r,visible:true,floor:{width:4000,depth:3000,x:0,z:0,elevation:0,thickness:20}}));onSelect('floor');}}>{tr("Add floor")}</button>}
   </div>
-  <label className="dj-reference-check"><input type="checkbox" checked={room.visible} onChange={e=>{const visible=e.target.checked;onChange(r=>({...r,visible}));}}/> Show room</label>
+  <label className="dj-reference-check"><input type="checkbox" checked={room.visible} onChange={e=>{const visible=e.target.checked;onChange(r=>({...r,visible}));}}/> {tr("Show room")}</label>
   <label className="dj-reference-check"><input type="checkbox" checked={Boolean(room.transparentWalls)} onChange={e=>{const transparentWalls=e.target.checked;onChange(r=>({...r,transparentWalls}));}}/> Transparent room walls in 3D</label>
   {roomHasGeometry(room)&&<small>Overall room footprint: {roundRoomMm(extents.width)} × {roundRoomMm(extents.depth)} mm</small>}
   <div className="dj-quick-fields" role="group" aria-label="Room components">
@@ -48,7 +51,7 @@ export default function RoomBuilder({room,selection,onSelect,onChange,onView}:{r
    <div className="dj-reference-dimensions">
     {([['width','Width (mm)',1],['depth','Depth (mm)',1],['x','Start X (mm)',undefined],['z','Start Z (mm)',undefined],['elevation','Top level (mm)',0],['thickness','Floor thickness (mm)',.05]] as const).map(([key,label,min])=><NumberField key={key} label={label} min={min} value={key==='thickness'?floorThickness(room.floor!):room.floor![key]??0} onCommit={n=>changeFloor(key,n)}/>)}
    </div>
-   <button type="button" onClick={()=>{onChange(r=>({...r,floor:undefined}));onSelect(null);}}>Remove floor</button>
+   <button type="button" onClick={()=>{onChange(r=>({...r,floor:undefined}));onSelect(null);}}>{tr("Remove floor")}</button>
   </div>}
   {selectedWall&&<div className="dj-quick-fields" key={selectedWall.id}>
    <strong>Wall {room.walls.indexOf(selectedWall)+1}</strong>
@@ -57,9 +60,9 @@ export default function RoomBuilder({room,selection,onSelect,onChange,onView}:{r
    </div>
    <small>End X {roundRoomMm(wallEnd(selectedWall).x)} · Z {roundRoomMm(wallEnd(selectedWall).z)} mm</small>
    <div className="dj-reference-actions">
-    <button type="button" onClick={()=>changeWall('angle',((selectedWall.angle+90)%360+360)%360)}>Rotate 90°</button>
+    <button type="button" onClick={()=>changeWall('angle',((selectedWall.angle+90)%360+360)%360)}>{tr("Rotate 90°")}</button>
     <button type="button" onClick={()=>{const i=room.walls.indexOf(selectedWall);if(i<1){setMessage('This is the first wall. Set its start coordinates directly.');return;}const end=wallEnd(room.walls[i-1]);onChange(r=>({...r,walls:r.walls.map(w=>w.id===selectedWall.id?{...w,x:roundRoomMm(end.x),z:roundRoomMm(end.z)}:w)}));setMessage('Wall start aligned to the previous wall end.');}}>Join previous wall</button>
-    <button type="button" onClick={()=>{onChange(r=>({...r,walls:r.walls.filter(w=>w.id!==selectedWall.id)}));onSelect(null);}}>Remove wall</button>
+    <button type="button" onClick={()=>{onChange(r=>({...r,walls:r.walls.filter(w=>w.id!==selectedWall.id)}));onSelect(null);}}>{tr("Remove wall")}</button>
    </div>
   </div>}
   {message&&<small role="status">{message}</small>}

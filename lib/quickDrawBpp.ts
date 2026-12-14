@@ -32,15 +32,18 @@ export function bppOutline(w:number,h:number,r:number=0,corners:PanelCorner[]=[]
  return {start,segments};
 }
 
-function programForPart(length:number,width:number,thickness:number,note:string,shape:ReturnType<typeof bppOutline>,transform:(p:Point)=>Point,holes:{x:number;y:number;diameter:number}[],groove?:{width:number;depth:number;offset:number;length:number},manual:MachiningOperation[]=[],sourceLength=length,sourceWidth=width){
- const program:string[]=[];let serial=100000;
+function programForPart(length:number,width:number,thickness:number,_note:string,shape:ReturnType<typeof bppOutline>,transform:(p:Point)=>Point,holes:{x:number;y:number;diameter:number}[],groove?:{width:number;depth:number;offset:number;length:number},manual:MachiningOperation[]=[],sourceLength=length,sourceWidth=width){
+ const program:string[]=[];let serial=124809135;
  const command=(name:string,args:(number|string)[]=[])=>{
-  program.push('@ '+name+', "", "", '+(++serial)+', "", 0 :'+(args.length?' '+args.map(v=>typeof v==='number'?num(v):'"'+v+'"').join(', '):''));
+  const indent=name==='GEO'?'':'  ';
+  program.push(indent+'@ '+name+', "", "", '+(++serial)+', "", 0 :'+(args.length?' '+args.map(v=>typeof v==='number'?num(v):'"'+v+'"').join(', '):''));
  };
- // BiesseWorks VER=150 geometry macros only; no ROUT, BV, BH, tool numbers,
- // clamp changes, feed/speed settings, or executable machining operations.
+ // Match the operator-supplied BPP VER=150 rectangular geometry reference.
+ // Geometry only: no machining commands, tools or feed rates.
  const geo=(id:string,layer:string)=>command('GEO',[id,0,'1',0,-1,0,0,32,32,50,0,45,1,0,0,0,1,0,0,layer,0]);
- const path=(id:string,layer:string,start:Point,segments:Geometry[])=>{
+ const path=(id:string,layer:string,start:Point,segments:Geometry[],closed=false)=>{
+  if(!segments.length)throw new Error('Empty BPP path.');
+  if(closed&&!same(start,segments[segments.length-1].end))throw new Error('BPP contour is not closed.');
   geo(id,layer);command('START_POINT',[...transform(start),0]);
   for(const s of segments){
    if(s.kind==='line')command('LINE_EP',[...transform(s.end),0,0,0,0,0,0,0]);
@@ -48,7 +51,8 @@ function programForPart(length:number,width:number,thickness:number,note:string,
   }
   command('ENDPATH');
  };
- path('P1001','OUTLINE',shape.start,shape.segments);
+ if(shape.segments.every(s=>s.kind==='line')&&shape.segments.length!==4)throw new Error('Rectangular BPP outline requires four edges.');
+ path('P1001','GEO',shape.start,shape.segments,true);
  holes.forEach((hole,i)=>{
   geo('P'+(1002+i),'THROUGH_HOLE_D'+num(hole.diameter));
   command('CIRCLE_CR',[...transform([hole.x,hole.y]),hole.diameter/2,0,1,0,0,0,0,0]);
@@ -67,12 +71,16 @@ function programForPart(length:number,width:number,thickness:number,note:string,
   else if(op.kind==='mark'){for(const [a,b] of featureMark(op,sourceLength,sourceWidth))path(id(),layer,a,[{kind:'line',end:b}]);}
   else {const [a,b,c,d]=featureRect(op);path(id(),layer,a,[b,c,d,a].map(end=>({kind:'line',end})));}
  });
- const desc=note.replace(/[^\x20-\x7e]/g,' ').replace(/\|/g,' ').slice(0,230);
  const variables=[
   'PAN=LPX|'+num(length)+'||4|','PAN=LPY|'+num(width)+'||4|','PAN=LPZ|'+num(thickness)+'||4|',
-  'PAN=ORLST|"1"||3|','PAN=MATERIAL|"wood"||3|',
+  'PAN=ORLST|"1"||3|','PAN=SIMMETRY|1||1|','PAN=TLCHK|0||1|','PAN=TOOLING|""||3|',
+  'PAN=CUSTSTR|$B$KBsExportToNcRoverNET.XncExtraPanelData$V""||3|','PAN=FCN|1.000000||2|',
+  'PAN=XCUT|0||4|','PAN=YCUT|0||4|','PAN=JIGTH|0||4|','PAN=CKOP|0||1|','PAN=UNIQUE|0||1|',
+  'PAN=MATERIAL|"wood"||3|','PAN=PUTLST|""||3|','PAN=OPPWKRS|0||1|','PAN=UNICLAMP|0||1|',
+  'PAN=CHKCOLL|0||1|','PAN=WTPIANI|0||1|','PAN=COLLTOOL|0||1|','PAN=CALCEDTH|0||1|',
+  'PAN=ENABLELABEL|0||1|','PAN=LOCKWASTE|0||1|','PAN=LOADEDGEOPT|0||1|','PAN=ITLTYPE|0||1|','PAN=RUNPAV|0||1|',
  ];
- return ['[HEADER]','TYPE=BPP','VER=150','','[DESCRIPTION]','GEOMETRY ONLY - NOT A MACHINING PROGRAM. '+desc+'|','','[VARIABLES]',...variables,'','[PROGRAM]',...program,'','','[VBSCRIPT]','','[MACRODATA]','','[TDCODES]','','[PCF]','','[TOOLING]','','[SUBPROGS]','',''].join('\r\n');
+ return ['[HEADER]','TYPE=BPP','VER=150','','[DESCRIPTION]','|','','[VARIABLES]',...variables,'','[PROGRAM]','',...program,'','[VBSCRIPT]','','[MACRODATA]','','[TDCODES]','','[PCF]','','[TOOLING]','','[SUBPROGS]','',''].join('\r\n');
 }
 
 export function quickDrawBpp(design:ReferenceDesign):BppJob{

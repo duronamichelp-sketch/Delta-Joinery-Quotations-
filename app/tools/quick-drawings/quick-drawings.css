@@ -703,7 +703,9 @@ body main.dj-reference.dj-quick-workspace .dj-reference-content .dj-glass-picker
 
 /* Dissect: individual machining faces and numeric feature editor. */
 body main.dj-reference.dj-quick-workspace .dj-quick-project-dialog:has(.dj-dissect) {width:min(1040px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;}
-.dj-dissect-editor {display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;align-items:start;}
-.dj-dissect-plan {display:block;width:100%;height:clamp(170px,42vh,410px);background:#101820;border:1px solid #53677d;border-radius:8px;touch-action:manipulation;cursor:crosshair;}
+.dj-dissect-editor {display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start;}
+.dj-dissect-editor > .dj-quick-fields {min-width:0;width:100%;}
+.dj-dissect-editor > .dj-quick-fields + .dj-quick-fields {border-top:1px solid #506172;padding-top:14px;}
+.dj-dissect-plan {display:block;width:100%;height:clamp(170px,36vh,380px);background:#101820;border:1px solid #53677d;border-radius:8px;touch-action:manipulation;cursor:crosshair;}
 .dj-dissect-feature {padding:8px;border:1px solid #506172;border-radius:8px;display:grid;gap:6px;overflow-wrap:anywhere;}
 @media (max-width:767px) and (orientation:portrait){.dj-dissect-editor{grid-template-columns:minmax(0,1fr);gap:8px;}.dj-dissect-plan{height:240px;}}

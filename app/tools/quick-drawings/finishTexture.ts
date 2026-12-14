@@ -3,7 +3,7 @@ import type {FinishPattern} from '../../../lib/quickDrawFinishes';
 
 export function finishTexture(pattern:FinishPattern){
  const canvas=document.createElement('canvas');
- canvas.width=canvas.height=512;
+ canvas.width=canvas.height=1024;
  const context=canvas.getContext('2d');
  if(!context)return undefined;
  const {width,height}=canvas;
@@ -12,28 +12,31 @@ export function finishTexture(pattern:FinishPattern){
  const image=context.createImageData(width,height);
  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
   const noise=random()-.5;
+  const u=x*.5,v=y*.5;
   let brightness:number;
   switch(pattern){
    case 'wood':{
-    const grain=x+3.4*Math.sin(y*.014+x*.018)+7*Math.sin(y*.007+x*.005);
-    const pores=Math.pow(.5+.5*Math.sin(grain*1.38),12);
-    const bands=12*Math.sin(grain*.067)+7*Math.sin(grain*.23+y*.008);
-    brightness=232+bands-27*pores+8*noise;
+    const grain=u+4*Math.sin(v*.018+u*.013)+11*Math.sin(v*.006+u*.009)+2*Math.sin(v*.055+u*.04);
+    const growth=Math.sin(grain*.095+1.6*Math.sin(grain*.019));
+    const pores=Math.pow(.5+.5*Math.sin(grain*1.72+Math.sin(v*.13)*.45),18);
+    const fibres=Math.sin(grain*3.1+Math.sin(v*.045)*.8);
+    const flecks=Math.pow(.5+.5*Math.sin(grain*.61+Math.sin(v*.11)),14)*Math.pow(.5+.5*Math.sin(v*.17+u*.23),8);
+    brightness=242+9*growth+5*Math.sin(grain*.27)+2.5*fibres-19*pores-12*flecks+5*noise;
     break;
    }
    case 'textile':
-    brightness=236+(x%5<2?10:-7)+(y%5<2?9:-7)+12*noise;
+    brightness=236+(x%10<4?10:-7)+(y%10<4?9:-7)+12*noise;
     break;
    case 'stone':{
-    const veins=Math.pow(.5+.5*Math.sin(x*.042+y*.064+2.6*Math.sin(x*.023-y*.016)),18);
-    brightness=240-31*veins+8*Math.sin(x*.055-y*.039)+21*noise;
+    const veins=Math.pow(.5+.5*Math.sin(u*.042+v*.064+2.6*Math.sin(u*.023-v*.016)),18);
+    brightness=240-31*veins+8*Math.sin(u*.055-v*.039)+21*noise;
     break;
    }
    case 'metal':
-    brightness=233+9*Math.sin(y*.71)+9*Math.sin(y*2.44)+11*noise;
+    brightness=233+9*Math.sin(v*.71)+9*Math.sin(v*2.44)+11*noise;
     break;
    case 'fluted':
-    brightness=222+28*Math.cos(x*Math.PI/12)+6*noise;
+    brightness=222+28*Math.cos(u*Math.PI/12)+6*noise;
     break;
   }
   const i=(y*width+x)*4;

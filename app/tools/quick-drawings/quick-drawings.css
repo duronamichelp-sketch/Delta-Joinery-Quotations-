@@ -571,7 +571,7 @@ body main.dj-reference.dj-quick-workspace .dj-reference-piece-menu button:is(:ho
 /* Independent glass islands: file actions never compete with modelling tools. */
 body main.dj-reference.dj-quick-workspace .dj-quick-shell {
  --quick-panel-top:calc(var(--quick-top) + 70px);
- --glass:rgba(31,39,50,.79);
+ --glass:rgba(26,34,46,.92);
  --glass-edge:rgba(186,211,240,.22);
 }
 .dj-quick-workspace .dj-quick-toolbar {
@@ -689,4 +689,40 @@ body main.dj-reference.dj-quick-workspace .dj-glass-view-cube button[aria-presse
   .dj-quick-workspace .dj-quick-panel {width:min(300px,calc(100% - 24px));}
   .dj-quick-workspace .dj-quick-drawing :is(.dj-reference-measure-readout,.dj-quick-resize-hint,.dj-reference-stage) {left:var(--quick-left);}
  }
+}
+
+/* Keep native control popups and floating panels in the same colour scheme. */
+body main.dj-reference.dj-quick-workspace .dj-quick-shell {
+ color-scheme:dark;
+}
+body main.dj-reference.dj-quick-workspace .dj-reference-content :is(
+ select, textarea, input:not([type=checkbox],[type=radio],[type=range],[type=color])
+) {
+ background:#263345!important;
+ color:#f1f5fb!important;
+ border-color:#75859a!important;
+ color-scheme:dark;
+}
+body main.dj-reference.dj-quick-workspace .dj-reference-content :is(option,optgroup),
+body main.dj-reference.dj-quick-workspace .dj-reference-content input::file-selector-button {
+ background:#263345;
+ color:#f1f5fb;
+}
+body main.dj-reference.dj-quick-workspace .dj-reference-content :is(input,textarea)::placeholder {
+ color:#b5c3d4;
+ opacity:1;
+}
+body main.dj-reference.dj-quick-workspace .dj-reference-content input:is([type=checkbox],[type=radio],[type=range]) {
+ accent-color:#87c1ff;
+ color-scheme:dark;
+}
+body main.dj-reference.dj-quick-workspace .dj-reference-content :is(button,input,select,textarea,summary):focus-visible {
+ outline:2px solid #a6d4ff!important;
+ outline-offset:2px;
+}
+body main.dj-reference.dj-quick-workspace .dj-reference-content .dj-quick-panel :is(label,legend,summary) {
+ color:#edf2fa;
+}
+body main.dj-reference.dj-quick-workspace .dj-reference-content .dj-glass-picker-grid button {
+ font-size:12px!important;
 }

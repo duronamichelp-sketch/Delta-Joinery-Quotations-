@@ -597,9 +597,13 @@ body main.dj-reference.dj-quick-workspace .dj-quick-shell {
 .dj-quick-workspace .dj-quick-toolbar {height:calc(100% - var(--quick-top) - 12px);}
 .dj-quick-workspace .dj-quick-toolbar .dj-quick-file-dock,
 .dj-quick-workspace.is-expanded .dj-quick-toolbar .dj-quick-file-dock {position:absolute; bottom:0; top:auto; left:0;}
+.dj-quick-workspace .dj-quick-navigation-stack {
+ position:absolute; z-index:9; top:var(--quick-panel-top); left:var(--quick-left); bottom:70px;
+ display:flex; flex-direction:column; align-items:flex-start; gap:8px;
+ pointer-events:none;
+}
 .dj-quick-workspace .dj-glass-navigation {
- position:absolute; z-index:9; top:calc(var(--quick-panel-top) + 92px); left:var(--quick-left);
- max-height:calc(100% - var(--quick-panel-top) - 160px);
+ min-height:0;
  overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none;
 }
 .dj-quick-workspace .dj-glass-navigation:empty {display:none;}
@@ -609,8 +613,7 @@ body main.dj-reference.dj-quick-workspace .dj-glass-navigation button.dj-quick-i
  background:transparent!important; border:1px solid transparent!important; min-height:40px!important;
 }
 .dj-quick-workspace .dj-glass-view-cube {
- position:absolute; top:var(--quick-panel-top); left:var(--quick-left); z-index:9;
- display:grid; grid-template-columns:repeat(2,34px); gap:2px; padding:5px;
+ display:grid; grid-template-columns:repeat(2,34px); gap:2px; padding:5px; flex:none;
 }
 body main.dj-reference.dj-quick-workspace .dj-glass-view-cube button {
  min-height:30px; padding:2px; font-size:9px; font-weight:700; border-radius:5px;
@@ -625,6 +628,8 @@ body main.dj-reference.dj-quick-workspace .dj-glass-view-cube button[aria-presse
 .dj-quick-workspace .dj-reference-axis-compass {width:54px;height:54px;bottom:12px;right:12px;}
 @media (pointer:coarse),(max-width:767px) {
  body main.dj-reference.dj-quick-workspace .dj-quick-shell {--quick-panel-top:calc(var(--quick-top) + 57px);}
+ .dj-quick-workspace .dj-quick-navigation-stack {display:contents;}
+ .dj-quick-workspace :is(.dj-glass-navigation,.dj-glass-view-cube) {position:absolute;top:var(--quick-panel-top);z-index:9;}
  .dj-quick-workspace .dj-quick-toolbar {gap:5px;}
  .dj-quick-workspace .dj-quick-toolbar :is(.dj-quick-title,.dj-quick-dock) {padding:3px; border-radius:11px;}
  body main.dj-reference.dj-quick-workspace .dj-quick-toolbar button.dj-quick-icon {min-width:43px;min-height:42px!important;font-size:10px!important;padding:3px 5px!important;}

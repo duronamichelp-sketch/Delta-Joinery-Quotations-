@@ -1,4 +1,5 @@
 'use client';
+import {useStaffTranslation} from '../../staffLanguage';
 import React,{useEffect,useId,useMemo,useRef,useState} from 'react';
 import Link from 'next/link';
 import {usePathname} from 'next/navigation';
@@ -172,7 +173,7 @@ function SheetDrawing({sheet,settings,label,onMove,selectedPanel,onSelect}:{
   <g className="dj-cut-start-marker" pointerEvents="none">
    <title>{'Cutting start · '+startCorners[corner]}</title>
    <circle cx={startX} cy={startY} r="5" fill="#176246" stroke="#f7f5ef" strokeWidth="2"/>
-   <text x={startTextX} y={startTextY} textAnchor={corner.endsWith('right')?'end':'start'} fontSize="13" fontWeight="700" fill="#174632" paintOrder="stroke" stroke="#f7f5ef" strokeWidth="3">Start</text>
+   <text x={startTextX} y={startTextY} textAnchor={corner.endsWith('right')?'end':'start'} fontSize="13" fontWeight="700" fill="#174632" paintOrder="stroke" stroke="#f7f5ef" strokeWidth="3">{tr("Start")}</text>
   </g>
   {activePiece&&<>
    <g ref={ghost} className="dj-cut-drag-ghost" transform={transform(activePiece)} aria-hidden="true">
@@ -188,6 +189,8 @@ function SheetDrawing({sheet,settings,label,onMove,selectedPanel,onSelect}:{
  </svg>;
 }
 export default function CuttingList(){
+ const tr=useStaffTranslation();
+
  const team=isTeamRoute(usePathname());
  const email=useDeltaAccount()?.email;
  const [settings,setSettings]=useState<Settings>(initial);
@@ -307,20 +310,20 @@ export default function CuttingList(){
   <DesktopSidebar active="tools"/>
   <div className="rev-phone rev-inner dj-unified-content">
    <header className="dj-page-header dj-cut-heading">
-    <div><h1>Cutting List</h1></div>
+    <div><h1>{tr("Cutting List")}</h1></div>
     <div className="dj-cut-actions">
-     <button className="dj-cut-button dj-cut-primary" type="button" onClick={save}>Save project</button>
-     <button className="dj-cut-button" type="button" onClick={()=>window.print()}>Print / Save PDF</button>
-     <Link className="dj-cut-button" href={team?teamHref('/tools/measurements'):'/tools/measurements'}>Measurements</Link>
+     <button className="dj-cut-button dj-cut-primary" type="button" onClick={save}>{tr("Save project")}</button>
+     <button className="dj-cut-button" type="button" onClick={()=>window.print()}>{tr("Print / Save PDF")}</button>
+     <Link className="dj-cut-button" href={team?teamHref('/tools/measurements'):'/tools/measurements'}>{tr("Measurements")}</Link>
     </div>
    </header>
-   {importedBatches.length>0&&<section className="dj-cut-panel"><h2>Drawing sheet requirements</h2><p>{batchResults.reduce((sum,b)=>sum+b.result.sheets.length,0)} sheets total using current sheet dimensions{batchResults.some(b=>b.result.missing.length)?' — some panels cannot be placed; check each group.':''}</p><p>Board types are not specified by Quick Draw. Review material and grain before ordering. Each thickness is packed separately.</p><div className="dj-cut-actions">{batchResults.map((batch,i)=><button key={i} type="button" className="dj-cut-button" aria-pressed={i===batchIndex} onClick={()=>{if(i===batchIndex)return;setImportedBatches(previous=>previous.map((b,j)=>j===batchIndex?{...b,parts,material:settings.material}:b));setBatchIndex(i);setSettings(s=>({...s,material:importedBatches[i].material}));setParts(importedBatches[i].parts);setPositions({});setSelected(0);setSelectedPanelId(null);}}>{batch.material}: {batch.result.sheets.length} sheets{batch.result.missing.length?' (check sizes)':''}</button>)}</div></section>}
+   {importedBatches.length>0&&<section className="dj-cut-panel"><h2>{tr("Drawing sheet requirements")}</h2><p>{batchResults.reduce((sum,b)=>sum+b.result.sheets.length,0)} sheets total using current sheet dimensions{batchResults.some(b=>b.result.missing.length)?' — some panels cannot be placed; check each group.':''}</p><p>Board types are not specified by Quick Draw. Review material and grain before ordering. Each thickness is packed separately.</p><div className="dj-cut-actions">{batchResults.map((batch,i)=><button key={i} type="button" className="dj-cut-button" aria-pressed={i===batchIndex} onClick={()=>{if(i===batchIndex)return;setImportedBatches(previous=>previous.map((b,j)=>j===batchIndex?{...b,parts,material:settings.material}:b));setBatchIndex(i);setSettings(s=>({...s,material:importedBatches[i].material}));setParts(importedBatches[i].parts);setPositions({});setSelected(0);setSelectedPanelId(null);}}>{batch.material}: {batch.result.sheets.length} sheets{batch.result.missing.length?' (check sizes)':''}</button>)}</div></section>}
    <section className="dj-cut-panel dj-cut-settings" aria-label="Sheet settings">
     {field('Project name','project')}{field('Material','material')}
     <label className="dj-cut-field">Sheet size
      <select value={selectedSheetSize} onChange={event=>selectSheet(event.target.value)}>
       {sheetSizes.map(size=><option key={sheetSizeKey(size)} value={sheetSizeKey(size)}>{size.length} × {size.width} mm</option>)}
-      <option value="custom">Custom size</option>
+      <option value="custom">{tr("Custom size")}</option>
      </select>
     </label>
     {selectedSheetSize==='custom'&&<>{field('Sheet length (mm)','length')}{field('Sheet width (mm)','width')}</>}
@@ -329,8 +332,8 @@ export default function CuttingList(){
    <div className="dj-cut-workspace">
     <section className="dj-cut-panel">
      <div className="dj-cut-section-header">
-      <h2>Cutting list items</h2>
-      <button className="dj-cut-button" type="button" onClick={()=>updateParts(items=>[...items,{id:crypto.randomUUID(),name:'',length:'500',width:'300',qty:'1',grain:false,rotate:true}])}>Add piece</button>
+      <h2>{tr("Cutting list items")}</h2>
+      <button className="dj-cut-button" type="button" onClick={()=>updateParts(items=>[...items,{id:crypto.randomUUID(),name:'',length:'500',width:'300',qty:'1',grain:false,rotate:true}])}>{tr("Add piece")}</button>
      </div>
      <p className="dj-cut-help">{grainEnabled?'Sheet grain runs left to right. Choose which side of each piece follows the grain.':'Grain is off. Pieces can rotate when Allow rotation is selected.'}</p>
      <datalist id="dj-panel-names">{["Top panel","Bottom panel","Left panel","Right panel","Side panel","Back panel","Fixed shelf","Adjustable shelf","Door","Drawer front","Drawer side","Drawer back","Drawer bottom","Divider","Plinth","Filler","End panel","Worktop","Rail"].map(name=><option key={name} value={name}/>)}</datalist>
@@ -367,19 +370,19 @@ export default function CuttingList(){
            }} onChange={event=>changePart(part.id,key,event.target.value)}/>
          </td>)}
          <td className="dj-cut-grain-field">
-          <span className="dj-cut-field-label">Part grain</span>
+          <span className="dj-cut-field-label">{tr("Part grain")}</span>
           <select aria-label={'Grain for '+name} value={grainEnabled?grainOption(part):'none'} disabled={!grainEnabled} onChange={event=>changeGrain(part.id,event.target.value)}>
-           <option value="none">No grain</option>
-           <option value="length">Along length</option>
-           <option value="width">Along width</option>
+           <option value="none">{tr("No grain")}</option>
+           <option value="length">{tr("Along length")}</option>
+           <option value="width">{tr("Along width")}</option>
           </select>
          </td>
          <td><label className="dj-cut-part-check">
           <input aria-label={'Allow rotation for '+name} type="checkbox" checked={!grainLocked&&part.rotate} disabled={grainLocked} onChange={event=>changePart(part.id,'rotate',event.target.checked)}/>
-          <span className="dj-cut-field-label">Allow rotation</span>
+          <span className="dj-cut-field-label">{tr("Allow rotation")}</span>
          </label></td>
          <td className="dj-cut-edging-field">
-          <span className="dj-cut-field-label">Edging</span>
+          <span className="dj-cut-field-label">{tr("Edging")}</span>
           <details className="dj-cut-edging">
            <summary aria-label={'Edging for '+name+(edges.length?', '+edges.length+' selected':'')}>{edges.length?edges.length+(edges.length===1?' edge':' edges'):part.edging?'Assign edges':'Choose edges'}</summary>
            <div className="dj-cut-edge-options" role="group" aria-label={'Edges for '+name}>
@@ -394,7 +397,7 @@ export default function CuttingList(){
            </div>
           </details>
          </td>
-         <td><button className="dj-cut-button dj-cut-remove" type="button" onClick={()=>updateParts(items=>items.filter(item=>item.id!==part.id))} aria-label={'Remove '+name}>Remove</button></td>
+         <td><button className="dj-cut-button dj-cut-remove" type="button" onClick={()=>updateParts(items=>items.filter(item=>item.id!==part.id))} aria-label={'Remove '+name}>{tr("Remove")}</button></td>
         </tr>;
        })}</tbody>
       </table>
@@ -407,7 +410,7 @@ export default function CuttingList(){
     </section>
     <section className="dj-cut-panel">
      <div className="dj-cut-section-header">
-      <h2>Sheet layout</h2>
+      <h2>{tr("Sheet layout")}</h2>
       <div className="dj-cut-actions">
        <button className="dj-cut-button dj-cut-grain-toggle" type="button" role="switch" aria-label="Sheet grain" aria-checked={grainEnabled} onClick={()=>{setPositions({});setSettings(previous=>({...previous,grainEnabled:!grainEnabled}));}}>
         Sheet grain <span>{grainEnabled?'On':'Off'}</span>
@@ -426,41 +429,41 @@ export default function CuttingList(){
         {Object.entries(startCorners).map(([value,name])=><option key={value} value={value}>{name}</option>)}
        </select>
       </label>
-      <button className="dj-cut-button" type="button" disabled={!canTurn} onClick={turnPanel}>Turn 90°</button>
+      <button className="dj-cut-button" type="button" disabled={!canTurn} onClick={turnPanel}>{tr("Turn 90°")}</button>
      </div>
-     {selectedPanel&&<p className="dj-cut-help">Selected piece <strong>{selectedPanel.name}</strong>{selectedPanel.grain?' · Grain locked':''}</p>}
+     {selectedPanel&&<p className="dj-cut-help">{tr("Selected piece")} <strong>{selectedPanel.name}</strong>{selectedPanel.grain?' · Grain locked':''}</p>}
      {layoutNotice&&<p className="dj-cut-help" role="status">{layoutNotice}</p>}
      {automatic.usableL>0&&<SheetDrawing key={selectedSheetIndex} sheet={selectedSheet??[]} settings={settings} label={selectedSheet?'Cutting plan for selected sheet':'Blank sheet'} onMove={selectedSheet?movePanel:undefined} selectedPanel={selectedPanel?.id} onSelect={selectedSheet?selectPanel:undefined}/>}
      {selectedSheet&&<p className="dj-cut-help">Select a piece to turn it, or drag it to move it. Red means it won’t fit there.</p>}
      {selectedSheet?.some(piece=>piece.edgingSides.length>0)&&<p className="dj-cut-help">Purple lines mark the edges to band.</p>}
      {!selectedSheet&&parts.length>0&&<p className="dj-cut-help">No pieces fit on the sheet yet.</p>}
      {selectedSheet&&<>
-      <h3>Sheet breakdown</h3>
+      <h3>{tr("Sheet breakdown")}</h3>
       <p className="dj-cut-help">Dimensions along × across the sheet</p>
       <ul className="dj-cut-breakdown">{selectedSheet.map((part,index)=><li key={index}><span>{part.name}</span><strong>{fmt(part.w)} × {fmt(part.h)} mm</strong></li>)}</ul>
      </>}
     </section>
    </div>
    <section className="dj-cut-panel dj-cut-saved">
-    <h2>Saved cutting lists</h2>
+    <h2>{tr("Saved cutting lists")}</h2>
     <div className="dj-cut-actions">
      {saved.map(name=><button className="dj-cut-button" key={name} type="button" onClick={()=>load(name)}>{name}</button>)}
-     {saved.length===0&&<p className="dj-cut-help">No saved projects yet.</p>}
+     {saved.length===0&&<p className="dj-cut-help">{tr("No saved projects yet.")}</p>}
     </div>
     {notice&&<p className="dj-cut-help" role="status">{notice}</p>}
    </section>
  <div className="dj-cut-print">
- <div className="dj-print-head"><div><strong>DELTA JOINERY</strong><small>BESPOKE INTERIORS · WORKSHOP CUTTING PLAN</small></div><div>Project: <b>{settings.project}</b></div></div>
- <h1>Cutting List</h1>
- <div className="dj-print-metrics"><span>Material <b>{settings.material}</b></span><span>Sheet <b>{settings.length} × {settings.width} mm</b></span><span>Start corner <b>{startCorners[corner]}</b></span><span>Sheet grain <b>{grainEnabled?'On':'Off'}</b></span><span>Blade kerf <b>{settings.kerf} mm</b></span><span>Trim per edge <b>{settings.trim} mm</b></span><span>Sheets <b>{sheets.length}</b></span><span>Pieces <b>{count}</b></span></div>
- <h2>Parts schedule</h2>
- <table className="dj-print-table"><thead><tr><th>Part</th><th>Length (mm)</th><th>Width (mm)</th><th>Qty</th><th>Part grain</th><th>Edging</th></tr></thead><tbody>{parts.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.length}</td><td>{p.width}</td><td>{p.qty}</td><td>{grainEnabled&&p.grain?(p.grainAxis==='width'?'Along width':'Along length'):'No grain'}</td><td>{edgingDescription(partEdges.filter(edge=>p.edgingSides?.includes(edge)),p.edgingSizes)||(p.edging?'Edges not specified':'None')}</td></tr>)}</tbody></table>
+ <div className="dj-print-head"><div><strong>DELTA JOINERY</strong><small>BESPOKE INTERIORS · WORKSHOP CUTTING PLAN</small></div><div>{tr("Project:")} <b>{settings.project}</b></div></div>
+ <h1>{tr("Cutting List")}</h1>
+ <div className="dj-print-metrics"><span>{tr("Material")} <b>{settings.material}</b></span><span>{tr("Sheet")} <b>{settings.length} × {settings.width} mm</b></span><span>{tr("Start corner")} <b>{startCorners[corner]}</b></span><span>{tr("Sheet grain")} <b>{grainEnabled?'On':'Off'}</b></span><span>{tr("Blade kerf")} <b>{settings.kerf} mm</b></span><span>{tr("Trim per edge")} <b>{settings.trim} mm</b></span><span>{tr("Sheets")} <b>{sheets.length}</b></span><span>{tr("Pieces")} <b>{count}</b></span></div>
+ <h2>{tr("Parts schedule")}</h2>
+ <table className="dj-print-table"><thead><tr><th>{tr("Part")}</th><th>{tr("Length (mm)")}</th><th>{tr("Width (mm)")}</th><th>{tr("Qty")}</th><th>{tr("Part grain")}</th><th>{tr("Edging")}</th></tr></thead><tbody>{parts.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.length}</td><td>{p.width}</td><td>{p.qty}</td><td>{grainEnabled&&p.grain?(p.grainAxis==='width'?'Along width':'Along length'):'No grain'}</td><td>{edgingDescription(partEdges.filter(edge=>p.edgingSides?.includes(edge)),p.edgingSizes)||(p.edging?'Edges not specified':'None')}</td></tr>)}</tbody></table>
  {automatic.missing.length>0&&<p style={{color:'#963d25'}}>Unplaced pieces: {automatic.missing.join('; ')}</p>}
  <div className="dj-print-note">Measurements calculated in 0.05 mm increments. Confirm the sheet size, kerf and cutting order before cutting. Check grain direction when grain is enabled.</div>
  {sheets.map((sheet,index)=><section className={index===0&&parts.length<=6&&sheet.length<=8?"dj-print-sheet dj-first-sheet":"dj-print-sheet"} key={index}><div className="dj-print-sheet-header"><b>Sheet {index+1} of {sheets.length}</b><span>{settings.length} × {settings.width} mm · {settings.material}</span></div>
  <SheetDrawing sheet={sheet} settings={settings} label={'Sheet '+(index+1)+' cutting layout'}/>
  {sheet.some(piece=>piece.edgingSides.length>0)&&<p>Purple lines mark the edges to band.</p>}
- <table className="dj-print-table"><thead><tr><th>Piece</th><th>Along sheet</th><th>Across sheet</th></tr></thead><tbody>{sheet.map((p,i)=><tr key={i}><td>{p.name}</td><td>{fmt(p.w)} mm</td><td>{fmt(p.h)} mm</td></tr>)}</tbody></table>
+ <table className="dj-print-table"><thead><tr><th>{tr("Piece")}</th><th>Along sheet</th><th>Across sheet</th></tr></thead><tbody>{sheet.map((p,i)=><tr key={i}><td>{p.name}</td><td>{fmt(p.w)} mm</td><td>{fmt(p.h)} mm</td></tr>)}</tbody></table>
  </section>)}
  </div>
  </div></main>

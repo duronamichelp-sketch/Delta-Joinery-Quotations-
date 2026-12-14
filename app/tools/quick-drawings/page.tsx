@@ -30,7 +30,6 @@ const buildTools = [
  ['finishes','finish','Materials'],['edging','edging','Edging'],['production','file','Material take-off'],['details','file','Details'],
 ] as const satisfies readonly (readonly [string,QuickIcon,string])[];
 type BuildTool=(typeof buildTools)[number][0]|'holes';
-const desktopTools:readonly (readonly [BuildTool,QuickIcon,string])[]=[...buildTools.slice(0,5),['holes','hole','Panel holes'],...buildTools.slice(5)];
 const manualDrawingEnabled = false;
 const Workspace3D=dynamic(()=>import('./Workspace3D'),{ssr:false,loading:()=> <p role="status">Opening 3D workspace…</p>});
 const views = { front:'Front', side:'Side', top:'Top', isometric:'3D' } as const;
@@ -693,7 +692,6 @@ export default function QuickDrawings(){
  }
  return <main ref={workspace} className={'dj-reference dj-quick-workspace'+(expanded?' is-expanded':'')}>
   <div className="dj-reference-content dj-quick-shell" data-view={view}>
-   <div className="dj-quick-command-bar">
    <header className="dj-quick-toolbar">
     <div className="dj-quick-title">
      <QuickDrawTool icon="back" label="Tools" aria-label="Back to Tools" onClick={()=>{
@@ -705,9 +703,7 @@ export default function QuickDrawings(){
     <div className="dj-quick-dock dj-glass-categories" role="group" aria-label="Drawing tools">
      {([['build','unit','Build'],['modify','position','Modify'],['materials','finish','Materials'],['production','file','Production'],['view','view','View']] as const).map(([group,icon,label])=><QuickDrawTool key={group} icon={icon} label={label} disabled={busy} aria-expanded={mobilePicker===group&&workspacePanel===null} onClick={()=>{setWorkspacePanel(null);setMobilePicker(current=>current===group?null:group);}}/>)}
      <QuickDrawTool icon="objects" label="Objects" disabled={busy} aria-expanded={workspacePanel==='build'&&buildTool==='objects'} onClick={()=>{setMobilePicker(null);setBuildTool('objects');setWorkspacePanel(workspacePanel==='build'&&buildTool==='objects'?null:'build');}}/>
-    </div>
-    <div className="dj-quick-dock dj-quick-direct-tools" role="group" aria-label="All drawing tools">
-     {desktopTools.map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={label} disabled={busy} aria-expanded={workspacePanel==='build'&&buildTool===tool} onClick={()=>openDrawingTool(tool)}/>)}
+     <QuickDrawTool icon="fixings" label="Fixings" disabled={busy} aria-expanded={workspacePanel==='build'&&buildTool==='fixings'} aria-controls="quick-draw-build" onClick={()=>openDrawingTool('fixings')}/>
     </div>
     <div className="dj-quick-dock dj-quick-file-dock" role="group" aria-label="Workspace controls">
      <button type="button" className="dj-quick-icon" disabled={busy||emptyLayout||!!draft||!history.past.length} onClick={undo} aria-label="Undo">↶<span>Undo</span></button>
@@ -724,7 +720,6 @@ export default function QuickDrawings(){
     <button type="button" className="dj-cube-front" aria-pressed={view==='front'} disabled={emptyLayout} onClick={()=>setView('front')}>FRONT</button>
     <button type="button" className="dj-cube-side" aria-pressed={view==='side'} disabled={emptyLayout} onClick={()=>setView('side')}>SIDE</button>
     <button type="button" className="dj-cube-perspective" aria-pressed={view==='isometric'} onClick={()=>setView('isometric')}>3D</button>
-   </div>
    </div>
 <div className="dj-quick-body">
     {mobilePicker&&workspacePanel===null&&<section className="dj-reference-card dj-quick-panel dj-glass-picker" aria-label="Drawing tool options">

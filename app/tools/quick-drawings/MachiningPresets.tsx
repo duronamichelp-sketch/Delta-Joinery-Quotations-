@@ -4,7 +4,7 @@ import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import type {MachiningKind} from '../../../lib/quickDrawMachining';
 const key='dj_machining_presets' as const;
-type Shape={kind:MachiningKind;purpose:string;diameter:string;width:string;height:string;through:boolean;depth:string};
+type Shape={kind:MachiningKind;purpose:string;diameter:string;width:string;height:string;through:boolean;depth:string;edged:boolean};
 type Preset=Shape&{id:string;name:string;category:string};
 const categories=['Sockets','Vents','Hinges','Shelf supports','Screws','Grooves','Other'];
 function library():Preset[]{const v=read<unknown>(key,[]);return Array.isArray(v)?v.filter(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&typeof p.category==='string'&&['circle','rectangle','groove','mark'].includes(p.kind)):[];}
@@ -22,11 +22,11 @@ export default function MachiningPresets({values,onApply}:{values:Shape;onApply:
   if((values.kind==='circle'&&!positive(values.diameter))||(['rectangle','groove'].includes(values.kind)&&(!positive(values.width)||!positive(values.height)))||(values.kind!=='mark'&&!values.through&&!positive(values.depth))){setMessage('Enter valid dimensions and depth first.');return;}
   const current=library(),existing=current.find(p=>p.category.toLowerCase()===c.toLowerCase()&&p.name.toLowerCase()===n.toLowerCase());
   if(existing&&!window.confirm('Replace this saved preset?'))return;
-  const {kind,purpose,diameter,width,height,through,depth}=values;
-  const entry:Preset={id:existing?.id??crypto.randomUUID(),name:n,category:c,kind,purpose:purpose.trim()||n,diameter,width,height,through,depth};
+  const {kind,purpose,diameter,width,height,through,depth,edged}=values;
+  const entry:Preset={id:existing?.id??crypto.randomUUID(),name:n,category:c,kind,purpose:purpose.trim()||n,diameter,width,height,through,depth,edged};
   if(await persist([...current.filter(p=>p.id!==entry.id),entry])){setCategory(c);setSelected(entry.id);}
  }
- function choose(id:string){setSelected(id);const p=items.find(p=>p.id===id);if(!p)return;const {kind,purpose,diameter,width,height,through,depth}=p;onApply({kind,purpose,diameter,width,height,through,depth});setName(p.name);setMessage('Preset loaded. Enter centre X and Y, or click the panel.');}
+ function choose(id:string){setSelected(id);const p=items.find(p=>p.id===id);if(!p)return;const {kind,purpose,diameter,width,height,through,depth,edged}=p;onApply({kind,purpose,diameter,width,height,through,depth,edged:Boolean(edged)});setName(p.name);setMessage('Preset loaded. Enter centre X and Y, or click the panel.');}
  return <div className="dj-machining-presets dj-quick-fields">
   <strong>Saved machining presets</strong>
   <div className="dj-reference-dimensions"><label>Category<select value={category} onChange={e=>{setCategory(e.target.value);setSelected('');}}>{groups.map(c=><option key={c}>{c}</option>)}<option value="__new">New category…</option></select></label>

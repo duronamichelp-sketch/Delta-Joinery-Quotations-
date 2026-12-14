@@ -4,10 +4,10 @@ import MachiningPresets from './MachiningPresets';
 import DissectPanel3D,{uprightDatum} from './DissectPanel3D';
 import {machiningPanels,validateFeature,panelMachiningIssues,featureDepth,featureDescription,type MachiningPanel,type MachiningOperation,type MachiningKind,type MachiningFace,type PanelMachiningMap} from '../../../lib/quickDrawMachining';
 import type {ReferenceDesign,UnitDimensions} from '../../../lib/quickDrawings';
-type Values={kind:MachiningKind;face:MachiningFace;purpose:string;x:string;y:string;diameter:string;width:string;height:string;through:boolean;depth:string};
+type Values={kind:MachiningKind;face:MachiningFace;purpose:string;x:string;y:string;diameter:string;width:string;height:string;through:boolean;depth:string;edged:boolean};
 const round=(n:number)=>String(Math.round(n*20)/20);
-function defaults(panel:MachiningPanel,face:MachiningFace='A'):Values{return {kind:'circle',face,purpose:'',x:'',y:'',diameter:'5',width:'60',height:'40',through:false,depth:round(Math.min(9,panel.part.thickness/2))};}
-function asOperation(v:Values,id:string):MachiningOperation{return {id,kind:v.kind,face:v.face,purpose:v.purpose.trim().slice(0,60),x:v.x.trim()?Number(v.x):NaN,y:v.y.trim()?Number(v.y):NaN,diameter:Number(v.diameter),width:Number(v.width),height:Number(v.height),through:v.kind!=='mark'&&v.through,depth:v.kind==='mark'?0:Number(v.depth)};}
+function defaults(panel:MachiningPanel,face:MachiningFace='A'):Values{return {kind:'circle',face,purpose:'',x:'',y:'',diameter:'5',width:'60',height:'40',through:false,depth:round(Math.min(9,panel.part.thickness/2)),edged:false};}
+function asOperation(v:Values,id:string):MachiningOperation{return {id,kind:v.kind,face:v.face,purpose:v.purpose.trim().slice(0,60),x:v.x.trim()?Number(v.x):NaN,y:v.y.trim()?Number(v.y):NaN,diameter:Number(v.diameter),width:Number(v.width),height:Number(v.height),through:v.kind!=='mark'&&v.through,depth:v.kind==='mark'?0:Number(v.depth),edged:v.kind!=='mark'&&v.edged};}
 function Feature({op,h,colour,selected,onPick}:{op:MachiningOperation;h:number;colour:string;selected?:boolean;onPick?:()=>void}){
  const y=h-op.y,props={fill:colour,fillOpacity:selected ? .35 : .17,stroke:colour,strokeWidth:selected?2.5:1.6,vectorEffect:'non-scaling-stroke' as const,style:{cursor:onPick?'pointer':'default'},onPointerDown:(e:PointerEvent<SVGElement>)=>{if(onPick){e.stopPropagation();onPick();}}};
  if(![op.x,op.y].every(Number.isFinite))return null;
@@ -25,7 +25,7 @@ function PanelEditor({panel,onChange}:{panel:MachiningPanel;onChange:(operations
  const issues=panelMachiningIssues(panel),pending=asOperation(values,editing??'draft'),preview=validateFeature(panel,pending)===null,margin=Math.max(w,h)*.07;
  const visible=panel.operations.filter(o=>o.face===values.face||o.through);
  function set<K extends keyof Values>(key:K,value:Values[K]){setValues(v=>({...v,[key]:value}));setError('');}
- function edit(op:MachiningOperation){setEditing(op.id);setError('');setValues({kind:op.kind,face:op.face,purpose:op.purpose,x:String(op.x),y:String(op.y),diameter:String(op.diameter),width:String(op.width),height:String(op.height),through:op.through,depth:String(op.depth)});}
+ function edit(op:MachiningOperation){setEditing(op.id);setError('');setValues({kind:op.kind,face:op.face,purpose:op.purpose,x:String(op.x),y:String(op.y),diameter:String(op.diameter),width:String(op.width),height:String(op.height),through:op.through,depth:String(op.depth),edged:Boolean(op.edged)});}
  function reset(){setEditing(null);setValues(defaults(panel,values.face));setError('');}
  function apply(){
   const op=asOperation(values,editing??crypto.randomUUID()),issue=validateFeature(panel,op);if(issue){setError(issue);return;}
@@ -81,6 +81,8 @@ function PanelEditor({panel,onChange}:{panel:MachiningPanel;onChange:(operations
    {values.kind!=='mark'&&<>
     <label className="dj-reference-check"><input type="checkbox" checked={values.through} onChange={e=>set('through',e.target.checked)}/> Through entire panel</label>
     <label>Depth from selected face (mm)<input type="number" min=".05" step=".05" max={part.thickness} inputMode="decimal" disabled={values.through} value={values.through?part.thickness:values.depth} onChange={e=>set('depth',e.target.value)}/></label>
+    <label className="dj-reference-check"><input type="checkbox" checked={values.edged} onChange={event=>set('edged',event.target.checked)}/> Apply matching edging inside cut-out</label>
+    <small>Unchecked: exposed {panel.core==='same'?'material':panel.core} core. Edging is an appearance and workshop reference; it does not change CNC cut dimensions. Blind pocket floors stay raw.</small>
     <small>Material remaining: {preview?round(part.thickness-featureDepth(pending,part.thickness))+' mm':'—'}</small>
    </>}
    <div className="dj-reference-actions"><button type="button" className="dj-reference-primary" onClick={apply}>{editing?'Update feature':'Add feature'}</button>{editing&&<button type="button" onClick={reset}>Cancel edit</button>}</div>

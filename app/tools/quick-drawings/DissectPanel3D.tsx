@@ -3,7 +3,7 @@ import {useEffect,useRef,useState,type ReactNode} from 'react';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {type MachiningPanel,type MachiningOperation,type MachiningFace} from '../../../lib/quickDrawMachining';
-import {buildMachinedBoard,machiningReferences,mapGeometry,type ReferenceLine} from './machining3D';
+import {buildMachinedBoard,machiningReferences,mapGeometry,createBoardCoreMaterial,type ReferenceLine} from './machining3D';
 
 type P=[number,number,number];
 export function uprightDatum(panel:MachiningPanel){
@@ -35,6 +35,7 @@ export default function DissectPanel3D(props:Props){
   const keyLight=new THREE.DirectionalLight('#ffffff',2.1);keyLight.position.set(-2,4,7);scene.add(keyLight);
   const rearLight=new THREE.DirectionalLight('#cbd9ea',1.25);rearLight.position.set(3,2,-6);scene.add(rearLight);
   const material=new THREE.MeshLambertMaterial({color:'#e4e6ea'});
+  const cores=new Map<MachiningPanel['core'],THREE.MeshStandardMaterial>();
   const edgeMaterial=new THREE.LineBasicMaterial({color:'#566778'});
   const referenceMaterial=new THREE.LineBasicMaterial({color:'#f5a347',depthTest:true,depthWrite:false});
   const pendingMaterial=new THREE.LineBasicMaterial({color:'#ff9c36',depthTest:true,depthWrite:false});
@@ -61,7 +62,8 @@ export default function DissectPanel3D(props:Props){
    clear(model);clear(faceLayer);
    const {panel,pending,face}=latest.current,{vertical,t,w,h}=dimensions(),aHigh=!vertical;
    const built=buildMachinedBoard(panel,aHigh),geometry=mapGeometry(built.geometry,project);
-   model.add(new THREE.Mesh(geometry,material),new THREE.LineSegments(new THREE.EdgesGeometry(geometry,20),edgeMaterial));
+   let core=cores.get(panel.core);if(!core){core=createBoardCoreMaterial(panel.core);cores.set(panel.core,core);}
+   model.add(new THREE.Mesh(geometry,[material,panel.core==='same'?material:core]),new THREE.LineSegments(new THREE.EdgesGeometry(geometry,20),edgeMaterial));
    drawReferences(faceLayer,built.references,referenceMaterial);
    if(pending)drawReferences(faceLayer,machiningReferences(panel,aHigh,[pending]),pendingMaterial);
    // Show the exact datum corner and directions on the selected face.
@@ -97,7 +99,7 @@ export default function DissectPanel3D(props:Props){
   canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',cancel);canvas.addEventListener('lostpointercapture',cancel);
   controls.addEventListener('change',render);
   const observer=new ResizeObserver(resize);observer.observe(el);
-  runtime.current={update,fit,dispose:()=>{observer.disconnect();controls.removeEventListener('change',render);controls.dispose();canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointermove',move);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',cancel);canvas.removeEventListener('lostpointercapture',cancel);clear(model);clear(faceLayer);material.dispose();edgeMaterial.dispose();referenceMaterial.dispose();pendingMaterial.dispose();datumMaterial.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();}};
+  runtime.current={update,fit,dispose:()=>{observer.disconnect();controls.removeEventListener('change',render);controls.dispose();canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointermove',move);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',cancel);canvas.removeEventListener('lostpointercapture',cancel);clear(model);clear(faceLayer);material.dispose();cores.forEach(mat=>{mat.map?.dispose();mat.dispose();});edgeMaterial.dispose();referenceMaterial.dispose();pendingMaterial.dispose();datumMaterial.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();}};
   fit();update();
   return ()=>{runtime.current?.dispose();runtime.current=null;};
  },[]);

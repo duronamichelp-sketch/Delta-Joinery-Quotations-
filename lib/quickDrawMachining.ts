@@ -2,13 +2,25 @@ import {drawingCutParts,floorPlan,panelProfile,type ReferenceDesign,type UnitDim
 
 export type MachiningKind='circle'|'rectangle'|'groove'|'mark';
 export type MachiningFace='A'|'B';
-export type MachiningOperation={id:string;kind:MachiningKind;face:MachiningFace;purpose:string;x:number;y:number;diameter:number;width:number;height:number;through:boolean;depth:number};
+export type MachiningOperation={id:string;kind:MachiningKind;face:MachiningFace;purpose:string;x:number;y:number;diameter:number;width:number;height:number;through:boolean;depth:number;edged?:boolean};
 export type PanelMachiningRecord={signature:string;label:string;operations:MachiningOperation[]};
 export type PanelMachiningMap=Record<string,PanelMachiningRecord>;
 type Point=[number,number];
 type CutPart=ReturnType<typeof drawingCutParts>[number];
 type Filler={height:number;width:number;thickness:number};
-export type MachiningPanel={key:string;label:string;rowIndex:number;copy:number;part:CutPart;signature:string;faceA:string;faceB:string;datum:string;outline:Point[];record?:PanelMachiningRecord;operations:MachiningOperation[];roundShape?:Extract<NonNullable<ReferenceDesign['panelShape']>,{type:'round'}>;legacyHoles:{x:number;y:number;diameter:number}[]};
+export type BoardCore='chipboard'|'mdf'|'black-mdf'|'plywood'|'solid'|'same';
+export function boardCore(material?:string,finish?:string):BoardCore{
+ const s=(material??'').trim().toLowerCase(),f=(finish??'').toLowerCase();
+ if(/mfc|chipboard|particleboard|melamine/.test(s))return 'chipboard';
+ if(/black.?mdf/.test(s)||f==='black-mdf')return 'black-mdf';
+ if(/mdf/.test(s))return 'mdf';
+ if(/ply/.test(s)||f==='birch-ply')return 'plywood';
+ if(/solid|timber|hardwood/.test(s))return 'solid';
+ if(/glass|metal|steel|aluminium|brass|copper|mirror/.test(s)||/glass|mirror|steel|brass|copper|bronze|aluminium|chrome|black-metal/.test(f))return 'same';
+ if(/^(paint-|painted-|raw-mdf)|veneer$/.test(f))return 'mdf';
+ return 'chipboard';
+}
+export type MachiningPanel={core:BoardCore;key:string;label:string;rowIndex:number;copy:number;part:CutPart;signature:string;faceA:string;faceB:string;datum:string;outline:Point[];record?:PanelMachiningRecord;operations:MachiningOperation[];roundShape?:Extract<NonNullable<ReferenceDesign['panelShape']>,{type:'round'}>;legacyHoles:{x:number;y:number;diameter:number}[]};
 const groupKey=(part:CutPart,solid:boolean)=>solid?'solid':part.name==='Side panels / gables'?'gable':part.name.toLowerCase().replace(/[^a-z0-9]+/g,'-');
 export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers:Filler[]=[]):MachiningPanel[]{
  const rows=drawingCutParts(unit,size,fillers),totals:Record<string,number>={},seen:Record<string,number>={};
@@ -32,15 +44,16 @@ export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers
   const outline:Point[]=roundShape?(panelProfile(unit,size)?.points??[[0,0],[part.length,0],[part.length,part.width],[0,part.width]]):[[0,0],[part.length,0],[part.length,part.width],[0,part.width]];
   const signature=JSON.stringify([unit.type,group,n,totals[group],part.length,part.width,part.thickness,part.note,context,size.solid?unit.panelShape??null:null,size.solid?Boolean(unit.upsideDown):false]);
   const record=unit.panelMachining?.[key];
-  return {key,label,rowIndex,copy,part,signature,faceA,faceB,datum,outline,record,operations:record?.operations??[],roundShape,legacyHoles:size.solid?(unit.panelHoles??[]):[]};
+  const front=['Doors','Drawer front','Plinth','Cornice','Corner filler'].includes(part.name);
+  return {core:boardCore(unit.material,front?unit.finishes?.front??unit.finishes?.body:unit.finishes?.body),key,label,rowIndex,copy,part,signature,faceA,faceB,datum,outline,record,operations:record?.operations??[],roundShape,legacyHoles:size.solid?(unit.panelHoles??[]):[]};
  }));
 }
 const fmt=(n:number)=>String(Math.round(n*1e6)/1e6);
 export function featureDepth(op:MachiningOperation,thickness:number){return op.kind==='mark'?0:op.through?thickness:op.depth;}
 export function featureSize(op:MachiningOperation){return op.kind==='circle'?'Dia '+fmt(op.diameter)+' mm':op.kind==='mark'?'Position mark':fmt(op.width)+' x '+fmt(op.height)+' mm';}
 export function featureLabel(op:MachiningOperation){return op.purpose.trim()||({circle:'Round hole',rectangle:'Rectangular cut-out / pocket',groove:'Groove',mark:'Location mark'}[op.kind]);}
-export function featureDescription(op:MachiningOperation,thickness:number){return featureLabel(op)+' | Face '+op.face+' | X '+fmt(op.x)+' Y '+fmt(op.y)+' mm | '+featureSize(op)+' | '+(op.kind==='mark'?'REFERENCE ONLY':op.through?'THROUGH '+fmt(thickness)+' mm':'BLIND '+fmt(op.depth)+' mm deep');}
-export function featureLayer(op:MachiningOperation,i:number,thickness:number){return 'M'+(i+1)+'-FACE-'+op.face+'-'+op.kind.toUpperCase()+'-'+(op.kind==='mark'?'MARK':op.through?'THROUGH':'BLIND')+'-D'+fmt(featureDepth(op,thickness))+'-'+featureLabel(op).toUpperCase().replace(/[^A-Z0-9-]+/g,'-').slice(0,28);}
+export function featureDescription(op:MachiningOperation,thickness:number){return featureLabel(op)+' | Face '+op.face+' | X '+fmt(op.x)+' Y '+fmt(op.y)+' mm | '+featureSize(op)+' | '+(op.kind==='mark'?'REFERENCE ONLY':op.through?'THROUGH '+fmt(thickness)+' mm':'BLIND '+fmt(op.depth)+' mm deep')+(op.kind==='mark'?'':op.edged?' | Internal edging: matching finish':' | Exposed core');}
+export function featureLayer(op:MachiningOperation,i:number,thickness:number){return 'M'+(i+1)+'-FACE-'+op.face+'-'+op.kind.toUpperCase()+'-'+(op.kind==='mark'?'MARK':op.through?'THROUGH':'BLIND')+'-D'+fmt(featureDepth(op,thickness))+(op.kind==='mark'?'':op.edged?'-EDGED':'-RAW')+'-'+featureLabel(op).toUpperCase().replace(/[^A-Z0-9-]+/g,'-').slice(0,28);}
 export function featureRect(op:MachiningOperation):Point[]{const a=op.x-op.width/2,b=op.y-op.height/2,c=op.x+op.width/2,d=op.y+op.height/2;return [[a,b],[c,b],[c,d],[a,d]];}
 export function featureMark(op:MachiningOperation,w:number,h:number):[Point,Point][]{const r=Math.min(3,w/30,h/30);return [[[Math.max(0,op.x-r),op.y],[Math.min(w,op.x+r),op.y]],[[op.x,Math.max(0,op.y-r)],[op.x,Math.min(h,op.y+r)]]];}
 function inOutline(panel:MachiningPanel,x:number,y:number){

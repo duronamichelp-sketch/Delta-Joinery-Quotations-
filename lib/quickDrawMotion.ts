@@ -72,7 +72,14 @@ export function doorMotion(unit:ReferenceDesign,part:MovingPart){
  const count=hinge.id==='none'?0:clamp(Math.round(finite(settings?.count,Math.max(2,Math.ceil(part.height/600)))),1,8);
  const inset=clamp(finite(settings?.inset,100),0,part.height/2);
  const positions=count===0?[]:count===1?[part.height/2]:Array.from({length:count},(_,i)=>inset+(part.height-2*inset)*i/(count-1));
- return {hinge:hinge.id,maxAngle:hinge.angle,angle:clamp(finite(settings?.angle,0),0,hinge.angle),count,inset,positions};
+ const maxAngle=Math.min(90,hinge.angle);
+ return {hinge:hinge.id,maxAngle,angle:clamp(finite(settings?.angle,0),0,maxAngle),count,inset,positions};
+}
+// The front overlay moves inward as the leaf swings, so the outside face
+// meets the gable at 90 degrees without moving the closed front.
+export function doorPivotOffset(pivotX:number,cabinetWidth:number,thickness:number,right:boolean,angle:number){
+ const gap=right?cabinetWidth-pivotX:pivotX;
+ return gap>=0&&gap<=thickness?(right?-1:1)*(thickness-gap)*Math.sin(clamp(angle,0,90)*Math.PI/180):0;
 }
 export function hingeCupOffset(part:MovingPart){return Math.min(22,part.width*.2);}
 export function drawerMotion(unit:ReferenceDesign,part:MovingPart){

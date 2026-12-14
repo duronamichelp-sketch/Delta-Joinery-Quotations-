@@ -16,7 +16,7 @@ export default function DissectPanel3D(props:Props){
  const [unavailable,setUnavailable]=useState(false);
  const runtime=useRef<{update:()=>void;fit:(flat?:boolean)=>void;dispose:()=>void}|null>(null);
  useEffect(()=>{
-  const el=host.current;if(!el)return;
+  const root=host.current;if(!root)return;const el:HTMLDivElement=root;
   let renderer:THREE.WebGLRenderer;
   try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});}
   catch{setUnavailable(true);return;}
@@ -75,7 +75,7 @@ export default function DissectPanel3D(props:Props){
   function move(e:globalThis.PointerEvent){if(start&&start.id===e.pointerId&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>6)start=null;}
   function cancel(e:globalThis.PointerEvent){active.delete(e.pointerId);start=null;}
   function up(e:globalThis.PointerEvent){
-   const click=start?.id===e.pointerId&&active.size===1&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<=6;
+   const beginning=start;const click=beginning!==null&&beginning.id===e.pointerId&&active.size===1&&Math.hypot(e.clientX-beginning.x,e.clientY-beginning.y)<=6;
    cancel(e);if(!click)return;
    const {panel,face,onPosition,onPick}=latest.current,{vertical,t}=dimensions();
    const front=face==='A';if(front?camera.position.z<=t:camera.position.z>=0)return;

@@ -37,6 +37,7 @@ type Drag={
 function SheetDrawing({sheet,settings,label,onMove,selectedPanel,onSelect}:{
  sheet:Placement[];settings:Settings;label:string;onMove?:MovePanel;selectedPanel?:string;onSelect?:(id:string)=>void;
 }){
+ const tr=useStaffTranslation();
  const drag=useRef<Drag|null>(null);
  const ghost=useRef<SVGGElement>(null);
  const guide=useRef<SVGRectElement>(null);

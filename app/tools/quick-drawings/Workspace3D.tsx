@@ -116,6 +116,11 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  const build=new THREE.Group();
  scene.add(build);
  const box=new THREE.BoxGeometry(1,1,1);
+ const crossGrainBox=box.clone();
+ const crossGrainUV=crossGrainBox.getAttribute('uv');
+ for(let i=0;i<crossGrainUV.count;i++){
+  crossGrainUV.setXY(i,crossGrainUV.getY(i),1-crossGrainUV.getX(i));
+ }
  const edges=new THREE.EdgesGeometry(box);
  const lines=new THREE.LineBasicMaterial({color:'#444444',transparent:true,opacity:.9});
  const activeLines=new THREE.LineBasicMaterial({color:'#29b6ff'});
@@ -321,12 +326,11 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   geometry.setAttribute('uv',uv);
   return geometry;
  }
- function texturedBox(image:FinishImage,w:number,h:number,d:number){
+ function texturedBox(image:FinishImage,w:number,h:number,d:number,grainAcross=false){
   return imageGeometry(box,image,(position,normal,i)=>{
    const x=(position.getX(i)+.5)*w,y=(position.getY(i)+.5)*h,z=(position.getZ(i)+.5)*d;
-   if(Math.abs(normal.getX(i))>.5)return [z,y];
-   if(Math.abs(normal.getY(i))>.5)return [x,z];
-   return [x,y];
+   const face:[number,number]=Math.abs(normal.getX(i))>.5?[z,y]:Math.abs(normal.getY(i))>.5?[x,z]:[x,y];
+   return grainAcross?[face[1],-face[0]]:face;
   });
  }
  function disposeImageGeometry(group:THREE.Object3D){
@@ -373,11 +377,14 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   group.rotation.y=-angle*Math.PI/2;
   const bodyImage=unit.finishImages?.body;
   const frontImage=unit.finishImages?.front??(unit.finishes?.front?undefined:bodyImage);
+  const customShelves=new Set(unit.custom?unit.pieces?.filter(piece=>piece.type==='shelf').map(piece=>piece.id):[]);
   const panel=(x:number,y:number,z:number,width:number,height:number,depth:number,color:string,part:string,parent:THREE.Group=group,motionPart?:string,finishId=color==='#ffffff'?unit.finishes?.body:undefined,image?:FinishImage)=>{
    if(Math.min(width,height,depth)<=0)return;
    const appliedImage=image??(color==='#ffffff'&&!motionPart?bodyImage:undefined);
    const texture=!xray&&isFinishImage(appliedImage)?appliedImage:undefined;
-   const geometry=texture?texturedBox(texture,width,height,depth):box;
+   const grainAcross=part==='base'||part==='top'||part.startsWith('top-')||part.startsWith('shelf-')||customShelves.has(part);
+   const geometry=texture?texturedBox(texture,width,height,depth,grainAcross)
+    :!xray&&grainAcross&&drawingFinish(finishId)?.pattern==='wood'?crossGrainBox:box;
    const body=new THREE.Mesh(geometry,xray?xrayMaterial:texture?imageSurface(texture,finishId):surface(color,finishId));
    body.userData={measureUnit:index,measurePart:part,motionPart};
    body.position.set(x+width/2,y+height/2,z+depth/2);
@@ -1038,6 +1045,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   axes.dispose();
   axisLabels.forEach(sprite=>{sprite.material.map?.dispose();sprite.material.dispose();});
   box.dispose();
+  crossGrainBox.dispose();
   edges.dispose();
   lines.dispose();
   activeLines.dispose();

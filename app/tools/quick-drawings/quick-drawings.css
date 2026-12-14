@@ -571,7 +571,7 @@ body main.dj-reference.dj-quick-workspace .dj-reference-piece-menu button:is(:ho
 /* Independent glass islands: file actions never compete with modelling tools. */
 body main.dj-reference.dj-quick-workspace .dj-quick-shell {
  --quick-panel-top:calc(var(--quick-top) + 70px);
- --glass:rgba(31,39,50,.79);
+ --glass:rgba(26,34,46,.92);
  --glass-edge:rgba(186,211,240,.22);
 }
 .dj-quick-workspace .dj-quick-toolbar {
@@ -650,7 +650,7 @@ body main.dj-reference.dj-quick-workspace .dj-glass-view-cube button[aria-presse
  }
  .dj-quick-workspace .dj-quick-toolbar {display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px;height:calc(100% - var(--quick-top) - var(--quick-bottom));touch-action:auto;pointer-events:none;}
  .dj-quick-workspace .dj-quick-toolbar .dj-quick-title {padding:2px;min-width:0;}
- .dj-quick-workspace .dj-quick-toolbar .dj-glass-categories {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1px;max-width:none;width:100%;padding:2px;overflow:visible;}
+ .dj-quick-workspace .dj-quick-toolbar .dj-glass-categories {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;max-width:none;width:100%;padding:2px;overflow:visible;}
  body main.dj-reference.dj-quick-workspace .dj-quick-toolbar button.dj-quick-icon {
   min-width:0;width:100%;min-height:44px!important;padding:2px 1px!important;font-size:10px!important;line-height:1.12;white-space:normal;
  }
@@ -691,115 +691,70 @@ body main.dj-reference.dj-quick-workspace .dj-glass-view-cube button[aria-presse
  }
 }
 
-/* Desktop command bar. Mobile keeps its existing independently positioned
-   controls: display:contents creates no new mobile containing block. */
-.dj-quick-workspace .dj-quick-command-bar {display:contents;}
-@media (min-width:768px) and (pointer:fine) {
- body main.dj-reference.dj-quick-workspace .dj-quick-shell {
-  --quick-top:10px; --quick-left:10px; --quick-right:10px;
-  --quick-row:66px; --quick-panel-top:calc(var(--quick-top) + 72px);
- }
- .dj-quick-workspace .dj-quick-command-bar {
-  position:absolute; z-index:12; top:var(--quick-top);
-  left:var(--quick-left);right:var(--quick-right);
-  display:flex;align-items:center;gap:6px; height:var(--quick-row);
-  box-sizing:border-box;padding:5px 7px;
-  overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;
-  background:var(--glass);border:1px solid var(--glass-edge);border-radius:13px;
-  backdrop-filter:blur(20px) saturate(135%);
-  -webkit-backdrop-filter:blur(20px) saturate(135%);
-  box-shadow:0 6px 24px #0004;pointer-events:auto;
- }
- .dj-quick-workspace .dj-quick-command-bar .dj-quick-toolbar {display:contents;}
- .dj-quick-workspace .dj-quick-command-bar :is(.dj-quick-title,.dj-quick-dock,.dj-glass-navigation,.dj-glass-view-cube) {
-  position:static;inset:auto;transform:none;flex:0 0 auto;
-  width:auto;max-width:none;height:auto;max-height:none;min-height:0;
-  display:flex;flex-direction:row;align-items:center;flex-wrap:nowrap;
-  gap:2px;margin:0;padding:0 5px 0 0;overflow:visible;
-  background:none;border:0;border-right:1px solid var(--glass-edge);border-radius:0;
-  box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
- }
- .dj-quick-workspace .dj-quick-command-bar .dj-quick-title {order:0;}
- .dj-quick-workspace .dj-quick-command-bar .dj-glass-categories {order:1;}
- .dj-quick-workspace .dj-quick-command-bar .dj-glass-view-cube {order:2;}
- .dj-quick-workspace .dj-quick-command-bar .dj-glass-navigation {order:3;}
- .dj-quick-workspace .dj-quick-command-bar .dj-quick-file-dock,
- .dj-quick-workspace.is-expanded .dj-quick-command-bar .dj-quick-toolbar .dj-quick-file-dock {
-  order:4;position:static;inset:auto;transform:none;
-  margin-left:auto;padding:0 0 0 5px;border-right:0;border-left:1px solid var(--glass-edge);
- }
- .dj-quick-workspace .dj-quick-command-bar .dj-glass-navigation:empty {display:none;}
- .dj-quick-workspace .dj-quick-command-bar .dj-reference-3d-tools {
-  display:flex;align-items:center;flex-direction:row;flex-wrap:nowrap;gap:2px;
-  position:static;inset:auto;width:auto;max-width:none;margin:0;padding:0;overflow:visible;
- }
- .dj-quick-workspace .dj-quick-command-bar .dj-reference-3d-tools > * {width:auto;flex:0 0 auto;}
- body main.dj-reference.dj-quick-workspace .dj-quick-command-bar button.dj-quick-icon {
-  width:auto;min-width:42px;min-height:44px!important;height:44px;
-  padding:3px 6px!important;font-size:10px!important;white-space:nowrap;
-  background:transparent!important;color:#e4eaf3!important;border:1px solid transparent!important;
-  border-radius:8px;
- }
- body main.dj-reference.dj-quick-workspace .dj-quick-command-bar button.dj-quick-icon:is(:hover,[aria-pressed=true],[aria-expanded=true]) {
-  background:rgba(143,190,255,.15)!important;border-color:rgba(154,200,255,.32)!important;
- }
- .dj-quick-workspace .dj-quick-command-bar .dj-quick-icon svg {width:19px;height:19px;}
- body main.dj-reference.dj-quick-workspace .dj-quick-command-bar .dj-glass-view-cube button {
-  min-width:35px;min-height:34px;height:34px;padding:3px 5px;
-  font-size:10px;border-radius:6px;background:#27313d!important;color:#e4eaf3!important;
-  border:1px solid #485766!important;white-space:nowrap;
- }
- body main.dj-reference.dj-quick-workspace .dj-quick-command-bar .dj-glass-view-cube button[aria-pressed=true] {
-  background:#315f91!important;border-color:#a4d5ff!important;
- }
- .dj-quick-workspace .dj-quick-command-bar .dj-quick-select {
-  width:auto;min-width:76px;min-height:44px;height:44px;
-  padding:3px;box-sizing:border-box;border:1px solid transparent;border-radius:7px;
-  background:transparent;color:#e4eaf3;font-size:10px;
- }
- body main.dj-reference.dj-quick-workspace .dj-quick-command-bar .dj-quick-select select {
-  width:76px;min-height:22px!important;height:22px;padding:0 3px!important;
-  font-size:10px!important;background:#222b36!important;color:#e4eaf3!important;
-  border:1px solid #4b5a69!important;border-radius:5px;color-scheme:dark;
- }
- .dj-quick-workspace .dj-quick-command-bar :is(button,select):disabled {opacity:.45;}
- .dj-quick-workspace .dj-quick-panel {max-height:calc(100% - var(--quick-panel-top) - 12px);}
- .dj-quick-workspace .dj-quick-notice {bottom:12px;}
+/* Use a light native popup where the browser owns the option list. */
+body main.dj-reference.dj-quick-workspace .dj-quick-shell {
+ color-scheme:dark;
+}
+body main.dj-reference.dj-quick-workspace .dj-reference-content :is(
+ select, textarea, input:not([type=checkbox],[type=radio],[type=range],[type=color])
+) {
+ background:#263345!important;
+ color:#f1f5fb!important;
+ border-color:#75859a!important;
+ color-scheme:dark;
+}
+body main.dj-reference.dj-quick-workspace .dj-reference-content select {
+ color-scheme:light;
+}
+body main.dj-reference.dj-quick-workspace .dj-reference-content :is(option,optgroup) {
+ background:#fff;
+ color:#152437;
+}
+body main.dj-reference.dj-quick-workspace .dj-reference-content input::file-selector-button {
+ background:#263345;
+ color:#f1f5fb;
+}
+body main.dj-reference.dj-quick-workspace .dj-reference-content :is(input,textarea)::placeholder {
+ color:#b5c3d4;
+ opacity:1;
+}
+body main.dj-reference.dj-quick-workspace .dj-reference-content input:is([type=checkbox],[type=radio],[type=range]) {
+ accent-color:#87c1ff;
+ color-scheme:dark;
+}
+body main.dj-reference.dj-quick-workspace .dj-reference-content :is(button,input,select,textarea,summary):focus-visible {
+ outline:2px solid #a6d4ff!important;
+ outline-offset:2px;
+}
+body main.dj-reference.dj-quick-workspace .dj-reference-content .dj-quick-panel :is(label,legend,summary) {
+ color:#edf2fa;
+}
+body main.dj-reference.dj-quick-workspace .dj-reference-content .dj-glass-picker-grid button {
+ font-size:12px!important;
 }
 
-/* Direct access to every existing modelling tool on desktop.
-   The first row is modelling, the second is views/3D/file controls.
-   On smaller desktops only the tool strips scroll; fixed controls stay reachable. */
-.dj-quick-workspace .dj-quick-direct-tools {display:none;}
-@media (min-width:768px) and (pointer:fine) {
- body main.dj-reference.dj-quick-workspace .dj-quick-shell {
-  --quick-row:112px;--quick-panel-top:calc(var(--quick-top) + 120px);
+@supports (appearance:base-select) and selector(select::picker(select)) {
+ body main.dj-reference.dj-quick-workspace .dj-reference-content select,
+ body main.dj-reference.dj-quick-workspace .dj-reference-content select::picker(select) {
+  appearance:base-select;
+  color-scheme:dark;
  }
- .dj-quick-workspace .dj-quick-command-bar {
-  display:grid;grid-template-columns:auto minmax(0,1fr) auto;
-  grid-template-rows:46px 46px;gap:6px;align-items:center;
-  padding:6px 8px;overflow:hidden;
+ body main.dj-reference.dj-quick-workspace .dj-reference-content select::picker(select) {
+  background:#263345;
+  color:#f1f5fb;
+  border:1px solid #75859a;
+  border-radius:10px;
+  max-block-size:min(24rem,55dvh);
+  overflow:auto;
  }
- .dj-quick-workspace .dj-quick-command-bar .dj-glass-categories {display:none;}
- .dj-quick-workspace .dj-quick-command-bar .dj-quick-title {grid-column:1;grid-row:1;align-self:stretch;}
- .dj-quick-workspace .dj-quick-command-bar .dj-quick-direct-tools {
-  display:flex;grid-column:2 / 4;grid-row:1;align-self:stretch;
-  width:100%;min-width:0;max-width:100%;box-sizing:border-box;
-  overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;
-  padding:0 0 2px;gap:4px;border:0;
+ body main.dj-reference.dj-quick-workspace .dj-reference-content :is(option,optgroup) {
+  background:#263345;
+  color:#f1f5fb;
  }
- .dj-quick-workspace .dj-quick-command-bar .dj-glass-view-cube {grid-column:1;grid-row:2;}
- .dj-quick-workspace .dj-quick-command-bar .dj-glass-navigation {
-  grid-column:2;grid-row:2;min-width:0;max-width:100%;width:100%;box-sizing:border-box;
-  overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;
+ body main.dj-reference.dj-quick-workspace .dj-reference-content option {
+  padding:6px 9px;
  }
- .dj-quick-workspace .dj-quick-command-bar .dj-reference-3d-tools {width:max-content;}
- .dj-quick-workspace .dj-quick-command-bar .dj-quick-file-dock,
- .dj-quick-workspace.is-expanded .dj-quick-command-bar .dj-quick-toolbar .dj-quick-file-dock {
-  grid-column:3;grid-row:2;justify-self:end;
+ body main.dj-reference.dj-quick-workspace .dj-reference-content option:is(:hover,:focus-visible,:checked) {
+  background:#3d5574;
  }
- body main.dj-reference.dj-quick-workspace .dj-quick-command-bar .dj-quick-direct-tools button.dj-quick-icon {
-  min-width:48px;min-height:43px!important;height:43px;padding:3px 7px!important;font-size:11px!important;
- }
- .dj-quick-workspace .dj-quick-command-bar .dj-quick-direct-tools > * {flex:0 0 auto;}
 }

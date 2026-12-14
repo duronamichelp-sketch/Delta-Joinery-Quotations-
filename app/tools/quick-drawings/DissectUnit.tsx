@@ -1,5 +1,6 @@
 'use client';
 import {useState,type PointerEvent} from 'react';
+import DissectPanel3D,{uprightDatum} from './DissectPanel3D';
 import {machiningPanels,validateFeature,panelMachiningIssues,featureDepth,featureDescription,type MachiningPanel,type MachiningOperation,type MachiningKind,type MachiningFace,type PanelMachiningMap} from '../../../lib/quickDrawMachining';
 import type {ReferenceDesign,UnitDimensions} from '../../../lib/quickDrawings';
 type Values={kind:MachiningKind;face:MachiningFace;purpose:string;x:string;y:string;diameter:string;width:string;height:string;through:boolean;depth:string};
@@ -17,7 +18,9 @@ function PanelEditor({panel,onChange}:{panel:MachiningPanel;onChange:(operations
  const [values,setValues]=useState<Values>(()=>defaults(panel));
  const [editing,setEditing]=useState<string|null>(null);
  const [error,setError]=useState('');
+ const [view,setView]=useState<'3d'|'2d'>('3d');
  const {part}=panel,w=part.length,h=part.width;
+ const vertical=uprightDatum(panel),displayW=vertical?h:w,displayH=vertical?w:h;
  const issues=panelMachiningIssues(panel),pending=asOperation(values,editing??'draft'),preview=validateFeature(panel,pending)===null,margin=Math.max(w,h)*.07;
  const visible=panel.operations.filter(o=>o.face===values.face||o.through);
  function set<K extends keyof Values>(key:K,value:Values[K]){setValues(v=>({...v,[key]:value}));setError('');}
@@ -28,24 +31,40 @@ function PanelEditor({panel,onChange}:{panel:MachiningPanel;onChange:(operations
   const next=editing?panel.operations.map(o=>o.id===editing?op:o):[...panel.operations,op];
   onChange(next,panel.record?.signature??panel.signature);reset();
  }
- function position(e:PointerEvent<SVGSVGElement>){if(e.button!==0)return;const m=e.currentTarget.getScreenCTM();if(!m)return;const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse()),x=p.x,y=h-p.y;if(x>=0&&x<=w&&y>=0&&y<=h){setValues(v=>({...v,x:round(x),y:round(y)}));setError('');}}
+ function positionAt(x:number,y:number){if(x>=0&&x<=w&&y>=0&&y<=h){setValues(v=>({...v,x:round(x),y:round(y)}));setError('');}}
+ function position(e:PointerEvent<SVGSVGElement>){if(e.button!==0)return;const m=e.currentTarget.getScreenCTM();if(!m)return;const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse());positionAt(vertical?w-p.y:p.x,vertical?p.x:h-p.y);}
  const fields=(values.kind==='circle'?[['diameter','Diameter (mm)']]:values.kind==='mark'?[]:[['width','X size / length (mm)'],['height','Y size / width (mm)']]) as ['diameter'|'width'|'height',string][];
  return <div className="dj-dissect-editor">
   <div className="dj-quick-fields">
    <strong>{panel.label} · {round(w)} × {round(h)} × {round(part.thickness)} mm</strong>
-   <small>{panel.datum} Both faces use the same reference coordinates (not a mirrored view). Verify actual orientation before CNC setup.</small>
+   <small>{panel.datum} Both faces use the same reference coordinates; the 3D reverse view is seen from behind. Verify actual orientation before CNC setup.</small>
    <label>Machining face<select value={values.face} onChange={e=>{setEditing(null);setValues(v=>({...v,face:e.target.value as MachiningFace}));setError('');}}><option value="A">A — {panel.faceA}</option><option value="B">B — {panel.faceB}</option></select></label>
-   <svg className="dj-dissect-plan" role="img" aria-label="Panel plan; click to set feature centre" viewBox={[-margin,-margin,w+2*margin,h+2*margin].join(' ')} onPointerDown={position} preserveAspectRatio="xMidYMid meet">
+   <div className="dj-reference-actions"><button type="button" aria-pressed={view==='3d'} onClick={()=>setView('3d')}>3D panel</button><button type="button" aria-pressed={view==='2d'} onClick={()=>setView('2d')}>2D precise view</button></div>
+   {view==='3d'?<DissectPanel3D panel={panel} face={values.face} pending={preview?pending:undefined} onPosition={positionAt} onPick={edit} fallback={<svg className="dj-dissect-plan" role="img" aria-label="Panel plan; click to set feature centre" viewBox={[-margin,-margin,displayW+2*margin,displayH+2*margin].join(' ')} onPointerDown={position} preserveAspectRatio="xMidYMid meet">
+    <g transform={vertical?'matrix(0 -1 -1 0 '+h+' '+w+')':undefined}>
     <polygon points={panel.outline.map(([x,y])=>x+','+(h-y)).join(' ')} fill="#e1e6ec" stroke="#71839a" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>
     {panel.legacyHoles.map((o,i)=><circle key={i} cx={o.x} cy={h-o.y} r={o.diameter/2} fill="#bcc5d0" stroke="#546577" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>)}
     {visible.map(op=><Feature key={op.id} op={op} h={h} colour={op.kind==='mark'?'#9a5700':op.through?'#056b76':op.face==='B'?'#713abd':'#1f58a8'} selected={editing===op.id} onPick={()=>edit(op)}/>)}
     {preview&&<Feature op={pending} h={h} colour="#d86e11" selected/>}
     <circle cx="0" cy={h} r={margin*.14} fill="#d86e11"/>
-    <text x="0" y={h+margin*.55} fill="#d9e3ed" fontSize={margin*.32}>0,0</text>
-    <text x={w/2} y={h+margin*.55} textAnchor="middle" fill="#d9e3ed" fontSize={margin*.38}>X → {round(w)} mm</text>
-    <text x={-margin*.45} y={h/2} transform={'rotate(-90 '+(-margin*.45)+' '+(h/2)+')'} textAnchor="middle" fill="#d9e3ed" fontSize={margin*.38}>Y → {round(h)} mm</text>
-   </svg>
-   <small>Click the panel to position a feature, or enter its exact X/Y centre. Click an existing feature to edit it. Grey holes are existing through-holes from the original panel tool.</small>
+    </g>
+    <text x="0" y={displayH+margin*.55} fill="#d9e3ed" fontSize={margin*.32}>0,0</text>
+    <text x={displayW/2} y={displayH+margin*.55} textAnchor="middle" fill="#d9e3ed" fontSize={margin*.38}>{vertical?'Y':'X'} → {round(displayW)} mm</text>
+    <text x={-margin*.45} y={displayH/2} transform={'rotate(-90 '+(-margin*.45)+' '+(displayH/2)+')'} textAnchor="middle" fill="#d9e3ed" fontSize={margin*.38}>{vertical?'X':'Y'} → {round(displayH)} mm</text>
+   </svg>}/>:<svg className="dj-dissect-plan" role="img" aria-label="Panel plan; click to set feature centre" viewBox={[-margin,-margin,displayW+2*margin,displayH+2*margin].join(' ')} onPointerDown={position} preserveAspectRatio="xMidYMid meet">
+    <g transform={vertical?'matrix(0 -1 -1 0 '+h+' '+w+')':undefined}>
+    <polygon points={panel.outline.map(([x,y])=>x+','+(h-y)).join(' ')} fill="#e1e6ec" stroke="#71839a" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>
+    {panel.legacyHoles.map((o,i)=><circle key={i} cx={o.x} cy={h-o.y} r={o.diameter/2} fill="#bcc5d0" stroke="#546577" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>)}
+    {visible.map(op=><Feature key={op.id} op={op} h={h} colour={op.kind==='mark'?'#9a5700':op.through?'#056b76':op.face==='B'?'#713abd':'#1f58a8'} selected={editing===op.id} onPick={()=>edit(op)}/>)}
+    {preview&&<Feature op={pending} h={h} colour="#d86e11" selected/>}
+    <circle cx="0" cy={h} r={margin*.14} fill="#d86e11"/>
+    </g>
+    <text x="0" y={displayH+margin*.55} fill="#d9e3ed" fontSize={margin*.32}>0,0</text>
+    <text x={displayW/2} y={displayH+margin*.55} textAnchor="middle" fill="#d9e3ed" fontSize={margin*.38}>{vertical?'Y':'X'} → {round(displayW)} mm</text>
+    <text x={-margin*.45} y={displayH/2} transform={'rotate(-90 '+(-margin*.45)+' '+(displayH/2)+')'} textAnchor="middle" fill="#d9e3ed" fontSize={margin*.38}>{vertical?'X':'Y'} → {round(displayH)} mm</text>
+   </svg>}
+
+   <small>Click the panel to position a feature, or enter its exact X/Y centre. Click an existing feature to edit it. {vertical?'X runs vertically; Y runs across the panel.':'X runs across; Y runs vertically.'} The panel is upright in both views.</small>
   </div>
   <div className="dj-quick-fields">
    <strong>{editing?'Edit feature':'Add machining feature'}</strong>

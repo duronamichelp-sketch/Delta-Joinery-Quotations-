@@ -709,3 +709,7 @@ body main.dj-reference.dj-quick-workspace .dj-quick-project-dialog:has(.dj-disse
 .dj-dissect-plan {display:block;width:100%;height:clamp(170px,36vh,380px);background:#101820;border:1px solid #53677d;border-radius:8px;touch-action:manipulation;cursor:crosshair;}
 .dj-dissect-feature {padding:8px;border:1px solid #506172;border-radius:8px;display:grid;gap:6px;overflow-wrap:anywhere;}
 @media (max-width:767px) and (orientation:portrait){.dj-dissect-editor{grid-template-columns:minmax(0,1fr);gap:8px;}.dj-dissect-plan{height:240px;}}
+
+.dj-dissect-3d {display:block;width:100%;height:clamp(245px,44vh,480px);min-height:180px;background:#101820;border:1px solid #53677d;border-radius:8px;overflow:hidden;touch-action:none;}
+.dj-dissect-3d canvas {display:block;width:100%;height:100%;touch-action:none;}
+@media (max-width:767px) and (orientation:portrait){.dj-dissect-3d{height:clamp(230px,38vh,330px);}}

@@ -12,8 +12,8 @@ import {finishImageUV,isFinishImage,type FinishImage} from '../../../lib/quickDr
 import {finishTexture} from './finishTexture';
 import {QuickDrawTool} from './QuickDrawTool';
 import {floorThickness,roomHasGeometry} from '../../../lib/quickDrawRoom';
-import {fixingPoints,type FixingZone} from '../../../lib/quickDrawFixings';
-import {movingParts,doorMotion,drawerMotion} from '../../../lib/quickDrawMotion';
+import {fixingPoints,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
+import {movingParts,doorMotion,drawerMotion,hingeCupOffset} from '../../../lib/quickDrawMotion';
 
 type Plan=NonNullable<ReturnType<typeof floorPlan>>;
 export type WorkspaceImage={data:string;width:number;height:number};
@@ -446,9 +446,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const plinthZ=Math.max(0,Math.min(d-plinthT-60,Number(unit.trim?.setback??50)));
   if(size.legHeight){
    const l=size.legHeight,inset=Math.min(65,w/4,d/4);
-   const frontZ=unit.trim?.plinth?Math.max(inset,plinthZ+plinthT+30):inset;
-   const rearZ=Math.max(frontZ,d-inset);
-   for(const x of [inset,w-inset])for(const z of Array.from(new Set([frontZ,rearZ]))){
+   for(const [x,z] of legCentres(unit,size)){
     panel(x-18,0,z-18,36,l,36,'#292929','leg-'+Number(x===inset)+Number(z===inset));
     panel(x-30,0,z-30,60,l*.12,60,'#292929','foot-'+Number(x===inset)+Number(z===inset));
    }
@@ -523,7 +521,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      const handleHalf=Math.min(9,p.width*.08);
      panel(handleX-handleHalf,p.height*.43,-t-12,handleHalf*2,p.height*.14,12,'#353535','door-handle-'+p.id.replace(/^door-/,''),leaf,p.id,unit.finishes?.handle);
      for(const y of m.positions){
-      const offset=Math.min(22,p.width*.2),cupX=right?-offset:offset;
+      const offset=hingeCupOffset(p),cupX=right?-offset:offset;
       const cup=new THREE.Mesh(fixingCylinder,hardwareMaterial);
       cup.position.set(cupX,y,2);cup.scale.set(Math.min(17.5,p.width*.18),4,Math.min(17.5,p.width*.18));cup.rotation.x=Math.PI/2;
       if(hardwareVisible)cup.renderOrder=101;

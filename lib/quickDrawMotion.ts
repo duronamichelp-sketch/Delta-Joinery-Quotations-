@@ -74,6 +74,7 @@ export function doorMotion(unit:ReferenceDesign,part:MovingPart){
  const positions=count===0?[]:count===1?[part.height/2]:Array.from({length:count},(_,i)=>inset+(part.height-2*inset)*i/(count-1));
  return {hinge:hinge.id,maxAngle:hinge.angle,angle:clamp(finite(settings?.angle,0),0,hinge.angle),count,inset,positions};
 }
+export function hingeCupOffset(part:MovingPart){return Math.min(22,part.width*.2);}
 export function drawerMotion(unit:ReferenceDesign,part:MovingPart){
  const settings=unit.motion?.drawers?.[part.id],runner=runnerTypes.find(item=>item.id===settings?.runner)??runnerTypes[2];
  const system=drawerSystems.find(item=>item.id===settings?.system);

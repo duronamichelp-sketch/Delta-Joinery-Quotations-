@@ -898,7 +898,7 @@ export default function QuickDrawings(){
       <label className="dj-reference-check"><input type="checkbox" checked={showFixings} onChange={event=>{setShowFixings(event.target.checked);if(event.target.checked)setView('isometric');}}/> Show orange fixings (X-ray)</label>
       <label className="dj-reference-check"><input type="checkbox" checked={fixingsAllUnits} onChange={event=>{setFixingsAllUnits(event.target.checked);if(event.target.checked)previewFixings(fixingFocus);}}/> Show all cabinets</label>
       <label>Highlight<select value={fixingFocus} onChange={event=>previewFixings(event.target.value as 'all'|FixingZone)}>
-       <option value="all">All fixing types</option>
+       <option value="all">All fixings equally</option>
        {fixingZones.map(zone=><option key={zone.id} value={zone.id}>{zone.label}</option>)}
       </select></label>
       <label>Cabinet<select value={hardwareCabinet?activeUnit:''} onChange={event=>{if(event.target.value!=='')setActiveUnit(Number(event.target.value));}}>

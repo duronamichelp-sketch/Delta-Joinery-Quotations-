@@ -1,6 +1,6 @@
-import type {FinishImages} from './quickDrawTexture';
+import {isFinishImage,type FinishImages} from './quickDrawTexture';
 import type {EdgeBanding} from './cuttingList';
-import type {DrawingFinishes} from './quickDrawFinishes';
+import {drawingFinish,type DrawingFinishes} from './quickDrawFinishes';
 import type {MotionSettings} from './quickDrawMotion';
 import type {FixingSettings} from './quickDrawFixings';
 
@@ -250,20 +250,26 @@ export function doorFronts(size:UnitDimensions) {
  });
 }
 
-type CutPart={name:string;quantity:number;length:number;width:number;thickness:number;note:string;edgeKey:string;edgingSizes?:EdgeBanding};
+type CutPart={name:string;quantity:number;length:number;width:number;thickness:number;note:string;edgeKey:string;edgingSizes?:EdgeBanding;grainAxis?:'length'|'width'};
 
 export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers:{height:number;width:number;thickness:number}[]=[]):CutPart[]{
  const parts:CutPart[]=[];
  const {width,height,depth,thickness,backThickness,shelfDepth,shelves}=size;
- const add=(name:string,quantity:number,length:number,width:number,note:string,boardThickness=thickness)=>{
+ const add=(name:string,quantity:number,length:number,width:number,note:string,boardThickness=thickness,axis:'length'|'width'='length',front=false)=>{
   const edgeKey=size.solid?'solid':name;
-  if(quantity)parts.push({name,quantity,length,width,thickness:boardThickness,note,edgeKey,edgingSizes:unit.edging?.[edgeKey]});
+  const explicitFront=front&&Boolean(unit.finishes?.front);
+  const image=front?(unit.finishImages?.front??(explicitFront?undefined:unit.finishImages?.body)):unit.finishImages?.body;
+  const finish=explicitFront?unit.finishes?.front:unit.finishes?.body;
+  const grainAxis=isFinishImage(image)
+   ?image.turned?(axis==='length'?'width':'length'):axis
+   :drawingFinish(finish)?.pattern==='wood'?axis:undefined;
+  if(quantity)parts.push({name,quantity,length,width,thickness:boardThickness,note,edgeKey,edgingSizes:unit.edging?.[edgeKey],grainAxis});
  };
  if(size.solid){
   const shape=unit.panelShape;
   const note=(shape?.type==='round'?'Round '+(shape.corners?.length?shape.corners:[shape.corner]).join(', ')+' R'+shape.radius+' mm'
    :shape?.type==='bend'?'Developed width; centreline R'+shape.radius+' mm':'Solid component')+(unit.panelHoles?.length?'; '+unit.panelHoles.length+' through hole(s); see drilling schedule':'');
-  add(unit.type==='worktop'?'Worktop':shape?.type==='bend'?'Bent panel blank':shape?.type==='round'?'Rounded panel blank':'Single panel',1,width,unit.type==='worktop'?depth:height,note);
+  add(unit.type==='worktop'?'Worktop':shape?.type==='bend'?'Bent panel blank':shape?.type==='round'?'Rounded panel blank':'Single panel',1,width,unit.type==='worktop'?depth:height,note,thickness,'width');
   return parts;
  }
  const innerWidth=width-2*thickness;
@@ -274,19 +280,19 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
  }
  const g=unit.trim; const groove=g?.led&&Number(g.grooveWidth??12)>0&&Number(g.grooveDepth??6)>0&&Number(g.grooveDepth??6)<thickness&&Number(g.grooveOffset??35)>=0&&Number(g.grooveOffset??35)+Number(g.grooveWidth??12)<depth;
  add('Top panel',1,innerWidth,depth,groove?'Underside LED groove: '+(g?.grooveWidth??12)+' mm wide × '+(g?.grooveDepth??6)+' mm deep; '+(g?.grooveOffset??35)+' mm from front; full panel length':'Between gables');
- if(g?.plinth&&size.legHeight>0)add('Plinth',1,width,size.legHeight,'Front plinth; setback '+(g.setback??50)+' mm from carcass face',Math.max(1,Math.min(depth,Number(g.plinthThickness??thickness))));
- if(g?.cornice&&g.cornice>0)add('Cornice',1,width,g.cornice,'Front '+(g.corniceProfile??'stepped')+' moulding blank; projection '+(g.corniceProjection??30)+' mm',Math.max(1,Number(g.corniceProjection??30)));
+ if(g?.plinth&&size.legHeight>0)add('Plinth',1,width,size.legHeight,'Front plinth; setback '+(g.setback??50)+' mm from carcass face',Math.max(1,Math.min(depth,Number(g.plinthThickness??thickness))),'width',true);
+ if(g?.cornice&&g.cornice>0)add('Cornice',1,width,g.cornice,'Front '+(g.corniceProfile??'stepped')+' moulding blank; projection '+(g.corniceProjection??30)+' mm',Math.max(1,Number(g.corniceProjection??30)),'width',true);
  add('Bottom panel',1,innerWidth,depth,'Between gables');
  add('Inset back',1,height-2*thickness,innerWidth,'Inside all four panels',backThickness);
  add('Fixed shelves',shelves,innerWidth,shelfDepth,'5 mm front recess; to front face of back');
  const doors=doorFronts(size);
- if(doors.length)add('Doors',doors.length,doors[0].width,doors[0].height,'5 mm clearance per dimension');
- for(const part of drawerFronts(unit,size))add('Drawer front',1,part.width,part.height,unit.drawerMode==='internal'?'Internal; 50 mm front recess':'External; bottom edge flush when offset is zero');
+ if(doors.length)add('Doors',doors.length,doors[0].width,doors[0].height,'5 mm clearance per dimension',thickness,'width',true);
+ for(const part of drawerFronts(unit,size))add('Drawer front',1,part.width,part.height,unit.drawerMode==='internal'?'Internal; 50 mm front recess':'External; bottom edge flush when offset is zero',thickness,'width',true);
  for(const f of fillers)add('Corner filler',1,f.height,f.width,'Carcass height; excludes legs',f.thickness);
  if(unit.custom)for(const part of unit.pieces??[]){
   if(part.type==='shelf')add('Fixed shelves',1,part.width,shelfDepth,'5 mm front recess');
   else if(part.type==='divider')add('Divider',1,part.height,depth-backThickness,'Reference size');
-  else add(part.type==='door'?'Doors':'Drawer front',1,part.width,part.height,'Reference size');
+  else add(part.type==='door'?'Doors':'Drawer front',1,part.width,part.height,'Reference size',thickness,'width',true);
  }
  return parts;
 }

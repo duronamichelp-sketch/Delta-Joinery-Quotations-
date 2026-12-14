@@ -1,8 +1,11 @@
 'use client';
+import {useStaffTranslation} from '../../staffLanguage';
 import {useState} from 'react';
 import {fixingSchedule,fixingWarnings} from '../../../lib/quickDrawFixings';
 import {drawingCutParts,floorPlan,type ReferenceDesign} from '../../../lib/quickDrawings';
 export default function ProductionTools({design,empty}:{design:ReferenceDesign;empty:boolean}){
+ const tr=useStaffTranslation();
+
  const [waste,setWaste]=useState('0');
  const plan=empty?null:floorPlan(design);
  const rows=(plan?.items??[]).flatMap(item=>drawingCutParts(item.unit,item.size,plan?.fillers.filter(f=>f.owner===item.index)).flatMap((p,i)=>Array.from({length:p.quantity},(_,j)=>({...p,unitIndex:item.index,id:'U'+(item.index+1)+'-P'+(i+1)+'-'+(j+1)}))));
@@ -25,12 +28,12 @@ export default function ProductionTools({design,empty}:{design:ReferenceDesign;e
  }
 
  return <div className="dj-quick-fields">
-  <strong>Manufacturing check</strong>
+  <strong>{tr("Manufacturing check")}</strong>
   {!plan?<p>Place valid units first.</p>:<><small>{overlaps.length?overlaps.join('; ')+' — possible overlap.':'No overlapping component bounds detected.'} Oriented component envelope check; verify shaped panels, internal clearances and intentional joints.</small>
   <strong>Overall component dimensions (mm)</strong>
   {items.map(i=><small key={i.index}>U{i.index+1} · {i.unit.componentName||i.unit.type} · {i.size.width} × {i.size.height} × {i.size.depth}</small>)}
   <strong>Panel schedule · {rows.length} pieces · {area.toFixed(2)} m² net</strong>
-  <label>Waste allowance (%)<input type="number" min="0" value={waste} onChange={e=>setWaste(e.target.value)}/></label>
+  <label>{tr("Waste allowance (%)")}<input type="number" min="0" value={waste} onChange={e=>setWaste(e.target.value)}/></label>
   <strong>Board quantities by thickness</strong>
   {Array.from(boards).map(([thickness,m2])=><small key={thickness}>{thickness} mm · {m2.toFixed(2)} m² net · {(m2*(1+Math.max(0,Number(waste)||0)/100)).toFixed(2)} m² with allowance</small>)}
   <strong>Edging · {edgeLength.toFixed(2)} m</strong>

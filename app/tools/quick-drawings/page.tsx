@@ -714,12 +714,14 @@ export default function QuickDrawings(){
      <QuickDrawTool icon="full" label={expanded?'Exit':'Full screen'} aria-pressed={expanded} onClick={toggleFullscreen}/>
     </div>
    </header>
-   <div className="dj-quick-3d-dock dj-glass-navigation" ref={setToolbarHost}/>
+   <div className="dj-quick-navigation-stack">
    <div className="dj-glass-view-cube" role="group" aria-label="View navigation">
     <button type="button" className="dj-cube-top" aria-pressed={view==='top'} disabled={emptyLayout&&!hasRoom} onClick={()=>setView('top')}>TOP</button>
     <button type="button" className="dj-cube-front" aria-pressed={view==='front'} disabled={emptyLayout} onClick={()=>setView('front')}>FRONT</button>
     <button type="button" className="dj-cube-side" aria-pressed={view==='side'} disabled={emptyLayout} onClick={()=>setView('side')}>SIDE</button>
     <button type="button" className="dj-cube-perspective" aria-pressed={view==='isometric'} onClick={()=>setView('isometric')}>3D</button>
+   </div>
+    <div className="dj-quick-3d-dock dj-glass-navigation" ref={setToolbarHost}/>
    </div>
 <div className="dj-quick-body">
     {mobilePicker&&workspacePanel===null&&<section className="dj-reference-card dj-quick-panel dj-glass-picker" aria-label="Drawing tool options">

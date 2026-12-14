@@ -219,7 +219,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  }
  function fit(){
   const centre=bounds.getCenter(new THREE.Vector3());
-  const distance=fitDistance(camera,bounds.getSize(new THREE.Vector3()))*.83;
+  const distance=fitDistance(camera,bounds.getSize(new THREE.Vector3()));
   controls.target.copy(centre);
   camera.position.copy(centre).add(new THREE.Vector3(.82,.64,-1).normalize().multiplyScalar(distance));
   controls.update();

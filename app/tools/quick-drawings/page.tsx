@@ -38,6 +38,7 @@ type BuildTool=(typeof buildTools)[number][0];
 const countOptions=Array.from({length:17},(_,index)=>index);
 
 function ProjectDialog({title,onClose,children}:{title:string;onClose?:()=>void;children:ReactNode}){
+ const tr=useStaffTranslation();
  const dialog=useRef<HTMLDialogElement>(null);
  useEffect(()=>{
   const element=dialog.current;

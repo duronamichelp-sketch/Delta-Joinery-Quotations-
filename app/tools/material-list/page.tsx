@@ -1,4 +1,5 @@
 'use client';
+import {useStaffTranslation} from '../../staffLanguage';
 import {useEffect,useRef,useState,type FormEvent,type DragEvent} from 'react';
 import Link from 'next/link';
 import {usePathname} from 'next/navigation';
@@ -63,6 +64,8 @@ const formatWhen=(date:string)=>{try{return new Date(date).toLocaleDateString('e
 const safeFilename=(text:string)=>text.replace(/[^a-z0-9-]+/gi,'-').replace(/^-+|-+$/g,'').toLowerCase().slice(0,60);
 
 export default function MaterialList(){
+ const tr=useStaffTranslation();
+
  const team=isTeamRoute(usePathname());
  const account=useDeltaAccount();
  const [collections,setCollections]=useState<MaterialCollection[]>([]);
@@ -290,20 +293,20 @@ export default function MaterialList(){
   <DesktopSidebar active="tools"/>
   <div className="rev-phone rev-inner dj-unified-content dj-ml-wrap" style={{maxWidth:1600,width:'100%'}}>
    <header className="dj-ml-top">
-    <div><p className="dj-ml-eyebrow">DELTA JOINERY / TOOLS</p><h1>Material List</h1>
+    <div><p className="dj-ml-eyebrow">DELTA JOINERY / TOOLS</p><h1>{tr("Material List")}</h1>
      <p>Build collection lists, assign suppliers and organise pickup stops before printing.</p></div>
     <button type="button" className="dj-ml-btn dj-ml-primary" onClick={()=>setNewOpen(true)}>＋ New collection</button>
    </header>
    <div className="dj-ml-main">
     <aside className="dj-ml-panel dj-ml-collections">
-     <div className="dj-ml-panel-title"><h2>Collections</h2><small className="dj-ml-muted">{collections.length} saved</small></div>
+     <div className="dj-ml-panel-title"><h2>{tr("Collections")}</h2><small className="dj-ml-muted">{collections.length} saved</small></div>
      <p className="dj-ml-panel-sub">A separate collection list for every job or supplier run. Changes save to your account.</p>
      {(newOpen||collections.length===0)&&<form className="dj-ml-create" onSubmit={create}>
       <label className="dj-ml-field">Collection name
        <input autoFocus placeholder="e.g. Friday collections / Project" value={newTitle}
         onChange={e=>setNewTitle(e.target.value)} maxLength={100} required/></label>
-      <div className="dj-ml-actions"><button type="submit" className="dj-ml-btn dj-ml-primary">Create collection</button>
-       {collections.length>0&&<button type="button" className="dj-ml-btn dj-ml-ghost" onClick={()=>setNewOpen(false)}>Cancel</button>}</div>
+      <div className="dj-ml-actions"><button type="submit" className="dj-ml-btn dj-ml-primary">{tr("Create collection")}</button>
+       {collections.length>0&&<button type="button" className="dj-ml-btn dj-ml-ghost" onClick={()=>setNewOpen(false)}>{tr("Cancel")}</button>}</div>
      </form>}
      <div className="dj-ml-list">{collections.map(c=><button type="button" className={activeId===c.id?'active':''}
       key={c.id} onClick={()=>selectCollection(c.id)}>
@@ -320,7 +323,7 @@ export default function MaterialList(){
         <button type="button" className="dj-ml-btn dj-ml-ghost" onClick={renameCollection}>✎ Rename</button>
         <button type="button" className="dj-ml-btn dj-ml-primary" disabled={active.items.length===0}
          onClick={()=>window.print()}>▤ Print / Save PDF</button>
-        <button type="button" className="dj-ml-btn dj-ml-danger" onClick={deleteCollection}>Delete</button>
+        <button type="button" className="dj-ml-btn dj-ml-danger" onClick={deleteCollection}>{tr("Delete")}</button>
        </div></div>
        <div className="dj-ml-metrics">
         <span className="dj-ml-metric"><b>{active.items.length}</b> material{active.items.length===1?'':'s'}</span>
@@ -411,7 +414,7 @@ export default function MaterialList(){
         </form>
        </section>
        <section className="dj-ml-panel">
-        <div className="dj-ml-panel-title"><h2>Collection order</h2></div>
+        <div className="dj-ml-panel-title"><h2>{tr("Collection order")}</h2></div>
         <p className="dj-ml-panel-sub">Sort suppliers furthest from your starting point, or drag the stops into your preferred collection order. Materials at each shop stay together.</p>
         <div className="dj-ml-toolbar">
          <label className="dj-ml-field">Starting from
@@ -483,7 +486,7 @@ export default function MaterialList(){
             onClick={()=>moveItem(item,-1)}>↑</button>
            <button className="dj-ml-mini" type="button" title="Move material down" disabled={j===rows.length-1}
             onClick={()=>moveItem(item,1)}>↓</button>
-           <button className="dj-ml-mini" type="button" onClick={()=>editItem(item)}>Edit</button>
+           <button className="dj-ml-mini" type="button" onClick={()=>editItem(item)}>{tr("Edit")}</button>
            <button className="dj-ml-mini" type="button" title="Remove material" onClick={()=>removeItem(item)}>✕</button>
           </div>
          </li>)}</ul>

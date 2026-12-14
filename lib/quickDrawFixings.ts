@@ -3,7 +3,20 @@ import type {ReferenceDesign,UnitDimensions} from './quickDrawings';
 export type FixingZone='carcass'|'back'|'legs'|'shelves';
 export type FixingKind='screw'|'cam'|'rafix'|'lamello'|'biscuit'|'dowel'|'pin'|'bracket'|'bolt';
 export type FixingSpec={id:string;label:string;family:string;kind:FixingKind;diameter:number;length:number;depth?:number;zones:FixingZone[]};
-export type FixingSettings=Partial<Record<FixingZone,string>> & {edgeCount?:number;legCount?:number};
+export const fixingCountFields=[
+ {id:'topCount',label:'Top · per side',zone:'carcass'},
+ {id:'bottomCount',label:'Bottom · per side',zone:'carcass'},
+ {id:'backUprightCount',label:'Back · per upright',zone:'back'},
+ {id:'backHorizontalCount',label:'Back · per top/bottom edge',zone:'back'},
+ {id:'shelfLeftCount',label:'Each shelf · left side',zone:'shelves'},
+ {id:'shelfRightCount',label:'Each shelf · right side',zone:'shelves'},
+] as const;
+type FixingCountField=typeof fixingCountFields[number]['id'];
+export type FixingSettings=Partial<Record<FixingZone,string>> & Partial<Record<FixingCountField,number>> & {
+ edgeCount?:number;
+ legCount?:number;
+ shelfCounts?:Record<string,{left?:number;right?:number}>;
+};
 export type FixingPoint={zone:FixingZone;spec:FixingSpec;position:[number,number,number];direction:[number,number,number];thickness:number;edgeOffset?:number};
 const joints:FixingZone[]=['carcass','shelves'];
 const all:FixingZone[]=['carcass','back','legs','shelves'];
@@ -43,12 +56,20 @@ export const fixingZones: {id:FixingZone;label:string}[]=[{id:'carcass',label:'C
 export const defaultFixings:Record<FixingZone,string>={carcass:'screw-60',back:'screw-60',legs:'screw-20',shelves:'minifix-15'};
 export function fixingId(unit:ReferenceDesign,zone:FixingZone){return unit.fixings?.[zone]??defaultFixings[zone];}
 export function fixingSpec(unit:ReferenceDesign,zone:FixingZone){return fixingCatalog.find(f=>f.id===fixingId(unit,zone)&&f.zones.includes(zone));}
+const edgeCount=(value:number|undefined,fallback:number)=>value===undefined||!Number.isFinite(value)?fallback:Math.max(0,Math.min(16,Math.round(value)));
+export function fixingCount(unit:ReferenceDesign,field:FixingCountField){
+ const legacy=Math.max(1,Math.min(8,Math.round(Number(unit.fixings?.edgeCount)||2)));
+ return edgeCount(unit.fixings?.[field],legacy);
+}
+export function shelfFixingCounts(unit:ReferenceDesign,key:string){
+ const override=unit.fixings?.shelfCounts?.[key];
+ return {left:edgeCount(override?.left,fixingCount(unit,'shelfLeftCount')),right:edgeCount(override?.right,fixingCount(unit,'shelfRightCount'))};
+}
 function evenly(length:number,count:number,margin:number){const inset=Math.min(margin,length/3);return count===1?[length/2]:Array.from({length:count},(_,i)=>inset+(length-2*inset)*i/(count-1));}
 export function fixingPoints(unit:ReferenceDesign,size:UnitDimensions):FixingPoint[]{
  if(size.solid)return [];
  const {width:w,height:h,depth:d,thickness:t,backThickness:bt,shelfDepth:sd,legHeight:l}=size;
  const points:FixingPoint[]=[];
- const count=Math.max(1,Math.min(8,Math.round(Number(unit.fixings?.edgeCount)||2)));
  const legs=Math.max(1,Math.min(4,Math.round(Number(unit.fixings?.legCount)||4)));
  function add(zone:FixingZone,x:number,y:number,z:number,dir:FixingPoint['direction'],edgeOffset?:number){
   const spec=fixingSpec(unit,zone);if(!spec)return;
@@ -60,18 +81,24 @@ export function fixingPoints(unit:ReferenceDesign,size:UnitDimensions):FixingPoi
   if(right)add(zone,w,y,z,[-1,0,0],t);
  };
  const insetFor=(zone:FixingZone)=>Math.max(37,(fixingSpec(unit,zone)?.kind==='lamello'?(fixingSpec(unit,zone)?.diameter??0)/2+5:0));
- for(const z of evenly(d,count,insetFor('carcass'))){horizontal('carcass',t/2,z);horizontal('carcass',h-t/2,z,size.leftHeight>=h-t/2,size.rightHeight>=h-t/2);}
+ for(const z of evenly(d,fixingCount(unit,'bottomCount'),insetFor('carcass')))horizontal('carcass',t/2,z);
+ for(const z of evenly(d,fixingCount(unit,'topCount'),insetFor('carcass')))horizontal('carcass',h-t/2,z,size.leftHeight>=h-t/2,size.rightHeight>=h-t/2);
  // Four perimeter seams secure the inset back. Never assume a hanging system.
- for(const y of evenly(Math.max(0,h-2*t),count,37))horizontal('back',t+y,d-bt/2);
- for(const x of evenly(Math.max(0,w-2*t),count,37)){add('back',t+x,0,d-bt/2,[0,1,0]);add('back',t+x,h,d-bt/2,[0,-1,0]);}
+ for(const y of evenly(Math.max(0,h-2*t),fixingCount(unit,'backUprightCount'),37))horizontal('back',t+y,d-bt/2);
+ for(const x of evenly(Math.max(0,w-2*t),fixingCount(unit,'backHorizontalCount'),37)){add('back',t+x,0,d-bt/2,[0,1,0]);add('back',t+x,h,d-bt/2,[0,-1,0]);}
  if(l>0){
   const inset=Math.min(65,w/4,d/4),delta=Math.min(10,w/16,d/16);
   const corners=([[-1,-1],[1,1],[-1,1],[1,-1]] as const).slice(0,legs);
   for(const x of [inset,w-inset])for(const z of [inset,d-inset])for(const [dx,dz] of corners)add('legs',x+dx*delta,0,z+dz*delta,[0,1,0]);
  }
- for(const s of size.shelfLevels)for(const z of evenly(sd,count,insetFor('shelves')))horizontal('shelves',h-s-t/2,5+z);
+ function addShelf(key:string,y:number,left=true,right=true){
+  const counts=shelfFixingCounts(unit,key);
+  if(left)for(const z of evenly(sd,counts.left,insetFor('shelves')))horizontal('shelves',y,5+z,true,false);
+  if(right)for(const z of evenly(sd,counts.right,insetFor('shelves')))horizontal('shelves',y,5+z,false,true);
+ }
+ size.shelfLevels.forEach((s,index)=>addShelf('shelf-'+index,h-s-t/2));
  if(unit.custom)for(const p of unit.pieces??[])if(p.type==='shelf'&&p.x>=t-.01&&p.x+p.width<=w-t+.01){
-  for(const z of evenly(sd,count,insetFor('shelves')))horizontal('shelves',h-p.y-p.height/2,5+z,p.x<=t+.01,p.x+p.width>=w-t-.01);
+  addShelf(p.id,h-p.y-p.height/2,p.x<=t+.01,p.x+p.width>=w-t-.01);
  }
  return points;
 }

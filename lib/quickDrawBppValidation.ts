@@ -81,12 +81,12 @@ export function inspectBpp(content:string):BppValidation{
  if(!paths.length)fail('Missing panel geometry.');
  if(!errors.length)checks.push('Geometry IDs and command serials unique','Start points and segment endpoints present','Panel contour closed; four edges for rectangle','No duplicate lines within paths','Endpoints, circle bounds and arc centres checked','Geometry-only command allowlist');
  warnings.push('Static format checks only. BiesseWorks import, arc sweep, machining faces, tooling and workholding are not certified.');
- return {errors,warnings:[...new Set(warnings)],checks,paths,length,width,thickness,commands,variables};
+ return {errors,warnings:Array.from(new Set(warnings)),checks,paths,length,width,thickness,commands,variables};
 }
 export function compareBppReference(generated:string,reference:string){
  const a=inspectBpp(generated),b=inspectBpp(reference);
  const missing=b.variables.filter(v=>!a.variables.includes(v));
- const missingCommands=[...new Set(b.commands)].filter(v=>!a.commands.includes(v));
+ const missingCommands=Array.from(new Set(b.commands)).filter(v=>!a.commands.includes(v));
  return {referenceErrors:b.errors,missingVariables:missing,missingCommands,matching:a.errors.length===0&&b.errors.length===0&&!missing.length&&!missingCommands.length};
 }
 export function bppValidationReport(parts:{filename:string;content:string;notes?:string[]}[]){

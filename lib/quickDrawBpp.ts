@@ -1,4 +1,5 @@
 import {drawingCutParts,floorPlan,type ReferenceDesign,type PanelCorner} from './quickDrawings';
+import {assertMachiningReady,machiningPanels,featureRect,featureMark,featureLayer,featureDepth,featureLabel,type MachiningOperation} from './quickDrawMachining';
 
 type Point=[number,number];
 type Geometry=({kind:'line';end:Point}|{kind:'arc';end:Point;centre:Point});
@@ -31,7 +32,7 @@ export function bppOutline(w:number,h:number,r:number=0,corners:PanelCorner[]=[]
  return {start,segments};
 }
 
-function programForPart(length:number,width:number,thickness:number,note:string,shape:ReturnType<typeof bppOutline>,transform:(p:Point)=>Point,holes:{x:number;y:number;diameter:number}[],groove?:{width:number;depth:number;offset:number;length:number}){
+function programForPart(length:number,width:number,thickness:number,note:string,shape:ReturnType<typeof bppOutline>,transform:(p:Point)=>Point,holes:{x:number;y:number;diameter:number}[],groove?:{width:number;depth:number;offset:number;length:number},manual:MachiningOperation[]=[],sourceLength=length,sourceWidth=width){
  const program:string[]=[];let serial=100000;
  const command=(name:string,args:(number|string)[]=[])=>{
   program.push('@ '+name+', "", "", '+(++serial)+', "", 0 :'+(args.length?' '+args.map(v=>typeof v==='number'?num(v):'"'+v+'"').join(', '):''));
@@ -59,6 +60,13 @@ function programForPart(length:number,width:number,thickness:number,note:string,
   const a:Point=[0,groove.offset],b:Point=[groove.length,groove.offset],c:Point=[groove.length,groove.offset+groove.width],d:Point=[0,groove.offset+groove.width];
   path('P'+(1002+holes.length),'UNDERSIDE_REFERENCE_DEPTH_'+num(groove.depth),a,[b,c,d,a].map(end=>({kind:'line',end})));
  }
+ let featureId=2000+holes.length;
+ manual.forEach((op,i)=>{
+  const layer=featureLayer(op,i,thickness),id=()=> 'P'+(++featureId);
+  if(op.kind==='circle'){geo(id(),layer);command('CIRCLE_CR',[...transform([op.x,op.y]),op.diameter/2,0,1,0,0,0,0,0]);command('ENDPATH');}
+  else if(op.kind==='mark'){for(const [a,b] of featureMark(op,sourceLength,sourceWidth))path(id(),layer,a,[{kind:'line',end:b}]);}
+  else {const [a,b,c,d]=featureRect(op);path(id(),layer,a,[b,c,d,a].map(end=>({kind:'line',end})));}
+ });
  const desc=note.replace(/[^\x20-\x7e]/g,' ').replace(/\|/g,' ').slice(0,230);
  const variables=[
   'PAN=LPX|'+num(length)+'||4|','PAN=LPY|'+num(width)+'||4|','PAN=LPZ|'+num(thickness)+'||4|',
@@ -68,13 +76,14 @@ function programForPart(length:number,width:number,thickness:number,note:string,
 }
 
 export function quickDrawBpp(design:ReferenceDesign):BppJob{
+ assertMachiningReady(design);
  const plan=floorPlan(design);
  if(!plan)throw new Error('Correct the drawing dimensions before exporting BPP.');
  const parts:BppPart[]=[],warnings:string[]=[];
  const name=safeName(design.name.trim()||'quick-drawing');
  for(const item of plan.items){
   const {unit,size,index}=item;
-  const rows=drawingCutParts(unit,size,plan.fillers.filter(f=>f.owner===index));
+  const fillers=plan.fillers.filter(f=>f.owner===index),rows=drawingCutParts(unit,size,fillers),individual=machiningPanels(unit,size,fillers);
   rows.forEach((part,pi)=>{
    const {length,width,thickness,quantity}=part;
    if(![length,width,thickness].every(n=>Number.isFinite(n)&&n>0)||!Number.isInteger(quantity)||quantity<1)throw new Error('Invalid panel size or quantity in unit '+(index+1)+'.');
@@ -102,8 +111,11 @@ export function quickDrawBpp(design:ReferenceDesign):BppJob{
    for(let copy=0;copy<quantity;copy++){
     const id='U'+(index+1)+'-P'+(pi+1)+'-'+(copy+1);
     const label=(unit.componentName?.trim()||'Unit '+(index+1))+' / '+part.name+' '+(copy+1)+' of '+quantity;
-    const filename=id+'-'+safeName(part.name)+'-GEOMETRY-ONLY.bpp';
-    parts.push({id,filename,label,length:blankX,width:blankY,thickness,notes,content:programForPart(blankX,blankY,thickness,id+' '+part.name,outline,transform,holes,groove)});
+    const panel=individual.find(p=>p.rowIndex===pi&&p.copy===copy),manual=panel?.operations??[];
+    const filename=id+'-'+safeName(panel?.label??part.name)+'-GEOMETRY-ONLY.bpp';
+    const panelNotes=[...notes];
+    if(panel&&manual.length){panelNotes.push('Dissect: '+panel.label+'. Face A = '+panel.faceA+'; Face B = '+panel.faceB+'. '+panel.datum+' Both faces projected to same datum; operator to orient Face B.');manual.forEach((op,i)=>{const [x,y]=transform([op.x,op.y]);const dims=op.kind==='circle'?'diameter '+num(op.diameter):op.kind==='mark'?'position only':num(turn?op.height:op.width)+' x '+num(turn?op.width:op.height);panelNotes.push('M'+(i+1)+' '+featureLabel(op)+' | Face '+op.face+' | BPP X '+num(x)+' Y '+num(y)+' mm | '+dims+' | '+(op.kind==='mark'?'MARK ONLY':(op.through?'THROUGH ':'BLIND ')+num(featureDepth(op,thickness))+' mm depth')+' | geometry layer '+featureLayer(op,i,thickness));});}
+    parts.push({id,filename,label:panel?(unit.componentName?.trim()||'Unit '+(index+1))+' / '+panel.label:label,length:blankX,width:blankY,thickness,notes:panelNotes,content:programForPart(blankX,blankY,thickness,id+' '+(panel?.label??part.name),outline,transform,holes,groove,manual,length,width)});
    }
   });
  }

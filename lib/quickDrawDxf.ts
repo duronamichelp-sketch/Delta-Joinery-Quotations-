@@ -1,8 +1,10 @@
 import {drawingCutParts,floorPlan,panelProfile,type ReferenceDesign} from './quickDrawings';
+import {assertMachiningReady,machiningPanels,featureRect,featureMark,featureLayer} from './quickDrawMachining';
 
 type Point=[number,number];
 
 export function quickDrawDxf(design:ReferenceDesign){
+ assertMachiningReady(design);
  const plan=floorPlan(design);
  if(!plan)return null;
  const layerColours=new Map<string,number>();
@@ -22,7 +24,7 @@ export function quickDrawDxf(design:ReferenceDesign){
   entity('LWPOLYLINE',layer,'AcDbPolyline',['90',distinct.length,'70','1',...distinct.flatMap(([x,y])=>['10',x,'20',y])]);
  };
  for(const {unit,size,index} of plan.items){
-  const parts=drawingCutParts(unit,size,plan.fillers.filter(filler=>filler.owner===index));
+  const fillers=plan.fillers.filter(filler=>filler.owner===index),parts=drawingCutParts(unit,size,fillers),individual=machiningPanels(unit,size,fillers);
   parts.forEach((part,partIndex)=>{
    const {length,width,thickness}=part;
    if(length<=0||width<=0||thickness<=0)return;
@@ -53,6 +55,13 @@ export function quickDrawDxf(design:ReferenceDesign){
       polyline(layer,pocket.map(place));
      }
     }
+    const panel=individual.find(p=>p.rowIndex===partIndex&&p.copy===copy);
+    panel?.operations.forEach((op,i)=>{
+     const layer='REF-'+featureLayer(op,i,thickness)+'-'+id;register(layer,op.kind==='mark'?2:op.through?3:op.face==='B'?6:5);
+     if(op.kind==='circle'){const [x,y]=place([op.x,op.y]);entity('CIRCLE',layer,'AcDbCircle',['10',x,'20',y,'30',0,'40',op.diameter/2]);}
+     else if(op.kind==='mark'){for(const [a,b] of featureMark(op,length,width)){const [x1,y1]=place(a),[x2,y2]=place(b);entity('LINE',layer,'AcDbLine',['10',x1,'20',y1,'30',0,'11',x2,'21',y2,'31',0]);}}
+     else polyline(layer,featureRect(op).map(place));
+    });
     origin+=blankX+20;
     count++;
    }

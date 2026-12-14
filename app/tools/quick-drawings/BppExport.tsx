@@ -13,8 +13,8 @@ export default function BppExport({design}:{design:ReferenceDesign}){
  function run(action:()=>void){try{action();setMessage('Download prepared.');}catch(e){setMessage(e instanceof Error?e.message:'Unable to download BPP.');}}
  return <div className="dj-quick-fields">
   <strong>BiesseWorks BPP · geometry only</strong>
-  <p>{job.parts.length} physical panels. Each panel has its own .bpp file in millimetres, including the outline, selected corner radii and explicitly drawn holes. All files are labelled GEOMETRY ONLY.</p>
-  <p role="note">These are editable BPP geometry files, not ready-to-run CNC machining programs. Hinges, fixings, toolpaths, cutter compensation, feed rates, drilling depths and workholding are not automatically programmed. LED underside grooves are reference geometry. The operator must verify the model, software version, origin, faces, tooling and workholding in BiesseWorks, then simulate and dry-run before cutting.</p>
+  <p>{job.parts.length} physical panels. Each panel has its own .bpp file in millimetres, including the outline, selected corner radii and explicitly drawn holes or Dissect features with face/depth reference layers. All files are labelled GEOMETRY ONLY.</p>
+  <p role="note">These are editable BPP geometry files, not ready-to-run CNC machining programs. Manually specified Dissect depths and faces are labelled references. Hinges, fixings, toolpaths, cutter compensation, feed rates and workholding are not automatically programmed. LED underside grooves are reference geometry. The operator must verify the model, software version, origin, faces, tooling and workholding in BiesseWorks, then simulate and dry-run before cutting.</p>
   {job.warnings.slice(0,-2).map((w,i)=><small key={i}>{w}</small>)}
   <label>Choose panel<select value={part.id} onChange={e=>setSelected(e.target.value)}>{job.parts.map(p=><option key={p.id} value={p.id}>{p.id} · {p.label} · {p.length} × {p.width} × {p.thickness} mm</option>)}</select></label>
   <strong>{part.length} × {part.width} × {part.thickness} mm</strong>
@@ -25,6 +25,6 @@ export default function BppExport({design}:{design:ReferenceDesign}){
    <button type="button" disabled={!ack} onClick={()=>run(()=>downloadBppJob(job))}>Download all .BPP files (ZIP)</button>
   </div>
   {message&&<small role="status">{message}</small>}
-  <small>The ZIP also contains a panel schedule and machining limitations. DXF export is unchanged.</small>
+  <small>The ZIP also contains a panel schedule and machining limitations. The same Dissect geometry is included in DXF and the workshop PDF.</small>
  </div>;
 }

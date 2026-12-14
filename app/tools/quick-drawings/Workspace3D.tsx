@@ -31,6 +31,7 @@ type Props={
  onOpenLegs:(index:number)=>void;
  onToggleMovingPart:(index:number,id:string)=>void;
  onOpenMovingFittings:(index:number,kind:'door'|'drawer')=>void;
+ onDissect:(index:number)=>void;
  onDeleteObject:(index:number)=>void;
  room?:RoomLayout;
  roomSelection?:string|null;
@@ -1232,6 +1233,7 @@ export default function Workspace3D(props:Props){
        {item(unit.locked?'Unlock position':'Lock position',()=>props.onToggleLock(menu.index))}
        {item('Delete object',()=>props.onDeleteObject(menu.index))}
        {menu.touch&&item('Move object',()=>setMoveMode(true),Boolean(unit.locked))}
+       {item('Dissect',()=>props.onDissect(menu.index))}
        {item('Edit dimensions',()=>openDimensions(menu.index),Boolean(unit.locked))}
       {menu.touch&&unit.type!=='panel'&&unit.type!=='worktop'&&item('Edit legs',()=>props.onOpenLegs(menu.index),Boolean(unit.locked))}
       {item(resizeEnabled?'Hide resize handles':'Resize corners',toggleResize,Boolean(unit.locked))}

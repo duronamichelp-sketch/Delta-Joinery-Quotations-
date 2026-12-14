@@ -1,8 +1,10 @@
 import {printMaterialTotals,printUnitDetails} from './quickDrawPdfDetails';
 import {drawingCutParts,elevationWidth,panelHoleAnnotations,templates,wallView,floorPlan,shelfMeasurements,shelfMm,unitDimensions,type ReferenceDesign} from './quickDrawings';
+import {assertMachiningReady,machiningPanels,featureDepth,featureSize,featureLabel,featureRect,featureMark} from './quickDrawMachining';
 
 export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable<ReturnType<typeof unitDimensions>>,showDoors:boolean,transparentWalls=false,workspaceImage?:{data:string;width:number;height:number}){
  const {jsPDF}=await import('jspdf');
+ assertMachiningReady(design);
  const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
  const name=design.name.trim()||'Untitled drawing';
  const plan=floorPlan(design);
@@ -181,6 +183,29 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
   doc.setDrawColor('#2976a9');doc.setLineWidth(.5);doc.rect(x,y+go*scale,length*scale,gw*scale);
   doc.setFontSize(9);doc.text('FRONT EDGE',x,y-3);doc.text('Underside view | Blue outline = routed channel',14,194);
   doc.text('DXF groove layer identifies depth; not a verified machine toolpath.',14,199);
+ }
+ if(plan)for(const item of plan.items){
+  const panels=machiningPanels(item.unit,item.size,plan.fillers.filter(f=>f.owner===item.index));
+  for(const panel of panels){if(!panel.operations.length)continue;
+   const id='U'+(item.index+1)+'-P'+(panel.rowIndex+1)+'-'+(panel.copy+1),{length:w,width:h,thickness:t}=panel.part;
+   for(const face of ['A','B'] as const){
+    const ops=panel.operations.map((op,i)=>({op,i})).filter(({op})=>op.face===face||op.through);if(!ops.length)continue;
+    for(let offset=0;offset<ops.length;offset+=9){
+     pageHeading('DISSECT | '+id+' | FACE '+face,panel.label+' | '+shelfMm(w)+' x '+shelfMm(h)+' x '+shelfMm(t)+' mm | '+(face==='A'?panel.faceA:panel.faceB));
+     doc.setFontSize(8);doc.text(doc.splitTextToSize(panel.datum+' Both faces use the same reference datum; Face B is not mirrored.',267).slice(0,2),14,49);
+     const scale=Math.min(132/w,118/h),ox=18+(132-w*scale)/2,oy=64+(118-h*scale)/2;
+     const at=([x,y]:[number,number]):[number,number]=>[ox+x*scale,oy+(h-y)*scale];
+     const stroke=(points:[number,number][],close=true)=>{for(let k=1;k<points.length;k++){const a=at(points[k-1]),b=at(points[k]);doc.line(a[0],a[1],b[0],b[1]);}if(close&&points.length>2){const a=at(points[points.length-1]),b=at(points[0]);doc.line(a[0],a[1],b[0],b[1]);}};
+     doc.setDrawColor('#28474f');doc.setLineWidth(.3);stroke(panel.outline);
+     doc.setDrawColor('#8998a5');for(const hole of panel.legacyHoles){const [x,y]=at([hole.x,hole.y]);doc.circle(x,y,hole.diameter*scale/2);}
+     for(const {op,i} of ops){const [x,y]=at([op.x,op.y]);doc.setDrawColor(op.kind==='mark'?'#96620c':op.through?'#087e83':'#285d9c');doc.setLineWidth(.35);if(op.kind==='circle')doc.circle(x,y,op.diameter*scale/2);else if(op.kind==='mark'){for(const seg of featureMark(op,w,h))stroke(seg,false);}else stroke(featureRect(op));doc.setFontSize(7);doc.setTextColor('#183f32');doc.text('M'+(i+1),x+1,y-1);}
+     doc.setFontSize(8);doc.setTextColor('#183f32');doc.text('0,0',ox,oy+h*scale+4);doc.text('X = '+shelfMm(w)+' mm',ox+w*scale,oy+h*scale+4,{align:'right'});doc.text('Y = '+shelfMm(h)+' mm',ox,oy-3);
+     doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text('FEATURE / CENTRE / DEPTH',157,65);
+     doc.setFont('helvetica','normal');doc.setFontSize(8);ops.slice(offset,offset+9).forEach(({op,i},r)=>{const y=73+r*12;doc.text(doc.splitTextToSize('M'+(i+1)+' '+featureLabel(op),126)[0],157,y);doc.text('X '+shelfMm(op.x)+' Y '+shelfMm(op.y)+' | '+featureSize(op),157,y+4);doc.text(op.kind==='mark'?'LOCATION ONLY':(op.through?'THROUGH ':'BLIND ')+shelfMm(featureDepth(op,t))+' mm | Face '+op.face,157,y+8);});
+     doc.setFontSize(8);doc.text('Reference geometry only. Operator must verify datum, face, tool choice and machining depth before cutting.',14,195);
+    }
+   }
+  }
  }
  // Combine identical component sizes across every independent carcass.
  const combined:Record<string,{label:string;qty:number;size:string;note:string;units:number[]}>={};

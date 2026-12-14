@@ -3,6 +3,7 @@ import type {EdgeBanding} from './cuttingList';
 import {drawingFinish,type DrawingFinishes} from './quickDrawFinishes';
 import type {MotionSettings} from './quickDrawMotion';
 import type {FixingSettings} from './quickDrawFixings';
+import type {PanelMachiningMap} from './quickDrawMachining';
 
 export const templates = {
   panel: { label: 'Single panel', width: 600, height: 720, depth: 18.5, shelves: 0, doors: 0 },
@@ -68,6 +69,7 @@ export type ReferenceDesign = {
   measurements?: DrawingMeasure[];
   panelShape?: PanelShape;
   panelHoles?: PanelHole[];
+  panelMachining?: PanelMachiningMap;
   sideHeights?: {left:string;right:string};
   turn?: Turn;
   placement?: DrawingPoint & { angle:number };

@@ -184,7 +184,7 @@ function SheetDrawing({sheet,settings,label,onMove,selectedPanel,onSelect}:{
   </>}
   {grainEnabled&&<>
    <path d={`M${left} ${grainY}H${right} M${left+6} ${grainY-5}l-6 5 6 5 M${right-6} ${grainY-5}l6 5 -6 5`} fill="none" stroke="#173d2b" strokeWidth="2"/>
-  <text x="300" y={grainY-9} textAnchor="middle" fontSize="16" fontWeight="700" fill="#173d2b">Grain left to right</text>
+  <text x="300" y={grainY-9} textAnchor="middle" fontSize="16" fontWeight="700" fill="#173d2b">{tr("Grain left to right")}</text>
   </>}
   <text x="300" y="370" textAnchor="middle" fontSize="17" fontWeight="700" fill="#173d2b">{settings.length} × {settings.width} mm</text>
  </svg>;
@@ -303,7 +303,7 @@ export default function CuttingList(){
  const field=(title:string,key:Exclude<keyof Settings,'grainEnabled'|'startCorner'>)=>{
   const numeric=key!=='project'&&key!=='material';
   return <label className="dj-cut-field">
-   {title}
+   {tr(title)}
    <input type={numeric?'number':'text'} step={numeric?'0.05':undefined} min={numeric?'0':undefined} value={settings[key]} onChange={event=>changeSetting(key,event.target.value)}/>
   </label>;
  };
@@ -336,11 +336,11 @@ export default function CuttingList(){
       <h2>{tr("Cutting list items")}</h2>
       <button className="dj-cut-button" type="button" onClick={()=>updateParts(items=>[...items,{id:crypto.randomUUID(),name:'',length:'500',width:'300',qty:'1',grain:false,rotate:true}])}>{tr("Add piece")}</button>
      </div>
-     <p className="dj-cut-help">{grainEnabled?'Sheet grain runs left to right. Choose which side of each piece follows the grain.':'Grain is off. Pieces can rotate when Allow rotation is selected.'}</p>
+     <p className="dj-cut-help">{tr(grainEnabled?'Sheet grain runs left to right. Choose which side of each piece follows the grain.':'Grain is off. Pieces can rotate when Allow rotation is selected.')}</p>
      <datalist id="dj-panel-names">{["Top panel","Bottom panel","Left panel","Right panel","Side panel","Back panel","Fixed shelf","Adjustable shelf","Door","Drawer front","Drawer side","Drawer back","Drawer bottom","Divider","Plinth","Filler","End panel","Worktop","Rail"].map(name=><option key={name} value={name}/>)}</datalist>
       <div className="dj-cut-table-wrap">
       <table className="dj-cut-parts">
-       <thead><tr>{['Part name','Length (mm)','Width (mm)','Qty','Part grain','Rotate','Edging'].map(heading=><th key={heading} scope="col">{heading}</th>)}<th scope="col" aria-label="Actions"/></tr></thead>
+       <thead><tr>{['Part name','Length (mm)','Width (mm)','Qty','Part grain','Rotate','Edging'].map(heading=><th key={heading} scope="col">{tr(heading)}</th>)}<th scope="col" aria-label="Actions"/></tr></thead>
        <tbody>{parts.map(part=>{
         const grainLocked=grainEnabled&&part.grain;
         const name=part.name||'part';
@@ -404,17 +404,17 @@ export default function CuttingList(){
       </table>
      </div>
      <dl className="dj-cut-metrics">
-      {([['Sheets required',sheets.length],['Pieces requested',count],['Estimated waste',waste.toFixed(1)+'%']] as const).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+      {([['Sheets required',sheets.length],['Pieces requested',count],['Estimated waste',waste.toFixed(1)+'%']] as const).map(([label,value])=><div key={label}><dt>{tr(label)}</dt><dd>{value}</dd></div>)}
      </dl>
      {automatic.missing.length>0&&<div className="dj-cut-warning"><strong>Pieces that could not be placed</strong><ul>{automatic.missing.map((issue,index)=><li key={index}>{issue}</li>)}</ul></div>}
-     <p className="dj-cut-help">Check the kerf, trim and cutting order before cutting.</p>
+     <p className="dj-cut-help">{tr("Check the kerf, trim and cutting order before cutting.")}</p>
     </section>
     <section className="dj-cut-panel">
      <div className="dj-cut-section-header">
       <h2>{tr("Sheet layout")}</h2>
       <div className="dj-cut-actions">
-       <button className="dj-cut-button dj-cut-grain-toggle" type="button" role="switch" aria-label="Sheet grain" aria-checked={grainEnabled} onClick={()=>{setPositions({});setSettings(previous=>({...previous,grainEnabled:!grainEnabled}));}}>
-        Sheet grain <span>{grainEnabled?'On':'Off'}</span>
+       <button className="dj-cut-button dj-cut-grain-toggle" type="button" role="switch" aria-label={tr("Sheet grain")} aria-checked={grainEnabled} onClick={()=>{setPositions({});setSettings(previous=>({...previous,grainEnabled:!grainEnabled}));}}>
+        Sheet grain <span>{tr(grainEnabled?'On':'Off')}</span>
        </button>
        {selectedSheet&&<select className="dj-cut-sheet-select" aria-label="Sheet to preview" value={selectedSheetIndex} onChange={event=>setSelected(Number(event.target.value))}>
         {sheets.map((_,index)=><option value={index} key={index}>Sheet {index+1} of {sheets.length}</option>)}
@@ -427,7 +427,7 @@ export default function CuttingList(){
         const startCorner=event.target.value as StartCorner;
         setSettings(previous=>({...previous,startCorner}));
        }}>
-        {Object.entries(startCorners).map(([value,name])=><option key={value} value={value}>{name}</option>)}
+        {Object.entries(startCorners).map(([value,name])=><option key={value} value={value}>{tr(name)}</option>)}
        </select>
       </label>
       <button className="dj-cut-button" type="button" disabled={!canTurn} onClick={turnPanel}>{tr("Turn 90°")}</button>
@@ -454,17 +454,17 @@ export default function CuttingList(){
     {notice&&<p className="dj-cut-help" role="status">{notice}</p>}
    </section>
  <div className="dj-cut-print">
- <div className="dj-print-head"><div><strong>DELTA JOINERY</strong><small>BESPOKE INTERIORS · WORKSHOP CUTTING PLAN</small></div><div>{tr("Project:")} <b>{settings.project}</b></div></div>
+ <div className="dj-print-head"><div><strong>DELTA JOINERY</strong><small>{tr("BESPOKE INTERIORS · WORKSHOP CUTTING PLAN")}</small></div><div>{tr("Project:")} <b>{settings.project}</b></div></div>
  <h1>{tr("Cutting List")}</h1>
- <div className="dj-print-metrics"><span>{tr("Material")} <b>{settings.material}</b></span><span>{tr("Sheet")} <b>{settings.length} × {settings.width} mm</b></span><span>{tr("Start corner")} <b>{startCorners[corner]}</b></span><span>{tr("Sheet grain")} <b>{grainEnabled?'On':'Off'}</b></span><span>{tr("Blade kerf")} <b>{settings.kerf} mm</b></span><span>{tr("Trim per edge")} <b>{settings.trim} mm</b></span><span>{tr("Sheets")} <b>{sheets.length}</b></span><span>{tr("Pieces")} <b>{count}</b></span></div>
+ <div className="dj-print-metrics"><span>{tr("Material")} <b>{settings.material}</b></span><span>{tr("Sheet")} <b>{settings.length} × {settings.width} mm</b></span><span>{tr("Start corner")} <b>{tr(startCorners[corner])}</b></span><span>{tr("Sheet grain")} <b>{tr(grainEnabled?'On':'Off')}</b></span><span>{tr("Blade kerf")} <b>{settings.kerf} mm</b></span><span>{tr("Trim per edge")} <b>{settings.trim} mm</b></span><span>{tr("Sheets")} <b>{sheets.length}</b></span><span>{tr("Pieces")} <b>{count}</b></span></div>
  <h2>{tr("Parts schedule")}</h2>
- <table className="dj-print-table"><thead><tr><th>{tr("Part")}</th><th>{tr("Length (mm)")}</th><th>{tr("Width (mm)")}</th><th>{tr("Qty")}</th><th>{tr("Part grain")}</th><th>{tr("Edging")}</th></tr></thead><tbody>{parts.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.length}</td><td>{p.width}</td><td>{p.qty}</td><td>{grainEnabled&&p.grain?(p.grainAxis==='width'?'Along width':'Along length'):'No grain'}</td><td>{edgingDescription(partEdges.filter(edge=>p.edgingSides?.includes(edge)),p.edgingSizes)||(p.edging?'Edges not specified':'None')}</td></tr>)}</tbody></table>
+ <table className="dj-print-table"><thead><tr><th>{tr("Part")}</th><th>{tr("Length (mm)")}</th><th>{tr("Width (mm)")}</th><th>{tr("Qty")}</th><th>{tr("Part grain")}</th><th>{tr("Edging")}</th></tr></thead><tbody>{parts.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.length}</td><td>{p.width}</td><td>{p.qty}</td><td>{tr(grainEnabled&&p.grain?(p.grainAxis==='width'?'Along width':'Along length'):'No grain')}</td><td>{edgingDescription(partEdges.filter(edge=>p.edgingSides?.includes(edge)),p.edgingSizes)||(p.edging?'Edges not specified':'None')}</td></tr>)}</tbody></table>
  {automatic.missing.length>0&&<p style={{color:'#963d25'}}>Unplaced pieces: {automatic.missing.join('; ')}</p>}
- <div className="dj-print-note">Measurements calculated in 0.05 mm increments. Confirm the sheet size, kerf and cutting order before cutting. Check grain direction when grain is enabled.</div>
+ <div className="dj-print-note">{tr("Measurements calculated in 0.05 mm increments. Confirm the sheet size, kerf and cutting order before cutting. Check grain direction when grain is enabled.")}</div>
  {sheets.map((sheet,index)=><section className={index===0&&parts.length<=6&&sheet.length<=8?"dj-print-sheet dj-first-sheet":"dj-print-sheet"} key={index}><div className="dj-print-sheet-header"><b>Sheet {index+1} of {sheets.length}</b><span>{settings.length} × {settings.width} mm · {settings.material}</span></div>
  <SheetDrawing sheet={sheet} settings={settings} label={'Sheet '+(index+1)+' cutting layout'}/>
  {sheet.some(piece=>piece.edgingSides.length>0)&&<p>Purple lines mark the edges to band.</p>}
- <table className="dj-print-table"><thead><tr><th>{tr("Piece")}</th><th>Along sheet</th><th>Across sheet</th></tr></thead><tbody>{sheet.map((p,i)=><tr key={i}><td>{p.name}</td><td>{fmt(p.w)} mm</td><td>{fmt(p.h)} mm</td></tr>)}</tbody></table>
+ <table className="dj-print-table"><thead><tr><th>{tr("Piece")}</th><th>{tr("Along sheet")}</th><th>{tr("Across sheet")}</th></tr></thead><tbody>{sheet.map((p,i)=><tr key={i}><td>{p.name}</td><td>{fmt(p.w)} mm</td><td>{fmt(p.h)} mm</td></tr>)}</tbody></table>
  </section>)}
  </div>
  </div></main>

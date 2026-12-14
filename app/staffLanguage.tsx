@@ -1106,6 +1106,234 @@ const dictionary:Record<string,[string,string]>={
   "Dismiss message": [
     "Închide mesajul",
     "Закрыть сообщение"
+  ],
+  "DELTA JOINERY / TOOLS": [
+    "DELTA JOINERY / UNELTE",
+    "DELTA JOINERY / ИНСТРУМЕНТЫ"
+  ],
+  "Manage saved client, supplier and site locations.": [
+    "Gestionează locațiile salvate ale clienților, furnizorilor și șantierelor.",
+    "Управление сохранёнными адресами клиентов, поставщиков и объектов."
+  ],
+  "Site calculators for slats, floors, angles and edging rolls.": [
+    "Calculatoare pentru lamele, pardoseli, unghiuri și role de cant.",
+    "Калькуляторы реек, полов, углов и рулонов кромки."
+  ],
+  "Practical calculators and site information for joinery work.": [
+    "Calculatoare practice și informații pentru lucrări de tâmplărie.",
+    "Практические калькуляторы и информация для столярных работ."
+  ],
+  "Workshop timesheets": [
+    "Pontaj atelier",
+    "Табели цеха"
+  ],
+  "Locations and Eircodes": [
+    "Locații și coduri Eircode",
+    "Адреса и коды Eircode"
+  ],
+  "Jobsite calculators": [
+    "Calculatoare de șantier",
+    "Калькуляторы для объекта"
+  ],
+  "Sheets, kerf and cutting layouts": [
+    "Plăci, lățime de tăiere și scheme de debitare",
+    "Листы, ширина пропила и схемы раскроя"
+  ],
+  "Cabinet and wardrobe references": [
+    "Desene de corpuri și dulapuri",
+    "Чертежи шкафов и гардеробов"
+  ],
+  "Collection runs and supplies": [
+    "Rute de colectare și materiale",
+    "Маршруты сбора и материалы"
+  ],
+  "Vehicle checks and reports": [
+    "Verificări auto și rapoarte",
+    "Проверки автомобилей и отчёты"
+  ],
+  "Save changes": [
+    "Salvează modificările",
+    "Сохранить изменения"
+  ],
+  "Save address": [
+    "Salvează adresa",
+    "Сохранить адрес"
+  ],
+  "Search saved addresses": [
+    "Caută adrese salvate",
+    "Поиск сохранённых адресов"
+  ],
+  "Search by client, location or Eircode…": [
+    "Caută după client, locație sau Eircode…",
+    "Поиск по клиенту, адресу или Eircode…"
+  ],
+  "Client – Lucan": [
+    "Client – Lucan",
+    "Клиент – Lucan"
+  ],
+  "Saved addresses": [
+    "Adrese salvate",
+    "Сохранённые адреса"
+  ],
+  "Matching addresses": [
+    "Adrese găsite",
+    "Найденные адреса"
+  ],
+  "No matches found. Try a different name or Eircode.": [
+    "Nu s-au găsit rezultate. Încearcă alt nume sau cod Eircode.",
+    "Совпадений нет. Попробуйте другое имя или Eircode."
+  ],
+  "Saved to cloud — available on desktop and mobile": [
+    "Salvat în cloud — disponibil pe calculator și telefon",
+    "Сохранено в облаке — доступно на компьютере и телефоне"
+  ],
+  "Blade kerf (mm)": [
+    "Lățimea tăieturii (mm)",
+    "Ширина пропила (мм)"
+  ],
+  "Trim per edge (mm)": [
+    "Rezervă pe margine (mm)",
+    "Припуск по краю (мм)"
+  ],
+  "Sheet size": [
+    "Dimensiunea plăcii",
+    "Размер листа"
+  ],
+  "Cutting start corner": [
+    "Colțul de pornire al debitării",
+    "Начальный угол раскроя"
+  ],
+  "Grain left to right": [
+    "Fibra de la stânga la dreapta",
+    "Волокна слева направо"
+  ],
+  "Top left": [
+    "Stânga sus",
+    "Верхний левый"
+  ],
+  "Top right": [
+    "Dreapta sus",
+    "Верхний правый"
+  ],
+  "Bottom left": [
+    "Stânga jos",
+    "Нижний левый"
+  ],
+  "Bottom right": [
+    "Dreapta jos",
+    "Нижний правый"
+  ],
+  "On": [
+    "Activat",
+    "Вкл."
+  ],
+  "Off": [
+    "Dezactivat",
+    "Выкл."
+  ],
+  "Part name": [
+    "Nume piesă",
+    "Название детали"
+  ],
+  "Sheets required": [
+    "Plăci necesare",
+    "Требуется листов"
+  ],
+  "Pieces requested": [
+    "Piese solicitate",
+    "Требуется деталей"
+  ],
+  "Estimated waste": [
+    "Pierderi estimate",
+    "Расчётные отходы"
+  ],
+  "Sheet grain runs left to right. Choose which side of each piece follows the grain.": [
+    "Fibra plăcii merge de la stânga la dreapta. Alege latura fiecărei piese care urmează fibra.",
+    "Волокна листа идут слева направо. Выберите сторону каждой детали вдоль волокон."
+  ],
+  "Grain is off. Pieces can rotate when Allow rotation is selected.": [
+    "Direcția fibrei este dezactivată. Piesele se pot roti dacă rotirea este permisă.",
+    "Направление волокон отключено. Детали можно поворачивать, если поворот разрешён."
+  ],
+  "Check the kerf, trim and cutting order before cutting.": [
+    "Verifică lățimea tăieturii, rezervele și ordinea debitării înainte de tăiere.",
+    "Перед раскроем проверьте ширину пропила, припуски и порядок резки."
+  ],
+  "New Project": [
+    "Proiect nou",
+    "Новый проект"
+  ],
+  "Along sheet": [
+    "Pe lungimea plăcii",
+    "Вдоль листа"
+  ],
+  "Across sheet": [
+    "Pe lățimea plăcii",
+    "Поперёк листа"
+  ],
+  "Edges not specified": [
+    "Muchii nespecificate",
+    "Кромки не указаны"
+  ],
+  "BESPOKE INTERIORS · WORKSHOP CUTTING PLAN": [
+    "INTERIOARE LA COMANDĂ · PLAN DE DEBITARE",
+    "ИНТЕРЬЕРЫ НА ЗАКАЗ · ПЛАН РАСКРОЯ"
+  ],
+  "Measurements calculated in 0.05 mm increments. Confirm the sheet size, kerf and cutting order before cutting. Check grain direction when grain is enabled.": [
+    "Măsurători calculate în pași de 0,05 mm. Confirmă dimensiunea plăcii, lățimea tăieturii și ordinea debitării. Verifică direcția fibrei dacă este activată.",
+    "Размеры рассчитаны с шагом 0,05 мм. Проверьте размер листа, ширину пропила и порядок раскроя. При включённом учёте волокон проверьте их направление."
+  ],
+  "Editing this recalculates the gap.": [
+    "Modificarea recalculează spațiul.",
+    "Изменение пересчитывает зазор."
+  ],
+  "Editing this recalculates the slat face.": [
+    "Modificarea recalculează lățimea lamelei.",
+    "Изменение пересчитывает ширину рейки."
+  ],
+  "Used for the finished wall depth.": [
+    "Folosit pentru adâncimea finală a peretelui.",
+    "Используется для расчёта итоговой толщины стены."
+  ],
+  "Add top horizontal slat — between first and last slat": [
+    "Adaugă lamelă orizontală sus — între prima și ultima lamelă",
+    "Добавить верхнюю горизонтальную рейку между первой и последней рейкой"
+  ],
+  "Add bottom horizontal slat — between first and last slat": [
+    "Adaugă lamelă orizontală jos — între prima și ultima lamelă",
+    "Добавить нижнюю горизонтальную рейку между первой и последней рейкой"
+  ],
+  "First + last slats fixed to wall edges": [
+    "Prima și ultima lamelă fixate la marginile peretelui",
+    "Первая и последняя рейки закреплены по краям стены"
+  ],
+  "Top profile / depth": [
+    "Profil superior / adâncime",
+    "Вид сверху / глубина"
+  ],
+  "Finished wall thickness": [
+    "Grosimea finală a peretelui",
+    "Итоговая толщина стены"
+  ],
+  "Outside diameter (mm)": [
+    "Diametru exterior (mm)",
+    "Наружный диаметр (мм)"
+  ],
+  "Inside diameter (mm)": [
+    "Diametru interior (mm)",
+    "Внутренний диаметр (мм)"
+  ],
+  "Edging thickness (mm)": [
+    "Grosime cant (mm)",
+    "Толщина кромки (мм)"
+  ],
+  "Enter mm": [
+    "Introdu mm",
+    "Введите мм"
+  ],
+  "e.g. Reception feature wall": [
+    "De ex. perete decorativ recepție",
+    "Напр. декоративная стена в приёмной"
   ]
 };
 export function translate(label:string,language:StaffLanguage){return language==='en'?label:dictionary[label]?.[language==='ro'?0:1]??label}

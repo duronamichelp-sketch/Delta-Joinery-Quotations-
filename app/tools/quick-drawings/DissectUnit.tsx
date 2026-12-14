@@ -1,5 +1,6 @@
 'use client';
 import {useState,type PointerEvent} from 'react';
+import MachiningPresets from './MachiningPresets';
 import DissectPanel3D,{uprightDatum} from './DissectPanel3D';
 import {machiningPanels,validateFeature,panelMachiningIssues,featureDepth,featureDescription,type MachiningPanel,type MachiningOperation,type MachiningKind,type MachiningFace,type PanelMachiningMap} from '../../../lib/quickDrawMachining';
 import type {ReferenceDesign,UnitDimensions} from '../../../lib/quickDrawings';
@@ -68,11 +69,13 @@ function PanelEditor({panel,onChange}:{panel:MachiningPanel;onChange:(operations
   </div>
   <div className="dj-quick-fields">
    <strong>{editing?'Edit feature':'Add machining feature'}</strong>
+   <MachiningPresets values={values} onApply={preset=>{setEditing(null);setValues(v=>({...v,...preset,x:'',y:''}));setError('');}}/>
+   <small>Coordinates locate the centre of the cut-out. Large holes are allowed within the panel outline.</small>
    <label>Type<select value={values.kind} onChange={e=>{const kind=e.target.value as MachiningKind;setValues(v=>({...v,kind,through:kind==='mark'?false:v.through}));setError('');}}><option value="circle">Round hole / bore</option><option value="rectangle">Rectangular cut-out / pocket</option><option value="groove">Groove / channel</option><option value="mark">Location mark only</option></select></label>
    <label>Purpose / operator note<input value={values.purpose} onChange={e=>set('purpose',e.target.value)} maxLength={60} placeholder="e.g. Hinge cup, shelf support, socket"/></label>
    <div className="dj-reference-dimensions">
-    <label>Centre X (mm)<input type="number" step=".05" min="0" max={w} inputMode="decimal" value={values.x} onChange={e=>set('x',e.target.value)}/></label>
-    <label>Centre Y (mm)<input type="number" step=".05" min="0" max={h} inputMode="decimal" value={values.y} onChange={e=>set('y',e.target.value)}/></label>
+    <label>Centre X {vertical?'(height, mm)':'(across, mm)'}<input type="number" step=".05" min="0" max={w} inputMode="decimal" value={values.x} onChange={e=>set('x',e.target.value)}/></label>
+    <label>Centre Y {vertical?'(across, mm)':'(height, mm)'}<input type="number" step=".05" min="0" max={h} inputMode="decimal" value={values.y} onChange={e=>set('y',e.target.value)}/></label>
     {fields.map(([key,label])=><label key={key}>{label}<input type="number" min=".05" step=".05" inputMode="decimal" value={values[key]} onChange={e=>set(key,e.target.value)}/></label>)}
    </div>
    {values.kind!=='mark'&&<>

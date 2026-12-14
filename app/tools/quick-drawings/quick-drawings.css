@@ -713,3 +713,14 @@ body main.dj-reference.dj-quick-workspace .dj-quick-project-dialog:has(.dj-disse
 .dj-dissect-3d {display:block;width:100%;height:clamp(245px,44vh,480px);min-height:180px;background:#101820;border:1px solid #53677d;border-radius:8px;overflow:hidden;touch-action:none;}
 .dj-dissect-3d canvas {display:block;width:100%;height:100%;touch-action:none;}
 @media (max-width:767px) and (orientation:portrait){.dj-dissect-3d{height:clamp(230px,38vh,330px);}}
+
+body main.dj-reference.dj-quick-workspace .dj-quick-project-dialog:has(.dj-dissect){width:calc(100vw - 24px);max-width:calc(100vw - 24px);}
+.dj-machining-presets{border:1px solid #506172;border-radius:10px;padding:12px;}
+@media (min-width:1000px) and (pointer:fine){
+ body main.dj-reference.dj-quick-workspace .dj-quick-project-dialog:has(.dj-dissect){height:calc(100dvh - 24px);max-height:calc(100dvh - 24px);grid-template-rows:auto minmax(0,1fr);overflow:hidden;}
+ .dj-dissect{min-height:0;display:flex;flex-direction:column;overflow:auto;}
+ .dj-dissect-editor{grid-template-columns:minmax(0,1.65fr) minmax(330px,1fr);gap:18px;min-height:0;flex:1;align-items:stretch;}
+ .dj-dissect-editor>.dj-quick-fields{min-height:0;overflow:auto;align-content:start;}
+ .dj-dissect-editor>.dj-quick-fields + .dj-quick-fields{border-top:0;border-left:1px solid #506172;padding:0 10px 0 18px;}
+ .dj-dissect-3d,.dj-dissect-plan{height:clamp(280px,calc(100dvh - 320px),1000px);}
+}

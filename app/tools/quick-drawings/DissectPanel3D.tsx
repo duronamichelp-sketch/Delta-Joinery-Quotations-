@@ -45,7 +45,7 @@ export default function DissectPanel3D(props:Props){
   function render(){renderer.render(scene,camera);}
   function resize(){
    const width=Math.max(1,el.clientWidth),height=Math.max(1,el.clientHeight),aspect=width/height,{w,h,t}=dimensions();
-   const span=Math.max(h,w/aspect,t)*1.22;
+   const span=Math.max(h,w/aspect,t)*1.10;
    camera.left=-span*aspect/2;camera.right=span*aspect/2;camera.top=span/2;camera.bottom=-span/2;camera.updateProjectionMatrix();renderer.setSize(width,height,false);render();
   }
   function fit(flat=false){

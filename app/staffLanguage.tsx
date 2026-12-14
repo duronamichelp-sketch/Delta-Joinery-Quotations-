@@ -858,6 +858,254 @@ const dictionary:Record<string,[string,string]>={
   "Sunday": [
     "Duminică",
     "Воскресенье"
+  ],
+  "Panel": [
+    "Panou",
+    "Панель"
+  ],
+  "Worktop": [
+    "Blat",
+    "Столешница"
+  ],
+  "Objects": [
+    "Obiecte",
+    "Объекты"
+  ],
+  "Position": [
+    "Poziție",
+    "Положение"
+  ],
+  "Panel holes": [
+    "Găuri în panou",
+    "Отверстия в панели"
+  ],
+  "Trim & LED": [
+    "Profile și LED",
+    "Профили и LED"
+  ],
+  "Room": [
+    "Cameră",
+    "Комната"
+  ],
+  "View options": [
+    "Opțiuni de vizualizare",
+    "Параметры вида"
+  ],
+  "Materials": [
+    "Materiale",
+    "Материалы"
+  ],
+  "Material take-off": [
+    "Necesar de materiale",
+    "Ведомость материалов"
+  ],
+  "Details": [
+    "Detalii",
+    "Детали"
+  ],
+  "Saved": [
+    "Salvate",
+    "Сохранённые"
+  ],
+  "File": [
+    "Fișier",
+    "Файл"
+  ],
+  "Exit": [
+    "Ieșire",
+    "Выход"
+  ],
+  "Full screen": [
+    "Ecran complet",
+    "Полный экран"
+  ],
+  "New": [
+    "Nou",
+    "Новый"
+  ],
+  "Workshop PDF": [
+    "PDF atelier",
+    "PDF для цеха"
+  ],
+  "Download CNC DXF": [
+    "Descarcă DXF pentru CNC",
+    "Скачать DXF для ЧПУ"
+  ],
+  "Download CNC BPP": [
+    "Descarcă BPP pentru CNC",
+    "Скачать BPP для ЧПУ"
+  ],
+  "Cutting list": [
+    "Listă de debitare",
+    "Карта раскроя"
+  ],
+  "Send to Cutting List": [
+    "Trimite la lista de debitare",
+    "Отправить в карту раскроя"
+  ],
+  "Save drawing": [
+    "Salvează desenul",
+    "Сохранить чертёж"
+  ],
+  "Name your project": [
+    "Denumește proiectul",
+    "Назовите проект"
+  ],
+  "Enter project name": [
+    "Introdu numele proiectului",
+    "Введите название проекта"
+  ],
+  "Biesse BPP export": [
+    "Export Biesse BPP",
+    "Экспорт Biesse BPP"
+  ],
+  "Worktop name": [
+    "Nume blat",
+    "Название столешницы"
+  ],
+  "Unit name": [
+    "Nume corp",
+    "Название шкафа"
+  ],
+  "Auto": [
+    "Automat",
+    "Авто"
+  ],
+  "Drawer gap (mm)": [
+    "Spațiu între sertare (mm)",
+    "Зазор между ящиками (мм)"
+  ],
+  "Drawer type": [
+    "Tip sertar",
+    "Тип ящика"
+  ],
+  "Internal — behind doors": [
+    "Interior — în spatele ușilor",
+    "Внутренний — за дверями"
+  ],
+  "Drawer section height (mm)": [
+    "Înălțime secțiune sertare (mm)",
+    "Высота секции ящиков (мм)"
+  ],
+  "Height above carcass base (mm)": [
+    "Înălțime deasupra bazei corpului (mm)",
+    "Высота над основанием корпуса (мм)"
+  ],
+  "Drawer section base from ground (mm)": [
+    "Baza secțiunii de sertare de la podea (mm)",
+    "Основание секции ящиков от пола (мм)"
+  ],
+  "Height from ground (mm)": [
+    "Înălțime de la podea (mm)",
+    "Высота от пола (мм)"
+  ],
+  "Door operation": [
+    "Acționare uși",
+    "Управление дверями"
+  ],
+  "Drawer operation": [
+    "Acționare sertare",
+    "Управление ящиками"
+  ],
+  "Open all doors": [
+    "Deschide toate ușile",
+    "Открыть все двери"
+  ],
+  "Close all doors": [
+    "Închide toate ușile",
+    "Закрыть все двери"
+  ],
+  "Open all drawers": [
+    "Deschide toate sertarele",
+    "Открыть все ящики"
+  ],
+  "Close all drawers": [
+    "Închide toate sertarele",
+    "Закрыть все ящики"
+  ],
+  "Open": [
+    "Deschide",
+    "Открыть"
+  ],
+  "Resize": [
+    "Redimensionează",
+    "Изменить размер"
+  ],
+  "Rotate": [
+    "Rotește",
+    "Повернуть"
+  ],
+  "Measure": [
+    "Măsoară",
+    "Измерить"
+  ],
+  "Axes": [
+    "Axe",
+    "Оси"
+  ],
+  "Fit": [
+    "Încadrează",
+    "Вписать"
+  ],
+  "View": [
+    "Vedere",
+    "Вид"
+  ],
+  "Front": [
+    "Față",
+    "Спереди"
+  ],
+  "Side": [
+    "Lateral",
+    "Сбоку"
+  ],
+  "Top": [
+    "Sus",
+    "Сверху"
+  ],
+  "Bend": [
+    "Îndoaie",
+    "Согнуть"
+  ],
+  "Round": [
+    "Rotunjește",
+    "Скруглить"
+  ],
+  "Hole": [
+    "Gaură",
+    "Отверстие"
+  ],
+  "Dimensions": [
+    "Dimensiuni",
+    "Размеры"
+  ],
+  "Flip": [
+    "Inversează",
+    "Отразить"
+  ],
+  "Lock": [
+    "Blochează",
+    "Заблокировать"
+  ],
+  "Unlock": [
+    "Deblochează",
+    "Разблокировать"
+  ],
+  "Main drawing tools": [
+    "Unelte principale de desen",
+    "Основные инструменты чертежа"
+  ],
+  "More drawing tools": [
+    "Alte unelte de desen",
+    "Дополнительные инструменты чертежа"
+  ],
+  "Workspace controls": [
+    "Comenzi spațiu de lucru",
+    "Управление рабочей областью"
+  ],
+  "Dismiss message": [
+    "Închide mesajul",
+    "Закрыть сообщение"
   ]
 };
 export function translate(label:string,language:StaffLanguage){return language==='en'?label:dictionary[label]?.[language==='ro'?0:1]??label}

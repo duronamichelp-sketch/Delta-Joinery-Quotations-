@@ -18,6 +18,7 @@ import RoomBuilder from './RoomBuilder';
 import {emptyRoom,moveRoomPart,roomHasGeometry,scaledRoomPlan,roundRoomMm} from '../../../lib/quickDrawRoom';
 import ProductionTools from './ProductionTools';
 import {downloadDxf} from '../../../lib/quickDrawDxf';
+import BppExport from './BppExport';
 import {movingParts,doorMotion,drawerMotion,updateMotion} from '../../../lib/quickDrawMotion';
 import {fixingCatalog,fixingCount,fixingCountFields,fixingId,fixingSchedule,fixingWarnings,fixingZones,type FixingSettings,type FixingZone} from '../../../lib/quickDrawFixings';
 import type {WorkspaceImage} from './Workspace3D';
@@ -293,7 +294,7 @@ export default function QuickDrawings(){
  const [projectName,setProjectName]=useState('');
  const [toolbarHost,setToolbarHost]=useState<HTMLDivElement|null>(null);
  const [buildTool,setBuildTool]=useState<BuildTool>('dimensions');
- const [workspacePanel,setWorkspacePanel]=useState<'build'|'saved'|'file'|null>(null);
+ const [workspacePanel,setWorkspacePanel]=useState<'build'|'saved'|'file'|'bpp'|null>(null);
  const savedProjects=useMemo(()=>Object.values(saved)
   .filter(item=>item.reference&&item.name.toLowerCase().includes(savedSearch.trim().toLowerCase()))
   .sort((a,b)=>(b.updatedAt??'').localeCompare(a.updatedAt??'')||a.name.localeCompare(b.name)),[saved,savedSearch]);
@@ -809,9 +810,10 @@ export default function QuickDrawings(){
      <QuickDrawTool icon="save" label="Save" disabled={busy||(emptyLayout&&!hasRoom)||!size||!validWall||invalidPiece||!account} onClick={save} aria-label="Save drawing"/>
      <QuickDrawTool icon="pdf" label="Workshop PDF" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={download} aria-label="Download PDF"/>
      <QuickDrawTool icon="file" label="Download CNC DXF" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={()=>downloadDxf(design)} aria-label="Download CNC DXF"/>
+     <QuickDrawTool icon="file" label="Download CNC BPP" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={()=>setWorkspacePanel('bpp')} aria-label="Download CNC BPP"/>
      <QuickDrawTool icon="cut" label="Cutting list" disabled={busy} onClick={sendToCuttingList} aria-label="Send to Cutting List"/>
     </section>
-   {workspacePanel==='saved'?<ProjectDialog key="saved" title="Saved projects" onClose={()=>setWorkspacePanel(null)}>
+   {workspacePanel==='bpp'?<ProjectDialog key="bpp" title="Biesse BPP export" onClose={()=>setWorkspacePanel('file')}><BppExport design={design}/></ProjectDialog>:workspacePanel==='saved'?<ProjectDialog key="saved" title="Saved projects" onClose={()=>setWorkspacePanel(null)}>
     <label>{tr("Search projects")}<input value={savedSearch} onChange={event=>setSavedSearch(event.target.value)} placeholder="Project name"/></label>
     {savedProjects.length?<ul className="dj-quick-project-list">{savedProjects.map(item=><li key={item.id}>
      <QuickDrawTool icon="files" label={item.name} title={item.name} disabled={busy} onClick={()=>open({...item.reference!,name:item.name},false,item.display)}/>

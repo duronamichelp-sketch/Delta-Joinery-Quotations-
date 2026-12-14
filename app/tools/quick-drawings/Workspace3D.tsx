@@ -133,6 +133,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  const xrayMaterial=new THREE.MeshLambertMaterial({color:'#e4e9ef',transparent:true,opacity:.18,depthWrite:false,side:THREE.DoubleSide});
  const fixingMaterial=new THREE.MeshBasicMaterial({color:'#ff8500',transparent:true,opacity:1,depthTest:false,depthWrite:false});
  const fixingDark=new THREE.MeshBasicMaterial({color:'#bd4a00',transparent:true,opacity:1,depthTest:false,depthWrite:false});
+ const fixingHighlight=new THREE.MeshBasicMaterial({color:'#ffd762',transparent:true,opacity:1,depthTest:false,depthWrite:false});
  const fixingCylinder=new THREE.CylinderGeometry(1,1,1,16);
  const fixingCone=new THREE.ConeGeometry(1,1,16);
  const fixingSphere=new THREE.SphereGeometry(1,12,8);
@@ -487,7 +488,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     if(!pieceFits(piece,size)||piece.type==='door'||piece.type==='drawer')continue;
     panel(piece.x,h-piece.y-piece.height,piece.type==='shelf'?5:0,piece.width,piece.height,piece.type==='shelf'?sd:d-bt,'#ffffff',piece.id);
    }
-   const hardwareVisible=xray&&events.current.fixingFocus==='all';
+   const hardwareVisible=xray;
    const hardwareMaterial=hardwareVisible?fixingMaterial:material('#969ca1');
    const hardwareBox=(parent:THREE.Group,x:number,y:number,z:number,width:number,height:number,depth:number)=>{
     if(Math.min(width,height,depth)<=0)return;
@@ -569,7 +570,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const mesh=(geometry:THREE.BufferGeometry,position:THREE.Vector3,scale:THREE.Vector3,direction:THREE.Vector3,mat=fixingMaterial)=>{
     const part=new THREE.Mesh(geometry,mat);
     part.position.copy(position);part.scale.copy(scale);part.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction);
-    part.renderOrder=100;hardware.add(part);return part;
+    part.renderOrder=mat===fixingHighlight?102:100;hardware.add(part);return part;
    };
    const rod=(origin:THREE.Vector3,axis:THREE.Vector3,length:number,radius:number,mat=fixingMaterial)=>{
     if(length<=0||radius<=0)return;
@@ -577,32 +578,32 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    };
    const up=new THREE.Vector3(0,1,0);
    for(const p of fixingPoints(unit,size)){
-    if(events.current.fixingFocus!=='all'&&p.zone!==events.current.fixingFocus)continue;
     const origin=new THREE.Vector3(...p.position),axis=new THREE.Vector3(...p.direction),f=p.spec;
+    const bodyMaterial=p.zone===events.current.fixingFocus?fixingHighlight:fixingMaterial;
     if(f.kind==='screw'){
      const tip=Math.min(5,f.length*.2),r=f.diameter/2;
-     rod(origin,axis,f.length-tip,r);
-     mesh(fixingCone,origin.clone().addScaledVector(axis,f.length-tip/2),new THREE.Vector3(r,tip,r),axis);
+     rod(origin,axis,f.length-tip,r,bodyMaterial);
+     mesh(fixingCone,origin.clone().addScaledVector(axis,f.length-tip/2),new THREE.Vector3(r,tip,r),axis,bodyMaterial);
      rod(origin.clone().addScaledVector(axis,-1.2),axis,2.4,r*1.9,fixingDark);
     }else if(f.kind==='cam'||f.kind==='rafix'){
      const centre=origin.clone().addScaledVector(axis,(p.edgeOffset??0)+f.length);
      const depth=Math.min(f.depth??12,p.thickness);
-     rod(centre.clone().addScaledVector(up,-p.thickness/2),up,depth,f.diameter/2);
+     rod(centre.clone().addScaledVector(up,-p.thickness/2),up,depth,f.diameter/2,bodyMaterial);
      rod(origin,axis,(p.edgeOffset??0)+f.length,2.7,fixingDark);
      rod(centre.clone().addScaledVector(up,-p.thickness/2-.15),up,.8,f.diameter*.23,fixingDark);
     }else if(f.kind==='lamello'||f.kind==='biscuit'){
      const centre=origin.clone().addScaledVector(axis,p.edgeOffset??0);
-     const body=mesh(fixingSphere,centre,new THREE.Vector3(f.diameter/2,Math.min(f.depth??7,p.thickness)/2,f.length/2),up);
+     const body=mesh(fixingSphere,centre,new THREE.Vector3(f.diameter/2,Math.min(f.depth??7,p.thickness)/2,f.length/2),up,bodyMaterial);
      if(Math.abs(axis.x)>.5)body.rotation.y=Math.PI/2;
     }else if(f.kind==='bracket'){
      const centre=origin.clone().addScaledVector(axis,p.edgeOffset??0);
      const rotation=Math.abs(axis.x)>.5?0:Math.PI/2;
-     const plate=mesh(box,centre.clone().addScaledVector(axis,8).addScaledVector(up,-p.thickness/2),new THREE.Vector3(18,2,18),up);
+     const plate=mesh(box,centre.clone().addScaledVector(axis,8).addScaledVector(up,-p.thickness/2),new THREE.Vector3(18,2,18),up,bodyMaterial);
      plate.rotation.y=rotation;
-     const side=mesh(box,centre.clone().addScaledVector(up,-p.thickness/2-9),new THREE.Vector3(2,18,18),up);side.rotation.y=rotation;
+     const side=mesh(box,centre.clone().addScaledVector(up,-p.thickness/2-9),new THREE.Vector3(2,18,18),up,bodyMaterial);side.rotation.y=rotation;
     }else{
      const start=origin.clone().addScaledVector(axis,Math.max(0,(p.edgeOffset??0)-f.length/2));
-     rod(start,axis,f.length,f.diameter/2);
+     rod(start,axis,f.length,f.diameter/2,bodyMaterial);
     }
    }
    group.add(hardware);
@@ -1052,7 +1053,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   invisible.dispose();
   materials.forEach(mat=>mat.dispose());
   finishMaps.forEach(map=>map.dispose());
-   transparentRoomMaterial.dispose();xrayMaterial.dispose();fixingMaterial.dispose();fixingDark.dispose();fixingCylinder.dispose();fixingCone.dispose();fixingSphere.dispose();
+   transparentRoomMaterial.dispose();xrayMaterial.dispose();fixingMaterial.dispose();fixingDark.dispose();fixingHighlight.dispose();fixingCylinder.dispose();fixingCone.dispose();fixingSphere.dispose();
   renderer.dispose();
   renderer.forceContextLoss();
   canvas.remove();

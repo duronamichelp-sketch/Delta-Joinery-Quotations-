@@ -17,6 +17,25 @@ export default function CloudSync({children}:{children:React.ReactNode}){
  const team=isTeamRoute(path);
  const [checking,setChecking]=useState(true);const [client,setClient]=useState<SupabaseClient|null>(null),[person,setPerson]=useState<Profile|null>(null),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[message,setMessage]=useState('');
  const [desktop,setDesktop]=useState(false);
+ const [language,setLanguage]=useState<'en'|'ro'|'ru'|null>(null);
+ const [languageAccount,setLanguageAccount]=useState('');
+ useEffect(()=>{
+  if(!person){setLanguage(null);setLanguageAccount('');return}
+  if(person.canAccessQuotations){setLanguage('en');setLanguageAccount(person.id);return}
+  const saved=localStorage.getItem('dj_staff_language:'+person.id);
+  setLanguage(saved==='en'||saved==='ro'||saved==='ru'?saved:null);
+  setLanguageAccount(person.id);
+ },[person]);
+ useEffect(()=>{
+  document.documentElement.lang=person&&!person.canAccessQuotations&&languageAccount===person.id&&language?language:'en';
+  return ()=>{document.documentElement.lang='en'};
+ },[person,language,languageAccount]);
+ function chooseLanguage(value:'en'|'ro'|'ru'){
+  if(!person||person.canAccessQuotations)return;
+  localStorage.setItem('dj_staff_language:'+person.id,value);
+  setLanguage(value);
+ }
+
  useEffect(()=>{
   const media=window.matchMedia('(min-width: 900px)');
   const update=()=>setDesktop(media.matches);
@@ -346,5 +365,8 @@ export default function CloudSync({children}:{children:React.ReactNode}){
  if(destination){
   return <main className="dj-auth-screen"><div className="dj-auth-card"><p role="status">{person?.canAccessQuotations?'Opening your Work Station…':'Opening Delta Joinery Tools…'}</p></div></main>;
  }
- return <>{person? <DeltaAccountContext.Provider value={{email:person.email||'Signed in',message,signOut:()=>{void client?.auth.signOut()},loadHours,saveHours,saveTool,uploadQuotationImages,removeQuotationImages,getQuotationImageUrl}}>{!team&&person.canAccessQuotations&&person.showWelcome&&<DesktopWelcome/>}{children}</DeltaAccountContext.Provider>:<main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">DJ</div><p className="dj-auth-eyebrow">DELTA JOINERY</p><h1>Work Station</h1><p>{team?'Sign in to use the workshop tools and record your hours.':'Sign in with your business email to access your quotations, prices and saved jobs on any device.'}</p>{checking?<p>Checking your account...</p>:<><form onSubmit={e=>{e.preventDefault();void login(false)}}><label>Business email<input type="email" required autoComplete="email" placeholder="you@yourbusiness.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" required minLength={6} autoComplete="current-password" placeholder="Enter password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button type="submit">Sign in</button></form>{path!=='/office'&&<button type="button" className="dj-auth-register" onClick={()=>void login(true)}>First time here? Create account</button>}<p role="status" className="dj-auth-message">{message}</p></>}</div></main>}</>;
+ if(person&&!person.canAccessQuotations&&(languageAccount!==person.id||!language)){
+  return <main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">DJ</div><p className="dj-auth-eyebrow">DELTA JOINERY</p><h1>Work Station</h1><p>Select your language / Alegeți limba / Выберите язык</p><div style={{display:'grid',gap:12}}><button type="button" onClick={()=>chooseLanguage('en')}>English</button><button type="button" onClick={()=>chooseLanguage('ro')}>Română</button><button type="button" onClick={()=>chooseLanguage('ru')}>Русский</button></div></div></main>;
+ }
+ return <>{person? <DeltaAccountContext.Provider value={{email:person.email||'Signed in',message,signOut:()=>{void client?.auth.signOut()},loadHours,saveHours,saveTool,uploadQuotationImages,removeQuotationImages,getQuotationImageUrl}}>{!team&&person.canAccessQuotations&&person.showWelcome&&<DesktopWelcome/>}{children}{!person.canAccessQuotations&&<div style={{padding:12,textAlign:'center'}}><label>{language==='ro'?'Limba':language==='ru'?'Язык':'Language'} <select aria-label="Language / Limba / Язык" value={language||'en'} onChange={e=>chooseLanguage(e.target.value as 'en'|'ro'|'ru')}><option value="en">English</option><option value="ro">Română</option><option value="ru">Русский</option></select></label></div>}</DeltaAccountContext.Provider>:<main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">DJ</div><p className="dj-auth-eyebrow">DELTA JOINERY</p><h1>Work Station</h1><p>{team?'Sign in to use the workshop tools and record your hours.':'Sign in with your business email to access your quotations, prices and saved jobs on any device.'}</p>{checking?<p>Checking your account...</p>:<><form onSubmit={e=>{e.preventDefault();void login(false)}}><label>Business email<input type="email" required autoComplete="email" placeholder="you@yourbusiness.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" required minLength={6} autoComplete="current-password" placeholder="Enter password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button type="submit">Sign in</button></form>{path!=='/office'&&<button type="button" className="dj-auth-register" onClick={()=>void login(true)}>First time here? Create account</button>}<p role="status" className="dj-auth-message">{message}</p></>}</div></main>}</>;
 }

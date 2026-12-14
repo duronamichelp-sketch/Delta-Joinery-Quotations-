@@ -1,5 +1,4 @@
-import {fixingSchedule,fixingZones} from './quickDrawFixings';
-import {movingHardwareSchedule} from './quickDrawMotion';
+import {printMaterialTotals,printUnitDetails} from './quickDrawPdfDetails';
 import {drawingCutParts,elevationWidth,panelHoleAnnotations,templates,wallView,floorPlan,shelfMeasurements,shelfMm,unitDimensions,type ReferenceDesign} from './quickDrawings';
 
 export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable<ReturnType<typeof unitDimensions>>,showDoors:boolean,transparentWalls=false,workspaceImage?:{data:string;width:number;height:number}){
@@ -150,7 +149,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
   doc.addPage();doc.setFillColor('#123d30');doc.rect(0,0,297,30,'F');
   doc.setTextColor('#ffffff');doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('DELTA JOINERY',14,13);
   doc.setFontSize(10);doc.text(title,283,20,{align:'right'});
-  doc.setTextColor('#183f32');doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text(subtitle,14,39);
+  doc.setTextColor('#183f32');doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(doc.splitTextToSize(subtitle,267).slice(0,2),14,37);
  };
  for(let offset=0;offset<drillingHoles.length;offset+=22){
   pageHeading('PANEL DRILLING','Round through-holes | Centres from left and bottom / front edges | Dimensions in mm');
@@ -222,21 +221,10 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
   doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text('Identical sizes grouped across the full drawing. Shelves counted as fixed. Inset backs included; hardware excluded.',14,195);
   doc.text('Reference sizes: verify door clearances, machining allowances and site conditions before cutting.',14,199);
  }
- const hardware=units.flatMap((unit,i)=>{const u=unitDimensions(unit);if(!u)return [];const name=unit.componentName?.trim()||'Unit '+(i+1);return [...fixingSchedule(unit,u).map(row=>({component:fixingZones.find(z=>z.id===row.zone)?.label??row.zone,label:row.label,quantity:row.quantity,unit:i+1,name})),...movingHardwareSchedule(unit,u).map(row=>({...row,unit:i+1,name}))];});
- for(let offset=0;offset<hardware.length;offset+=19){
-  pageHeading('FIXING SCHEDULE','Estimated hardware assemblies by cabinet | Verify actual hardware and joint specification');
-  doc.setFont('helvetica','bold');doc.setFontSize(9);
-  doc.text('Unit',14,52);doc.text('Joint',79,52);doc.text('Fixing',151,52);doc.text('Qty',283,52,{align:'right'});
-  doc.setFont('helvetica','normal');
-  hardware.slice(offset,offset+19).forEach((row,index)=>{
-   const y=61+index*6.7;
-   doc.text(doc.splitTextToSize('U'+row.unit+' '+row.name,60)[0],14,y);
-   doc.text(doc.splitTextToSize(row.component,67)[0],79,y);
-   doc.text(doc.splitTextToSize(row.label,122)[0],151,y);
-   doc.text(String(row.quantity),283,y,{align:'right'});
-  });
-  doc.setFontSize(8);doc.text('Cam connector quantities count housing + bolt as one assembly. Positions are schematic, not CNC instructions.',14,195);
-  doc.text('Confirm screw diameter, plate thickness, penetration and manufacturer machining requirements.',14,199);
+ if(plan){
+  const fillers=plan.items.map(item=>plan.fillers.filter(filler=>filler.owner===item.index));
+  printMaterialTotals(doc,pageHeading,plan.items,fillers);
+  printUnitDetails(doc,pageHeading,plan.items);
  }
  const pageCount=doc.getNumberOfPages();
  for(let p=1;p<=pageCount;p++){doc.setPage(p);doc.setTextColor('#52685d');doc.setFontSize(8);doc.setFont('helvetica','normal');doc.text('Delta Joinery | Reference drawing',14,207);doc.text(p+' / '+pageCount,283,207,{align:'right'});}

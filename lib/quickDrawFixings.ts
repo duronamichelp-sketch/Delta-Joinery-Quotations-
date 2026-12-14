@@ -66,6 +66,16 @@ export function shelfFixingCounts(unit:ReferenceDesign,key:string){
  return {left:edgeCount(override?.left,fixingCount(unit,'shelfLeftCount')),right:edgeCount(override?.right,fixingCount(unit,'shelfRightCount'))};
 }
 function evenly(length:number,count:number,margin:number){const inset=Math.min(margin,length/3);return count===1?[length/2]:Array.from({length:count},(_,i)=>inset+(length-2*inset)*i/(count-1));}
+export function legCentres(unit:ReferenceDesign,size:UnitDimensions):[number,number][]{
+ if(!size.legHeight||size.solid)return [];
+ const {width:w,depth:d,thickness:t}=size;
+ const inset=Math.min(65,w/4,d/4);
+ const plinthThickness=Math.max(1,Math.min(d,Number(unit.trim?.plinthThickness??t)));
+ const plinthZ=Math.max(0,Math.min(d-plinthThickness-60,Number(unit.trim?.setback??50)));
+ const front=unit.trim?.plinth?Math.max(inset,plinthZ+plinthThickness+30):inset;
+ const rows=Array.from(new Set([front,Math.max(front,d-inset)]));
+ return [inset,w-inset].flatMap(x=>rows.map((z):[number,number]=>[x,z]));
+}
 export function fixingPoints(unit:ReferenceDesign,size:UnitDimensions):FixingPoint[]{
  if(size.solid)return [];
  const {width:w,height:h,depth:d,thickness:t,backThickness:bt,shelfDepth:sd,legHeight:l}=size;
@@ -87,9 +97,9 @@ export function fixingPoints(unit:ReferenceDesign,size:UnitDimensions):FixingPoi
  for(const y of evenly(Math.max(0,h-2*t),fixingCount(unit,'backUprightCount'),37))horizontal('back',t+y,d-bt/2);
  for(const x of evenly(Math.max(0,w-2*t),fixingCount(unit,'backHorizontalCount'),37)){add('back',t+x,0,d-bt/2,[0,1,0]);add('back',t+x,h,d-bt/2,[0,-1,0]);}
  if(l>0){
-  const inset=Math.min(65,w/4,d/4),delta=Math.min(10,w/16,d/16);
+  const delta=Math.min(10,w/16,d/16);
   const corners=([[-1,-1],[1,1],[-1,1],[1,-1]] as const).slice(0,legs);
-  for(const x of [inset,w-inset])for(const z of [inset,d-inset])for(const [dx,dz] of corners)add('legs',x+dx*delta,0,z+dz*delta,[0,1,0]);
+  for(const [x,z] of legCentres(unit,size))for(const [dx,dz] of corners)add('legs',x+dx*delta,0,z+dz*delta,[0,1,0]);
  }
  function addShelf(key:string,y:number,left=true,right=true){
   const counts=shelfFixingCounts(unit,key);

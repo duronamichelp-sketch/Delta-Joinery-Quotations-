@@ -1,7 +1,7 @@
 'use client';
 import {useState} from 'react';
 import {fixingSchedule,fixingWarnings} from '../../../lib/quickDrawFixings';
-import {drawingCutParts,floorPlan,panelProfile,type ReferenceDesign} from '../../../lib/quickDrawings';
+import {drawingCutParts,floorPlan,type ReferenceDesign} from '../../../lib/quickDrawings';
 export default function ProductionTools({design,empty}:{design:ReferenceDesign;empty:boolean}){
  const [waste,setWaste]=useState('0');
  const plan=empty?null:floorPlan(design);
@@ -44,29 +44,3 @@ export default function ProductionTools({design,empty}:{design:ReferenceDesign;e
   {rows.map(p=><div key={p.id}><strong>{p.id}</strong> · {p.name}<small> {p.length.toFixed(2)} × {p.width.toFixed(2)} × {p.thickness} mm</small></div>)}</>}
  </div>;
 }
-
-export function downloadDxf(design:ReferenceDesign){
- const plan=floorPlan(design);if(!plan)return;
- const items=plan.items;
- const rows=items.flatMap(item=>drawingCutParts(item.unit,item.size,plan.fillers.filter(f=>f.owner===item.index)).flatMap((p,i)=>Array.from({length:p.quantity},(_,j)=>({...p,unitIndex:item.index,id:'U'+(item.index+1)+'-P'+(i+1)+'-'+(j+1)}))));
- if(!rows.length)return;
-  let dxf='0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n';
-  let x=0;
-  for(const p of rows){
-   const item=items.find(i=>i.index===p.unitIndex);
-   const profile=item?.size.solid&&item.unit.panelShape?.type==='round'?panelProfile(item.unit,item.size):null;
-   const pts=profile?profile.points.map(([px,py])=>[x+px,py]):[[x,0],[x+p.length,0],[x+p.length,p.width],[x,p.width]];
-   for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];dxf+='0\nLINE\n8\n'+p.id+'\n10\n'+a[0]+'\n20\n'+a[1]+'\n30\n0\n11\n'+b[0]+'\n21\n'+b[1]+'\n31\n0\n';}
-   if(item?.size.solid)for(const h of item.unit.panelHoles??[])dxf+='0\nCIRCLE\n8\n'+p.id+'-HOLES\n10\n'+(x+h.x)+'\n20\n'+h.y+'\n30\n0\n40\n'+h.diameter/2+'\n';
-   if(p.name==='Top panel'&&item?.unit.trim?.led){
-    const g=item.unit.trim,gw=Number(g.grooveWidth??12),gd=Number(g.grooveDepth??6),go=Number(g.grooveOffset??35);
-    if(gw>0&&gd>0&&gd<p.thickness&&go>=0&&go+gw<p.width){
-     const layer=p.id+'-GROOVE-D'+String(gd).replace('.','_');
-     for(const y of [go,go+gw])dxf+='0\nLINE\n8\n'+layer+'\n10\n'+x+'\n20\n'+y+'\n30\n0\n11\n'+(x+p.length)+'\n21\n'+y+'\n31\n0\n';
-    }
-   }
-   x+=p.length+20;
-  }
-  const url=URL.createObjectURL(new Blob([dxf+'0\nENDSEC\n0\nEOF\n'],{type:'application/dxf'}));
-  const link=document.createElement('a');link.href=url;link.download='panel-blanks-mm.dxf';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
- }

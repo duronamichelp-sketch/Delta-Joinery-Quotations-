@@ -26,6 +26,8 @@ export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers
   else if(part.name==='Drawer front'){label='Drawer front '+n+' (top to bottom)';faceA='Visible front';faceB='Inside face';datum='X from left to right; Y from bottom to top.';}
   else if(size.solid){label=unit.componentName?.trim()||part.name;faceA=unit.type==='worktop'?'Top face':'Reference front face';faceB=unit.type==='worktop'?'Underside':'Reverse face';datum=unit.type==='worktop'?'X from left; Y from front.':'X from left; Y from bottom.';}
   else if(part.name==='Plinth'||part.name==='Cornice'){faceA='Visible front';faceB='Back face';datum='X along length; Y from bottom edge.';}
+  else if(part.name==='Divider'){faceA='Left face';faceB='Right face';datum='X from bottom to top; Y from front toward back.';}
+  else if(part.name==='Corner filler'){faceA='Visible front';faceB='Rear face';datum='X from bottom to top; Y across filler width.';}
   const roundShape=size.solid&&unit.panelShape?.type==='round'?unit.panelShape:undefined;
   const outline:Point[]=roundShape?(panelProfile(unit,size)?.points??[[0,0],[part.length,0],[part.length,part.width],[0,part.width]]):[[0,0],[part.length,0],[part.length,part.width],[0,part.width]];
   const signature=JSON.stringify([unit.type,group,n,totals[group],part.length,part.width,part.thickness,part.note,context,size.solid?unit.panelShape??null:null,size.solid?Boolean(unit.upsideDown):false]);

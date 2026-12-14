@@ -14,6 +14,8 @@ import {QuickDrawTool} from './QuickDrawTool';
 import {floorThickness,roomHasGeometry} from '../../../lib/quickDrawRoom';
 import {fixingPoints,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
 import {movingParts,doorMotion,drawerMotion,hingeCupOffset} from '../../../lib/quickDrawMotion';
+import {machiningPanels,type MachiningPanel} from '../../../lib/quickDrawMachining';
+import {buildMachinedBoard,boardPoint,mapGeometry,machiningReferences,type BoardFrame,type ReferenceLine} from './machining3D';
 
 type Plan=NonNullable<ReturnType<typeof floorPlan>>;
 export type WorkspaceImage={data:string;width:number;height:number};
@@ -125,6 +127,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  const edges=new THREE.EdgesGeometry(box);
  const lines=new THREE.LineBasicMaterial({color:'#444444',transparent:true,opacity:.9});
  const activeLines=new THREE.LineBasicMaterial({color:'#29b6ff'});
+ const machiningLines=new THREE.LineBasicMaterial({color:'#eaa24d',depthTest:true,depthWrite:false});
  const invisible=new THREE.MeshBasicMaterial({visible:false});
  const materials=new Map<string,THREE.Material>();
  const finishMaps=new Map<FinishPattern,THREE.Texture>();
@@ -337,7 +340,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  }
  function disposeImageGeometry(group:THREE.Object3D){
   group.traverse(object=>{
-   if(object instanceof THREE.Mesh&&object.geometry.userData.finishUV)object.geometry.dispose();
+   if((object instanceof THREE.Mesh||object instanceof THREE.Line)&&object.geometry&&(object.geometry.userData.finishUV||object.geometry.userData.machiningOwned))object.geometry.dispose();
   });
  }
  // Subdivide the developed drilled blank before wrapping it around the centreline.
@@ -371,6 +374,10 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   }
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(output,3));geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();flat.dispose();return geometry;
  }
+ function addMachiningReferences(parent:THREE.Object3D,refs:ReferenceLine[],project:(p:[number,number,number])=>[number,number,number]){
+  for(const ref of refs){const points=ref.points.map(p=>new THREE.Vector3(...project(p)));if(ref.closed)points.push(points[0].clone());const geometry=new THREE.BufferGeometry().setFromPoints(points);geometry.userData.machiningOwned=true;const line=new THREE.Line(geometry,machiningLines);line.renderOrder=10;parent.add(line);}
+ }
+ function machiningEdges(geometry:THREE.BufferGeometry,mat:THREE.LineBasicMaterial){const edgeGeometry=new THREE.EdgesGeometry(geometry,20);edgeGeometry.userData.machiningOwned=true;return new THREE.LineSegments(edgeGeometry,mat);}
  function cabinet(unit:ReferenceDesign,size:UnitDimensions,angle:number,selected:boolean,index=-1){
   const group=new THREE.Group();
   const {width:w,depth:d,height:h,thickness:t,backThickness:bt,shelfDepth:sd}=size;
@@ -380,21 +387,62 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const bodyImage=unit.finishImages?.body;
   const frontImage=unit.finishImages?.front??(unit.finishes?.front?undefined:bodyImage);
   const customShelves=new Set(unit.custom?unit.pieces?.filter(piece=>piece.type==='shelf').map(piece=>piece.id):[]);
-  const panel=(x:number,y:number,z:number,width:number,height:number,depth:number,color:string,part:string,parent:THREE.Group=group,motionPart?:string,finishId=color==='#ffffff'?unit.finishes?.body:undefined,image?:FinishImage)=>{
+  const individual=unit.panelMachining?machiningPanels(unit,size,index<0?[]:events.current.plan.fillers.filter(f=>f.owner===index)):[];
+  const machiningMap=new Map(individual.filter(p=>p.operations.length).map(p=>[p.key,p]));
+  const fronts=movingParts(unit,size),doorIds=fronts.filter(p=>p.kind==='door').map(p=>p.id),drawerIds=fronts.filter(p=>p.kind==='drawer').map(p=>p.id);
+  const dividers=(unit.pieces??[]).filter(p=>p.type==='divider').map(p=>p.id),shelfIds=Array.from(customShelves);
+  function referenceFor(part:string):{panel:MachiningPanel;frame:BoardFrame;aHigh:boolean}|undefined{
+   let key='',frame:BoardFrame='front',aHigh=false;
+   if(part==='left'||part==='right'){key='gable:'+(part==='left'?1:2);frame='gable';aHigh=part==='left';}
+   else if(part==='base'||part==='top'){key=(part==='base'?'bottom-panel':'top-panel')+':1';frame='horizontal';}
+   else if(part==='back'){key='inset-back:1';frame='back';aHigh=true;}
+   else if(/^shelf-\\d+$/.test(part)){key='fixed-shelves:'+(size.shelves-Number(part.slice(6)));frame='horizontal';}
+   else if(shelfIds.includes(part)){key='fixed-shelves:'+(size.shelves+shelfIds.indexOf(part)+1);frame='horizontal';}
+   else if(dividers.includes(part)){key='divider:'+(dividers.indexOf(part)+1);frame='gable';}
+   else if(doorIds.includes(part))key='doors:'+(doorIds.indexOf(part)+1);
+   else if(drawerIds.includes(part))key='drawer-front:'+(drawerIds.indexOf(part)+1);
+   else if(part==='plinth'||part==='cornice')key=part+':1';
+   else if(part==='solid'){key='solid:1';frame=unit.type==='worktop'?'horizontal':'front';}
+   const panel=machiningMap.get(key);return panel?{panel,frame,aHigh}:undefined;
+  }
+  function referenceOverlay(part:string,parent:THREE.Group,x:number,y:number,z:number){const ref=referenceFor(part);if(!ref)return;const t=ref.panel.part.thickness;addMachiningReferences(parent,machiningReferences(ref.panel,ref.aHigh),p=>{const [a,b,c]=boardPoint(ref.frame,...p,t);return [x+a,y+b,z+c];});}
+  const panel=(x:number,y:number,z:number,width:number,height:number,depth:number,color:string,part:string,parent:THREE.Group=group,motionPart?:string,finishId=color==='#ffffff'?unit.finishes?.body:undefined,image?:FinishImage,skipMachining=false)=>{
    if(Math.min(width,height,depth)<=0)return;
    const appliedImage=image??(color==='#ffffff'&&!motionPart?bodyImage:undefined);
    const texture=!xray&&isFinishImage(appliedImage)?appliedImage:undefined;
    const grainAcross=part==='base'||part==='top'||part.startsWith('top-')||part.startsWith('shelf-')||customShelves.has(part);
-   const geometry=texture?texturedBox(texture,width,height,depth,grainAcross)
+   const ref=!skipMachining?referenceFor(part):undefined;
+   let geometry=texture?texturedBox(texture,width,height,depth,grainAcross)
     :!xray&&grainAcross&&drawingFinish(finishId)?.pattern==='wood'?crossGrainBox:box;
+   let machining:ReturnType<typeof buildMachinedBoard>|undefined;
+   const normalize=([a,b,c]:[number,number,number]):[number,number,number]=>[a/width-.5,b/height-.5,c/depth-.5];
+   const project=(p:[number,number,number]):[number,number,number]=>normalize(boardPoint(ref!.frame,...p,ref!.panel.part.thickness));
+   if(ref){const {length:l,width:b,thickness:q}=ref.panel.part;const actual=boardPoint(ref.frame,l,b,q,q);const dimensions=ref.frame==='horizontal'?[l,q,b]:ref.frame==='back'?[b,l,q]:ref.frame==='gable'?[q,l,b]:[l,b,q];if(dimensions.every((n,i)=>Math.abs(n-[width,height,depth][i])<.01)){
+    if(geometry.userData.finishUV)geometry.dispose();
+    machining=buildMachinedBoard(ref.panel,ref.aHigh);geometry=mapGeometry(machining.geometry,project,grainAcross);
+    if(texture){const source=geometry;geometry=imageGeometry(source,texture,(position,normal,i)=>{const x=(position.getX(i)+.5)*width,y=(position.getY(i)+.5)*height,z=(position.getZ(i)+.5)*depth;const face:[number,number]=Math.abs(normal.getX(i))>.5?[z,y]:Math.abs(normal.getY(i))>.5?[x,z]:[x,y];return grainAcross?[face[1],-face[0]]:face;});source.dispose();}
+   }}
    const body=new THREE.Mesh(geometry,xray?xrayMaterial:texture?imageSurface(texture,finishId):surface(color,finishId));
    body.userData={measureUnit:index,measurePart:part,motionPart};
    body.position.set(x+width/2,y+height/2,z+depth/2);
    body.scale.set(width,height,depth);
-   body.add(new THREE.LineSegments(edges,outline));
+   body.add(machining?machiningEdges(geometry,outline):new THREE.LineSegments(edges,outline));
+   if(machining)addMachiningReferences(body,machining.references,project);
    parent.add(body);
   };
   if(size.solid){
+   const manual=machiningMap.get('solid:1');
+   if(manual){
+    const made=buildMachinedBoard(manual,false),bend=unit.panelShape?.type==='bend'?unit.panelShape:undefined,floor=unit.type==='worktop';
+    const project=([x,y,z]:[number,number,number]):[number,number,number]=>{if(floor)return [x,t-z,y];if(bend){const dir=bend.reverse?-1:1,a=x/bend.radius,o=z-t/2;return [(bend.radius-dir*o)*Math.sin(a),y,t/2+dir*bend.radius*(1-Math.cos(a))+o*Math.cos(a)];}return [x,y,z];};
+    let geometry=bend?mapGeometry(bendBlank(made.geometry,w,t,bend.radius,Boolean(bend.reverse)),p=>p):mapGeometry(made.geometry,project);
+    const textured=isFinishImage(bodyImage);
+    if(textured){const source=geometry;geometry=imageGeometry(source,bodyImage,(p,_,i)=>{const x=p.getX(i),y=p.getY(i),z=p.getZ(i);if(bend){const dir=bend.reverse?-1:1;return [bend.radius*Math.atan2(x,dir*(t/2+dir*bend.radius-z)),y];}return [x,floor?z:y];});source.dispose();}
+    const mesh=new THREE.Mesh(geometry,textured?imageSurface(bodyImage,unit.finishes?.body):surface('#ffffff',unit.finishes?.body));
+    const profile=panelProfile(unit,size);const vertices=profile?[0,profile.thickness].flatMap(level=>profile.corners.map(i=>{const [x,y]=profile.points[i];return profile.plane==='floor'?new THREE.Vector3(x,level,y):new THREE.Vector3(x,y,level);})): [0,w].flatMap(x=>[0,h].flatMap(y=>[0,d].map(z=>new THREE.Vector3(x,y,z))));
+    mesh.userData={measureUnit:index,measurePart:unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:vertices};
+    mesh.add(machiningEdges(geometry,outline));addMachiningReferences(mesh,made.references,project);group.add(mesh);return group;
+   }
    const holes=unit.panelHoles??[];
    const profile=panelProfile(unit,size)??(holes.length?{plane:unit.type==='worktop'?'floor' as const:'front' as const,points:[[0,0],[w,0],[w,unit.type==='worktop'?d:h],[0,unit.type==='worktop'?d:h]] as [number,number][],corners:[0,1,2,3],thickness:t}:null);
    if(!profile){panel(0,0,0,w,h,d,'#ffffff','solid');return group;}
@@ -472,13 +520,15 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const glow=kelvin<=3000?'#ffe2a1':kelvin<=4000?'#fff5dc':'#e5f4ff';
    const strip=new THREE.Mesh(box,material(glow));strip.scale.set(w-2*t,Math.min(1,gd/3),gw*.65);
    strip.position.set(w/2,h-t+gd-Math.min(1,gd/3)-.5,go+gw/2);group.add(strip);
+   referenceOverlay('top',group,t,h-t,0);
    const light=new THREE.PointLight(glow,15000,Math.max(w,h),1.5);
    light.position.set(w/2,h-t-10,go+gw/2);group.add(light);
   }else panel(t,h-t,0,w-2*t,t,d,'#ffffff','top');
   if(trim?.plinth&&size.legHeight>0)panel(0,-size.legHeight,plinthZ,w,size.legHeight,plinthT,'#ffffff','plinth',group,undefined,unit.finishes?.front??unit.finishes?.body,frontImage);
   if(trim?.cornice&&trim.cornice>0){
    const ch=Math.min(200,trim.cornice),cy=Math.max(h,size.leftHeight,size.rightHeight);
-   panel(0,cy,-t,w,ch*.65,t,'#ffffff','cornice',group,undefined,unit.finishes?.front??unit.finishes?.body,frontImage);
+   panel(0,cy,-t,w,ch*.65,t,'#ffffff','cornice',group,undefined,unit.finishes?.front??unit.finishes?.body,frontImage,true);
+   referenceOverlay('cornice',group,0,cy,-Math.max(t*1.5,Number(trim.corniceProjection??30)));
    panel(-t/2,cy+ch*.65,-t*1.5,w+t,ch*.35,t*1.5,'#ffffff','cornice-cap',group,undefined,unit.finishes?.front??unit.finishes?.body,frontImage);
   }
   panel(t,t,d-bt,w-2*t,h-2*t,bt,'#ffffff','back');
@@ -506,17 +556,18 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      if(style==='flat')panel(localX,0,-t,p.width,p.height,t,'#ffffff',p.id,leaf,p.id,unit.finishes?.front??unit.finishes?.body,frontImage);
      else {
       const rail=Math.min(65,p.width*.22,p.height*.22),recess=Math.min(t*.35,6),finish=unit.finishes?.front??unit.finishes?.body;
-      panel(localX,0,-t,rail,p.height,t,'#ffffff',p.id,leaf,p.id,finish,frontImage);
-      panel(localX+p.width-rail,0,-t,rail,p.height,t,'#ffffff',p.id,leaf,p.id,finish,frontImage);
-      panel(localX+rail,0,-t,p.width-2*rail,rail,t,'#ffffff',p.id,leaf,p.id,finish,frontImage);
-      panel(localX+rail,p.height-rail,-t,p.width-2*rail,rail,t,'#ffffff',p.id,leaf,p.id,finish,frontImage);
-      panel(localX+rail,rail,-t+recess,p.width-2*rail,p.height-2*rail,t-recess,'#ffffff',p.id,leaf,p.id,finish,frontImage);
+      referenceOverlay(p.id,leaf,localX,0,-t);
+      panel(localX,0,-t,rail,p.height,t,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
+      panel(localX+p.width-rail,0,-t,rail,p.height,t,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
+      panel(localX+rail,0,-t,p.width-2*rail,rail,t,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
+      panel(localX+rail,p.height-rail,-t,p.width-2*rail,rail,t,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
+      panel(localX+rail,rail,-t+recess,p.width-2*rail,p.height-2*rail,t-recess,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
       if(style==='framed'){
        const bead=Math.min(8,rail/3);
-       panel(localX+rail,rail,-t,p.width-2*rail,bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage);
-       panel(localX+rail,p.height-rail-bead,-t,p.width-2*rail,bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage);
-       panel(localX+rail,rail+bead,-t,bead,p.height-2*rail-2*bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage);
-       panel(localX+p.width-rail-bead,rail+bead,-t,bead,p.height-2*rail-2*bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage);
+       panel(localX+rail,rail,-t,p.width-2*rail,bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
+       panel(localX+rail,p.height-rail-bead,-t,p.width-2*rail,bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
+       panel(localX+rail,rail+bead,-t,bead,p.height-2*rail-2*bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
+       panel(localX+p.width-rail-bead,rail+bead,-t,bead,p.height-2*rail-2*bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
       }
      }
      const handleHalf=Math.min(9,p.width*.08);
@@ -622,7 +673,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const {size,unit,index,angle,origin}=item;
    const group=cabinet(unit,size,angle,index===activeUnit,index);
    group.position.set(origin[0],size.elevation,origin[1]);
-   const shaped=(unit.panelShape||unit.panelHoles?.length)&&group.children[0] instanceof THREE.Mesh;
+   const shaped=(unit.panelShape||unit.panelHoles?.length||size.solid&&Object.keys(unit.panelMachining??{}).length>0)&&group.children[0] instanceof THREE.Mesh;
    if(shaped){
     const surface=group.children[0] as THREE.Mesh;
     surface.userData.index=index;
@@ -652,14 +703,20 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const finish=owner?.finishes?.front??owner?.finishes?.body;
    const image=owner?.finishImages?.front??(owner?.finishes?.front?undefined:owner?.finishImages?.body);
    const textured=isFinishImage(image);
-   const mesh=new THREE.Mesh(textured?texturedBox(image,f.width,f.height,f.thickness):box,
-    textured?imageSurface(image,finish):surface('#ffffff',finish));
    const part=fillers.get(f.owner)??0;
    fillers.set(f.owner,part+1);
+   const ownerItem=plan.items[f.owner];
+   const manual=owner?.panelMachining&&ownerItem?machiningPanels(owner,ownerItem.size,plan.fillers.filter(p=>p.owner===f.owner)).find(p=>p.key==='corner-filler:'+(part+1)&&p.operations.length):undefined;
+   let geometry=textured?texturedBox(image,f.width,f.height,f.thickness):box;
+   const project=(p:[number,number,number]):[number,number,number]=>{const [x,y,z]=boardPoint('back',...p,f.thickness);return [x/f.width-.5,y/f.height-.5,z/f.thickness-.5];};
+   const made=manual?buildMachinedBoard(manual,true):undefined;
+   if(made){if(geometry.userData.finishUV)geometry.dispose();geometry=mapGeometry(made.geometry,project);if(textured){const source=geometry;geometry=imageGeometry(source,image,(pos,n,i)=>{const x=(pos.getX(i)+.5)*f.width,y=(pos.getY(i)+.5)*f.height,z=(pos.getZ(i)+.5)*f.thickness;return Math.abs(n.getX(i))>.5?[z,y]:Math.abs(n.getY(i))>.5?[x,z]:[x,y];});source.dispose();}}
+   const mesh=new THREE.Mesh(geometry,textured?imageSurface(image,finish):surface('#ffffff',finish));
    mesh.userData={measureUnit:f.owner,measurePart:'filler-'+part};
    mesh.scale.set(f.width,f.height,f.thickness);
    mesh.position.set(f.width/2,f.height/2,f.thickness/2);
-   mesh.add(new THREE.LineSegments(edges,lines));
+   mesh.add(made?machiningEdges(geometry,lines):new THREE.LineSegments(edges,lines));
+   if(made)addMachiningReferences(mesh,made.references,project);
    group.add(mesh);build.add(group);
   }
   handles=[];
@@ -1041,6 +1098,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   sizeLabel.remove();
   toolGeometry.dispose();toolMaterial.dispose();
   shapes.forEach(shape=>{shape.geometry.dispose();shape.outline.dispose();});
+  machiningLines.dispose();
   grid?.dispose();
   axes.dispose();
   axisLabels.forEach(sprite=>{sprite.material.map?.dispose();sprite.material.dispose();});

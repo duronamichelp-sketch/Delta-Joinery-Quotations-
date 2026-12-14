@@ -283,6 +283,7 @@ export default function QuickDrawings(){
  function redo(){setHistory(h=>h.future.length?{past:[...h.past,h.present],present:h.future[0],future:h.future.slice(1)}:h);setActiveUnit(0);setDirty(true);}
  const [saved,setSaved]=useState<Record<string,SavedDrawing>>({});
  const [savedSearch,setSavedSearch]=useState('');
+ const [savedNotice,setSavedNotice]=useState('');
  const [projectPrompt,setProjectPrompt]=useState<'initial'|'new'|null>('initial');
  const [projectName,setProjectName]=useState('');
  const [toolbarHost,setToolbarHost]=useState<HTMLDivElement|null>(null);
@@ -662,6 +663,31 @@ export default function QuickDrawings(){
   }catch(error){setNotice('Could not save this drawing: '+(error instanceof Error?error.message:'Cloud save failed. Please try again.'));}
   finally{setBusy(false);}
  }
+ async function deleteSavedDrawing(item:SavedDrawing){
+  if(busy||!account)return;
+  if(!window.confirm('Delete the saved drawing “'+item.name+'”?'))return;
+  const remaining=read<Record<string,SavedDrawing>>(drawingsKey,{});
+  if(!remaining[item.id]){
+   setSaved(remaining);
+   setSavedNotice('This drawing has already been removed.');
+   return;
+  }
+  delete remaining[item.id];
+  setBusy(true);
+  setSavedNotice('');
+  try{
+   await account.saveTool(drawingsKey,remaining);
+   setSaved(remaining);
+   if(design.id===item.id){
+    const detach=(drawing:ReferenceDesign)=>drawing.id===item.id?{...drawing,id:''}:drawing;
+    setHistory(current=>({past:current.past.map(detach),present:detach(current.present),future:current.future.map(detach)}));
+    setDirty(true);
+   }
+   setSavedNotice('Deleted “'+item.name+'”.');
+  }catch(error){
+   setSavedNotice('Could not delete the drawing. '+(error instanceof Error?error.message:'Please try again.'));
+  }finally{setBusy(false);}
+ }
  function sendToCuttingList(){
   if(busy)return;
   if(!account?.email){setNotice('Sign in before transferring a drawing.');return;}
@@ -736,6 +762,7 @@ export default function QuickDrawings(){
  }
  function openSavedProjects(){
   setSavedSearch('');
+  setSavedNotice('');
   setWorkspacePanel('saved');
  }
  function drawingTools(entries:readonly (readonly [BuildTool,QuickIcon,string])[]){
@@ -783,7 +810,9 @@ export default function QuickDrawings(){
     <label>Search projects<input value={savedSearch} onChange={event=>setSavedSearch(event.target.value)} placeholder="Project name"/></label>
     {savedProjects.length?<ul className="dj-quick-project-list">{savedProjects.map(item=><li key={item.id}>
      <QuickDrawTool icon="files" label={item.name} title={item.name} disabled={busy} onClick={()=>open({...item.reference!,name:item.name},false,item.display)}/>
+     <button type="button" disabled={busy||!account} aria-label={'Delete '+item.name} onClick={()=>deleteSavedDrawing(item)}>Delete</button>
     </li>)}</ul>:<p>{savedSearch.trim()?'No matching projects.':'No saved projects yet.'}</p>}
+    {savedNotice&&<p role="status">{savedNotice}</p>}
    </ProjectDialog>:projectPrompt&&<ProjectDialog key="name" title="Name your project" onClose={projectPrompt==='new'?()=>setProjectPrompt(null):undefined}>
     <form className="dj-quick-fields" onSubmit={event=>{
      event.preventDefault();

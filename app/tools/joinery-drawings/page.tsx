@@ -1,4 +1,5 @@
 'use client';
+import {useStaffTranslation} from '../../staffLanguage';
 
 import { useEffect, useId, useRef, useState, type PointerEvent } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
@@ -117,6 +118,8 @@ function DrawingCanvas({ panels, selected, onSelect, onMove, snap }: {
 }
 
 export default function JoineryDrawings() {
+ const tr=useStaffTranslation();
+
   const account = useDeltaAccount();
   const router = useRouter();
   const team = isTeamRoute(usePathname());
@@ -219,17 +222,17 @@ export default function JoineryDrawings() {
     <DesktopSidebar active="tools"/>
     <div className="dj-unified-content dj-drawing-content">
       <header className="dj-page-header dj-drawing-header">
-        <h1>Joinery Drawings</h1>
+        <h1>{tr("Joinery Drawings")}</h1>
         <div className="dj-drawing-actions">
-          <button type="button" onClick={() => open(emptyDrawing)} disabled={saving}>New drawing</button>
+          <button type="button" onClick={() => open(emptyDrawing)} disabled={saving}>{tr("New drawing")}</button>
           <button type="button" className="dj-drawing-primary" onClick={save} disabled={saving || !account}>{saving ? 'Saving…' : 'Save drawing'}</button>
           <button type="button" onClick={print} disabled={!drawing.panels.length || printing}>{printing ? 'Preparing PDF…' : 'Download PDF'}</button>
         </div>
       </header>
       <section className="dj-drawing-card dj-drawing-project">
-        <label>Drawing name<input value={drawing.name} disabled={saving} placeholder="Job or client name" maxLength={140}
+        <label>{tr("Drawing name")}<input value={drawing.name} disabled={saving} placeholder="Job or client name" maxLength={140}
           onChange={event => edit(previous => ({ ...previous, name: event.target.value }))}/></label>
-        <label>Saved drawings<select value={Object.hasOwn(saved, drawing.id) ? drawing.id : ''} disabled={saving}
+        <label>{tr("Saved drawings")}<select value={Object.hasOwn(saved, drawing.id) ? drawing.id : ''} disabled={saving}
           onChange={event => { const next = saved[event.target.value]; if (next) open(next); }}>
           <option value="">Open a saved drawing</option>
           {Object.values(saved).map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
@@ -239,9 +242,9 @@ export default function JoineryDrawings() {
 
       <fieldset className="dj-drawing-editor" disabled={saving}>
         <section className="dj-drawing-card">
-          <div className="dj-drawing-heading"><h2>2D drawing</h2><div className="dj-drawing-actions">
-            <label className="dj-drawing-check"><input type="checkbox" checked={snap} onChange={event => setSnap(event.target.checked)}/> Snap edges</label>
-            <button type="button" onClick={addPanel} className="dj-drawing-primary">Add panel</button>
+          <div className="dj-drawing-heading"><h2>{tr("2D drawing")}</h2><div className="dj-drawing-actions">
+            <label className="dj-drawing-check"><input type="checkbox" checked={snap} onChange={event => setSnap(event.target.checked)}/> {tr("Snap edges")}</label>
+            <button type="button" onClick={addPanel} className="dj-drawing-primary">{tr("Add panel")}</button>
           </div></div>
           {drawing.panels.length ? <DrawingCanvas panels={drawing.panels} selected={selected} onSelect={setSelected}
             onMove={(id, point) => { if (!saving) editPanel(id, { x: point.x, y: point.y }); }} snap={snap}/>
@@ -249,53 +252,53 @@ export default function JoineryDrawings() {
         </section>
 
         <section className="dj-drawing-card">
-          <h2>Panel details</h2>
+          <h2>{tr("Panel details")}</h2>
           {drawing.panels.length > 0 && <label>Select panel
             <select value={selected} onChange={event => setSelected(event.target.value)}>
               {drawing.panels.map(item => <option key={item.id} value={item.id}>{item.name || 'Unnamed panel'}</option>)}
             </select>
           </label>}
           {panel && <div className="dj-drawing-fields" key={panel.id}>
-            <label>Panel name<input value={panel.name} maxLength={100} onChange={event => editPanel(panel.id, { name: event.target.value })}/></label>
-            <label>Material<input value={panel.material} maxLength={100} onChange={event => editPanel(panel.id, { material: event.target.value })}/></label>
+            <label>{tr("Panel name")}<input value={panel.name} maxLength={100} onChange={event => editPanel(panel.id, { name: event.target.value })}/></label>
+            <label>{tr("Material")}<input value={panel.material} maxLength={100} onChange={event => editPanel(panel.id, { material: event.target.value })}/></label>
             <NumberField label="Width (mm)" value={panel.width} min={0.05} onChange={width => editPanel(panel.id, { width })}/>
             <NumberField label="Height (mm)" value={panel.height} min={0.05} onChange={height => editPanel(panel.id, { height })}/>
             <NumberField label="Thickness (mm)" value={panel.thickness} min={0.05} onChange={thickness => editPanel(panel.id, { thickness })}/>
             <NumberField label="Quantity" value={panel.quantity} min={1} integer onChange={quantity => editPanel(panel.id, { quantity })}/>
             <NumberField label="X position (mm)" value={panel.x} onChange={x => editPanel(panel.id, { x })}/>
             <NumberField label="Y position (mm)" value={panel.y} onChange={y => editPanel(panel.id, { y })}/>
-            <label>Grain direction<select value={panel.grain} onChange={event => editPanel(panel.id, { grain: event.target.value as DrawingPanel['grain'] })}>
-              <option value="none">Any direction</option><option value="width">Along width</option><option value="height">Along height</option>
+            <label>{tr("Grain direction")}<select value={panel.grain} onChange={event => editPanel(panel.id, { grain: event.target.value as DrawingPanel['grain'] })}>
+              <option value="none">{tr("Any direction")}</option><option value="width">{tr("Along width")}</option><option value="height">{tr("Along height")}</option>
             </select></label>
             <button type="button" className="dj-drawing-remove" onClick={() => {
               const next = drawing.panels.filter(item => item.id !== panel.id);
               edit(previous => ({ ...previous, panels: next,
                 hardware: previous.hardware.map(item => item.panelId === panel.id ? { ...item, panelId: '' } : item) }));
               setSelected(next[0]?.id ?? '');
-            }}>Remove panel</button>
+            }}>{tr("Remove panel")}</button>
           </div>}
           {!panel && <p>Select a panel to set its dimensions, thickness, and material.</p>}
         </section>
       </fieldset>
 
       <section className="dj-drawing-card">
-        <div className="dj-drawing-heading"><h2>Hardware</h2><button type="button" disabled={saving} onClick={() => edit(previous => ({
+        <div className="dj-drawing-heading"><h2>{tr("Hardware")}</h2><button type="button" disabled={saving} onClick={() => edit(previous => ({
           ...previous, hardware: [...previous.hardware, { id: crypto.randomUUID(), type: 'Hinge', specification: '', quantity: 1, panelId: '' }],
-        }))}>Add fitting</button></div>
+        }))}>{tr("Add fitting")}</button></div>
         {drawing.hardware.map(item => <fieldset className="dj-drawing-hardware" key={item.id} disabled={saving}>
-          <label>Fitting<select value={item.type} onChange={event => editHardware(item.id, { type: event.target.value as Hardware['type'] })}>
+          <label>{tr("Fitting")}<select value={item.type} onChange={event => editHardware(item.id, { type: event.target.value as Hardware['type'] })}>
             {hardwareTypes.map(type => <option key={type}>{type}</option>)}
           </select></label>
-          <label>Specification or notes<input value={item.specification} maxLength={240} placeholder="e.g. 110° soft-close hinge"
+          <label>{tr("Specification or notes")}<input value={item.specification} maxLength={240} placeholder="e.g. 110° soft-close hinge"
             onChange={event => editHardware(item.id, { specification: event.target.value })}/></label>
           <NumberField label="Quantity" value={item.quantity} min={1} integer onChange={quantity => editHardware(item.id, { quantity })}/>
           <label>Fits to<select value={item.panelId} onChange={event => editHardware(item.id, { panelId: event.target.value })}>
-            <option value="">Whole job</option>
+            <option value="">{tr("Whole job")}</option>
             {drawing.panels.map(piece => <option key={piece.id} value={piece.id}>{piece.name || 'Unnamed panel'}</option>)}
           </select></label>
           <button type="button" className="dj-drawing-remove" aria-label={`Remove ${item.type}`} onClick={() => edit(previous => ({
             ...previous, hardware: previous.hardware.filter(entry => entry.id !== item.id),
-          }))}>Remove</button>
+          }))}>{tr("Remove")}</button>
         </fieldset>)}
       </section>
 
@@ -304,7 +307,7 @@ export default function JoineryDrawings() {
           onChange={event => setGroupKey(event.target.value)}>
           {Array.from(groups, ([key, item]) => <option key={key} value={key}>{item.material}</option>)}
         </select></label>
-        <button type="button" onClick={sendToCuttingList} disabled={saving || !canTransfer}>Open in Cutting List</button>
+        <button type="button" onClick={sendToCuttingList} disabled={saving || !canTransfer}>{tr("Open in Cutting List")}</button>
         {!canTransfer && <p>Enter a material for each panel. Cutting List supports up to 1,000 pieces per row and 3,000 per project.</p>}
       </section>}
     </div>

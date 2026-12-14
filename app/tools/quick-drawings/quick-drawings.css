@@ -766,3 +766,40 @@ body main.dj-reference.dj-quick-workspace .dj-glass-view-cube button[aria-presse
  .dj-quick-workspace .dj-quick-panel {max-height:calc(100% - var(--quick-panel-top) - 12px);}
  .dj-quick-workspace .dj-quick-notice {bottom:12px;}
 }
+
+/* Direct access to every existing modelling tool on desktop.
+   The first row is modelling, the second is views/3D/file controls.
+   On smaller desktops only the tool strips scroll; fixed controls stay reachable. */
+.dj-quick-workspace .dj-quick-direct-tools {display:none;}
+@media (min-width:768px) and (pointer:fine) {
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell {
+  --quick-row:112px;--quick-panel-top:calc(var(--quick-top) + 120px);
+ }
+ .dj-quick-workspace .dj-quick-command-bar {
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  grid-template-rows:46px 46px;gap:6px;align-items:center;
+  padding:6px 8px;overflow:hidden;
+ }
+ .dj-quick-workspace .dj-quick-command-bar .dj-glass-categories {display:none;}
+ .dj-quick-workspace .dj-quick-command-bar .dj-quick-title {grid-column:1;grid-row:1;align-self:stretch;}
+ .dj-quick-workspace .dj-quick-command-bar .dj-quick-direct-tools {
+  display:flex;grid-column:2 / 4;grid-row:1;align-self:stretch;
+  width:100%;min-width:0;max-width:100%;box-sizing:border-box;
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;
+  padding:0 0 2px;gap:4px;border:0;
+ }
+ .dj-quick-workspace .dj-quick-command-bar .dj-glass-view-cube {grid-column:1;grid-row:2;}
+ .dj-quick-workspace .dj-quick-command-bar .dj-glass-navigation {
+  grid-column:2;grid-row:2;min-width:0;max-width:100%;width:100%;box-sizing:border-box;
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;
+ }
+ .dj-quick-workspace .dj-quick-command-bar .dj-reference-3d-tools {width:max-content;}
+ .dj-quick-workspace .dj-quick-command-bar .dj-quick-file-dock,
+ .dj-quick-workspace.is-expanded .dj-quick-command-bar .dj-quick-toolbar .dj-quick-file-dock {
+  grid-column:3;grid-row:2;justify-self:end;
+ }
+ body main.dj-reference.dj-quick-workspace .dj-quick-command-bar .dj-quick-direct-tools button.dj-quick-icon {
+  min-width:48px;min-height:43px!important;height:43px;padding:3px 7px!important;font-size:11px!important;
+ }
+ .dj-quick-workspace .dj-quick-command-bar .dj-quick-direct-tools > * {flex:0 0 auto;}
+}

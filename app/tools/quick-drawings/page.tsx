@@ -29,9 +29,31 @@ const buildTools = [
  ['finishes','finish','Materials'],['edging','edging','Edging'],['production','file','Material take-off'],['details','file','Details'],
 ] as const satisfies readonly (readonly [string,QuickIcon,string])[];
 type BuildTool=(typeof buildTools)[number][0]|'holes';
+const desktopTools:readonly (readonly [BuildTool,QuickIcon,string])[]=[...buildTools.slice(0,5),['holes','hole','Panel holes'],...buildTools.slice(5)];
 const manualDrawingEnabled = false;
 const Workspace3D=dynamic(()=>import('./Workspace3D'),{ssr:false,loading:()=> <p role="status">Opening 3D workspace…</p>});
 const views = { front:'Front', side:'Side', top:'Top', isometric:'3D' } as const;
+
+function FrontOperation({unit,size,kind,onChange,onPreview}:{unit:ReferenceDesign;size:UnitDimensions;kind:'door'|'drawer';onChange:(update:(unit:ReferenceDesign)=>ReferenceDesign)=>void;onPreview:()=>void}){
+ const parts=movingParts(unit,size),items=parts.filter(p=>p.kind===kind);
+ if(!items.length)return null;
+ const title=kind==='door'?'doors':'drawers';
+ function apply(id:string|null,value:number|'open'){
+  onChange(current=>{
+   const dims=unitDimensions(current);if(!dims)return current;
+   const all=movingParts(current,dims);
+   return all.filter(p=>p.kind===kind&&(id===null||p.id===id)).reduce((next,p)=>updateMotion(next,all,p,value==='open'?(kind==='door'?doorMotion(next,p).maxAngle:100):value),current);
+  });
+  onPreview();
+ }
+ return <div className="dj-quick-fields">
+  <strong>{kind==='door'?'Door operation':'Drawer operation'}</strong>
+  <div className="dj-reference-actions"><button type="button" onClick={()=>apply(null,'open')}>Open all {title}</button><button type="button" onClick={()=>apply(null,0)}>Close all {title}</button></div>
+  {items.map(p=>{const door=kind==='door',motion=doorMotion(unit,p),drawer=drawerMotion(unit,p),value=door?motion.angle:drawer.extension,max=door?motion.maxAngle:100;
+   return <div key={p.id} className="dj-quick-fields"><label>{p.label} · {door?shelfMm(value)+'°':shelfMm(drawer.travel)+' mm extended'}<input type="range" min="0" max={max} step="1" value={value} onChange={event=>apply(p.id,Number(event.target.value))}/></label><button type="button" onClick={()=>apply(p.id,value>0?0:'open')}>{value>0?'Close ':'Open '}{p.label.toLowerCase()}</button></div>;
+  })}
+ </div>;
+}
 
 function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,selected,onAdd,activeUnit,onSelectUnit,onMoveUnit,layout,roomSelection,onSelectRoom,onMoveRoom}:{
  design:ReferenceDesign;
@@ -631,6 +653,15 @@ export default function QuickDrawings(){
   }catch{setNotice('Could not download the PDF. Please try again.');}
   finally{setBusy(false);}
  }
+ function openDrawingTool(tool:BuildTool){
+  if(busy)return;
+  setMobilePicker(null);
+  if(workspacePanel==='build'&&buildTool===tool){setWorkspacePanel(null);return;}
+  if((tool==='panel'||tool==='worktop')&&active.type!==tool)buildSolid(tool);
+  if(tool==='dimensions'&&(active.type==='panel'||active.type==='worktop')){const cabinet=units.findIndex(unit=>unit.type!=='panel'&&unit.type!=='worktop');if(cabinet>=0)setActiveUnit(cabinet);else buildUnit();}
+  if(tool==='finishes')setView('isometric');
+  setBuildTool(tool);setWorkspacePanel('build');
+ }
  return <main ref={workspace} className={'dj-reference dj-quick-workspace'+(expanded?' is-expanded':'')}>
   <div className="dj-reference-content dj-quick-shell" data-view={view}>
    <div className="dj-quick-command-bar">
@@ -645,6 +676,9 @@ export default function QuickDrawings(){
     <div className="dj-quick-dock dj-glass-categories" role="group" aria-label="Drawing tools">
      {([['build','unit','Build'],['modify','position','Modify'],['materials','finish','Materials'],['production','file','Production'],['view','view','View']] as const).map(([group,icon,label])=><QuickDrawTool key={group} icon={icon} label={label} disabled={busy} aria-expanded={mobilePicker===group&&workspacePanel===null} onClick={()=>{setWorkspacePanel(null);setMobilePicker(current=>current===group?null:group);}}/>)}
      <QuickDrawTool icon="objects" label="Objects" disabled={busy} aria-expanded={workspacePanel==='build'&&buildTool==='objects'} onClick={()=>{setMobilePicker(null);setBuildTool('objects');setWorkspacePanel(workspacePanel==='build'&&buildTool==='objects'?null:'build');}}/>
+    </div>
+    <div className="dj-quick-dock dj-quick-direct-tools" role="group" aria-label="All drawing tools">
+     {desktopTools.map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={label} disabled={busy} aria-expanded={workspacePanel==='build'&&buildTool===tool} onClick={()=>openDrawingTool(tool)}/>)}
     </div>
     <div className="dj-quick-dock dj-quick-file-dock" role="group" aria-label="Workspace controls">
      <button type="button" className="dj-quick-icon" disabled={busy||emptyLayout||!!draft||!history.past.length} onClick={undo} aria-label="Undo">↶<span>Undo</span></button>
@@ -795,9 +829,10 @@ export default function QuickDrawings(){
      <section className="dj-quick-fields" hidden={buildTool!=='drawers'}>
       {!hardwareCabinet&&<p>Select a cabinet to add drawers.</p>}
      {hardwareCabinet&&!active.custom&&<div className="dj-reference-dimensions"><label>Drawers<select value={active.drawers??'0'} onChange={event=>editActive(unit=>({...unit,drawers:event.target.value,drawerMode:unit.drawerMode??'internal'}))}>{Array.from({length:13},(_,i)=><option key={i} value={i}>{i||'None'}</option>)}</select></label>{Number(active.drawers)>0&&<><label>Drawer gap (mm)<input type="number" min="0" step="0.5" value={active.drawerGap??'2'} onChange={event=>editActive(unit=>({...unit,drawerGap:event.target.value}))}/></label><label>Drawer type<select value={active.drawerMode??'external'} onChange={event=>editActive(unit=>({...unit,drawerMode:event.target.value as 'internal'|'external',doors:event.target.value==='external'?'0':unit.doors}))}><option value="internal">Internal — behind doors</option><option value="external">External</option></select></label><label>Drawer section height (mm)<input type="number" min="1" value={active.drawerZone??''} placeholder="Auto" onChange={event=>editActive(unit=>({...unit,drawerZone:event.target.value}))}/></label><label>Height above carcass base (mm)<input type="number" min="0" value={active.drawerOffset??'0'} onChange={event=>editActive(unit=>({...unit,drawerOffset:event.target.value}))}/></label>{activeSize&&<label>Drawer section base from ground (mm)<input type="number" inputMode="decimal" min={drawerBase} max={drawerBase+drawerMaxOffset} step=".05" key={'drawer-ground:'+activeUnit+':'+drawerGround+':'+drawerMaxOffset} defaultValue={shelfMm(drawerGround)} onFocus={event=>event.currentTarget.select()} onBlur={event=>{const value=Number(event.target.value),offset=value-drawerBase;if(!event.target.value.trim()||!Number.isFinite(offset)||offset<-.001||offset>drawerMaxOffset+.001){event.target.value=String(shelfMm(drawerGround));setNotice('Adjust the drawer section height to fit within the cabinet.');return;}editActive(unit=>({...unit,drawerOffset:String(shelfMm(Math.max(0,Math.min(drawerMaxOffset,offset))))}));setNotice('');}} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>}<small>Drawers divide the selected section evenly. Reduce the drawer section height to raise it within the cabinet.</small></>}</div>}
+     {buildTool==='drawers'&&hardwareCabinet&&activeSize&&<FrontOperation unit={active} size={activeSize} kind="drawer" onChange={editActive} onPreview={previewMotion}/>}
       </section>
      <section className="dj-quick-fields" hidden={buildTool!=='doors'}>
-
+     {buildTool==='doors'&&hardwareCabinet&&activeSize&&<FrontOperation unit={active} size={activeSize} kind="door" onChange={editActive} onPreview={previewMotion}/>}
      {hardwareCabinet&&(doorCount===1||doorCount===2)&&<div className="dj-reference-dimensions">
       {Array.from({length:doorCount},(_,index)=><label key={index}>
        {doorCount===1?'Door opening side':index===0?'Left door opening side':'Right door opening side'}

@@ -60,7 +60,7 @@ export function inspectBpp(content:string):BppValidation{
    active.segments.push({kind:arc?'arc':'line',start:current,end,centre});current=end;
   }else if(cmd==='CIRCLE_CR'){
    const centre=pt(0),radius=n[2];
-   if(a.length!==9||!n.every(Number.isFinite)||active.start||active.circle||radius<=0||!inside([centre[0]-radius,centre[1]-radius])||!inside([centre[0]+radius,centre[1]+radius]))fail('Invalid circle or circle outside panel in '+active.id);
+   if(a.length!==10||!n.every(Number.isFinite)||active.start||active.circle||radius<=0||!inside([centre[0]-radius,centre[1]-radius])||!inside([centre[0]+radius,centre[1]+radius]))fail('Invalid circle or circle outside panel in '+active.id);
    active.circle={centre,radius};warnings.push('Circle macro and drilling face/depth require operator verification: '+active.id);
   }else if(cmd==='ENDPATH'){
    if(a.length)fail('Unexpected ENDPATH arguments.');

@@ -691,7 +691,7 @@ body main.dj-reference.dj-quick-workspace .dj-glass-view-cube button[aria-presse
  }
 }
 
-/* Keep native control popups and floating panels in the same colour scheme. */
+/* Use a light native popup where the browser owns the option list. */
 body main.dj-reference.dj-quick-workspace .dj-quick-shell {
  color-scheme:dark;
 }
@@ -703,7 +703,13 @@ body main.dj-reference.dj-quick-workspace .dj-reference-content :is(
  border-color:#75859a!important;
  color-scheme:dark;
 }
-body main.dj-reference.dj-quick-workspace .dj-reference-content :is(option,optgroup),
+body main.dj-reference.dj-quick-workspace .dj-reference-content select {
+ color-scheme:light;
+}
+body main.dj-reference.dj-quick-workspace .dj-reference-content :is(option,optgroup) {
+ background:#fff;
+ color:#152437;
+}
 body main.dj-reference.dj-quick-workspace .dj-reference-content input::file-selector-button {
  background:#263345;
  color:#f1f5fb;
@@ -725,4 +731,30 @@ body main.dj-reference.dj-quick-workspace .dj-reference-content .dj-quick-panel 
 }
 body main.dj-reference.dj-quick-workspace .dj-reference-content .dj-glass-picker-grid button {
  font-size:12px!important;
+}
+
+@supports (appearance:base-select) and selector(select::picker(select)) {
+ body main.dj-reference.dj-quick-workspace .dj-reference-content select,
+ body main.dj-reference.dj-quick-workspace .dj-reference-content select::picker(select) {
+  appearance:base-select;
+  color-scheme:dark;
+ }
+ body main.dj-reference.dj-quick-workspace .dj-reference-content select::picker(select) {
+  background:#263345;
+  color:#f1f5fb;
+  border:1px solid #75859a;
+  border-radius:10px;
+  max-block-size:min(24rem,55dvh);
+  overflow:auto;
+ }
+ body main.dj-reference.dj-quick-workspace .dj-reference-content :is(option,optgroup) {
+  background:#263345;
+  color:#f1f5fb;
+ }
+ body main.dj-reference.dj-quick-workspace .dj-reference-content option {
+  padding:6px 9px;
+ }
+ body main.dj-reference.dj-quick-workspace .dj-reference-content option:is(:hover,:focus-visible,:checked) {
+  background:#3d5574;
+ }
 }

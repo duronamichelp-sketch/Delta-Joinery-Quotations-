@@ -1,3 +1,4 @@
+import {assertBppValid,bppValidationReport} from './quickDrawBppValidation';
 import {drawingCutParts,floorPlan,type ReferenceDesign,type PanelCorner} from './quickDrawings';
 import {assertMachiningReady,machiningPanels,featureRect,featureMark,featureLayer,featureDepth,featureLabel,type MachiningOperation} from './quickDrawMachining';
 
@@ -157,6 +158,8 @@ export function bppZip(files:{name:string;data:string}[]){
  for(const chunk of [...locals,...central,e.a]){result.set(chunk,cursor);cursor+=chunk.length;}
  return result;
 }
-export function downloadBppFile(part:BppPart){download(new Blob([part.content],{type:'application/octet-stream'}),part.filename);}
-export function downloadBppJob(job:BppJob){const archive=bppZip([...job.parts.map(p=>({name:p.filename,data:p.content})),{name:'READ-ME-GEOMETRY-ONLY.txt',data:job.manifest}]);download(new Blob([archive],{type:'application/zip'}),job.name+'-BPP-GEOMETRY-ONLY.zip');}
+export function downloadBppFile(part:BppPart){assertBppValid(part.content);download(new Blob([part.content],{type:'application/octet-stream'}),part.filename);}
+export function downloadBppJob(job:BppJob){job.parts.forEach(p=>assertBppValid(p.content));const archive=bppZip([...job.parts.map(p=>({name:p.filename,data:p.content})),{name:'READ-ME-GEOMETRY-ONLY.txt',data:job.manifest},{name:'BPP-VALIDATION.txt',data:bppValidationReport(job.parts)}]);download(new Blob([archive],{type:'application/zip'}),job.name+'-BPP-GEOMETRY-ONLY.zip');}
 function download(blob:Blob,name:string){const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=name;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+
+export function downloadBppValidation(job:BppJob){download(new Blob([bppValidationReport(job.parts)],{type:'text/plain;charset=utf-8'}),job.name+'-BPP-validation.txt');}

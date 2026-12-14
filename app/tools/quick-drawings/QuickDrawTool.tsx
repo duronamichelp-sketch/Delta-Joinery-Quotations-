@@ -1,4 +1,6 @@
+'use client';
 import type { ButtonHTMLAttributes } from 'react';
+import {useStaffTranslation} from '../../staffLanguage';
 
 const icons = {
   back: 'M20 12H4m7-7-7 7 7 7',
@@ -42,8 +44,9 @@ const icons = {
 export type QuickIcon = keyof typeof icons;
 
 export function QuickDrawTool({icon,label,className='',...props}: ButtonHTMLAttributes<HTMLButtonElement> & {icon:QuickIcon;label:string}) {
-  return <button type="button" className={'dj-quick-icon '+className} {...props}>
+  const tr=useStaffTranslation();
+  return <button type="button" className={'dj-quick-icon '+className} {...props} aria-label={props['aria-label']?tr(props['aria-label']):undefined} title={props.title?tr(props.title):undefined}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icons[icon]}/></svg>
-    <span>{label}</span>
+    <span>{tr(label)}</span>
   </button>;
 }

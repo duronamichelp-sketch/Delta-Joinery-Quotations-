@@ -17,6 +17,7 @@ import RoomBuilder from './RoomBuilder';
 import {emptyRoom,moveRoomPart,roomHasGeometry,scaledRoomPlan,roundRoomMm} from '../../../lib/quickDrawRoom';
 import ProductionTools, {downloadDxf} from './ProductionTools';
 import {movingParts,doorMotion,drawerMotion,updateMotion} from '../../../lib/quickDrawMotion';
+import {fixingCatalog,fixingId,fixingSchedule,fixingWarnings,fixingZones,type FixingSettings,type FixingZone} from '../../../lib/quickDrawFixings';
 import type {WorkspaceImage} from './Workspace3D';
 import './quick-drawings.css';
 
@@ -25,7 +26,7 @@ const buildTools = [
  ['dimensions','unit','Units'],['panel','panel','Panel'],['worktop','worktop','Worktop'],
  ['objects','objects','Objects'],['position','position','Position'],['doors','door','Doors'],
  ['drawers','drawer','Drawers'],['legs','legs','Legs'],
- ['shelves','shelf','Shelves'],['trim','panel','Trim & LED'],['room','room','Room'],['view','view','View options'],
+ ['shelves','shelf','Shelves'],['fixings','fixings','Fixings'],['trim','panel','Trim & LED'],['room','room','Room'],['view','view','View options'],
  ['finishes','finish','Materials'],['edging','edging','Edging'],['production','file','Material take-off'],['details','file','Details'],
 ] as const satisfies readonly (readonly [string,QuickIcon,string])[];
 type BuildTool=(typeof buildTools)[number][0]|'holes';
@@ -282,9 +283,9 @@ export default function QuickDrawings(){
  const [view,setView]=useState<View>('isometric');
  const [showDoors,setShowDoors]=useState(true);
  const [transparentWalls,setTransparentWalls]=useState(false);
- const showFixings=false;
- const fixingFocus='all' as const;
- const fixingsAllUnits=false;
+ const [showFixings,setShowFixings]=useState(false);
+ const [fixingFocus,setFixingFocus]=useState<'all'|FixingZone>('all');
+ const [fixingsAllUnits,setFixingsAllUnits]=useState(false);
  const [showUnitAxes,setShowUnitAxes]=useState(true);
  const captureRef=useRef<(()=>WorkspaceImage|null)|null>(null);
  const [busy,setBusy]=useState(false);
@@ -500,6 +501,27 @@ export default function QuickDrawings(){
   setDesign(current=>activeUnit===0?apply(current):({...current,adjacentUnits:(current.adjacentUnits??[]).map((unit,i)=>i===activeUnit-1?apply(unit):unit)}));
   setDirty(true);
  }
+ function previewFixings(focus:'all'|FixingZone){
+  setShowFixings(true);
+  setFixingFocus(focus);
+  setView('isometric');
+ }
+ function changeFixings(settings:FixingSettings,focus:'all'|FixingZone){
+  editActive(unit=>({...unit,fixings:{...unit.fixings,...settings}}));
+  previewFixings(focus);
+ }
+ function applyFixingsToAll(){
+  const settings:FixingSettings={
+   carcass:fixingId(active,'carcass'),back:fixingId(active,'back'),
+   legs:fixingId(active,'legs'),shelves:fixingId(active,'shelves'),
+   edgeCount:active.fixings?.edgeCount??2,legCount:active.fixings?.legCount??4,
+  };
+  const apply=(unit:ReferenceDesign)=>unit.type==='panel'||unit.type==='worktop'?unit:{...unit,fixings:{...unit.fixings,...settings}};
+  setDesign(current=>({...apply(current),adjacentUnits:current.adjacentUnits?.map(apply)}));
+  setDirty(true);
+  setFixingsAllUnits(true);
+  previewFixings('all');
+ }
  function change(key:'name'|'notes'|'width'|'height'|'depth'|'thickness'|'shelves'|'doors',value:string){
   if(key==='name'||key==='notes')setDesign(current=>({...current,[key]:value}));
   else editActive(unit=>({...unit,[key]:value}));
@@ -660,6 +682,13 @@ export default function QuickDrawings(){
   if((tool==='panel'||tool==='worktop')&&active.type!==tool)buildSolid(tool);
   if(tool==='dimensions'&&(active.type==='panel'||active.type==='worktop')){const cabinet=units.findIndex(unit=>unit.type!=='panel'&&unit.type!=='worktop');if(cabinet>=0)setActiveUnit(cabinet);else buildUnit();}
   if(tool==='finishes')setView('isometric');
+  if(tool==='fixings'){
+   if(!hardwareCabinet){
+    const cabinet=units.findIndex(unit=>unit.type!=='panel'&&unit.type!=='worktop');
+    if(cabinet>=0)setActiveUnit(cabinet);
+   }
+   previewFixings('all');
+  }
   setBuildTool(tool);setWorkspacePanel('build');
  }
  return <main ref={workspace} className={'dj-reference dj-quick-workspace'+(expanded?' is-expanded':'')}>
@@ -700,12 +729,7 @@ export default function QuickDrawings(){
 <div className="dj-quick-body">
     {mobilePicker&&workspacePanel===null&&<section className="dj-reference-card dj-quick-panel dj-glass-picker" aria-label="Drawing tool options">
       <div className="dj-quick-panel-header"><h2>{mobilePicker==='view'?'Drawing view':mobilePicker[0].toUpperCase()+mobilePicker.slice(1)}</h2><button type="button" onClick={()=>setMobilePicker(null)}>Close</button></div>
-      {mobilePicker==='view'?<div className="dj-glass-picker-grid">{Object.entries(views).map(([key,title])=><button type="button" key={key} aria-pressed={view===key} disabled={emptyLayout&&key!=='isometric'&&!(key==='top'&&hasRoom)} onClick={()=>{setView(key as View);setMobilePicker(null);}}>{title}</button>)}<button type="button" onClick={()=>{setBuildTool('view');setWorkspacePanel('build');setMobilePicker(null);}}>View options</button></div>:<div className="dj-glass-picker-grid">{buildTools.filter(([tool])=>(({build:['dimensions','panel','worktop','doors','drawers','legs','shelves','trim','room'],modify:['position','objects'],materials:['finishes','edging'],production:['production','details'],fittings:['drawers','legs','shelves']} as Record<string,string[]>)[mobilePicker]??[]).includes(tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={label} onClick={()=>{
-       if((tool==='panel'||tool==='worktop')&&active.type!==tool)buildSolid(tool);
-       if(tool==='dimensions'&&(active.type==='panel'||active.type==='worktop')){const cabinet=units.findIndex(unit=>unit.type!=='panel'&&unit.type!=='worktop');if(cabinet>=0)setActiveUnit(cabinet);else buildUnit();}
-       if(tool==='finishes')setView('isometric');
-       setBuildTool(tool);setWorkspacePanel('build');setMobilePicker(null);
-      }}/>)}
+     {mobilePicker==='view'?<div className="dj-glass-picker-grid">{Object.entries(views).map(([key,title])=><button type="button" key={key} aria-pressed={view===key} disabled={emptyLayout&&key!=='isometric'&&!(key==='top'&&hasRoom)} onClick={()=>{setView(key as View);setMobilePicker(null);}}>{title}</button>)}<button type="button" onClick={()=>openDrawingTool('view')}>View options</button></div>:<div className="dj-glass-picker-grid">{buildTools.filter(([tool])=>(({build:['dimensions','panel','worktop','doors','drawers','legs','shelves','fixings','trim','room'],modify:['position','objects'],materials:['finishes','edging'],production:['production','details'],fittings:['drawers','legs','shelves','fixings']} as Record<string,string[]>)[mobilePicker]??[]).includes(tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={label} onClick={()=>openDrawingTool(tool)}/>)}
       {mobilePicker==='modify'&&<QuickDrawTool icon="hole" label="Panel holes" onClick={()=>{setBuildTool('holes');setWorkspacePanel('build');setMobilePicker(null);}}/>}</div>}
     </section>}
     <section id="quick-draw-file" className="dj-reference-card dj-quick-panel dj-quick-file" hidden={workspacePanel!=='file'} aria-label="Drawing file actions">
@@ -816,7 +840,37 @@ export default function QuickDrawings(){
        setView('isometric');
       }}/>}
      </section>}
-      <section hidden={buildTool!=='holes'}>
+     {buildTool==='fixings'&&<section className="dj-quick-fields" aria-label="Cabinet fixings">
+      <label className="dj-reference-check"><input type="checkbox" checked={showFixings} onChange={event=>{setShowFixings(event.target.checked);if(event.target.checked)setView('isometric');}}/> Show orange fixings (X-ray)</label>
+      <label className="dj-reference-check"><input type="checkbox" checked={fixingsAllUnits} onChange={event=>{setFixingsAllUnits(event.target.checked);if(event.target.checked)previewFixings(fixingFocus);}}/> Show all cabinets</label>
+      <label>Highlight<select value={fixingFocus} onChange={event=>previewFixings(event.target.value as 'all'|FixingZone)}>
+       <option value="all">All fixing types</option>
+       {fixingZones.map(zone=><option key={zone.id} value={zone.id}>{zone.label}</option>)}
+      </select></label>
+      <label>Cabinet<select value={hardwareCabinet?activeUnit:''} onChange={event=>{if(event.target.value!=='')setActiveUnit(Number(event.target.value));}}>
+       {!hardwareCabinet&&<option value="">Select a cabinet</option>}
+       {units.map((unit,index)=>unit.type!=='panel'&&unit.type!=='worktop'&&<option key={index} value={index}>{unit.componentName?.trim()||'Unit '+(index+1)}</option>)}
+       {draft&&draft.type!=='panel'&&draft.type!=='worktop'&&<option value={units.length}>New cabinet</option>}
+      </select></label>
+      {hardwareCabinet?<>
+       {fixingZones.map(zone=>{
+        const entries=fixingCatalog.filter(fixing=>fixing.zones.includes(zone.id));
+        const families=Array.from(new Set(entries.map(fixing=>fixing.family)));
+        return <label key={zone.id}>{zone.label}<select value={fixingId(active,zone.id)} onChange={event=>changeFixings({[zone.id]:event.target.value},zone.id)}>
+         <option value="none">No fixings</option>
+         {families.map(family=><optgroup key={family} label={family}>{entries.filter(fixing=>fixing.family===family).map(fixing=><option key={fixing.id} value={fixing.id}>{fixing.label}</option>)}</optgroup>)}
+        </select></label>;
+       })}
+       <div className="dj-reference-dimensions">
+        <label>Fixings per joint edge<select value={active.fixings?.edgeCount??2} onChange={event=>changeFixings({edgeCount:Number(event.target.value)},'all')}>{[1,2,3,4,5,6,7,8].map(count=><option key={count}>{count}</option>)}</select></label>
+        <label>Screws per leg<select value={active.fixings?.legCount??4} onChange={event=>changeFixings({legCount:Number(event.target.value)},'legs')}>{[1,2,3,4].map(count=><option key={count}>{count}</option>)}</select></label>
+       </div>
+       <button type="button" disabled={editingDraft||!units.length} onClick={applyFixingsToAll}>Apply selected settings to all cabinets</button>
+       {editingDraft&&<small>Place the new cabinet to see its fixings in 3D.</small>}
+       {activeSize&&<><strong>Fixing quantities</strong>{fixingSchedule(active,activeSize).map(row=><div key={row.zone+row.id} style={{display:'flex',justifyContent:'space-between',gap:8}}><small>{fixingZones.find(zone=>zone.id===row.zone)?.label} · {row.label}</small><strong>{row.quantity}</strong></div>)}{fixingWarnings(active,activeSize).map(warning=><small key={warning} role="status">{warning}</small>)}</>}
+      </>:<p>Add or select a cabinet to configure its fixings.</p>}
+     </section>}
+     <section hidden={buildTool!=='holes'}>
       {(active.type==='panel'||active.type==='worktop')?<PanelHoles key={editingDraft?'draft:'+active.id:'placed:'+activeUnit} panel={active} onChange={panelHoles=>editActive(unit=>({...unit,panelHoles}))}/>
        :<p>{'Select a panel or worktop to add through-holes.'}</p>}
      </section>

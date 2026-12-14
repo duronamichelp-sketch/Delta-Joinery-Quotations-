@@ -629,6 +629,9 @@ body main.dj-reference.dj-quick-workspace .dj-quick-project-list button.dj-quick
  width:100%; min-width:0; min-height:64px!important; padding:8px!important;
  white-space:normal; overflow-wrap:anywhere; font-size:13px!important;
 }
+.dj-quick-project-list li {display:grid; grid-template-rows:1fr auto; gap:4px; min-width:0;}
+.dj-quick-project-list li > button:not(.dj-quick-icon) {min-height:36px;}
+body main.dj-reference.dj-quick-workspace .dj-quick-project-list li > button:not(.dj-quick-icon) {color:#ffd0c7!important;}
 
 /* Use a light native popup where the browser owns the option list. */
 body main.dj-reference.dj-quick-workspace .dj-quick-shell {

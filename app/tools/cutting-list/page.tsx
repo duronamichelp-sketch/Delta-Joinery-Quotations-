@@ -136,9 +136,10 @@ function SheetDrawing({sheet,settings,label,onMove,selectedPanel,onSelect}:{
   const lineOffset=Math.min(8,labelHeight/4);
   const dimensionSize=sizeFor(dimensions);
   return <>
-   <title>{part.name+' · '+dimensions+edgingTitle}</title>
+   <title>{part.name+' · '+dimensions+(part.grain?' · Grain locked left to right':'')+edgingTitle}</title>
    <rect className="dj-cut-panel-outline" width={w} height={h} fill="#e4be8d" stroke="#423a31"/>
    {grainEnabled&&<rect width={w} height={h} fill={`url(#${grainPattern})`}/>}
+   {part.grain&&w>=28&&h>=32&&<path d={`M${w/2-9} 7h18m-4-3 4 3-4 3m-10-6-4 3 4 3`} fill="none" stroke="#173d2b" strokeWidth="1.3" pointerEvents="none"/>}
    {edges.length>0&&<path d={edges.map(edge=>edgePaths[edge]).join(' ')} fill="none" stroke={edgingColor} strokeWidth={Math.min(3.2,inset*1.1)} strokeLinecap="round" pointerEvents="none"/>}
    <g transform={`translate(${w/2} ${h/2})${rotatedLabel?' rotate(-90)':''}`} textAnchor="middle" dominantBaseline="central" fill="#1b241a" paintOrder="stroke" stroke="#f1d8b8" strokeWidth={Math.min(2.5,dimensionSize/5)}>
     <text y={-lineOffset} fontSize={sizeFor(part.name)} fontWeight="600">{part.name}</text>
@@ -209,9 +210,11 @@ export default function CuttingList(){
    sessionStorage.removeItem(cuttingHandoffKey);
    const importList=JSON.parse(pending) as CuttingHandoff & {source?:string;batches?:{material:string;parts:Part[]}[]};
    if(importList.accountEmail!==email||!Array.isArray(importList.parts)||typeof importList.project!=='string'||typeof importList.material!=='string')return;
-   setSettings({...initial,project:importList.project,material:importList.material,grainEnabled:importList.parts.some(part=>part.grain)});
+   const batches=importList.batches??[];
+   const grainEnabled=importList.parts.some(part=>part.grain)||batches.some(batch=>batch.parts.some(part=>part.grain));
+   setSettings({...initial,project:importList.project,material:importList.material,grainEnabled});
    setParts(importList.parts);
-   setImportedBatches(importList.batches??[]);
+   setImportedBatches(batches);
    setBatchIndex(0);
    setNotice('Panels imported from '+(importList.source??'Joinery Drawings')+'. Review material, grain and sizes before cutting.');
   }catch{setNotice('Unable to import the drawing.');}

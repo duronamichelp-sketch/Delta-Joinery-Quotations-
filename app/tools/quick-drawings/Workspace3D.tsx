@@ -179,6 +179,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  let targets:THREE.Mesh[]=[];
  let bounds=new THREE.Box3();
  let updateAfterDrag=false;
+ let measurePointer:{id:number;x:number;y:number}|undefined;
 
  function render(){
   build.updateMatrixWorld(true);
@@ -937,13 +938,9 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    if(event.pointerType==='touch'&&!measurement.moveMode()&&!measurement.resize())return;
   if(!event.isTrusted||event.button!==0||drag||staged||resizeDrag||!aim(event.clientX,event.clientY))return;
   if(measurement.enabled()){
-   const point=measure.snap(cursor,host.clientWidth,host.clientHeight,event.pointerType==='touch'?24:15,measurement.mode());
-   if(point){
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    measure.pick(point);
-    render();
-   }
+   // A click places a measurement point; dragging remains available for orbit.
+   // Touch is handled by touchGesture, which distinguishes taps from gestures.
+   if(event.pointerType!=='touch')measurePointer={id:event.pointerId,x:event.clientX,y:event.clientY};
    return;
   }
   if(!events.current.editable||startResize(event))return;
@@ -991,6 +988,14 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   render();
  }
  function finish(event:globalThis.PointerEvent){
+  if(measurePointer?.id===event.pointerId){
+   const start=measurePointer;measurePointer=undefined;
+   if(event.type==='pointerup'&&measurement.enabled()&&Math.hypot(event.clientX-start.x,event.clientY-start.y)<5&&aim(event.clientX,event.clientY)){
+    const point=measure.snap(cursor,host.clientWidth,host.clientHeight,15,measurement.mode());
+    if(point){measure.pick(point);render();}
+   }
+   return;
+  }
   if(resizeDrag?.pointer===event.pointerId){
    const {index,handle,value}=resizeDrag;
    resizeDrag=undefined;

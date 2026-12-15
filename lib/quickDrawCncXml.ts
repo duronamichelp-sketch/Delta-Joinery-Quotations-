@@ -1,0 +1,159 @@
+import {floorPlan,type ReferenceDesign,type PanelCorner} from './quickDrawings';
+import {machiningPanels,assertMachiningReady,validateFeature,type MachiningPanel} from './quickDrawMachining';
+import {drawingFinish} from './quickDrawFinishes';
+import {bppOutline,bppZip} from './quickDrawBpp';
+
+type Point=[number,number];
+type Segment={kind:'line';start:Point;end:Point}|{kind:'arc';start:Point;end:Point;centre:Point};
+type Hole={x:number;y:number;diameter:number;depth:number};
+type Notch={x:number;y:number;width:number;height:number;circle:boolean};
+export type CncXmlPart={id:string;name:string;panel:MachiningPanel;material:string;materialCode:string;issues:string[]};
+export type CncXmlOptions={sheetLength:number;sheetWidth:number;fallbackMaterial:string};
+
+const n=(v:number)=>{if(!Number.isFinite(v))throw Error('Non-finite XML geometry');return String(Math.round(v*1e6)/1e6);};
+const esc=(v:string|number|boolean)=>String(v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[ch]??ch)).replace(/[^\x20-\x7e\t\r\n]/gu,ch=>'&#'+ch.codePointAt(0)+';');
+const node=(tag:string,body:string)=>'<'+tag+'>'+body+'</'+tag+'>';
+const val=(tag:string,v:string|number|boolean)=>node(tag,esc(typeof v==='number'?n(v):v));
+const empty=(tag:string)=>node(tag,val('QTY',0));
+const safe=(v:string)=>v.normalize('NFKD').replace(/[^A-Za-z0-9._-]+/g,'-').replace(/^[.-]+|[.-]+$/g,'').slice(0,70)||'panel';
+const norm=(a:number)=>(a%(2*Math.PI)+2*Math.PI)%(2*Math.PI);
+const same=(a:Point,b:Point)=>Math.hypot(a[0]-b[0],a[1]-b[1])<1e-6;
+const point=(p:Point,z=0)=>val('X',p[0])+val('Y',p[1])+val('Z',z);
+const vertex=(p:Point,i:number)=>node('VERTEXPLINE',val('INDEX',i)+point(p));
+const dist=(a:Point,b:Point)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+const corners:[string,PanelCorner,string][]=[['CNLB','bottom-left','LEFTBOTTOM'],['CNLT','top-left','LEFTTOP'],['CNRT','top-right','RIGHTTOP'],['CNRB','bottom-right','RIGHTBOTTOM']];
+function cornerData(shape?:MachiningPanel['roundShape']){
+ return corners.map(([tag,corner,pos])=>node(tag,shape&&(shape.corners?.length?shape.corners:[shape.corner]).includes(corner)?node('CORNERROUND',val('POS',pos)+val('RADIUS',shape.radius)):node('CORNERSIMPLE',val('POS',pos)))).join('');
+}
+function edge(index:number){return val('INDEX',index)+val('GUID','{5F07E058-1810-4848-ACE4-33BE7EF0C93E}')+val('NAME','Plane edge')+empty('PARAM')+val('TEXTUREANG',0)+val('MATERIALTYPE','EDGE_MATERIAL')+val('ROTATE',false);}
+const edgeSimple=node('EDGE_SIMPLE',val('MATERIAL_NAME','')+val('THICKNESS',0));
+
+// Preserve a closed clockwise contour; split the longest straight segment
+// into two collinear pieces so the requested first vertex is its midpoint.
+// This is a geometry preference, not a promise about the generated ROUT path.
+export function cncXmlContour(panel:MachiningPanel){
+ const {length:w,width:h}=panel.part,shape=panel.roundShape;
+ const outline=bppOutline(w,h,shape?.radius??0,shape?(shape.corners?.length?shape.corners:[shape.corner]):[]);
+ let start=outline.start;
+ const segments:Segment[]=outline.segments.map(s=>{const current=start;start=s.end;return {...s,start:current};});
+ const straight=segments.map((s,i)=>({s,i})).filter(x=>x.s.kind==='line').sort((a,b)=>dist(b.s.start,b.s.end)-dist(a.s.start,a.s.end)||a.i-b.i)[0];
+ if(!straight||dist(straight.s.start,straight.s.end)<=0)throw Error('No straight edge available for the requested midpoint entry.');
+ const i=straight.i,s=straight.s,mid:Point=[(s.start[0]+s.end[0])/2,(s.start[1]+s.end[1])/2];
+ const ordered:Segment[]=[{kind:'line',start:mid,end:s.end},...segments.slice(i+1),...segments.slice(0,i),{kind:'line',start:s.start,end:mid}];
+ if(ordered.some((e,j)=>!same(e.end,ordered[(j+1)%ordered.length].start)))throw Error('XML contour is not continuous.');
+ return {start:mid,segments:ordered,longestEdge:dist(s.start,s.end)};
+}
+function matrix(cx:number,cy:number,mirror=false,inverse=false){
+ const sx=mirror?-1:1,sz=mirror?-1:1;
+ const tx=inverse?cx:-sx*cx,ty=inverse?cy:-cy;
+ const values=[sx,0,0,0,0,1,0,0,0,0,sz,0,tx,ty,0,1];
+ return values.map((v,i)=>val('A'+Math.floor(i/4)+i%4,v)).join('');
+}
+function arc(index:number,c:Point,r:number,start:number,end:number,full=false,edgeInfo=false){
+ const type=full?3:1;
+ const x:Point=[c[0]+(full?-r:r),c[1]],y:Point=[c[0],c[1]+r];
+ const perimeter=full?2*Math.PI*r:r*(end-start);
+ return {perimeter,xml:node('CONTITEMARC',val('INDEX',index)+val('PERIMETER',perimeter)+(edgeInfo?edgeSimple:'')+node('C',point(c))+node('X',point(x))+node('Y',point(y))+val('RX',r)+val('RY',r)+val('TYPE',type)+val('ANGLESTART',full?0:start)+val('ANGLEEND',full?0:end)+val('ANGLESTEP',Math.PI/36)+node('TF',node('DIR',matrix(c[0],c[1],full))+node('INV',matrix(c[0],c[1],full,true))))};
+}
+function polyline(index:number,points:Point[],edgeInfo=false){
+ const perimeter=points.slice(1).reduce((sum,p,i)=>sum+dist(points[i],p),0);
+ return {perimeter,xml:node('CONTITEMPLINE',val('INDEX',index)+val('PERIMETER',perimeter)+(edgeInfo?edgeSimple:'')+node('BODY',points.map(vertex).join('')))};
+}
+function items(entries:{perimeter:number;xml:string}[]){return node('ITEMSEXT',val('QTY',entries.length)+val('PERIMETER',entries.reduce((s,p)=>s+p.perimeter,0))+entries.map(p=>p.xml).join(''));}
+function contourXml(panel:MachiningPanel){
+ return items(cncXmlContour(panel).segments.map((s,i)=>{
+  if(s.kind==='line')return polyline(i,[s.start,s.end],true);
+  const a=norm(Math.atan2(s.end[1]-s.centre[1],s.end[0]-s.centre[0]));
+  let b=norm(Math.atan2(s.start[1]-s.centre[1],s.start[0]-s.centre[0]));
+  if(b<=a)b+=2*Math.PI;
+  return arc(i,s.centre,dist(s.start,s.centre),a,b,false,true);
+ }));
+}
+function notchXml(f:Notch,i:number){
+ const x=f.x-f.width/2,y=f.y-f.height/2;
+ const outline=f.circle?arc(0,[f.x,f.y],f.width/2,0,0,true):polyline(0,[[x,y],[x+f.width,y],[x+f.width,y+f.height],[x,y+f.height],[x,y]]);
+ return node('BOARDNOTCH',val('INDEX',i)+val('POSX',x)+val('POSY',y)+val('SIZEX',f.width)+val('SIZEY',f.height)+cornerData()+node('EDGE',edge(0))+node('CONTOUR',items([outline]))+empty('PATH')+val('NAME','Cut-out '+(i+1))+val('CONTOURMODE',true));
+}
+function drillingXml(holes:Hole[],t:number){
+ const groups=new Map<string,Hole[]>();
+ for(const h of holes){const key=n(h.diameter)+':'+n(h.depth);const group=groups.get(key)??[];group.push(h);groups.set(key,group);}
+ return node('DRILLING',node('FACEDRILLING',val('QTY',holes.length)+val('QTYSERIALS',groups.size)+Array.from(groups.values()).map(group=>{
+  const {diameter,depth}=group[0];
+  return node('DRILLINGLISTEQUALS',val('INDEX',0)+val('STARTDIAM',diameter)+val('ENDDIAM',diameter)+val('STARTDIAMPARTLEN',depth)+val('LENGTH',depth)+val('TYPE','FACETOBACKDIR')+val('QTY',group.length)+node('HOLES',group.map(h=>node('DRILLING',node('BASE',point([h.x,h.y],t))+node('DIR',point([0,0],-1)))).join('')));
+ }).join('')));
+}
+function features(p:MachiningPanel){
+ const notches:Notch[]=p.legacyHoles.map(h=>({x:h.x,y:h.y,width:h.diameter,height:h.diameter,circle:true})),holes:Hole[]=[];
+ for(const op of p.operations){
+  if(op.kind==='circle'&&!op.through)holes.push({x:op.x,y:op.y,diameter:op.diameter,depth:op.depth});
+  else if(op.through&&(op.kind==='circle'||op.kind==='rectangle'))notches.push({x:op.x,y:op.y,width:op.kind==='circle'?op.diameter:op.width,height:op.kind==='circle'?op.diameter:op.height,circle:op.kind==='circle'});
+ }
+ return {notches,holes};
+}
+function issuesFor(unit:ReferenceDesign,p:MachiningPanel){
+ const issues:string[]=[],{length,width,thickness}=p.part;
+ if(![length,width,thickness].every(v=>Number.isFinite(v)&&v>0))issues.push('Invalid board dimensions.');
+ if(p.core==='same')issues.push('Non-wood or unidentified board core: confirm material with the CNC operator.');
+ if(unit.panelShape?.type==='bend')issues.push('Bent/formed blanks require the processor’s bend allowance.');
+ if(Object.values(p.part.edgingSizes??{}).some(e=>e&&e.thickness>0))issues.push('Edged panel: core and finished dimensions must be mapped and verified with Maxime before XML export.');
+ if(p.part.name==='Cornice')issues.push('Profiled cornice machining needs a verified processor rule.');
+ if(p.part.name==='Top panel'&&unit.trim?.led)issues.push('LED groove is not covered by the supplied XML example.');
+ if(p.part.name==='Doors'&&unit.trim?.doorStyle&&unit.trim.doorStyle!=='flat')issues.push('Framed/shaker machining is not covered by the supplied XML example.');
+ for(const op of p.operations){
+  const invalid=validateFeature(p,op);if(invalid)issues.push(invalid);
+  if(op.face!=='A')issues.push('Face B: the processor’s reverse-face datum is not verified.');
+  if(op.kind==='mark'||op.kind==='groove'||(op.kind==='rectangle'&&!op.through))issues.push('Reference marks, grooves and blind rectangular pockets need an additional verified XML sample.');
+  if(op.edged)issues.push('Internal edging needs a verified core allowance.');
+ }
+ const f=features(p),bounds=[...f.notches.map(h=>[h.x-h.width/2,h.y-h.height/2,h.x+h.width/2,h.y+h.height/2]),...f.holes.map(h=>[h.x-h.diameter/2,h.y-h.diameter/2,h.x+h.diameter/2,h.y+h.diameter/2])];
+ for(let i=0;i<bounds.length;i++){
+  const [x0,y0,x1,y1]=bounds[i];
+  if(![x0,y0,x1,y1].every(Number.isFinite)||x0<=0||y0<=0||x1>=length||y1>=width||x1<=x0||y1<=y0)issues.push('Feature '+(i+1)+' touches or exceeds a panel edge.');
+  for(let j=0;j<i;j++){const b=bounds[j];if(x0<=b[2]&&x1>=b[0]&&y0<=b[3]&&y1>=b[1])issues.push('Features '+(j+1)+' and '+(i+1)+' overlap or touch; review in Dissect.');}
+ }
+ try{cncXmlContour(p);}catch(e){issues.push(e instanceof Error?e.message:'Invalid panel contour.');}
+ return Array.from(new Set(issues));
+}
+export function cncXmlParts(design:ReferenceDesign):CncXmlPart[]{
+ assertMachiningReady(design);
+ const plan=floorPlan(design);if(!plan)throw Error('Correct drawing dimensions before exporting.');
+ const parts=plan.items.flatMap(({unit,size,index})=>machiningPanels(unit,size,plan.fillers.filter(f=>f.owner===index)).map((panel,i)=>{
+  const front=['Doors','Drawer front','Plinth','Cornice','Corner filler'].includes(panel.part.name);
+  const finish=drawingFinish(front?unit.finishes?.front??unit.finishes?.body:unit.finishes?.body);
+  return {id:'U'+(index+1)+'-P'+(i+1),name:(unit.componentName?.trim()||'Unit '+(index+1))+' / '+panel.label,panel,material:unit.material?.trim()||'',materialCode:finish?.code??'',issues:issuesFor(unit,panel)};
+ }));
+ if(!parts.length)throw Error('Place at least one valid panel first.');
+ return parts.sort((a,b)=>b.panel.part.length*b.panel.part.width-a.panel.part.length*a.panel.part.width||Math.max(b.panel.part.length,b.panel.part.width)-Math.max(a.panel.part.length,a.panel.part.width)||a.id.localeCompare(b.id));
+}
+export function cncXmlPartIssues(part:CncXmlPart,options:CncXmlOptions){
+ const issues=[...part.issues],{length,width}=part.panel.part;
+ const {sheetLength:l,sheetWidth:w}=options;
+ if(![l,w].every(v=>Number.isFinite(v)&&v>0))issues.push('Enter actual sheet dimensions.');
+ else {
+  const turn=part.panel.part.grainAxis==='width',fixed=Boolean(part.panel.part.grainAxis);
+  const a=turn?width:length,b=turn?length:width;
+  if((a>l||b>w)&&(fixed||b>l||a>w))issues.push('Panel does not fit the specified sheet in its permitted grain orientation.');
+ }
+ if(!(part.material||options.fallbackMaterial.trim()))issues.push('Enter the actual core material name.');
+ return issues;
+}
+function coreMaterial(part:CncXmlPart,o:CncXmlOptions){
+ const material=part.material||o.fallbackMaterial.trim(),t=part.panel.part.thickness,grain=Boolean(part.panel.part.grainAxis);
+ // Neutral non-machining commercial metadata; never copy a different product's supplier/price.
+ return val('NAME',material)+val('CODE',part.materialCode)+node('PATH',val('QTY',1)+node('PATHITEM',val('INDEX',0)+val('VALUE',material)))+val('THICKNESS',t)+val('isotropic',!grain)+val('COMMENT','Delta Joinery XML compatibility trial; confirm material mapping')+val('SUPPLIER','')+node('PRICE',val('VALUE',0)+val('CURRENCY','EURO')+val('SIGN',''))+val('MESUREUNIT',2)+val('OVERRUN',1)+empty('ADDITIONINGOPERATIONS')+val('APPEARANCEEDGE','')+val('APPEARANCEFACE','')+val('APPEARANCEBACK','')+node('SHEETDATA',node('RECTANGLE',val('LENGTH',o.sheetLength)+val('WIDTH',o.sheetWidth))+val('DENSITY',0)+val('TEXTURED',grain));
+}
+export function createCncPanelXml(part:CncXmlPart,options:CncXmlOptions,project:string){
+ const issues=cncXmlPartIssues(part,options);if(issues.length)throw Error(part.name+': '+issues[0]);
+ const p=part.panel,{length:x,width:y,thickness:t,grainAxis}=p.part,material=coreMaterial(part,options),contour=contourXml(p),{holes,notches}=features(p);
+ const board=node('BOARDSMP',val('NAME',part.name)+val('CODE',part.id)+val('QTY',1)+val('LAYER','3D panels')+val('SIZEX',x)+val('SIZEY',y)+val('THICKNESS',t)+val('BLANKSIZEX',x)+val('BLANKSIZEY',y)+val('BOT_NORM',true)+node('BOARDMATERIALCORE',material)+val('TEXTUREANG',grainAxis==='width'?Math.PI/2:0)+val('COREMATERIALSQUARE',x*y/1000000)+val('LENGTHCORECUTTING',x)+val('WIDTHCORECUTTING',y)+node('NOTCH',val('QTY',notches.length)+notches.map(notchXml).join(''))+empty('MILLING')+empty('SAWCUT')+node('BOARDCONTOUR',contour)+drillingXml(holes,t)+node('BOARDCONTOURCORE',contour)+cornerData(p.roundShape)+['EDGEBOT','EDGELEFT','EDGETOP','EDGERIGHT'].map((tag,i)=>node(tag,edge(i))).join(''));
+ const body=node('MATERIALROOTNODE',node('COREBOARDMAT',val('QTY',1)+node('MATERIALCORE',material))+empty('EDGEBOARDMAT')+empty('MATERIALADDITIONING')+empty('OPERATIONADDITIONING'))+node('BOARDROOTNODE',node('SMPBOARDS',val('QTY',1)+board)+empty('FIGBOARDS')+empty('BENTBOARDS'))+node('BINDINGROOTNODE',empty('AXISSYM')+empty('FASTENINGANGLES')+empty('ARBITRARYBND')+empty('COMPANENTRYBND'));
+ // ASCII with character references is valid Windows-1252; no foreign machine path or DTD.
+ return '<?xml version="1.0" encoding="windows-1252"?>\r\n<PROJECT version="2" subver="7" name="'+esc(project)+'" code="">'+body+'</PROJECT>\r\n';
+}
+const download=(blob:Blob,name:string)=>{const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+export function downloadCncXmlPanel(part:CncXmlPart,options:CncXmlOptions,project:string){download(new Blob([createCncPanelXml(part,options,project)],{type:'application/xml'}),safe(part.id+'-'+part.panel.label)+'-PROCESSOR-TRIAL.xml');}
+export function downloadCncXmlJob(parts:CncXmlPart[],options:CncXmlOptions,project:string){
+ const files=parts.map((p,i)=>({name:String(i+1).padStart(3,'0')+'-'+safe(p.id+'-'+p.panel.label)+'-PROCESSOR-TRIAL.xml',data:createCncPanelXml(p,options,project)}));
+ const note=['DELTA JOINERY — XML POST-PROCESSOR COMPATIBILITY TRIAL','Not machine-ready. One physical panel per XML; no shared-sheet nesting or toolpath is generated.','Largest blank area first. Contour first vertex is the midpoint of the longest straight edge. The post-processor must be checked to ensure it preserves that start.','Face A is exported using the local datum; verify stock orientation and material. Through circles and rectangles are notches; explicit blind circles are face drilling. Automatic hardware drilling is not added.','Do not combine these panels into a shared-sheet job without operator-approved tool entry, cutter/holder clearance, workholding and simulated approach/retract paths.','Confirm XML schema and post-processor import against the operator reference; inspect generated BPP and simulate/dry-run before machining.','',...parts.map((p,i)=>{const c=cncXmlContour(p.panel);return files[i].name+' | '+p.name+' | '+p.panel.part.length+' x '+p.panel.part.width+' x '+p.panel.part.thickness+' mm | Requested contour start '+c.start.join(', ')+' | Face A: '+p.panel.faceA+' | '+p.panel.datum;})].join('\r\n');
+ download(new Blob([bppZip([...files,{name:'READ-ME-PROCESSOR-TRIAL.txt',data:note}])],{type:'application/zip'}),safe(project)+'-SEPARATE-PANEL-XML-TRIAL.zip');
+}

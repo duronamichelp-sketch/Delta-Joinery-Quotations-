@@ -538,6 +538,27 @@ export function placeUnit(design:ReferenceDesign,plan:NonNullable<ReturnType<typ
    x+=snap([Math.min(...xs),Math.max(...xs)],others.flatMap(o=>o.corners.map(p=>p[0])));
    y+=snap([Math.min(...ys),Math.max(...ys)],others.flatMap(o=>o.corners.map(p=>p[1])));
   }
+  // Snap the cabinet back (local +depth) to a parallel wall's finished face.
+  // Keep room visibility independent of placement and do not move locked units.
+  if(moving&&snapping&&!item.size.solid&&!item.unit.locked&&nextAngle===item.angle){
+   const dot=(ax:number,ay:number,bx:number,by:number)=>ax*bx+ay*by;
+   const [ux,uy]=item.u,[vx,vy]=item.v;
+   let best=75, correction=0;
+   const start=dot(x,y,ux,uy),back=dot(x,y,vx,vy)+item.size.depth;
+   for(const wall of design.room?.walls??[]){
+    const rad=wall.angle*Math.PI/180,wx=Math.cos(rad),wy=Math.sin(rad);
+    if(Math.abs(dot(wx,wy,ux,uy))<.999999)continue;
+    const low=(wall.elevation??0),high=low+wall.height;
+    const base=Number(item.unit.elevation??0)||0;
+    if(base>=high||base+item.size.totalHeight<=low)continue;
+    const a=dot(wall.x,wall.z,ux,uy),b=a+dot(wx,wy,ux,uy)*wall.length;
+    if(Math.min(start+item.size.width,Math.max(a,b))-Math.max(start,Math.min(a,b))<=0)continue;
+    const face=dot(wall.x,wall.z,vx,vy)-wall.thickness/2;
+    const shift=face-back;
+    if(Math.abs(shift)<best){best=Math.abs(shift);correction=shift;}
+   }
+   x+=vx*correction;y+=vy*correction;
+  }
   const placement={x,y,angle:nextAngle};
   return {...item.unit,placement};
  });

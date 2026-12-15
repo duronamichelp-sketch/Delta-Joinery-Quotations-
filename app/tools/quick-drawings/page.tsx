@@ -26,7 +26,7 @@ import {downloadDxf} from '../../../lib/quickDrawDxf';
 import BppExport from './BppExport';
 import CncXmlExport from './CncXmlExport';
 import {movingParts,doorMotion,drawerMotion,updateMotion} from '../../../lib/quickDrawMotion';
-import {blumHingeCad} from '../../../lib/blumHardware';
+import {blumHingeCad,blumRunnerPair,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,runnerCadFits} from '../../../lib/blumHardware';
 import {fixingCatalog,fixingCount,fixingCountFields,fixingId,fixingSchedule,fixingWarnings,fixingZones,type FixingSettings,type FixingZone} from '../../../lib/quickDrawFixings';
 import type {WorkspaceImage} from './Workspace3D';
 import './quick-drawings.css';
@@ -77,13 +77,34 @@ function FrontOperation({unit,size,kind,onChange,onPreview}:{unit:ReferenceDesig
  return <div className="dj-quick-fields">
   <strong>{kind==='door'?'Door operation':'Drawer operation'}</strong>
   <div className="dj-reference-actions"><button type="button" onClick={()=>apply(null,'open')}>Open all {title}</button><button type="button" onClick={()=>apply(null,0)}>Close all {title}</button></div>
+  {kind==='door'&&<button type="button" onClick={()=>{
+   onChange(current=>{
+    const dims=unitDimensions(current);if(!dims)return current;const all=movingParts(current,dims),doors=all.filter(p=>p.kind==='door'&&doorMotion(current,p).count>0);
+    const opened=doors.reduce((next,p)=>updateMotion(next,all,p,doorMotion(next,p).maxAngle),current);
+    return {...opened,hardwareModels:{...opened.hardwareModels,doors:{...opened.hardwareModels?.doors,...Object.fromEntries(doors.map(p=>[p.id,blumHingeCad.id]))}}};
+   });onPreview();
+  }}>Fit Blum hinges to all doors &amp; open</button>}
   {items.map(p=>{const door=kind==='door',motion=doorMotion(unit,p),drawer=drawerMotion(unit,p),value=door?motion.angle:drawer.extension,max=door?motion.maxAngle:100;
    return <div key={p.id} className="dj-quick-fields"><label>{p.label} · {door?shelfMm(value)+'°':shelfMm(drawer.travel)+' mm extended'}<input type="range" min="0" max={max} step="1" value={value} onChange={event=>apply(p.id,Number(event.target.value))}/></label><button type="button" onClick={()=>apply(p.id,value>0?0:'open')}>{value>0?'Close ':'Open '}{p.label.toLowerCase()}</button>
    {door&&motion.count>0&&<><label>3D hinge model<select value={unit.hardwareModels?.doors?.[p.id]??''} onChange={event=>{
     const real=event.currentTarget.value===blumHingeCad.id;
-    onChange(current=>({...current,hardwareModels:{...current.hardwareModels,doors:{...current.hardwareModels?.doors,[p.id]:real?blumHingeCad.id:undefined}}}));onPreview();
+    onChange(current=>{
+     const dims=unitDimensions(current);if(!dims)return current;const all=movingParts(current,dims),part=all.find(v=>v.id===p.id);if(!part)return current;
+     const next=real?updateMotion(current,all,part,doorMotion(current,part).maxAngle):current;
+     return {...next,hardwareModels:{...next.hardwareModels,doors:{...next.hardwareModels?.doors,[p.id]:real?blumHingeCad.id:undefined}}};
+    });onPreview();
    }}><option value="">Standard visual hardware</option><option value={blumHingeCad.id}>{blumHingeCad.label}</option></select></label>
-   {unit.hardwareModels?.doors?.[p.id]===blumHingeCad.id&&<small>Original Blum 3D assembly. Open the door fully to see the static CAD model. Reference placement only; drilling and motion use existing settings. <a href={blumHingeCad.url} download>Download GLB</a></small>}</>}
+   {unit.hardwareModels?.doors?.[p.id]===blumHingeCad.id&&<small>Real Blum CAD at original scale. {motion.count} hinges at the existing centres. Cup and arm move separately; linkage motion and mounting are approximate previews, not verified drilling coordinates. <a href={blumHingeCad.url} download>Download GLB</a></small>}</>}
+   {!door&&<><label>3D drawer runners<select value={unit.hardwareModels?.drawers?.[p.id]??''} onChange={event=>{
+    const id=event.currentTarget.value;
+    onChange(current=>({...current,hardwareModels:{...current.hardwareModels,drawers:{...current.hardwareModels?.drawers,[p.id]:id||undefined}}}));onPreview();
+   }}><option value="">Standard visual runners</option><option value={blumRunnerPair.id}>{blumRunnerPair.label} ({Math.round(blumRunnerPair.depth)} mm overall)</option></select></label>
+   {unit.hardwareModels?.drawers?.[p.id]===blumRunnerPair.id&&<small>{runnerCadFits(Math.max(0,Math.min(p.width,size.width-2*size.thickness-24)),Math.max(0,Math.min(p.height-8,p.height*.8)),p.boxDepth??0)?'Original-scale static runner models; extension preview remains generic.':'The supplied runner pair does not fit the available drawer envelope. Standard visual runners retained.'} <a href={blumRunnerNegative.url} download>CAD 44449735</a> · <a href={blumRunnerPositive.url} download>CAD 44182964</a></small>}
+   <label className="dj-reference-check"><input type="checkbox" checked={unit.hardwareModels?.locks?.[p.id]===blumDrawerLock.id} onChange={event=>{
+    const id=event.currentTarget.checked?blumDrawerLock.id:undefined;
+    onChange(current=>({...current,hardwareModels:{...current.hardwareModels,locks:{...current.hardwareModels?.locks,[p.id]:id}}}));onPreview();
+   }}/> Blum drawer locking device (CAD 43107713)</label>
+   {unit.hardwareModels?.locks?.[p.id]===blumDrawerLock.id&&<small>Single uploaded locking device, visual placement only. <a href={blumDrawerLock.url} download>Download GLB</a></small>}</>}
    </div>;
   })}
  </div>;

@@ -244,3 +244,31 @@ copy.panelMachining[technicalPanel.key].operations[0].depth=7;
 assert.equal(original.panelMachining[technicalPanel.key].operations[0].depth,9);
 assert.equal(duplicateDrawingUnit(original,0,original.id),null);
 console.log('Duplicate regression defined: unique objects, independent machining, clear placement, no duplicated room or project state.');
+
+// Verify the additional supplier files, original units, handed pair and visual-only settings.
+{
+ const {blumHingeCad,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,blumRunnerPair,runnerCadFits}=require('../lib/blumHardware.ts');
+ const path=require('node:path');
+ for(const a of [blumRunnerNegative,blumRunnerPositive,blumDrawerLock]){
+  const file=fs.readFileSync(path.join(__dirname,'../public',a.url.slice(1)));
+  assert.equal(file.readUInt32LE(0),0x46546c67);assert.equal(file.readUInt32LE(4),2);assert.equal(file.readUInt32LE(8),file.length);
+  const jl=file.readUInt32LE(12),gltf=JSON.parse(file.subarray(20,20+jl).toString());
+  assert.equal(gltf.meshes.length,a.meshCount);assert.equal(gltf.nodes.length,a.instances);
+  let triangles=0;const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+  for(const node of gltf.nodes)for(const primitive of gltf.meshes[node.mesh].primitives){
+   triangles+=gltf.accessors[primitive.indices].count/3;
+   const ac=gltf.accessors[primitive.attributes.POSITION],view=gltf.bufferViews[ac.bufferView],offset=28+jl+(view.byteOffset??0)+(ac.byteOffset??0),m=node.matrix;
+   for(let i=0;i<ac.count;i++){
+    const p=[file.readFloatLE(offset+i*12),file.readFloatLE(offset+i*12+4),file.readFloatLE(offset+i*12+8)];
+    for(let k=0;k<3;k++){const n=(m[k]*p[0]+m[4+k]*p[1]+m[8+k]*p[2]+m[12+k])*1000;min[k]=Math.min(min[k],n);max[k]=Math.max(max[k],n);}
+   }
+  }
+  assert.equal(triangles,a.triangles);
+  [a.width,a.height,a.depth].forEach((n,i)=>assert.ok(Math.abs(n-(max[i]-min[i]))<.01,'CAD scale preserved'));
+ }
+ assert.ok(Math.abs(blumRunnerNegative.boundsMin[0]+blumRunnerPositive.boundsMax[0])<.01);
+ assert.equal(runnerCadFits(500,100,300),true);assert.equal(runnerCadFits(500,100,200),false);
+ const fixture=fromTemplate('cabinet');const cad={...fixture,hardwareModels:{doors:{'door-0':blumHingeCad.id},drawers:{'drawer-0':blumRunnerPair.id},locks:{'drawer-0':blumDrawerLock.id}}};
+ assert.deepEqual(machiningPanels(cad,unitDimensions(cad)),machiningPanels(fixture,unitDimensions(fixture)));
+ console.log('Blum hardware regression passed: both mirrored runners, locking device, actual millimetre dimensions, visual fit guard and unchanged machining.');
+}

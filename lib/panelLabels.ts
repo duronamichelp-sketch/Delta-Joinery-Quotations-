@@ -18,11 +18,24 @@ export function panelLabels(settings:Settings,sheets:Placement[][]){
   return {id:p.id,project:settings.project,material:settings.material,name:p.name+(totals.get(p.name)!>1?' '+n:''),length:fmt(turned?p.h:p.w),width:fmt(turned?p.w:p.h),sheet:i+1,edging:edgingDescription(p.edgingSides,p.edgingSizes)};
  }));
 }
+export type WorkshopSticker={name:string;length:number;width:number};
+export function printDrawingStickers(labels:WorkshopSticker[],layout:LabelLayout=workshopLabelLayout){
+ if(labels.some(p=>!p.name.trim()||![p.length,p.width].every(n=>Number.isFinite(n)&&n>0)))throw new Error('Check panel names and dimensions before printing.');
+ printStickerRows(labels.map(p=>[p.name,Number(p.length.toFixed(2))+' x '+Number(p.width.toFixed(2))+' mm']),layout,'Panel stickers');
+}
 export function printPanelLabels(settings:Settings,sheets:Placement[][],layout:LabelLayout){
+ const labels=panelLabels(settings,sheets);
+ const mm=(s:string)=>String(Number(s));
+ printStickerRows(labels.map(label=>{
+  const stock=label.material.trim().match(/^([0-9]+(?:[.,][0-9]+)?)\s*mm\s*[-–·:]?\s*(.*)$/i);
+  return [stock?stock[1]+'mm':'',mm(label.length)+' x '+mm(label.width),stock?stock[2]:label.material];
+ }),layout,'Panel labels');
+}
+function printStickerRows(labels:string[][],layout:LabelLayout,title:string){
  if(!validateLabelLayout(layout))throw new Error('Label layout does not fit A4.');
- const labels=panelLabels(settings,sheets);if(!labels.length)throw new Error('No placed panels to print.');
+ if(!labels.length)throw new Error('No panels to print.');
  const win=window.open('','_blank');if(!win)throw new Error('Allow pop-ups to preview labels.');
- const d=win.document;d.title='Panel labels';
+ const d=win.document;d.title=title;
  const style=d.createElement('style');style.textContent='@page{size:A4 portrait;margin:0}body{margin:0;font:11pt Calibri,Carlito,Arial,sans-serif;color:#c55a11}.page{position:relative;width:210mm;height:297mm;break-after:page;box-sizing:border-box}.page:last-child{break-after:auto}.label{position:absolute;box-sizing:border-box;padding:1.5mm;overflow:hidden;overflow-wrap:anywhere;line-height:1.2;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center}.name{font-weight:normal;font-size:11pt}@media screen{.page{outline:1px solid #aaa;margin:8px auto}.label{outline:1px dashed #ccc}}';d.head.append(style);
  const cap=layout.columns*layout.rows;
  for(let page=0;page<Math.ceil((labels.length+layout.start-1)/cap);page++){
@@ -30,11 +43,7 @@ export function printPanelLabels(settings:Settings,sheets:Placement[][],layout:L
   for(let slot=0;slot<cap;slot++){
    const label=labels[page*cap+slot-layout.start+1];if(!label)continue;
    const box=d.createElement('div');box.className='label';Object.assign(box.style,{left:(layout.left+slot%layout.columns*(layout.width+layout.gapX))+'mm',top:(layout.top+Math.floor(slot/layout.columns)*(layout.height+layout.gapY))+'mm',width:layout.width+'mm',height:layout.height+'mm'});
-   const stock=label.material.trim().match(/^([0-9]+(?:[.,][0-9]+)?)\s*mm\s*[-–·:]?\s*(.*)$/i);
-   const mm=(s:string)=>String(Number(s));
-   [stock?stock[1]+'mm':'',mm(label.length)+' x '+mm(label.width),stock?stock[2]:label.material].forEach((line,i)=>{
-    if(!line)return;const row=d.createElement('div');if(i===0)row.className='name';row.textContent=line;box.append(row);
-   });el.append(box);
+   label.forEach((line,i)=>{if(!line)return;const row=d.createElement('div');if(i===0)row.className='name';row.textContent=line;box.append(row);});el.append(box);
   }
  }
  win.focus();win.print();

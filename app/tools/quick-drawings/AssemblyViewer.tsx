@@ -18,7 +18,7 @@ export default function AssemblyViewer({shareId}:{shareId:string}){
  useEffect(()=>{
   let active=true;setRow(null);setLoadedFor('');setStatus('Loading read-only assembly…');
   if(!account){setStatus('Sign in with the installer account to view this assembly.');return;}
-  const load=async()=>{try{const result=await account.loadAssemblyShare(shareId);if(active){setRow(result);setLoadedFor(account.email);setStatus(result?'':'This assembly link is unavailable, expired, revoked or addressed to another account.');}}catch(e){if(active){setRow(null);setLoadedFor('');setStatus(e instanceof Error?e.message:'Unable to load assembly.');}}};
+  const load=async()=>{try{const result=await account.loadAssemblyShare(shareId);if(active){setRow(prev=>prev?.id===result?.id&&prev?.expires_at===result?.expires_at?prev:result);setLoadedFor(account.email);setStatus(result?'':'This assembly link is unavailable, expired, revoked or addressed to another account.');}}catch(e){if(active){setRow(null);setLoadedFor('');setStatus(e instanceof Error?e.message:'Unable to load assembly.');}}};
   void load();const timer=window.setInterval(()=>void load(),30000);
   const focus=()=>void load();window.addEventListener('focus',focus);
   return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',focus);};

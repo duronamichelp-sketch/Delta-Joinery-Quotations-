@@ -2,7 +2,7 @@ import {drawingCutParts,floorPlan,panelProfile,type ReferenceDesign,type UnitDim
 
 export type MachiningKind='circle'|'rectangle'|'groove'|'mark';
 export type MachiningFace='A'|'B';
-export type MachiningOperation={id:string;kind:MachiningKind;face:MachiningFace;purpose:string;x:number;y:number;diameter:number;width:number;height:number;through:boolean;depth:number;edged?:boolean;hardwareSource?:string;hardwareSignature?:string;hardwarePartNumber?:string};
+export type MachiningOperation={id:string;kind:MachiningKind;face:MachiningFace;purpose:string;x:number;y:number;diameter:number;width:number;height:number;through:boolean;depth:number;edged?:boolean;hardwareSource?:string;hardwareSignature?:string;hardwarePartNumber?:string;hardwarePattern?:{x:number;y:number;diameter:number;depth:number}[]};
 export type PanelMachiningRecord={signature:string;label:string;operations:MachiningOperation[]};
 export type PanelMachiningMap=Record<string,PanelMachiningRecord>;
 type Point=[number,number];

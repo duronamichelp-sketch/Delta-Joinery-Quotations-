@@ -225,7 +225,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
    {anchor&&<button type="button" onClick={cancelPoint}>Cancel point</button>}
   </div>}
   <svg style={roomPencil?{touchAction:'none',cursor:'crosshair'}:undefined} className={'dj-reference-svg'+(drawing?' dj-reference-drawing':view==='top'&&onMoveUnit?' dj-reference-placement':'')} role={view==='top'?'group':'img'}
-  tabIndex={drawing?0:undefined} onKeyDown={event=>{if(event.key==='Escape'){cancelPoint();unitDrag.current=null;setUnitDraft(null);roomDrag.current=null;setRoomDraft(null);}}}
+  tabIndex={drawing?0:undefined} onKeyDown={event=>{if(event.key==='Escape'){cancelPoint();unitDrag.current=null;setUnitDraft(null);roomDrag.current=null;setRoomDraft(null);pencilPointer.current=null;setPencilStart(null);setPencilEnd(null);}}}
   onPointerDown={start} onPointerMove={update}
   onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} aria-label={views[view]+' drawing with dimensions'}
   viewBox={`${-gutter} ${-gutter*0.5} ${image.width+2*gutter} ${image.height+gutter*1.6}`}>
@@ -393,7 +393,7 @@ export default function QuickDrawings(){
   const id=crypto.randomUUID();
   editRoom(r=>{
    const ends=r.walls.flatMap(w=>[{x:w.x,y:w.z},{x:wallEnd(w).x,y:wallEnd(w).z}]);
-   const snap=(p:DrawingPoint)=>ends.reduce((best,q)=>Math.hypot(q.x-p.x,q.y-p.y)<Math.min(50,Math.hypot(best.x-p.x,best.y-p.y)||Infinity)?q:best,p);
+   const snap=(p:DrawingPoint)=>{let nearest=p,best=50;for(const q of ends){const distance=Math.hypot(q.x-p.x,q.y-p.y);if(distance<best){nearest=q;best=distance;}}return nearest;};
    const start=snap(a),end=snap(b),dx=end.x-start.x,dz=end.y-start.y,length=roundRoomMm(Math.hypot(dx,dz));if(length<5)return r;
    const previous=r.walls[r.walls.length-1];
    return {...r,visible:true,walls:[...r.walls,{id,x:roundRoomMm(start.x),z:roundRoomMm(start.y),length,height:previous?.height??2400,thickness:previous?.thickness??100,angle:roundRoomMm(Math.atan2(dz,dx)*180/Math.PI),elevation:previous?.elevation??r.floor?.elevation??0}]};

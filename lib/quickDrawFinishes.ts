@@ -4,6 +4,7 @@ export type DrawingFinish={
  name:string;
  code?:string;
  texture?:string;
+ textureAsset?:string;
  color:string;
  pattern?:FinishPattern;
  opacity?:number;
@@ -63,7 +64,13 @@ export const finishGroups:FinishGroup[]=[
   ['gris-metalizado','Gris Metalizado','#929397','303','Moon'],
  ],'metal')},
  {label:'Veneer and board',finishes:[
-  ...samples([['oak-veneer','Natural Oak Veneer','#bc996d'],['walnut-veneer','Walnut Veneer','#77553e'],['ash-veneer','Ash Veneer','#c9b292'],['birch-ply','Birch Plywood','#d4b68e']],'wood'),
+  {id:'oak-veneer',name:'Natural Oak Veneer (05)',color:'#bc996d',pattern:'wood',textureAsset:'oak_veneer_05'},
+  {id:'oak-veneer-02',name:'Oak Veneer 02',color:'#c3a477',pattern:'wood',textureAsset:'oak_veneer_02'},
+  {id:'walnut-veneer',name:'Walnut Veneer 02',color:'#77553e',pattern:'wood',textureAsset:'walnut_veneer_02'},
+  {id:'european-walnut-veneer-04',name:'European Walnut Veneer 04',color:'#8a674e',pattern:'wood',textureAsset:'european_walnut_veneer_04'},
+  {id:'sapele-veneer-02',name:'Sapele Veneer 02',color:'#946445',pattern:'wood',textureAsset:'sapele_veneer_02'},
+  {id:'dark-wood',name:'Dark Wood',color:'#573d32',pattern:'wood',textureAsset:'dark_wood'},
+  ...samples([['ash-veneer','Ash Veneer','#c9b292'],['birch-ply','Birch Plywood','#d4b68e']],'wood'),
   ...samples([['raw-mdf','Raw MDF','#af906b'],['black-mdf','Black MDF','#343333'],['white-mfc','White MFC','#f7f5ef'],['painted-9010','Painted MDF — RAL 9010','#f1ece1']]),
  ]},
  {label:'Metal',finishes:[

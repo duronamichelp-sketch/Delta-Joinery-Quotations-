@@ -19,7 +19,7 @@ export function createAssemblyView(components:AssemblyComponent[],scene:THREE.Ob
  });
  const arrows=new THREE.Group();scene.add(arrows);
  function clearArrows(){
-  for(const arrow of [...arrows.children]){if(arrow instanceof THREE.ArrowHelper){arrow.line.geometry.dispose();arrow.cone.geometry.dispose();(arrow.line.material as THREE.Material).dispose();(arrow.cone.material as THREE.Material).dispose();}arrows.remove(arrow);}
+  for(const arrow of [...arrows.children]){if(arrow instanceof THREE.ArrowHelper){(arrow.line.material as THREE.Material).dispose();(arrow.cone.material as THREE.Material).dispose();}arrows.remove(arrow);}
  }
  function setView(mode:AssemblyView,amount=1){
   const t=Number.isFinite(amount)?Math.max(0,Math.min(1,amount)):0;
@@ -28,13 +28,13 @@ export function createAssemblyView(components:AssemblyComponent[],scene:THREE.Ob
    for(const m of r.materials)m.mesh.material=mode==='xray'?m.copy:m.original;
    r.root.position.copy(r.origin);
    if(mode!=='exploded'||t===0||r.direction.lengthSq()===0)continue;
-   const assembled=r.root.getWorldPosition(new THREE.Vector3());
+   r.root.updateWorldMatrix(true,true);const assembled=new THREE.Box3().setFromObject(r.root).getCenter(new THREE.Vector3());
    r.root.position.addScaledVector(r.direction.clone().normalize(),r.distance*t);
-   r.root.updateWorldMatrix(true,false);
-   const displaced=r.root.getWorldPosition(new THREE.Vector3());
+   r.root.updateWorldMatrix(true,true);
+   const displaced=new THREE.Box3().setFromObject(r.root).getCenter(new THREE.Vector3());
    const from=scene.worldToLocal(displaced.clone()),to=scene.worldToLocal(assembled.clone());
    const delta=to.sub(from),length=delta.length();
-   if(length>1)arrows.add(new THREE.ArrowHelper(delta.normalize(),from,length,0xe0ad42,Math.min(25,length*.25),Math.min(12,length*.12)));
+   if(length>1){const arrow=new THREE.ArrowHelper(delta.normalize(),from,length,0xe0ad42,Math.min(35,length*.25),Math.min(18,length*.12));(arrow.line.material as THREE.Material).depthTest=false;(arrow.cone.material as THREE.Material).depthTest=false;arrow.line.renderOrder=120;arrow.cone.renderOrder=120;arrows.add(arrow);}
   }
  }
  function dispose(){

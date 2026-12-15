@@ -148,6 +148,7 @@ export function validateFeature(panel:MachiningPanel,op:MachiningOperation):stri
  else if(![op.width,op.height].every(n=>Number.isFinite(n)&&n>0))return 'Enter positive X and Y sizes.';
  if(op.kind!=='circle'){
   const [bl,tl,tr,br]=featureRadii(op);
+  if(op.kind==='groove'&&(op.roundStart||op.roundEnd)&&op.radius!==undefined&&op.radius<=0)return 'Rounded ends need a positive radius or automatic half-width radius.';
   if(![op.angle??0,bl,tl,tr,br].every(Number.isFinite)||[bl,tl,tr,br].some(r=>r<0)||bl+tl>op.height+1e-8||tr+br>op.height+1e-8||tl+tr>op.width+1e-8||bl+br>op.width+1e-8)return 'Corner/end radius exceeds the profile dimensions.';
  }
  const [a,b,c,d]=featureBounds(op);

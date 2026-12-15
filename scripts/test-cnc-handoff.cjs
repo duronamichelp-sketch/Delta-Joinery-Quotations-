@@ -87,3 +87,40 @@ assert.ok(freshPanels.every(p=>p.operations.length===0),'Unconfirmed visual posi
 const confirmedRefs=hardwareReferencePositions(hardware,hs,machiningPanels(hardware,hs));
 assert.equal(Object.values(confirmedRefs).flat().length,0,'Confirmed holes replace automatic reference positions');
 console.log('Automatic Dissect references passed: visible on opening, correct faces and mirrored positions, no unconfirmed machining export.');
+
+// Centre dimensions are always derived from the same labelled reference face.
+const {centreDimensions}=require('../lib/quickDrawMachining.ts');
+const dimensions=centreDimensions(left,{x:200,y:40});
+assert.deepEqual([dimensions.left,dimensions.right,dimensions.bottom,dimensions.top],[40,left.part.width-40,200,left.part.length-200]);
+const socket=centreDimensions(door,{x:120,y:150});
+assert.deepEqual([socket.left,socket.right,socket.bottom,socket.top],[120,door.part.length-120,150,door.part.width-150]);
+const top=panels.find(p=>p.part.name==='Top panel');
+const groove=centreDimensions(top,{x:top.part.length/2,y:41});
+assert.equal(groove.nearLabel,'Front');assert.equal(groove.farLabel,'Back');assert.equal(groove.bottom,41);assert.equal(groove.top,top.part.width-41);
+console.log('Centre dimension regression passed: upright gables, reverse-face doors, rectangular socket centres, front/back LED reference dimensions.');
+
+// Real Three ray intersections, no browser or renderer needed.
+const THREE=require('three');
+const {createCornerMeasure}=require('../app/tools/quick-drawings/cornerMeasure.ts');
+const scene=new THREE.Scene(),build=new THREE.Group(),camera=new THREE.OrthographicCamera(-200,200,200,-200,.1,1000);
+scene.add(build);camera.position.set(0,0,500);camera.lookAt(0,0,0);camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
+const geometry=new THREE.BoxGeometry(1,1,1),material=new THREE.MeshBasicMaterial();
+const make=(unit,part,x,y=0)=>{const mesh=new THREE.Mesh(geometry,material);mesh.userData={measureUnit:unit,measurePart:part};mesh.scale.set(100,100,20);mesh.position.set(x,y,0);mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry),new THREE.LineBasicMaterial()));build.add(mesh);return mesh;};
+const a=make(0,'panel',-70),b=make(1,'panel',70),roomFloor=make(-1,'room-floor',0,-110);
+const savedPoints=[],updates=[];
+const tool=createCornerMeasure(scene,camera,{},{
+ add:(from,to)=>savedPoints.push({from,to}),update:(v,started)=>updates.push({v,started}),remove:()=>{}
+});
+tool.refresh(build,[]);
+const at=(x,y)=>new THREE.Vector2(x/200,y/200);
+const approx=(value,expected)=>assert.ok(Math.abs(value-expected)<1e-5,value+' != '+expected);
+const first=tool.snap(at(-60,10),800,800,15,'free');
+assert.ok(first);assert.equal(first.anchor.part,'panel');assert.equal(first.anchor.unit,0);assert.equal(first.anchor.vertex,-1);approx(first.point.x,-60);approx(first.point.y,10);approx(first.point.z,10);
+assert.equal(tool.snap(at(-60,10),800,800,15,'corners'),undefined);
+const edge=tool.snap(at(-22,0),800,800,15,'smart');assert.ok(edge);approx(edge.point.x,-20);
+const corner=tool.snap(at(-21,49),800,800,15,'smart');assert.ok(corner&&corner.anchor.vertex>=0);
+tool.pick(first);const second=tool.snap(at(60,30),800,800,15,'free');assert.ok(second);tool.hover(second);assert.equal(updates.at(-1).started,true);
+approx(updates.at(-1).v.distance,Math.hypot(120,20));tool.pick(second);assert.equal(savedPoints.length,1);assert.equal(savedPoints[0].to.unit,1);approx(updates.at(-1).v.x,120);
+const roomPoint=tool.snap(at(0,-110),800,800,15,'free');assert.equal(roomPoint.anchor.unit,-1);
+tool.pick(tool.snap(at(-60,10),800,800,15,'free'));a.position.x+=10;tool.refresh(build,[]);tool.pick(tool.snap(at(60,30),800,800,15,'free'));approx(updates.at(-1).v.x,110);tool.dispose();
+console.log('Measurement regression passed: free surface raycasts, edge/corner snap, cross-unit and room points, local anchors follow movement.');

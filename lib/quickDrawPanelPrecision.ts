@@ -62,11 +62,14 @@ export function snapPanelPoint(panel:MachiningPanel,p:Point2,tolerance:number,mo
      from=seg.end;
     }
    }
-   if(op.kind==='groove'&&mode!=='edge'){const ends=grooveEndpoints(op);add(toDisplay(panel,ends.start),'Groove start',1);add(toDisplay(panel,ends.end),'Groove end',1);}
+   if(op.kind==='groove'&&mode==='smart'){const ends=grooveEndpoints(op);add(toDisplay(panel,ends.start),'Groove start',1);add(toDisplay(panel,ends.end),'Groove end',1);}
   }
  }
  for(const hole of panel.legacyHoles){const q=toDisplay(panel,[hole.x,hole.y]),r=hole.diameter/2;if(mode!=='edge')add(q,'Hole centre',0);if(mode!=='centre'){const a=Math.atan2(raw[1]-q[1],raw[0]-q[0]);add([q[0]+r*Math.cos(a),q[1]+r*Math.sin(a)],'Hole edge',3);}}
- candidates.sort((a,b)=>a.priority-b.priority||distance(a.point,raw)-distance(b.point,raw));
+ // At coincident centres, identify the actual machined feature rather
+ // than the generic panel centre. Do not disturb nearest-point ordering.
+ const generic=(label:string)=>label==='Panel centre'?1:0;
+ candidates.sort((a,b)=>a.priority-b.priority||distance(a.point,raw)-distance(b.point,raw)||generic(a.label)-generic(b.label));
  return candidates[0]?{point:candidates[0].point.map(round) as Point2,label:candidates[0].label}:{point:raw.map(v=>Math.round(v*20)/20) as Point2,label:'Free'};
 }
 export function measurePoints(a:Point2,b:Point2,c?:Point2){

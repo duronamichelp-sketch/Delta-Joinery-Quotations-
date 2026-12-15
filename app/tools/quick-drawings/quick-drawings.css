@@ -744,3 +744,137 @@ body main.dj-reference.dj-quick-workspace .dj-reference-content .dj-quick-file b
  border-radius:8px;
 }
 .dj-quick-file .dj-quick-icon svg { width:18px; height:18px; }
+
+/* Dissect only: consistent dark workspace, compact placement workflow. */
+body main.dj-reference.dj-quick-workspace .dj-dissect{gap:10px;padding-bottom:0}
+body main.dj-reference.dj-quick-workspace .dj-dissect-panel-select{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px}
+.dj-dissect-panel-select select{min-width:0;width:100%}
+.dj-dissect-view-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.dj-dissect-view-toolbar strong{display:flex;flex-direction:column;gap:3px}
+.dj-dissect-view-controls{display:flex;align-items:center;gap:6px;max-width:100%;flex-wrap:wrap}
+.dj-dissect-view-controls select{max-width:240px}
+.dj-dissect-view-controls .dj-reference-actions{flex-wrap:nowrap}
+.dj-dissect-drawing-note{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}
+.dj-dissect-reference-note{color:#f5b16b!important}
+.dj-dissect-section-title{display:flex;justify-content:space-between;align-items:center}
+.dj-dissect-presets{display:grid;gap:6px}
+.dj-dissect-location-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dj-dissect-location-fields label{min-width:0}
+.dj-dissect-location-fields select,.dj-dissect-location-fields input{width:100%;min-width:0;box-sizing:border-box}
+.dj-dissect-centre{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;padding:8px 10px;background:#202d3a;border:1px solid #405065;border-radius:6px;font-size:12px}
+.dj-dissect-centre span{display:flex;justify-content:space-between;gap:4px}
+.dj-dissect-choice-summary{display:grid;gap:3px;padding:7px 10px;border-radius:6px;background:#202d3a;font-size:12px}
+body main.dj-reference.dj-quick-workspace .dj-dissect-details{border:1px solid #405065;border-radius:7px;padding:0;background:#1a222e;color:#eef3f8;min-width:0}
+.dj-dissect-details summary{cursor:pointer;padding:9px 10px;font-size:12px;font-weight:600;list-style-position:inside}
+.dj-dissect-details>.dj-quick-fields{padding:9px 10px;gap:8px;border-top:1px solid #405065;min-width:0}
+.dj-dissect-details:not([open])> :not(summary){display:none}
+.dj-dissect-reference-item{text-align:left;white-space:normal;overflow-wrap:anywhere}
+body main.dj-reference.dj-quick-workspace .dj-dissect-place{width:100%;min-height:42px}
+.dj-dissect-placement{gap:8px!important}
+.dj-dissect-canvas-wrap{min-height:0;min-width:0}
+.dj-dissect-canvas-wrap>.dj-quick-fields{padding:0;gap:6px}
+@media(min-width:1000px) and (pointer:fine){
+ .dj-dissect-editor{grid-template-columns:minmax(0,1fr) minmax(300px,350px);gap:14px;min-height:0}
+ .dj-dissect-editor>.dj-dissect-drawing{display:flex;flex-direction:column;overflow:hidden;padding:0}
+ .dj-dissect-editor>.dj-dissect-placement{padding:0 6px 6px 14px;overflow:auto;align-content:start}
+ .dj-dissect-canvas-wrap{flex:1;display:flex;flex-direction:column}
+ .dj-dissect-canvas-wrap>.dj-quick-fields{flex:1;min-height:0;display:flex;flex-direction:column}
+ .dj-dissect-canvas-wrap .dj-dissect-3d,.dj-dissect-canvas-wrap .dj-dissect-plan{height:auto;min-height:0;flex:1;max-height:none}
+}
+@media(max-width:600px){
+ .dj-dissect-view-toolbar{gap:5px}
+ .dj-dissect-view-controls select{max-width:100%}
+ .dj-dissect-location-fields{gap:6px}
+}
+
+/* Technical CAD panel editor. All overrides are scoped to the Dissect dialog. */
+body main.dj-reference.dj-quick-workspace .dj-quick-project-dialog:has(.dj-tech-workspace){
+ background:#141c26;border-color:#435469;color:#e5edf5;
+}
+.dj-tech-workspace{gap:8px!important;min-height:0}
+.dj-tech-topline{display:flex;align-items:center;gap:14px;justify-content:space-between}
+.dj-tech-topline label{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.dj-tech-topline select{width:min(560px,100%);min-width:0}
+.dj-tech-topline>small{font-size:10px;letter-spacing:1.1px;white-space:nowrap;color:#97acbf}
+.dj-tech-editor{display:flex;flex-direction:column;min-height:0;flex:1;gap:9px}
+.dj-tech-toolbar{display:flex;align-items:center;gap:4px;padding:5px;border:1px solid #394b5e;border-radius:4px;background:#1a2532;overflow-x:auto;flex-shrink:0}
+body main.dj-reference.dj-quick-workspace .dj-tech-toolbar .dj-tech-tool{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 9px;min-width:56px;min-height:49px;flex-shrink:0;border:1px solid transparent;border-radius:3px;background:transparent;color:#c9d8e6;font-size:10px}
+body main.dj-reference.dj-quick-workspace .dj-tech-toolbar .dj-tech-tool[aria-pressed=true]{background:#253e56;border-color:#5aa6d5;color:#e1f3ff}
+body main.dj-reference.dj-quick-workspace .dj-tech-toolbar .dj-tech-tool:hover:not(:disabled){background:#2a3848}
+.dj-tech-toolbar .dj-tech-tool:disabled{opacity:.35}
+.dj-tech-divider{height:32px;width:1px;background:#415265;flex-shrink:0;margin:0 3px}
+.dj-tech-layout{display:grid;grid-template-columns:190px minmax(0,1fr) 315px;gap:8px;min-height:0;flex:1}
+.dj-tech-tree,.dj-tech-properties,.dj-tech-stage{background:#19232f;border:1px solid #394b5e;border-radius:4px;min-width:0;min-height:0}
+.dj-tech-tree,.dj-tech-properties{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:10px;overflow:auto}
+.dj-tech-heading{font-size:12px;letter-spacing:.6px;text-transform:uppercase;display:flex;align-items:center;justify-content:space-between;color:#e0eaf5;padding:2px 0 7px;border-bottom:1px solid #3d5065}
+.dj-tech-heading span{font-size:10px;color:#91aac0}
+.dj-tech-tree-items{display:grid;gap:3px;overflow-wrap:anywhere;align-content:start}
+body main.dj-reference.dj-quick-workspace .dj-tech-tree-items button{display:flex;align-items:flex-start;gap:7px;min-width:0;min-height:40px;padding:7px 5px;text-align:left;background:transparent;border:1px solid transparent;border-radius:3px;white-space:normal;font-size:11px;font-weight:500;line-height:1.35}
+body main.dj-reference.dj-quick-workspace .dj-tech-tree-items button:hover,body main.dj-reference.dj-quick-workspace .dj-tech-tree-items button[aria-pressed=true]{background:#293c50;border-color:#4b6b85}
+.dj-tech-tree-items button>span:last-child{min-width:0;display:block}
+.dj-tech-tree-items button small{display:block;color:#9badbe;font-size:10px;margin-top:3px}
+.dj-tech-operation-id{color:#6fc4f2;font-family:ui-monospace,Consolas,monospace;font-size:10px;white-space:nowrap}
+.dj-tech-operation-id.is-reference{color:#f3b86e}
+.dj-tech-empty{padding:8px 2px;color:#8da5ba}
+.dj-tech-stage{display:flex;flex-direction:column;overflow:hidden}
+.dj-tech-stage-head{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:8px 10px;border-bottom:1px solid #394b5e;background:#1d2b39}
+.dj-tech-stage-head>div{display:grid;gap:3px;min-width:0}
+.dj-tech-stage-head strong{font-size:13px}
+.dj-tech-stage-head small{font-size:11px;color:#a8bed2;white-space:nowrap}
+.dj-tech-stage-head select{width:min(46%,240px);min-width:0}
+.dj-tech-stage-body{flex:1;min-height:0;display:flex;flex-direction:column;background:#101821;overflow:hidden}
+.dj-tech-view{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
+.dj-tech-view-bar,.dj-tech-status,.dj-tech-precision-bar{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:6px 9px;flex-wrap:wrap;background:#1b2835;min-height:32px}
+.dj-tech-view-bar{border-bottom:1px solid #374b5c}
+.dj-tech-status{border-top:1px solid #394b5e;color:#a8c0d4;font-family:ui-monospace,Consolas,monospace}
+.dj-tech-precision-bar{border-top:1px solid #394b5e;justify-content:flex-start}
+.dj-tech-precision-bar small{margin-left:auto}
+.dj-tech-precision-bar select{width:auto;max-width:145px}
+.dj-tech-svg{display:block;width:100%;min-height:0;flex:1;touch-action:none;user-select:none;cursor:crosshair;background:#101821}
+.dj-tech-svg.is-pan{cursor:grab}
+.dj-tech-svg.is-pan:active{cursor:grabbing}
+.dj-tech-svg.is-select{cursor:default}
+.dj-tech-icon-group{display:flex;gap:4px;flex-wrap:wrap}
+.dj-tech-icon-group button,.dj-tech-precision-bar button,.dj-tech-edit-actions button{display:inline-flex;align-items:center;justify-content:center;gap:4px}
+body main.dj-reference.dj-quick-workspace .dj-tech-workspace .dj-tech-icon-group button[aria-pressed=true],body main.dj-reference.dj-quick-workspace .dj-tech-workspace .dj-tech-precision-bar button[aria-pressed=true]{background:#294763;border-color:#62a9d8;color:#e8f6ff}
+.dj-tech-fields,.dj-tech-centres,.dj-tech-edit-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.dj-tech-fields label{min-width:0}
+.dj-tech-fields input,.dj-tech-fields select{box-sizing:border-box;min-width:0;width:100%}
+.dj-tech-centres,.dj-tech-readouts{background:#101b27;border:1px solid #3a5065;border-radius:3px;padding:8px;gap:6px;color:#b1c6d9;font-size:11px}
+.dj-tech-centres span,.dj-tech-readouts>div{display:flex;justify-content:space-between;gap:8px}
+.dj-tech-centres b,.dj-tech-readouts b{font-family:ui-monospace,Consolas,monospace;color:#e0ecf7;text-align:right;font-size:11px;overflow-wrap:anywhere;min-width:0}
+.dj-tech-readouts{display:grid}
+.dj-tech-warning{color:#ffc482!important;line-height:1.4}
+body main.dj-reference.dj-quick-workspace .dj-tech-workspace button.dj-tech-primary{background:#285b84;border-color:#529cd2;color:#fff;min-height:40px;border-radius:4px}
+body main.dj-reference.dj-quick-workspace .dj-tech-workspace button.dj-tech-primary:disabled{opacity:.45}
+body main.dj-reference.dj-quick-workspace .dj-tech-workspace input:not([type=checkbox]),body main.dj-reference.dj-quick-workspace .dj-tech-workspace select{background:#111c28;border-color:#455a70;color:#e2edf7;border-radius:3px;font-size:12px;min-height:32px}
+.dj-tech-properties label{display:grid;gap:4px;font-size:11px}
+.dj-tech-properties .dj-reference-check{display:flex;gap:7px;align-items:center}
+.dj-tech-properties>small{font-size:11px;line-height:1.45}
+.dj-tech-stage-body>.dj-quick-fields{min-height:0;flex:1;display:flex;flex-direction:column;padding:0;gap:5px}
+.dj-tech-stage-body .dj-dissect-3d{flex:1;height:auto;min-height:0;max-height:none}
+@media(min-width:1000px) and (pointer:fine){
+ .dj-tech-layout{height:100%;max-height:100%}
+ .dj-tech-stage-body .dj-tech-svg{height:100%;width:100%}
+}
+@media(max-width:1250px){.dj-tech-layout{grid-template-columns:160px minmax(0,1fr) 285px}.dj-tech-tree,.dj-tech-properties{padding:8px}}
+@media(max-width:999px),(pointer:coarse){
+ body main.dj-reference.dj-quick-workspace .dj-quick-project-dialog:has(.dj-tech-workspace){overflow:auto;max-height:calc(100dvh - 16px)}
+ .dj-tech-workspace{overflow:visible}
+ .dj-tech-layout{grid-template-columns:minmax(0,1fr) minmax(230px,280px);min-height:0}
+ .dj-tech-stage{grid-column:1;grid-row:1;min-height:340px}
+ .dj-tech-properties{grid-column:2;grid-row:1/span 2;max-height:65dvh}
+ .dj-tech-tree{grid-column:1;grid-row:2;max-height:180px}
+ .dj-tech-svg{height:clamp(240px,45dvh,520px)}
+ .dj-tech-stage-body .dj-dissect-3d{height:clamp(240px,45dvh,520px);flex:none}
+ .dj-tech-topline>small{display:none}
+}
+@media(max-width:600px){
+ .dj-tech-layout{display:flex;flex-direction:column}
+ .dj-tech-stage{order:0}
+ .dj-tech-properties{order:1;max-height:none}
+ .dj-tech-tree{order:2;max-height:220px}
+ .dj-tech-topline label{width:100%}
+ .dj-tech-view-bar,.dj-tech-status,.dj-tech-precision-bar{font-size:10px}
+ .dj-tech-toolbar .dj-tech-tool{min-width:48px!important}
+}

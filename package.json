@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test:cnc": "node scripts/test-cnc-handoff.cjs",
+    "prebuild": "npm run test:cnc"
   },
   "dependencies": {
     "@types/node": "20.6.2",

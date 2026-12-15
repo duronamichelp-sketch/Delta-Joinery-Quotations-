@@ -59,6 +59,8 @@ export type ReferenceDesign = {
   locked?: boolean;
   fixings?: FixingSettings;
   motion?: MotionSettings;
+  // Visual CAD models are separate from physical hardware and CNC settings.
+  hardwareModels?: {doors?:Record<string,string|undefined>;drawers?:Record<string,string|undefined>};
   upsideDown?: boolean;
   shelves: string;
   doors: string;

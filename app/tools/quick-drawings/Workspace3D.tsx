@@ -18,6 +18,7 @@ import {QuickDrawTool} from './QuickDrawTool';
 import {floorThickness,roomHasGeometry,roomObjectPose,roomWallBlocks} from '../../../lib/quickDrawRoom';
 import {fixingPoints,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
 import {movingParts,doorMotion,drawerMotion,hingeCupOffset,doorPivotOffset} from '../../../lib/quickDrawMotion';
+import {blumHingeCad} from '../../../lib/blumHardware';
 import {machiningPanels,type MachiningPanel} from '../../../lib/quickDrawMachining';
 import {buildMachinedBoard,boardPoint,mapGeometry,machiningReferences,createBoardCoreMaterial,applyCoreGroups,coreUV,type BoardFrame,type ReferenceLine} from './machining3D';
 
@@ -193,9 +194,18 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  const roomModels=new Map<string,Promise<THREE.Object3D|undefined>>();
  const loadedRoomModels=new Set<THREE.Object3D>();
  const roomModelSphere=new THREE.SphereGeometry(1,20,12);
+ let blumHingeTask:Promise<THREE.Object3D|undefined>|undefined;
+ function loadBlumHinge(){
+  if(!blumHingeTask)blumHingeTask=new GLTFLoader().loadAsync(blumHingeCad.url).then(gltf=>{
+   const model=gltf.scene;if(disposed){disposeRoomModel(model);return undefined;}
+   model.traverse(o=>{if(o instanceof THREE.Mesh){const list=Array.isArray(o.material)?o.material:[o.material];list.forEach(m=>{if(m instanceof THREE.MeshStandardMaterial&&m.metalness>0){m.envMap=reflectMetal();m.envMapIntensity=.9;}});}});
+   loadedRoomModels.add(model);return model;
+  }).catch(error=>{console.warn('Blum CAD model unavailable',error);blumHingeTask=undefined;return undefined;});
+  return blumHingeTask;
+ }
  function disposeRoomModel(root:THREE.Object3D){
   const geos=new Set<THREE.BufferGeometry>(),mats=new Set<THREE.Material>(),maps=new Set<THREE.Texture>();
-  root.traverse(o=>{if(o instanceof THREE.Mesh){geos.add(o.geometry);(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{mats.add(m);Object.values(m).forEach(v=>{if(v instanceof THREE.Texture)maps.add(v);});});}});
+  root.traverse(o=>{if(o instanceof THREE.Mesh){geos.add(o.geometry);(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{mats.add(m);Object.values(m).forEach(v=>{if(v instanceof THREE.Texture&&v!==metalEnvironment?.texture)maps.add(v);});});}});
   geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());maps.forEach(t=>t.dispose());
  }
  function loadRoomModel(asset:string){
@@ -687,13 +697,25 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      panel(handleX-handleHalf,p.height*.43,-t-12,handleHalf*2,p.height*.14,12,'#353535','door-handle-'+p.id.replace(/^door-/,''),leaf,p.id,unit.finishes?.handle);
      for(const y of m.positions){
       const offset=hingeCupOffset(p),cupX=right?-offset:offset;
+      const visual=new THREE.Group(),mount=new THREE.Group();leaf.add(visual);group.add(mount);
       const cup=new THREE.Mesh(fixingCylinder,hardwareMaterial);
       cup.position.set(cupX,y,2);cup.scale.set(Math.min(17.5,p.width*.18),4,Math.min(17.5,p.width*.18));cup.rotation.x=Math.PI/2;
       if(hardwareVisible)cup.renderOrder=101;
-      leaf.add(cup);
-      hardwareBox(leaf,Math.min(cupX,right?-3:3),y-6,2,Math.max(3,Math.abs(cupX)-3),12,8);
+      visual.add(cup);
+      hardwareBox(visual,Math.min(cupX,right?-3:3),y-6,2,Math.max(3,Math.abs(cupX)-3),12,8);
       const side=right?Math.min(w-t-2,pivotX-10):Math.max(t-2,pivotX+3);
-      hardwareBox(group,side,p.y+y-12,8,4,24,40);
+      hardwareBox(mount,side,p.y+y-12,8,4,24,40);
+      // The supplied assembly is a static CAD pose. Only show it at the open
+      // endpoint, not as a fabricated articulated mechanism or drill program.
+      if(!hardwareVisible&&m.angle>=89.5&&unit.hardwareModels?.doors?.[p.id]===blumHingeCad.id){
+       void loadBlumHinge().then(model=>{
+        if(!model||disposed||!group.parent||!visual.parent)return;
+        const actual=new THREE.Group();actual.name=blumHingeCad.label;actual.position.set(cupX,y,0);
+        actual.scale.set(right?-1000:1000,1000,-1000);
+        const copy=model.clone(true);copy.position.set(-blumHingeCad.cupAnchor[0]/1000,-blumHingeCad.cupAnchor[1]/1000,-blumHingeCad.cupAnchor[2]/1000);
+        actual.add(copy);visual.clear();mount.clear();visual.add(actual);scheduleFinishRender();
+       });
+      }
      }
      group.add(leaf);
     }else{

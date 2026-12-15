@@ -23,7 +23,7 @@ export function modelFile(files:Record<string,any>){
   const info=files.gltf?.[size]?.[ext]??files.glb?.[size]?.[ext];
   const url=assetUrl(info?.url);if(!url)continue;
   const dependencies:Record<string,string>={};
-  function scan(node:unknown,key='',depth=0){
+  const scan=(node:unknown,key='',depth=0):void=>{
    if(depth>8||!node||typeof node!=='object')return;
    const obj=node as Record<string,unknown>,found=assetUrl(obj.url);
    if(found&&key)dependencies[key]=found;

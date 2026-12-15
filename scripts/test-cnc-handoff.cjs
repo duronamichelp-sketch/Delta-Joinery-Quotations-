@@ -155,3 +155,18 @@ console.log('Measurement regression passed: free surface raycasts, edge/corner s
  assert.equal(roomObjectCorners(room,person).length,4);assert.equal(roomOpening({id:'wall',length:3000,height:2400,x:0,z:0,angle:0,thickness:100},person),undefined);
  console.log('Room reference regression passed: cosmetics do not create manufactured panels or wall openings.');
 }
+
+// User-supplied CAD asset retains its mesh instances and physical dimensions.
+{
+ const {blumHingeCad}=require('../lib/blumHardware.ts');
+ const file=fs.readFileSync(require('node:path').join(__dirname,'../public',blumHingeCad.url.slice(1)));
+ assert.equal(file.readUInt32LE(0),0x46546c67);assert.equal(file.readUInt32LE(4),2);assert.equal(file.readUInt32LE(8),file.length);
+ const gltf=JSON.parse(file.subarray(20,20+file.readUInt32LE(12)).toString());
+ assert.equal(gltf.meshes.length,6);assert.equal(gltf.nodes.length,blumHingeCad.instances);
+ const triangles=gltf.nodes.reduce((sum,node)=>sum+gltf.meshes[node.mesh].primitives.reduce((n,p)=>n+gltf.accessors[p.indices].count/3,0),0);
+ assert.equal(triangles,blumHingeCad.triangles);
+ const fixture=fromTemplate('cabinet');const p=require('../lib/quickDrawMotion.ts').movingParts(fixture,unitDimensions(fixture)).find(p=>p.kind==='door');
+ const withCad={...fixture,hardwareModels:{doors:{[p.id]:blumHingeCad.id}}};
+ assert.deepEqual(machiningPanels(withCad,unitDimensions(withCad)),machiningPanels(fixture,unitDimensions(fixture)),'CAD visuals must not alter existing machining');
+ console.log('Blum CAD regression passed: 6 meshes, 7 instances, 7052 triangles, machining unchanged.');
+}

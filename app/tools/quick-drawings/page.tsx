@@ -26,6 +26,7 @@ import {downloadDxf} from '../../../lib/quickDrawDxf';
 import BppExport from './BppExport';
 import CncXmlExport from './CncXmlExport';
 import {movingParts,doorMotion,drawerMotion,updateMotion} from '../../../lib/quickDrawMotion';
+import {blumHingeCad} from '../../../lib/blumHardware';
 import {fixingCatalog,fixingCount,fixingCountFields,fixingId,fixingSchedule,fixingWarnings,fixingZones,type FixingSettings,type FixingZone} from '../../../lib/quickDrawFixings';
 import type {WorkspaceImage} from './Workspace3D';
 import './quick-drawings.css';
@@ -77,7 +78,13 @@ function FrontOperation({unit,size,kind,onChange,onPreview}:{unit:ReferenceDesig
   <strong>{kind==='door'?'Door operation':'Drawer operation'}</strong>
   <div className="dj-reference-actions"><button type="button" onClick={()=>apply(null,'open')}>Open all {title}</button><button type="button" onClick={()=>apply(null,0)}>Close all {title}</button></div>
   {items.map(p=>{const door=kind==='door',motion=doorMotion(unit,p),drawer=drawerMotion(unit,p),value=door?motion.angle:drawer.extension,max=door?motion.maxAngle:100;
-   return <div key={p.id} className="dj-quick-fields"><label>{p.label} · {door?shelfMm(value)+'°':shelfMm(drawer.travel)+' mm extended'}<input type="range" min="0" max={max} step="1" value={value} onChange={event=>apply(p.id,Number(event.target.value))}/></label><button type="button" onClick={()=>apply(p.id,value>0?0:'open')}>{value>0?'Close ':'Open '}{p.label.toLowerCase()}</button></div>;
+   return <div key={p.id} className="dj-quick-fields"><label>{p.label} · {door?shelfMm(value)+'°':shelfMm(drawer.travel)+' mm extended'}<input type="range" min="0" max={max} step="1" value={value} onChange={event=>apply(p.id,Number(event.target.value))}/></label><button type="button" onClick={()=>apply(p.id,value>0?0:'open')}>{value>0?'Close ':'Open '}{p.label.toLowerCase()}</button>
+   {door&&motion.count>0&&<><label>3D hinge model<select value={unit.hardwareModels?.doors?.[p.id]??''} onChange={event=>{
+    const real=event.currentTarget.value===blumHingeCad.id;
+    onChange(current=>({...current,hardwareModels:{...current.hardwareModels,doors:{...current.hardwareModels?.doors,[p.id]:real?blumHingeCad.id:undefined}}}));onPreview();
+   }}><option value="">Standard visual hardware</option><option value={blumHingeCad.id}>{blumHingeCad.label}</option></select></label>
+   {unit.hardwareModels?.doors?.[p.id]===blumHingeCad.id&&<small>Original Blum 3D assembly. Open the door fully to see the static CAD model. Reference placement only; drilling and motion use existing settings. <a href={blumHingeCad.url} download>Download GLB</a></small>}</>}
+   </div>;
   })}
  </div>;
 }

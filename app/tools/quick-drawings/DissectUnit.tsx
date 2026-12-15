@@ -57,7 +57,8 @@ function PanelEditor({panel,references,hardwareSettings,onChange,canUndo,canRedo
  const drafts:MachiningOperation[]=isMachining&&arrayValid?Array.from({length:count},(_,i)=>{const [x,y]=toDatum(panel,[left+i*(count===1?0:stepX),bottom+i*(count===1?0:stepY)]);return {...pending,id:i?'draft-'+i:pending.id,x,y};}):[];
  let placementError=isMachining&&!arrayValid?'Array needs 1–50 copies and a non-zero pitch.':'';
  if(isMachining&&arrayValid)for(let i=0;i<drafts.length;i++){const issue=featurePlacementIssue(panel,drafts[i],[...panel.operations,...drafts.slice(0,i)]);if(issue){placementError=(count>1?'Copy '+(i+1)+': ':'')+issue;break;}}
- const valid=Boolean(isMachining&&drafts.length&&!placementError);
+ const endpointsValid=!endpointMode||values.kind!=='groove'||endpoints.map(number).every(Number.isFinite)&&Math.hypot(Number(endpoints[2])-Number(endpoints[0]),Number(endpoints[3])-Number(endpoints[1]))>.001;
+ const valid=Boolean(isMachining&&drafts.length&&!placementError&&endpointsValid);
  const visible=panel.operations.filter(o=>o.face===face||o.through);
  const refList=references.filter(p=>p.face===face);
  const selectedMeasure=panel.operations.find(o=>o.id===measureId);
@@ -115,7 +116,7 @@ function PanelEditor({panel,references,hardwareSettings,onChange,canUndo,canRedo
  const chain=points.slice(1).reduce((sum,p,i)=>sum+measurePoints(points[i],p).length,0);
  const grooveStyle=values.roundStart?(values.roundEnd?'both':'start'):(values.roundEnd?'end':'square');
  const clearance=selectedMeasure&&!validateFeature(panel,selectedMeasure)&&selectedMeasure.kind!=='mark'?(()=>{const [a,b,c,d]=featureBounds(selectedMeasure);return Math.min(a,b,panel.part.length-c,panel.part.width-d);})():null;
- const viewport=<TechnicalPanelView panel={panel} face={face} references={references} pending={isMachining?drafts:[]} centre={isMachining?centre:undefined} selected={editing} interaction={tool==='measure'?'measure':tool==='pan'?'pan':tool==='select'?'select':'place'} snap={snap} grid={grid} gridSize={gridSize} showReferences={showRefs} showDimensions={showDimensions} measureMode={mode} points={tool==='measure'||endpointMode?points:[]} onPoint={clicked} onPick={select}/>;
+ const viewport=<TechnicalPanelView panel={panel} face={face} references={references} pending={isMachining&&endpointsValid?drafts:[]} centre={isMachining?centre:undefined} selected={editing} interaction={tool==='measure'?'measure':tool==='pan'?'pan':tool==='select'?'select':'place'} snap={snap} grid={grid} gridSize={gridSize} showReferences={showRefs} showDimensions={showDimensions} measureMode={mode} points={tool==='measure'||endpointMode?points:[]} onPoint={clicked} onPick={select}/>;
  return <div className="dj-tech-editor">
   <div className="dj-tech-toolbar" role="toolbar" aria-label="Machining tools">
    {toolbar.map(({id,title,icon:Icon})=><button type="button" className="dj-tech-tool" key={id} aria-pressed={tool===id} title={title} onClick={()=>switchTool(id)}><Icon size={18}/><span>{title}</span></button>)}
@@ -175,7 +176,7 @@ function PanelEditor({panel,references,hardwareSettings,onChange,canUndo,canRedo
      {!existing&&values.kind!=='mark'&&<details className="dj-dissect-details"><summary>Array / repeat</summary><div className="dj-quick-fields"><div className="dj-tech-fields"><Field label="Quantity" value={arrayCount} onChange={setArrayCount} min={1} max={50}/><Field label="Across pitch (mm)" value={pitchX} onChange={setPitchX}/><Field label="Vertical pitch (mm)" value={pitchY} onChange={setPitchY}/></div></div></details>}
      <button type="button" className="dj-tech-primary" disabled={!valid} onClick={apply}>{existing?'Update operation':count>1?'Add '+count+' operations':values.kind==='mark'?'Place reference':'Add operation'}</button>
      {existing&&<div className="dj-tech-edit-actions"><button type="button" title="Duplicate" onClick={duplicate}><Copy size={15}/> Copy</button><button type="button" title="Mirror across panel width" onClick={()=>mirror('horizontal')}><FlipHorizontal2 size={15}/> Mirror X</button><button type="button" title="Mirror across panel height" onClick={()=>mirror('vertical')}><FlipVertical2 size={15}/> Mirror Y</button><button type="button" onClick={remove}><Trash2 size={15}/> Delete</button></div>}
-     {(error||placementError&&centre)&&<small role="status" className="dj-tech-warning">{error||placementError}</small>}
+     {(error||placementError&&centre)&&<small role="status" className="dj-tech-warning">{error||placementError}</small>}{!endpointsValid&&<small className="dj-tech-warning">Set two distinct groove endpoints.</small>}
      <details className="dj-dissect-details"><summary>Operation details</summary><div className="dj-quick-fields"><label>Label<input value={values.purpose} onChange={e=>set('purpose',e.target.value)} maxLength={120}/></label>{values.kind!=='mark'&&<label className="dj-reference-check"><input type="checkbox" checked={values.edged} onChange={e=>set('edged',e.target.checked)}/> Finish internal edges</label>}{existing?.hardwareSource&&<small>Generated hardware hole; saving the hardware pattern again may replace it.</small>}</div></details>
     </>:<>
      <strong className="dj-tech-heading">Properties</strong><small>{tool==='pan'?'Drag the viewport to pan.':'Select an operation or choose a machining tool.'}</small>

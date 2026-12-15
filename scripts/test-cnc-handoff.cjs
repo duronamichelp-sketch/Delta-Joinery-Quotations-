@@ -151,7 +151,7 @@ console.log('Measurement regression passed: free surface raycasts, edge/corner s
  const {roomOpening,roomObjectCorners}=require('../lib/quickDrawRoom.ts');
  const fixture=fromTemplate('cabinet');const person={id:'scale',kind:'person',width:480,height:1750,depth:280,x:1000,z:1000,elevation:0,angle:0};
  const room={visible:true,walls:[],objects:[person]};
- assert.deepEqual(drawingCutParts({...fixture,room}),drawingCutParts(fixture));
+ assert.deepEqual(drawingCutParts({...fixture,room},unitDimensions(fixture)),drawingCutParts(fixture,unitDimensions(fixture)));
  assert.equal(roomObjectCorners(room,person).length,4);assert.equal(roomOpening({id:'wall',length:3000,height:2400,x:0,z:0,angle:0,thickness:100},person),undefined);
  console.log('Room reference regression passed: cosmetics do not create manufactured panels or wall openings.');
 }

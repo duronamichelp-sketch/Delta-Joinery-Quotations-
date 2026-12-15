@@ -290,16 +290,16 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    transparent,opacity:finish.opacity??1,depthWrite:!transparent,
   });
   materials.set(key,mat);
-  if(finish.id==='oak-veneer'){
-   const base='https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/oak_veneer_05/oak_veneer_05_';
+  if(finish.textureAsset){
+   const base='/wood-textures/'+finish.textureAsset+'/';
    const loadMap=(suffix:string,apply:(texture:THREE.Texture)=>void)=>{
-    const texture=new THREE.TextureLoader().setCrossOrigin('anonymous').load(base+suffix+'_2k.jpg',loaded=>{
+    const texture=new THREE.TextureLoader().load(base+suffix+'.jpg',loaded=>{
      if(disposed){loaded.dispose();return;}
      apply(loaded);mat.needsUpdate=true;render();
-    },undefined,()=>texture.dispose());
+    },undefined,()=>{texture.dispose();console.warn('Wood texture unavailable:',finish.textureAsset,suffix);});
     texture.wrapS=texture.wrapT=THREE.MirroredRepeatWrapping;
     texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
-    finishMaps.set(('oak-veneer-'+suffix) as FinishPattern,texture);
+    finishMaps.set((finish.textureAsset+'-'+suffix) as FinishPattern,texture);
    };
    loadMap('diff',texture=>{texture.colorSpace=THREE.SRGBColorSpace;mat.map=texture;mat.color.set('#ffffff');});
    loadMap('nor_gl',texture=>{mat.normalMap=texture;mat.normalScale.set(.35,.35);});

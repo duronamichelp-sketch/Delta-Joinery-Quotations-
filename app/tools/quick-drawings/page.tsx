@@ -18,6 +18,7 @@ import FinishPicker from './FinishPicker';
 import EdgingPicker from './EdgingPicker';
 import RoomBuilder from './RoomBuilder';
 import AssemblyShare from './AssemblyShare';
+import {printDrawingStickers,type WorkshopSticker} from '../../../lib/panelLabels';
 import {emptyRoom,moveRoomPart,roomHasGeometry,scaledRoomPlan,roundRoomMm,wallEnd} from '../../../lib/quickDrawRoom';
 import ProductionTools from './ProductionTools';
 import {downloadDxf} from '../../../lib/quickDrawDxf';
@@ -736,6 +737,38 @@ export default function QuickDrawings(){
    setSavedNotice('Could not delete the drawing. '+(error instanceof Error?error.message:'Please try again.'));
   }finally{setBusy(false);}
  }
+ function printStickers(){
+  if(busy||emptyLayout||!plan||!validWall||invalidPiece)return;
+  try{
+   if(draft&&!window.confirm('Print stickers for placed units only? The unplaced draft will not be included.'))return;
+   const stickers:WorkshopSticker[]=[];
+   for(const {unit,size:u,index} of plan.items){
+    if(unit.custom&&(unit.pieces??[]).some(p=>!pieceFits(p,u)))throw new Error('Check custom pieces in unit '+(index+1));
+    const parts=drawingCutParts(unit,u,plan.fillers.filter(f=>f.owner===index));
+    const totals=new Map<string,number>(),counts=new Map<string,number>();
+    for(const part of parts)totals.set(part.name,(totals.get(part.name)??0)+part.quantity);
+    for(const part of parts)for(let k=0;k<part.quantity;k++){
+     const n=(counts.get(part.name)??0)+1;counts.set(part.name,n);
+     let name=part.name;
+     if(u.solid)name=unit.componentName?.trim()||(unit.type==='worktop'?'Worktop ':'Panel ')+(index+1);
+     else{
+      if(part.name==='Side panels / gables')name=part.note==='Left gable'?'Left Gable':part.note==='Right gable'?'Right Gable':n===1?'Left Gable':'Right Gable';
+      else if(part.name==='Fixed shelves')name='Shelf '+n;
+      else if(part.name==='Doors')name='Door '+n;
+      else if(part.name==='Inset back')name='Back Panel';
+      else if(part.name==='Drawer front')name='Drawer Front '+n;
+      else if(part.name==='Corner filler')name=(part.note.startsWith('Automatic')?'Gap Filler ':'Corner Filler ')+n;
+      else if((totals.get(part.name)??0)>1)name+=' '+n;
+      const prefix=unit.componentName?.trim()||(plan.items.length>1?'Unit '+(index+1):'');
+      if(prefix)name=prefix+' — '+name;
+     }
+     stickers.push({name,length:part.length,width:part.width});
+    }
+   }
+   printDrawingStickers(stickers);
+   setNotice('Sticker print preview opened.');
+  }catch(e){setNotice(e instanceof Error?e.message:'Could not print stickers.');}
+ }
  function sendToCuttingList(){
   if(busy)return;
   if(!account?.email){setNotice('Sign in before transferring a drawing.');return;}
@@ -856,6 +889,7 @@ export default function QuickDrawings(){
      <QuickDrawTool icon="file" label="Download CNC DXF" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={()=>{try{downloadDxf(design);}catch(e){setNotice(e instanceof Error?e.message:'Could not download DXF.');}}} aria-label="Download CNC DXF"/>
      <QuickDrawTool icon="file" label="Download CNC BPP" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={()=>setWorkspacePanel('bpp')} aria-label="Download CNC BPP"/>
      <QuickDrawTool icon="cut" label="Cutting list" disabled={busy} onClick={sendToCuttingList} aria-label="Send to Cutting List"/>
+     <QuickDrawTool icon="file" label="Stickers" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={printStickers} aria-label="Print panel stickers"/>
     </section>
    {workspacePanel==='dissect'&&plan?.items[dissectIndex]?<ProjectDialog key={'dissect-'+dissectIndex} title={'Dissect — Unit '+(dissectIndex+1)} onClose={()=>{setWorkspacePanel(null);setView('isometric');}}><DissectUnit unit={plan.items[dissectIndex].unit} size={plan.items[dissectIndex].size} fillers={plan.fillers.filter(f=>f.owner===dissectIndex)} onChange={changeDissect}/></ProjectDialog>:workspacePanel==='bpp'?<ProjectDialog key="bpp" title="Biesse BPP export" onClose={()=>setWorkspacePanel('file')}><BppExport design={design}/></ProjectDialog>:workspacePanel==='saved'?<ProjectDialog key="saved" title={shareProject?'Share assembly':'Saved projects'} onClose={()=>{setShareProject(null);setWorkspacePanel(null);}}>
     {shareProject?.reference?<AssemblyShare project={{id:shareProject.id,name:shareProject.name,reference:shareProject.reference,roomOnly:Boolean(shareProject.display?.roomOnly)}} onBack={()=>setShareProject(null)}/>:<><label>{tr("Search projects")}<input value={savedSearch} onChange={event=>setSavedSearch(event.target.value)} placeholder="Project name"/></label>

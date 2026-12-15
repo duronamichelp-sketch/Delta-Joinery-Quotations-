@@ -94,7 +94,7 @@ function FrontOperation({unit,size,kind,onChange,onPreview}:{unit:ReferenceDesig
      return {...next,hardwareModels:{...next.hardwareModels,doors:{...next.hardwareModels?.doors,[p.id]:real?blumHingeCad.id:undefined}}};
     });onPreview();
    }}><option value="">Standard visual hardware</option><option value={blumHingeCad.id}>{blumHingeCad.label}</option></select></label>
-   {unit.hardwareModels?.doors?.[p.id]===blumHingeCad.id&&<small>Real Blum CAD at original scale. {motion.count} hinges at the existing centres. Cup and arm move separately; linkage motion and mounting are approximate previews, not verified drilling coordinates. <a href={blumHingeCad.url} download>Download GLB</a></small>}</>}
+   {unit.hardwareModels?.doors?.[p.id]===blumHingeCad.id&&<small>Real Blum cup and fixed arm at original scale. {motion.count} hinges at the existing centres. The connecting linkage is a simplified visual preview; manufacturer-specific installation and kinematics are not verified. <a href={blumHingeCad.url} download>Download GLB</a></small>}</>}
    {!door&&<><label>3D drawer runners<select value={unit.hardwareModels?.drawers?.[p.id]??''} onChange={event=>{
     const id=event.currentTarget.value;
     onChange(current=>({...current,hardwareModels:{...current.hardwareModels,drawers:{...current.hardwareModels?.drawers,[p.id]:id||undefined}}}));onPreview();

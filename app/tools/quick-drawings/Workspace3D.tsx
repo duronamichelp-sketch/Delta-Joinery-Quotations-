@@ -18,7 +18,7 @@ import {QuickDrawTool} from './QuickDrawTool';
 import {floorThickness,roomHasGeometry,roomObjectPose,roomWallBlocks} from '../../../lib/quickDrawRoom';
 import {fixingPoints,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
 import {movingParts,doorMotion,drawerMotion,hingeCupOffset,doorPivotOffset} from '../../../lib/quickDrawMotion';
-import {blumHingeCad,blumRunnerPair,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,runnerCadFits} from '../../../lib/blumHardware';
+import {blumHingeCad,blumRunnerPair,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,runnerCadFits,blumHingePreviewGeometry} from '../../../lib/blumHardware';
 import {machiningPanels,type MachiningPanel} from '../../../lib/quickDrawMachining';
 import {buildMachinedBoard,boardPoint,mapGeometry,machiningReferences,createBoardCoreMaterial,applyCoreGroups,coreUV,type BoardFrame,type ReferenceLine} from './machining3D';
 
@@ -718,25 +718,35 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
       const side=right?Math.min(w-t-2,pivotX-10):Math.max(t-2,pivotX+3);
       hardwareBox(mount,side,p.y+y-12,8,4,24,40);
       if(unit.hardwareModels?.doors?.[p.id]===blumHingeCad.id){
-       // The supplied assembly contains distinct rigid components. Keep the cup
-       // on the leaf and the mounting arm on the cabinet. Intermediate linkage
-       // motion is a visual approximation, not manufacturer kinematics.
+       // Do not transform individual unverified CAD links around different
+       // guessed pivots. That separated the arm and caused intersecting faces.
+       const pose=blumHingePreviewGeometry({width:w,thickness:t,pivotX,cupX,leafX:leaf.position.x,frontZ:p.frontZ+t,angle:m.angle,right});
        const bridge=new THREE.Group();group.add(bridge);
-       const closed=new THREE.Vector3(pivotX+cupX,p.y+y,p.frontZ+t);
-       leaf.updateMatrix();
-       const moving=new THREE.Vector3(cupX,y,0).applyMatrix4(leaf.matrix);
-       const mid=closed.clone().lerp(moving,.5);
-       bridge.position.copy(mid);bridge.rotation.y=leaf.rotation.y*.5;
+       // Capture this exact scene build. Stale async loads cannot attach to
+       // a replacement cabinet after another material/door/position edit.
        void loadBlum(blumHingeCad.url).then(model=>{
-        if(!model||disposed||!group.parent||!visual.parent)return;
+        if(!model||disposed||!group.parent||visual.parent!==leaf)return;
         const cupModel=cadAssembly(model,blumHingeCad.cupAnchor,right,blumHingeCad.cupComponents,hardwareVisible);
-        const fixedModel=cadAssembly(model,blumHingeCad.cupAnchor,right,blumHingeCad.fixedComponents,hardwareVisible);
-        const links=cadAssembly(model,blumHingeCad.cupAnchor,right,blumHingeCad.linkComponents,hardwareVisible);
-        if(!cupModel||!fixedModel||!links)return;
-        cupModel.position.set(cupX,y,0);cupModel.name=blumHingeCad.label;
-        // The leg-height offset is applied to the mount group by cabinet().
-        fixedModel.position.copy(closed);
-        visual.clear();mount.clear();visual.add(cupModel);mount.add(fixedModel);bridge.add(links);scheduleFinishRender();
+        const fixedModel=cadAssembly(model,blumHingeCad.fixedAnchor,right,blumHingeCad.fixedComponents,hardwareVisible);
+        if(!cupModel||!fixedModel)return;
+        cupModel.position.set(cupX,y,blumHingeCad.cupClearance);cupModel.name=blumHingeCad.label;
+        fixedModel.position.set(pose.mount[0],p.y+y,pose.mount[1]);fixedModel.name='Blum fixed arm';
+        // Visual bridge is a connected, non-machining proxy, with its exact
+        // endpoints at the real cup and fixed arm. The original source GLB
+        // remains intact and downloadable. No claim of manufacturer motion.
+        const first=new THREE.Vector3(pose.cupPin[0],p.y+y,pose.cupPin[1]);
+        const last=new THREE.Vector3(pose.fixedPin[0],p.y+y,pose.fixedPin[1]);
+        const direction=last.clone().sub(first),length=direction.length();
+        if(length>.1){
+         const joint=new THREE.Mesh(box,hardwareMaterial);
+         joint.name='Hinge linkage preview';joint.position.copy(first).lerp(last,.5);
+         joint.scale.set(8,10,length);joint.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),direction.normalize());
+         if(hardwareVisible)joint.renderOrder=101;
+         bridge.add(joint);
+        }
+        // Replace the generic geometry only once the real components exist.
+        // Mount/bridge groups already received the cabinet's leg-height offset.
+        visual.clear();mount.clear();visual.add(cupModel);mount.add(fixedModel);scheduleFinishRender();
        });
       }
      }

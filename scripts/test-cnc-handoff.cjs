@@ -272,3 +272,29 @@ console.log('Duplicate regression defined: unique objects, independent machining
  assert.deepEqual(machiningPanels(cad,unitDimensions(cad)),machiningPanels(fixture,unitDimensions(fixture)));
  console.log('Blum hardware regression passed: both mirrored runners, locking device, actual millimetre dimensions, visual fit guard and unchanged machining.');
 }
+
+// Hinge mounting regression: source flange underside, clearance, handed
+// cup follows the existing door transform and the arm stays on the gable.
+{
+ const {blumHingeCad,blumHingePreviewGeometry}=require('../lib/blumHardware.ts');
+ assert.equal(blumHingeCad.cupAnchor[2],38.2);
+ assert.ok(blumHingeCad.cupClearance>=.2);
+ const fixture=fromTemplate('cabinet'),size=unitDimensions(fixture);
+ const {movingParts,doorPivotOffset,hingeCupOffset}=require('../lib/quickDrawMotion.ts');
+ for(const p of movingParts(fixture,size).filter(p=>p.kind==='door')){
+  const right=p.hingeSide==='right',pivotX=right?p.x+p.width:p.x,cupX=(right?-1:1)*hingeCupOffset(p);
+  let fixed;
+  for(const angle of [0,15,30,45,60,75,90]){
+   const leafX=pivotX+doorPivotOffset(pivotX,size.width,size.thickness,right,angle);
+   const v=blumHingePreviewGeometry({width:size.width,thickness:size.thickness,pivotX,cupX,leafX,frontZ:p.frontZ+size.thickness,angle,right});
+   assert.ok(Number.isFinite(v.span)&&v.span>0);
+   assert.ok(v.cupPin.every(Number.isFinite));
+   assert.ok(v.fixedPin.every(Number.isFinite));
+   if(fixed)assert.deepEqual(v.mount,fixed);else fixed=v.mount;
+   const theta=(right?-1:1)*angle*Math.PI/180;
+   assert.ok(Math.abs((v.cupPin[0]-v.cup[0])*Math.sin(theta)+(v.cupPin[1]-v.cup[1])*Math.cos(theta)-4)<1e-8);
+   assert.ok(Math.abs(v.mount[0]-(right?size.width-size.thickness-.25:size.thickness+.25))<1e-8);
+  }
+ }
+ console.log('Blum mounting regression passed: flange underside clearance, both door hands, fixed gable anchor and connected preview endpoints through 90 degrees.');
+}

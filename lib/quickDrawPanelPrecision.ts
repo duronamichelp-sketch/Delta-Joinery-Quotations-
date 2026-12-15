@@ -1,4 +1,4 @@
-import {centreDimensions,isUprightMachiningDatum,featureContour,featureOutline,grooveEndpoints,validateFeature,type MachiningPanel,type MachiningOperation} from './quickDrawMachining';
+import {centreDimensions,isUprightMachiningDatum,featureOutline,grooveEndpoints,validateFeature,type MachiningPanel,type MachiningOperation} from './quickDrawMachining';
 
 export type Point2=[number,number];
 export type SnapMode='smart'|'centre'|'edge'|'grid'|'off';
@@ -40,8 +40,28 @@ export function snapPanelPoint(panel:MachiningPanel,p:Point2,tolerance:number,mo
     const a=Math.atan2(raw[1]-centre[1],raw[0]-centre[0]);add([centre[0]+r*Math.cos(a),centre[1]+r*Math.sin(a)],'Bore edge',3);
    }
   }else{
-   contour(featureContour(op).map(q=>toDisplay(panel,q)),'Profile',false);
-   const outline=featureOutline(op);if(mode!=='centre'){add(toDisplay(panel,outline.start),'Endpoint',1);let from=outline.start;for(const seg of outline.segments){add(toDisplay(panel,seg.end),'Endpoint',1);if(seg.kind==='line')add(toDisplay(panel,[(from[0]+seg.end[0])/2,(from[1]+seg.end[1])/2]),'Midpoint',2);from=seg.end;}}
+   const outline=featureOutline(op);
+   if(mode!=='centre'){
+    add(toDisplay(panel,outline.start),'Endpoint',1);
+    let from=outline.start;const q=toDatum(panel,raw);
+    for(const seg of outline.segments){
+     add(toDisplay(panel,seg.end),'Endpoint',1);
+     if(seg.kind==='line'){
+      add(toDisplay(panel,[(from[0]+seg.end[0])/2,(from[1]+seg.end[1])/2]),'Midpoint',2);
+      add(toDisplay(panel,nearestSegment(q,from,seg.end)),'Profile edge',3);
+     }else{
+      const [cx,cy]=seg.centre,r=distance(from,seg.centre),a=Math.atan2(from[1]-cy,from[0]-cx),end=Math.atan2(seg.end[1]-cy,seg.end[0]-cx);
+      let sweep=end-a;while(sweep>=0)sweep-=Math.PI*2;
+      const at=(theta:number):Point2=>[cx+r*Math.cos(theta),cy+r*Math.sin(theta)];
+      add(toDisplay(panel,at(a+sweep/2)),'Arc midpoint',2);
+      const relative=(theta:number)=>((a-theta)%(Math.PI*2)+Math.PI*2)%(Math.PI*2);
+      const theta=Math.atan2(q[1]-cy,q[0]-cx);
+      if(relative(theta)<=-sweep+1e-8)add(toDisplay(panel,at(theta)),'Arc edge',3);
+      for(const quadrant of [0,Math.PI/2,Math.PI,3*Math.PI/2])if(relative(quadrant)<=-sweep+1e-8)add(toDisplay(panel,at(quadrant)),'Quadrant',1);
+     }
+     from=seg.end;
+    }
+   }
    if(op.kind==='groove'&&mode!=='edge'){const ends=grooveEndpoints(op);add(toDisplay(panel,ends.start),'Groove start',1);add(toDisplay(panel,ends.end),'Groove end',1);}
   }
  }
@@ -51,7 +71,8 @@ export function snapPanelPoint(panel:MachiningPanel,p:Point2,tolerance:number,mo
 }
 export function measurePoints(a:Point2,b:Point2,c?:Point2){
  const dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy);
- const angle=c?Math.acos(Math.max(-1,Math.min(1,((a[0]-b[0])*(c[0]-b[0])+(a[1]-b[1])*(c[1]-b[1]))/(distance(a,b)*distance(b,c)||1))))*180/Math.PI:Math.atan2(dy,dx)*180/Math.PI;
+ const denom=c?distance(a,b)*distance(b,c):0;
+ const angle=c?(denom>1e-12?Math.acos(Math.max(-1,Math.min(1,((a[0]-b[0])*(c[0]-b[0])+(a[1]-b[1])*(c[1]-b[1]))/denom)))*180/Math.PI:NaN):Math.atan2(dy,dx)*180/Math.PI;
  return {dx:Math.abs(dx),dy:Math.abs(dy),length,angle};
 }
 export function grooveFromEndpoints(a:Point2,b:Point2){

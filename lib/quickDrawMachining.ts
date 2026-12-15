@@ -2,7 +2,7 @@ import {drawingCutParts,floorPlan,panelProfile,type ReferenceDesign,type UnitDim
 
 export type MachiningKind='circle'|'rectangle'|'groove'|'mark';
 export type MachiningFace='A'|'B';
-export type MachiningOperation={id:string;kind:MachiningKind;face:MachiningFace;purpose:string;x:number;y:number;diameter:number;width:number;height:number;through:boolean;depth:number;edged?:boolean;hardwareSource?:string;hardwareSignature?:string;hardwarePartNumber?:string;hardwarePattern?:{x:number;y:number;diameter:number;depth:number}[]};
+export type MachiningOperation={id:string;kind:MachiningKind;face:MachiningFace;purpose:string;x:number;y:number;diameter:number;width:number;height:number;through:boolean;depth:number;edged?:boolean;angle?:number;radius?:number;roundStart?:boolean;roundEnd?:boolean;hardwareSource?:string;hardwareSignature?:string;hardwarePartNumber?:string;hardwarePattern?:{x:number;y:number;diameter:number;depth:number}[]};
 export type PanelMachiningRecord={signature:string;label:string;operations:MachiningOperation[]};
 export type PanelMachiningMap=Record<string,PanelMachiningRecord>;
 type Point=[number,number];
@@ -54,11 +54,85 @@ export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers
 }
 const fmt=(n:number)=>String(Math.round(n*1e6)/1e6);
 export function featureDepth(op:MachiningOperation,thickness:number){return op.kind==='mark'?0:op.through?thickness:op.depth;}
-export function featureSize(op:MachiningOperation){return op.kind==='circle'?'Dia '+fmt(op.diameter)+' mm':op.kind==='mark'?'Position mark':fmt(op.width)+' x '+fmt(op.height)+' mm';}
+export function featureSize(op:MachiningOperation){return op.kind==='circle'?'Dia '+fmt(op.diameter)+' mm':op.kind==='mark'?'Position mark':fmt(op.width)+' x '+fmt(op.height)+' mm'+(op.angle?' | '+fmt(op.angle)+' deg':'')+(op.kind==='groove'&&(op.roundStart||op.roundEnd)?' | '+(op.roundStart?'Round':'Square')+'/'+(op.roundEnd?'Round':'Square')+' ends R'+fmt(op.radius??op.height/2):op.kind==='rectangle'&&op.radius?' | R'+fmt(op.radius):'');}
 export function featureLabel(op:MachiningOperation){return op.purpose.trim()||({circle:'Round hole',rectangle:'Rectangular cut-out / pocket',groove:'Groove',mark:'Location mark'}[op.kind]);}
 export function featureDescription(op:MachiningOperation,thickness:number){return featureLabel(op)+' | Face '+op.face+' | X '+fmt(op.x)+' Y '+fmt(op.y)+' mm | '+featureSize(op)+' | '+(op.kind==='mark'?'REFERENCE ONLY':op.through?'THROUGH '+fmt(thickness)+' mm':'BLIND '+fmt(op.depth)+' mm deep')+(op.kind==='mark'?'':op.edged?' | Internal edging: matching finish':' | Exposed core');}
 export function featureLayer(op:MachiningOperation,i:number,thickness:number){return 'M'+(i+1)+'-FACE-'+op.face+'-'+op.kind.toUpperCase()+'-'+(op.kind==='mark'?'MARK':op.through?'THROUGH':'BLIND')+'-D'+fmt(featureDepth(op,thickness))+(op.kind==='mark'?'':op.edged?'-EDGED':'-RAW')+'-'+featureLabel(op).toUpperCase().replace(/[^A-Z0-9-]+/g,'-').slice(0,28);}
 export function featureRect(op:MachiningOperation):Point[]{const a=op.x-op.width/2,b=op.y-op.height/2,c=op.x+op.width/2,d=op.y+op.height/2;return [[a,b],[c,b],[c,d],[a,d]];}
+
+// Analytic clockwise profile in the unmirrored machining datum. Width is
+// the overall longitudinal length, height the transverse width. A round
+// end with R = height/2 is a semicircle (two exact quarter arcs).
+export type FeatureSegment={kind:'line';end:Point}|{kind:'arc';end:Point;centre:Point};
+export function featureRadii(op:MachiningOperation):[number,number,number,number]{
+ if(op.kind==='rectangle'){const r=op.radius??0;return [r,r,r,r];}
+ if(op.kind==='groove'){const r=op.radius??op.height/2;return [op.roundStart?r:0,op.roundStart?r:0,op.roundEnd?r:0,op.roundEnd?r:0];}
+ return [0,0,0,0];
+}
+export function featureHasProfile(op:MachiningOperation){
+ return (op.kind==='rectangle'||op.kind==='groove')&&(Boolean(op.angle&&op.angle%360)||featureRadii(op).some(r=>r!==0));
+}
+export function featureOutline(op:MachiningOperation):{start:Point;segments:FeatureSegment[]}{
+ const w=op.width,h=op.height,[bl,tl,tr,br]=featureRadii(op),angle=(op.angle??0)*Math.PI/180;
+ const p=([x,y]:Point):Point=>[op.x+x*Math.cos(angle)-y*Math.sin(angle),op.y+x*Math.sin(angle)+y*Math.cos(angle)];
+ const a=-w/2,b=-h/2,c=w/2,d=h/2;
+ const start=p([a+bl,b]);let current=start;
+ const segments:FeatureSegment[]=[];
+ function line(q:Point){const end=p(q);if(Math.hypot(current[0]-end[0],current[1]-end[1])>1e-8){segments.push({kind:'line',end});current=end;}}
+ function arc(q:Point,o:Point){const end=p(q);segments.push({kind:'arc',end,centre:p(o)});current=end;}
+ if(bl>0)arc([a,b+bl],[a+bl,b+bl]);
+ line([a,d-tl]);if(tl>0)arc([a+tl,d],[a+tl,d-tl]);
+ line([c-tr,d]);if(tr>0)arc([c,d-tr],[c-tr,d-tr]);
+ line([c,b+br]);if(br>0)arc([c-br,b],[c-br,b+br]);
+ line([a+bl,b]);
+ return {start,segments};
+}
+// The mesh/PDF use sampled contours; DXF and BPP retain true arc segments.
+export function featureContour(op:MachiningOperation):Point[]{
+ if(op.kind==='circle')return Array.from({length:96},(_,i):Point=>{const a=i*Math.PI*2/96;return [op.x+op.diameter/2*Math.cos(a),op.y+op.diameter/2*Math.sin(a)];});
+ if(!featureHasProfile(op))return featureRect(op);
+ const outline=featureOutline(op),points:Point[]=[outline.start];let from=outline.start;
+ for(const seg of outline.segments){
+  if(seg.kind==='arc'){
+   const [cx,cy]=seg.centre,r=Math.hypot(from[0]-cx,from[1]-cy),a=Math.atan2(from[1]-cy,from[0]-cx),end=Math.atan2(seg.end[1]-cy,seg.end[0]-cx);
+   let sweep=end-a;while(sweep>=0)sweep-=Math.PI*2;
+   // Include exact cardinal extrema, so the bounding box is never rounded inwards.
+   const fractions=Array.from({length:24},(_,i)=>(i+1)/24);
+   for(let k=-8;k<=8;k++){const f=(k*Math.PI/2-a)/sweep;if(f>1e-9&&f<1-1e-9)fractions.push(f);}
+   fractions.sort((u,v)=>u-v);
+   for(const f of fractions)points.push(f===1?seg.end:[cx+r*Math.cos(a+sweep*f),cy+r*Math.sin(a+sweep*f)]);
+  }else points.push(seg.end);
+  from=seg.end;
+ }
+ return points.filter((p,i)=>!i||Math.hypot(p[0]-points[i-1][0],p[1]-points[i-1][1])>1e-8).filter((p,i)=>!i||i!==points.length-1||Math.hypot(p[0]-points[0][0],p[1]-points[0][1])>1e-8);
+}
+export function featureBounds(op:MachiningOperation):[number,number,number,number]{
+ if(op.kind==='mark')return [op.x,op.y,op.x,op.y];
+ if(op.kind==='circle')return [op.x-op.diameter/2,op.y-op.diameter/2,op.x+op.diameter/2,op.y+op.diameter/2];
+ const p=featureContour(op);return [Math.min(...p.map(v=>v[0])),Math.min(...p.map(v=>v[1])),Math.max(...p.map(v=>v[0])),Math.max(...p.map(v=>v[1]))];
+}
+export function featureAreaPerimeter(op:MachiningOperation){
+ if(op.kind==='mark')return {area:0,perimeter:0};
+ if(op.kind==='circle')return {area:Math.PI*(op.diameter/2)**2,perimeter:Math.PI*op.diameter};
+ const radii=featureRadii(op),sum=radii.reduce((a,b)=>a+b,0),squares=radii.reduce((a,b)=>a+b*b,0);
+ return {area:op.width*op.height-(1-Math.PI/4)*squares,perimeter:2*(op.width+op.height)-(2-Math.PI/2)*sum};
+}
+export function grooveEndpoints(op:MachiningOperation):{start:Point;end:Point}{
+ const a=(op.angle??0)*Math.PI/180,dx=Math.cos(a)*op.width/2,dy=Math.sin(a)*op.width/2;
+ return {start:[op.x-dx,op.y-dy],end:[op.x+dx,op.y+dy]};
+}
+// Conservative footprint check mirrors the 3D mesh restrictions. Do not
+// pretend an overlapping or edge-breaking pocket is a verified operation.
+export function featurePlacementIssue(panel:MachiningPanel,op:MachiningOperation,others:MachiningOperation[]=panel.operations):string|null{
+ const invalid=validateFeature(panel,op);if(invalid)return invalid;
+ if(op.kind==='mark')return null;
+ const [a,b,c,d]=featureBounds(op),eps=1e-5;
+ if(a<=eps||b<=eps||c>=panel.part.length-eps||d>=panel.part.width-eps)return 'Feature touches a panel edge; edge-breakout machining requires a separate profile.';
+ const overlaps=([x,y,X,Y]:[number,number,number,number])=>a<=X+eps&&c>=x-eps&&b<=Y+eps&&d>=y-eps;
+ for(const old of others)if(old.id!==op.id&&old.kind!=='mark'&&!validateFeature(panel,old)&&overlaps(featureBounds(old)))return 'Feature footprints overlap or touch ('+featureLabel(old)+'). Review clearance.';
+ if(panel.legacyHoles.some(h=>overlaps([h.x-h.diameter/2,h.y-h.diameter/2,h.x+h.diameter/2,h.y+h.diameter/2])))return 'Feature overlaps or touches an existing through-hole.';
+ return null;
+}
 export function featureMark(op:MachiningOperation,w:number,h:number):[Point,Point][]{const r=Math.min(3,w/30,h/30);return [[[Math.max(0,op.x-r),op.y],[Math.min(w,op.x+r),op.y]],[[op.x,Math.max(0,op.y-r)],[op.x,Math.min(h,op.y+r)]]];}
 function inOutline(panel:MachiningPanel,x:number,y:number){
  const {length:w,width:h}=panel.part;
@@ -72,8 +146,13 @@ export function validateFeature(panel:MachiningPanel,op:MachiningOperation):stri
  if(!op.through&&(!Number.isFinite(op.depth)||op.depth<=0||op.depth>=panel.part.thickness))return 'Blind depth must be greater than zero and less than '+fmt(panel.part.thickness)+' mm. Use Through for a full cut.';
  if(op.kind==='circle'){if(!Number.isFinite(op.diameter)||op.diameter<=0)return 'Enter a positive hole diameter.';}
  else if(![op.width,op.height].every(n=>Number.isFinite(n)&&n>0))return 'Enter positive X and Y sizes.';
- const r=op.kind==='circle'?op.diameter/2:op.width/2,t=op.kind==='circle'?op.diameter/2:op.height/2;
- return [[op.x-r,op.y-t],[op.x+r,op.y-t],[op.x+r,op.y+t],[op.x-r,op.y+t]].every(([x,y])=>inOutline(panel,x,y))?null:'The entire feature must fit inside the panel outline.';
+ if(op.kind!=='circle'){
+  const [bl,tl,tr,br]=featureRadii(op);
+  if(![op.angle??0,bl,tl,tr,br].every(Number.isFinite)||[bl,tl,tr,br].some(r=>r<0)||bl+tl>op.height+1e-8||tr+br>op.height+1e-8||tl+tr>op.width+1e-8||bl+br>op.width+1e-8)return 'Corner/end radius exceeds the profile dimensions.';
+ }
+ const [a,b,c,d]=featureBounds(op);
+ // Conservative bounds for curved panel corners; no geometry outside the panel.
+ return [[a,b],[c,b],[c,d],[a,d]].every(([x,y])=>inOutline(panel,x,y))?null:'The entire feature must fit inside the panel outline.';
 }
 export function panelMachiningIssues(panel:MachiningPanel){
  if(!panel.operations.length)return [];

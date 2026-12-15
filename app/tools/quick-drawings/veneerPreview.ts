@@ -41,5 +41,5 @@ export function veneerPreview(asset:string):HTMLImageElement|undefined{return en
 export function prepareVeneerPreview(asset:string):Promise<HTMLImageElement|undefined>{return entryFor(asset)?.ready??Promise.resolve(undefined);}
 export function preloadVeneerPreviews(assets:string[]){
  // Preload only small, bundled previews; never fetch forty full-resolution maps.
- for(const asset of new Set(assets))if(polyHavenPreviewUrl(asset))void prepareVeneerPreview(asset);
+ for(const asset of Array.from(new Set(assets)))if(polyHavenPreviewUrl(asset))void prepareVeneerPreview(asset);
 }

@@ -4,6 +4,8 @@ import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from 'react
 import * as THREE from 'three';
 import {createPortal} from 'react-dom';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {floorPlan,panelProfile,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
 import {createCornerMeasure,type CornerDistance,type MeasureMode} from './cornerMeasure';
@@ -107,6 +109,9 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  const inverseCamera=new THREE.Quaternion();
  const compassDirection=new THREE.Vector3();
  const renderer=new THREE.WebGLRenderer({antialias:true});
+ const pmrem=new THREE.PMREMGenerator(renderer);
+ let metalEnvironment:THREE.WebGLRenderTarget|undefined;
+ function reflectMetal(){if(!metalEnvironment){const room=new RoomEnvironment();metalEnvironment=pmrem.fromScene(room,.04);room.dispose();}return metalEnvironment.texture;}
  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
  const canvas=renderer.domElement;
  canvas.setAttribute('aria-label','Interactive 3D layout');
@@ -156,7 +161,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    entry.timer=undefined;
    if(disposed||veneerDetails.get(key)!==entry||!visibleMaterials().has(entry.mat))return;
    entry.loading=true;
-   const types:PolyHavenMap[]=['diff','nor_gl','rough','ao'];
+   const types:PolyHavenMap[]=entry.mat.metalness>0?['diff','nor_gl','rough','ao','metal']:['diff','nor_gl','rough','ao'];
    const load=(suffix:PolyHavenMap):Promise<THREE.Texture|undefined>=>new Promise(resolve=>{
     const preferred=polyHavenMapUrl(asset,suffix),remote=polyHavenMapUrl(asset,suffix,false);
     function attempt(url:string,retry:boolean){
@@ -168,8 +173,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     }
     attempt(preferred,preferred!==remote);
    });
-   Promise.all(types.map(load)).then(([diff,normal,rough,ao])=>{
-    const textures=[diff,normal,rough,ao].filter((t):t is THREE.Texture=>Boolean(t));
+   Promise.all(types.map(load)).then(([diff,normal,rough,ao,metal])=>{
+    const textures=[diff,normal,rough,ao,metal].filter((t):t is THREE.Texture=>Boolean(t));
     if(disposed||veneerDetails.get(key)!==entry){textures.forEach(t=>t.dispose());return;}
     entry.loading=false;entry.ready=true;entry.textures=textures;
     const mat=entry.mat;
@@ -177,6 +182,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     if(normal){mat.normalMap=normal;mat.normalScale.set(.35,.35);}
     if(rough){mat.roughnessMap=rough;mat.roughness=1;}
     if(ao){mat.aoMap=ao;mat.aoMapIntensity=.65;}
+    if(metal){mat.metalnessMap=metal;mat.metalness=1;}
     mat.needsUpdate=true;
     if(visibleMaterials().has(mat))scheduleFinishRender();
    });
@@ -184,6 +190,39 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  }
  const imageSurfaces=new Map<string,{map:THREE.Texture;materials:Map<string,THREE.MeshPhysicalMaterial>}>();
  let disposed=false;
+ const roomModels=new Map<string,Promise<THREE.Object3D|undefined>>();
+ const loadedRoomModels=new Set<THREE.Object3D>();
+ const roomModelSphere=new THREE.SphereGeometry(1,20,12);
+ function disposeRoomModel(root:THREE.Object3D){
+  const geos=new Set<THREE.BufferGeometry>(),mats=new Set<THREE.Material>(),maps=new Set<THREE.Texture>();
+  root.traverse(o=>{if(o instanceof THREE.Mesh){geos.add(o.geometry);(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{mats.add(m);Object.values(m).forEach(v=>{if(v instanceof THREE.Texture)maps.add(v);});});}});
+  geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());maps.forEach(t=>t.dispose());
+ }
+ function loadRoomModel(asset:string){
+  const cached=roomModels.get(asset);if(cached)return cached;
+  const task=(async()=>{
+   try{
+    const response=await fetch('/api/polyhaven/model/'+encodeURIComponent(asset));if(!response.ok)throw Error('Model unavailable');
+    const data=await response.json() as {url:string;dependencies?:Record<string,string>};
+    const safe=(url:string)=>{try{const u=new URL(url);return u.protocol==='https:'&&u.hostname==='dl.polyhaven.org'&&u.pathname.startsWith('/file/ph-assets/');}catch{return false;}};
+    if(!safe(data.url))throw Error('Invalid model URL');
+    const manager=new THREE.LoadingManager();
+    const deps=Object.entries(data.dependencies??{}).filter(([,url])=>safe(url));
+    manager.setURLModifier(url=>{
+     if(url.startsWith('blob:')||url.startsWith('data:'))return url;
+     const clean=decodeURIComponent(url.split('?')[0]);
+     const match=deps.find(([key])=>clean.endsWith('/'+key)||clean.endsWith('/'+key.split('/').pop()));
+     if(match)return match[1];if(safe(url))return url;throw Error('Unexpected model dependency');
+    });
+    const loader=new GLTFLoader(manager);const gltf=await loader.loadAsync(data.url);
+    const root=gltf.scene;if(disposed){disposeRoomModel(root);return undefined;}
+    root.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new THREE.Vector3());
+    if(![size.x,size.y,size.z].every(n=>Number.isFinite(n)&&n>0)){disposeRoomModel(root);return undefined;}
+    loadedRoomModels.add(root);return root;
+   }catch(error){console.warn('[Poly Haven] Model '+asset+' unavailable',error);return undefined;}
+  })();
+  roomModels.set(asset,task);return task;
+ }
  let assemblyController:ReturnType<typeof createAssemblyView>|undefined;
  const transparentRoomMaterial=new THREE.MeshLambertMaterial({color:'#78838c',transparent:true,opacity:.22,depthWrite:false,side:THREE.DoubleSide});
  const xrayMaterial=new THREE.MeshLambertMaterial({color:'#e4e9ef',transparent:true,opacity:.18,depthWrite:false,side:THREE.DoubleSide});
@@ -334,7 +373,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   }
   const transparent=finish.opacity!==undefined;
   const mat=new THREE.MeshPhysicalMaterial({
-   color:finish.polyHavenAsset?'#ffffff':finish.color,map:map??null,roughness:finish.roughness??(finish.pattern==='metal'?.44:.75),
+   color:finish.polyHavenAsset?'#ffffff':finish.color,map:map??null,metalness:finish.metalness??0,envMap:finish.metalness?reflectMetal():null,envMapIntensity:.7,roughness:finish.roughness??(finish.pattern==='metal'?.44:.75),
    clearcoat:transparent?.7:finish.pattern==='metal'?.45:0,
    transparent,opacity:finish.opacity??1,depthWrite:!transparent,
   });
@@ -892,7 +931,51 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      m.position.set(x,y,z);m.scale.set(w,h,d);
      m.add(new THREE.LineSegments(edges,events.current.roomSelection===o.id?activeLines:lines));g.add(m);
     };
-    if(o.kind==='door'||o.kind==='window'){
+    const w=o.width,h=o.height,d=o.depth;
+    const ellipsoid=(x:number,y:number,z:number,rx:number,ry:number,rz:number,color:string)=>{
+     const mesh=new THREE.Mesh(roomModelSphere,material(color));mesh.position.set(x,y,z);mesh.scale.set(rx,ry,rz);
+     mesh.userData={measureUnit:-1,measurePart:'room-object:'+o.id+':'+measureBlock++,measureSurfaceOnly:true};g.add(mesh);
+    };
+    if(o.kind==='polyhaven'&&o.asset){
+     // Bounding proxy stays until the genuine model has loaded. It is not a cut part.
+     const proxy=new THREE.LineSegments(edges,events.current.roomSelection===o.id?activeLines:lines);proxy.scale.set(w,h,d);proxy.position.y=h/2;g.add(proxy);
+     void loadRoomModel(o.asset).then(root=>{
+      if(!root||disposed||roomGroup.parent!==build)return;
+      const copy=root.clone(true),bounds=new THREE.Box3().setFromObject(copy),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
+      const normalized=new THREE.Group();copy.position.sub(new THREE.Vector3(center.x,bounds.min.y,center.z));normalized.add(copy);
+      normalized.scale.set(w/size.x,h/size.y,d/size.z);
+      let index=0;normalized.traverse(node=>{if(node instanceof THREE.Mesh)node.userData={measureUnit:-1,measurePart:'room-object:'+o.id+':model-'+index++,measureSurfaceOnly:true};});
+      g.remove(proxy);g.add(normalized);measure.refresh(build,events.current.measurements);scheduleFinishRender();
+     });
+    }else if(o.kind==='person'){
+     // 1750 mm adult scale silhouette; proportions follow edited dimensions.
+     const cloth='#526273',skin='#c5aa91',shoe='#32373c';
+     ellipsoid(0,h*.93,0,w*.20,h*.069,d*.34,skin);ellipsoid(0,h*.83,0,w*.09,h*.038,d*.18,skin);
+     ellipsoid(0,h*.68,0,w*.37,h*.15,d*.36,cloth);ellipsoid(0,h*.49,0,w*.31,h*.09,d*.34,cloth);
+     for(const side of [-1,1]){
+      ellipsoid(side*w*.39,h*.64,0,w*.10,h*.13,d*.18,cloth);
+      ellipsoid(side*w*.43,h*.45,0,w*.075,h*.11,d*.16,skin);
+      ellipsoid(side*w*.18,h*.31,0,w*.14,h*.19,d*.23,'#394653');
+      ellipsoid(side*w*.18,h*.10,0,w*.12,h*.10,d*.18,'#394653');
+      ellipsoid(side*w*.18,h*.035,-d*.13,w*.13,h*.035,d*.35,shoe);
+     }
+    }else if(o.kind==='chair'||o.kind==='table'){
+     const seat=o.kind==='chair',top=seat?h*.53:h,t=Math.min(w,d)*.07,legHeight=top-t;
+     block(0,top-t/2,0,w,t,d,'#9b7955');
+     for(const x of [-w*.40,w*.40])for(const z of [-d*.40,d*.40])block(x,legHeight/2,z,t,legHeight,t,'#77624e');
+     if(seat){for(const x of [-w*.42,w*.42])block(x,(h+top)/2,d*.43,t,h-top,t,'#77624e');block(0,h-(h-top)*.28,d*.43,w,(h-top)*.55,t,'#b49a7f');}
+    }else if(o.kind==='sofa'){
+     block(0,h*.22,0,w,h*.36,d*.86,'#aaa59a');block(0,h*.49,-d*.01,w*.78,h*.20,d*.65,'#c6c1b6');block(0,h*.73,d*.36,w,h*.52,d*.25,'#aaa59a');
+     for(const side of [-1,1])block(side*w*.44,h*.43,0,w*.12,h*.48,d*.86,'#aaa59a');
+     for(const x of [-w*.43,w*.43])for(const z of [-d*.32,d*.32])block(x,h*.035,z,w*.035,h*.07,d*.05,'#48413c');
+    }else if(o.kind==='plant'){
+     block(0,h*.14,0,w*.58,h*.28,d*.58,'#b39a79');block(0,h*.47,0,w*.07,h*.62,d*.07,'#64724d');
+     for(let i=0;i<9;i++){const a=i*2.39996;ellipsoid(Math.cos(a)*w*.22,h*(.50+i*.049),Math.sin(a)*d*.22,w*.25,h*.09,d*.20,i%2?'#6c8c59':'#486b46');}
+    }else if(o.kind==='tv'){
+     block(0,h/2,0,w,h,d,'#21262a');block(0,h/2,-d*.48,w*.96,h*.94,d*.035,'#3b4349');
+    }else if(o.kind==='rug'){
+     block(0,h/2,0,w,h,d,'#a8a095');
+    }else if(o.kind==='door'||o.kind==='window'){
      const t=Math.min(45,o.width/8,o.height/8),w=o.width,h=o.height,d=o.depth;
      block(-w/2+t/2,h/2,0,t,h,d,'#e1ded7');block(w/2-t/2,h/2,0,t,h,d,'#e1ded7');
      block(0,h-t/2,0,w-2*t,t,d,'#e1ded7');
@@ -1300,6 +1383,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   materials.forEach(mat=>mat.dispose());coreMaterials.forEach(mat=>{mat.map?.dispose();mat.dispose();});
   finishMaps.forEach(map=>map.dispose());
    transparentRoomMaterial.dispose();xrayMaterial.dispose();fixingMaterial.dispose();fixingDark.dispose();fixingHighlight.dispose();fixingCylinder.dispose();fixingCone.dispose();fixingSphere.dispose();
+  loadedRoomModels.forEach(disposeRoomModel);loadedRoomModels.clear();roomModels.clear();roomModelSphere.dispose();
+  metalEnvironment?.dispose();pmrem.dispose();
   renderer.dispose();
   renderer.forceContextLoss();
   canvas.remove();

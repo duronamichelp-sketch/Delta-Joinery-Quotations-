@@ -1,13 +1,16 @@
 import polyHavenCatalogue from './polyHavenVeneers.json';
+import allPolyHavenTextures from './polyHavenTextures.json';
 
-export type PolyHavenMap='diff'|'nor_gl'|'rough'|'ao';
-export type PolyHavenVeneer={asset:string;name:string;color:string;localMaps:PolyHavenMap[];remoteMaps:Partial<Record<PolyHavenMap,string>>;preview?:boolean};
+export type PolyHavenMap='diff'|'nor_gl'|'rough'|'ao'|'metal';
+export type PolyHavenVeneer={asset:string;name:string;color:string;localMaps:PolyHavenMap[];remoteMaps:Partial<Record<PolyHavenMap,string>>;preview?:boolean;group?:string};
 export const polyHavenVeneers:PolyHavenVeneer[]=polyHavenCatalogue as PolyHavenVeneer[];
-const veneerByAsset=new Map(polyHavenVeneers.map(v=>[v.asset,v] as const));
-export function polyHavenMapUrl(asset:string,map:PolyHavenMap,local=true){
+export const polyHavenTextures:PolyHavenVeneer[]=[...polyHavenVeneers.map(v=>({...v,group:'Veneer'})),...(allPolyHavenTextures as PolyHavenVeneer[]).filter(v=>!polyHavenVeneers.some(o=>o.asset===v.asset))];
+const veneerByAsset=new Map(polyHavenTextures.map(v=>[v.asset,v] as const));
+export function polyHavenMapUrl(asset:string,map:PolyHavenMap,local=true,quality:'1k'|'2k'='2k'){
  const entry=veneerByAsset.get(asset);
- if(local&&entry?.localMaps.includes(map))return '/textures/polyhaven/'+asset+'/'+map+'.jpg';
- return entry?.remoteMaps[map]??'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/'+asset+'/'+asset+'_'+map+'_2k.jpg';
+ if(local&&quality==='2k'&&entry?.localMaps.includes(map))return '/textures/polyhaven/'+asset+'/'+map+'.jpg';
+ if(!local&&quality==='2k'&&entry?.remoteMaps[map])return entry.remoteMaps[map]!;
+ return '/api/polyhaven/map/'+asset+'/'+map+'?quality='+quality;
 }
 export function polyHavenPreviewUrl(asset:string){return veneerByAsset.get(asset)?.preview?'/textures/polyhaven/'+asset+'/preview.jpg':undefined;}
 const polyHavenAliases:Record<string,string>={'oak-veneer':'oak_veneer_05','walnut-veneer':'walnut_veneer','ash-veneer':'ash_veneer'};
@@ -20,6 +23,8 @@ export type DrawingFinish={
  color:string;
  pattern?:FinishPattern;
  opacity?:number;
+ source?:string;
+ metalness?:number;
  roughness?:number;
  polyHavenAsset?:string;
 };
@@ -31,7 +36,7 @@ function samples(rows:Sample[],pattern?:FinishPattern):DrawingFinish[]{
  return rows.map(([id,name,color,code,texture])=>({id,name,color,code,texture,pattern}));
 }
 
-export const finishGroups:FinishGroup[]=[
+const legacyGroups:FinishGroup[]=[
  {label:'Painted cabinet colours (visual approximations)',finishes:samples([['paint-cream','Warm cream','#e5ddcb'],['paint-sage','Sage green','#899783'],['paint-olive','Olive green','#646b50'],['paint-forest','Forest green','#344f42'],['paint-navy','Midnight navy','#253b50'],['paint-charcoal','Charcoal','#414449'],['paint-taupe','Taupe','#a29586'],['paint-mushroom','Mushroom','#b4a99b'],['paint-clay','Clay','#b78570'],['paint-black','Soft black','#242629'],['paint-white','Pure white','#f8f7f3'],['paint-dove','Dove grey','#c5c6c3']])},
  {label:'FINSA woodgrain',finishes:samples([
   ['lissa-oak','Lissa Oak','#bb9a71','49D','Mesura'],['cambrian-oak','Cambrian Oak','#b5a08a','03R','Atlas'],
@@ -80,7 +85,6 @@ export const finishGroups:FinishGroup[]=[
   ...samples([['birch-ply','Birch Plywood','#d4b68e']],'wood'),
   ...samples([['raw-mdf','Raw MDF','#af906b'],['black-mdf','Black MDF','#343333'],['white-mfc','White MFC','#f7f5ef'],['painted-9010','Painted MDF — RAL 9010','#f1ece1']]),
  ]},
- {label:'Poly Haven — Veneers (CC0)',finishes:polyHavenVeneers.map(v=>({id:'ph-'+v.asset,name:v.name,color:v.color,pattern:'wood' as const,polyHavenAsset:v.asset}))},
  {label:'Metal',finishes:[
   ...samples([['brushed-brass','Brushed Brass','#bb9353'],['antique-brass','Antique Brass','#947243'],
    ['brushed-copper','Brushed Copper','#aa7055'],['brushed-bronze','Brushed Bronze','#88684c'],
@@ -101,6 +105,18 @@ export const finishGroups:FinishGroup[]=[
  ]},
 ];
 
+// Group by material, not provider. FINSA printed effects are board decors, not solid metal or fabric.
+const original=(label:string)=>legacyGroups.find(group=>group.label===label)?.finishes??[];
+const board=original('Board materials');
+const real=(group:string):DrawingFinish[]=>polyHavenTextures.filter(v=>v.group===group).map(v=>({id:'ph-'+v.asset,name:v.name,color:v.color,source:'Poly Haven',polyHavenAsset:v.asset,pattern:group==='Veneer'||group==='Timber & wood'?'wood':group==='Metal'?'metal':group==='Fabric & leather'?'textile':undefined,metalness:group==='Metal'?.55:undefined}));
+const priorities=['Veneer','Metal','Fabric & leather','Timber & wood','Stone','Concrete','Ceramic','Brick & block','Plastic & rubber','Asphalt','Ground & terrain','Paper & card','Organic','Other textures'];
+export const finishGroups:FinishGroup[]=[
+ {label:'MFC / melamine-faced boards',finishes:[...legacyGroups.filter(g=>g.label.startsWith('FINSA')).flatMap(g=>g.finishes.map(f=>({...f,source:'FINSA'}))),...board.filter(f=>f.id==='white-mfc')]},
+ {label:'MDF / painted and raw',finishes:[...board.filter(f=>['raw-mdf','black-mdf','painted-9010'].includes(f.id)),...original('Painted cabinet colours (visual approximations)')]},
+ {label:'Plywood',finishes:board.filter(f=>f.id==='birch-ply')},
+ ...priorities.map(label=>({label,finishes:[...real(label),...(label==='Metal'?original('Metal').map(f=>({...f,source:'Illustrative finish'})):[])]})).filter(g=>g.finishes.length),
+ {label:'Glass',finishes:original('Glass')},
+];
 // Saved drawings using a retired veneer ID resolve directly to its real Poly Haven finish.
 // These aliases are not selectable catalogue entries and never create a second material.
 const finishes=new Map(finishGroups.flatMap(group=>group.finishes.map(finish=>[finish.id,finish] as const)));
@@ -115,7 +131,7 @@ const finsaProductPages:Record<string,string>={
 };
 export function finsaProductPage(id?:string){
  if(!id)return undefined;
- return finsaProductPages[id]??(finishGroups.some(group=>group.label.startsWith('FINSA')&&group.finishes.some(finish=>finish.id===id))
+ return finsaProductPages[id]??(drawingFinish(id)?.source==='FINSA'
   ?'https://www.finsa.com/en/material-selector':undefined);
 }
 export const finsaSuperPanSpec='https://www.finsa.com/documents/d/guest/superpan-decor.pdf-6';

@@ -8,7 +8,7 @@ const images=new Map<string,PreviewEntry>();
 function entryFor(asset:string):PreviewEntry|undefined{
  if(typeof Image==='undefined')return undefined;
  const cached=images.get(asset);if(cached)return cached;
- const urls=Array.from(new Set([polyHavenPreviewUrl(asset),polyHavenMapUrl(asset,'diff'),polyHavenMapUrl(asset,'diff',false)].filter((url):url is string=>Boolean(url))));
+ const urls=Array.from(new Set([polyHavenPreviewUrl(asset),polyHavenMapUrl(asset,'diff',true,'1k'),polyHavenMapUrl(asset,'diff'),polyHavenMapUrl(asset,'diff',false)].filter((url):url is string=>Boolean(url))));
  const image=new Image();
  image.crossOrigin='anonymous';
  image.decoding='async';

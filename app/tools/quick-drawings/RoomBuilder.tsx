@@ -1,6 +1,7 @@
 'use client';
 import {useStaffTranslation} from '../../staffLanguage';
 import {useState} from 'react';
+import {interiorModels,interiorModelSize,type InteriorModel} from '../../../lib/quickDrawInteriorModels';
 import type {RoomLayout,RoomWall,RoomFloor,RoomObjectKind} from '../../../lib/quickDrawings';
 import {floorThickness,nextRoomWall,rectangularRoom,roundRoomMm,roomHasGeometry,scaledRoomPlan,wallEnd,roomOpening,roomObjectPose,type RectangleRoom} from '../../../lib/quickDrawRoom';
 
@@ -16,13 +17,22 @@ export default function RoomBuilder({room,selection,onSelect,onChange,onView}:{r
  const [message,setMessage]=useState('');
  const selectedWall=room.walls.find(w=>w.id===selection);
  const selectedObject=room.objects?.find(o=>o.id===selection);
- const objectDefaults:Record<RoomObjectKind,[number,number,number,number]>={door:[826,2040,44,0],window:[1200,1000,80,900],light:[150,60,150,2300],lampshade:[350,300,350,1950],beam:[2000,200,150,2100],stud:[45,2400,95,0],pillar:[300,2400,300,0]};
- const addObject=(kind:RoomObjectKind)=>{
+ const objectDefaults:Record<Exclude<RoomObjectKind,'polyhaven'>,[number,number,number,number]>={door:[826,2040,44,0],window:[1200,1000,80,900],light:[150,60,150,2300],lampshade:[350,300,350,1950],beam:[2000,200,150,2100],stud:[45,2400,95,0],pillar:[300,2400,300,0],person:[480,1750,280,0],chair:[480,850,520,0],table:[1200,750,750,0],sofa:[1900,850,850,0],plant:[400,1100,400,0],tv:[1100,650,80,1000],rug:[1600,12,2300,0]};
+ const [modelGroup,setModelGroup]=useState('Furniture');
+ const [modelSearch,setModelSearch]=useState('');
+ const [modelLimit,setModelLimit]=useState(24);
+ const modelGroups=Array.from(new Set(interiorModels.map(m=>m.group)));
+ const models=interiorModels.filter(m=>(modelSearch||m.group===modelGroup)&&m.name.toLowerCase().includes(modelSearch.toLowerCase()));
+ function addModel(model:InteriorModel){
+  const [width,height,depth]=interiorModelSize(model),id=crypto.randomUUID();
+  onChange(r=>({...r,visible:true,objects:[...(r.objects??[]),{id,kind:'polyhaven',asset:model.asset,label:model.name,width,height,depth,elevation:r.floor?.elevation??0,x:(r.floor?.x??0)+width/2+300,z:(r.floor?.z??0)+depth/2+300,angle:0}]}));onSelect(id);onView('isometric');
+ }
+ const addObject=(kind:Exclude<RoomObjectKind,'polyhaven'>)=>{
   const [width,height,depth,elevation]=objectDefaults[kind],id=crypto.randomUUID();
   onChange(r=>{
    const opening=kind==='door'||kind==='window';
    const wall=opening?(r.walls.find(w=>w.id===selection&&w.length>=width&&w.height>=height+elevation)??r.walls.find(w=>w.length>=width&&w.height>=height+elevation)):undefined;
-   return {...r,visible:true,objects:[...(r.objects??[]),{id,kind,width,height,depth,elevation:(wall?.elevation??r.floor?.elevation??0)+elevation,x:r.floor?.x??0,z:r.floor?.z??0,angle:wall?.angle??0,wallId:wall?.id,offset:wall?roundRoomMm(wall.length/2):undefined}]};
+   return {...r,visible:true,objects:[...(r.objects??[]),{id,kind,width,height,depth,elevation:(wall?.elevation??r.floor?.elevation??0)+elevation,x:(r.floor?.x??0)+(opening?0:width/2+300),z:(r.floor?.z??0)+(opening?0:depth/2+300),angle:wall?.angle??0,wallId:wall?.id,offset:wall?roundRoomMm(wall.length/2):undefined}]};
   });onSelect(id);
  };
  const changeObject=(key:'width'|'height'|'depth'|'x'|'z'|'elevation'|'angle'|'offset',n:number)=>onChange(r=>({...r,objects:r.objects?.map(o=>o.id===selection?{...o,[key]:n}:o)}));
@@ -60,8 +70,15 @@ export default function RoomBuilder({room,selection,onSelect,onChange,onView}:{r
    {room.walls.map((w,i)=><button type="button" key={w.id} aria-pressed={selection===w.id} onClick={()=>onSelect(w.id)}>Wall {i+1} · {roundRoomMm(w.length)} mm</button>)}
   </div>
   <details><summary>{tr("Room objects")}</summary>
-   <div className="dj-reference-actions">{(Object.keys(objectDefaults) as RoomObjectKind[]).map(kind=><button key={kind} type="button" onClick={()=>addObject(kind)}>{tr("Add "+kind)}</button>)}</div>
-   {(room.objects??[]).map(o=><button key={o.id} type="button" aria-pressed={selection===o.id} onClick={()=>onSelect(o.id)}>{tr(o.kind)} · {o.width} × {o.height} mm</button>)}
+   <div className="dj-reference-actions">{(Object.keys(objectDefaults) as Exclude<RoomObjectKind,'polyhaven'>[]).filter(kind=>!['person','chair','table','sofa','plant','tv','rug'].includes(kind)).map(kind=><button key={kind} type="button" onClick={()=>addObject(kind)}>{tr("Add "+kind)}</button>)}</div>
+   <details><summary>Cosmetics & scale references</summary>
+    <div className="dj-reference-actions">{(['person','chair','table','sofa','plant','tv','rug'] as const).map(kind=><button key={kind} type="button" onClick={()=>{addObject(kind);onView('isometric');}}>{kind==='person'?'Person (1750 mm)':tr("Add "+kind)}</button>)}</div>
+    <small>Built-in approximate models, editable in millimetres. Visual only.</small>
+    <h3>Poly Haven furniture & décor</h3>
+    <small>Models supplied by <a href="https://polyhaven.com/models" target="_blank" rel="noreferrer">Poly Haven (CC0)</a>. Downloaded on selection.</small>
+    {modelGroups.length>0?<><label>Category<select value={modelGroup} onChange={e=>{setModelGroup(e.target.value);setModelSearch('');setModelLimit(24);}}>{modelGroups.map(g=><option key={g}>{g}</option>)}</select></label><label>Search models<input type="search" value={modelSearch} onChange={e=>{setModelSearch(e.target.value);setModelLimit(24);}}/></label><div className="dj-finish-grid">{models.slice(0,modelLimit).map(m=><button type="button" key={m.asset} onClick={()=>addModel(m)}><span className="dj-finish-chip" style={{backgroundImage:'url("https://cdn.polyhaven.com/asset_img/thumbs/'+m.asset+'.png?width=128&height=128")',backgroundSize:'cover',backgroundPosition:'center'}}/><span>{m.name}<small>{m.group}</small></span></button>)}</div>{models.length>modelLimit&&<button type="button" onClick={()=>setModelLimit(n=>n+24)}>Show more</button>}{!models.length&&<small>No matching models.</small>}</>:<small>Online model catalogue unavailable. Built-in references remain available.</small>}
+   </details>
+   {(room.objects??[]).map(o=><button key={o.id} type="button" aria-pressed={selection===o.id} onClick={()=>onSelect(o.id)}>{o.label??tr(o.kind)} · {o.width} × {o.height} mm</button>)}
    {selectedObject&&<div className="dj-reference-dimensions" key={selectedObject.id}>
     {(selectedObject.kind==='door'||selectedObject.kind==='window')&&<>
      <label>{tr("Attach to wall")}<select value={room.walls.some(w=>w.id===selectedObject.wallId)?selectedObject.wallId:''} onChange={e=>{

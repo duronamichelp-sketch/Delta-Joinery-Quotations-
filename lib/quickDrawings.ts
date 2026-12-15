@@ -28,8 +28,8 @@ export type PanelShape={type:'bend';radius:number;reverse?:boolean}|{type:'round
 export type PanelHole={id:string;x:number;y:number;diameter:number};
 export type RoomWall={id:string;x:number;z:number;length:number;height:number;thickness:number;angle:number;elevation?:number};
 export type RoomFloor={width:number;depth:number;x:number;z:number;elevation?:number;thickness?:number};
-export type RoomObjectKind='door'|'window'|'light'|'lampshade'|'beam'|'stud'|'pillar';
-export type RoomObject={id:string;kind:RoomObjectKind;x:number;z:number;elevation:number;width:number;height:number;depth:number;angle:number;wallId?:string;offset?:number};
+export type RoomObjectKind='door'|'window'|'light'|'lampshade'|'beam'|'stud'|'pillar'|'person'|'chair'|'table'|'sofa'|'plant'|'tv'|'rug'|'polyhaven';
+export type RoomObject={id:string;kind:RoomObjectKind;x:number;z:number;elevation:number;width:number;height:number;depth:number;angle:number;wallId?:string;offset?:number;asset?:string;label?:string};
 export type RoomLayout={autoFillers?:boolean;maxFillerGap?:number;objects?:RoomObject[];walls:RoomWall[];floor?:RoomFloor;visible:boolean;transparentWalls?:boolean};
 export type ReferenceDesign = {
   room?:RoomLayout;

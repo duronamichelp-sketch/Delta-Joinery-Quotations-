@@ -131,7 +131,11 @@ console.log('Measurement regression passed: free surface raycasts, edge/corner s
  const {drawingFinish,finishGroups,polyHavenVeneers}=require('../lib/quickDrawFinishes.ts');
  const listed=finishGroups.flatMap(group=>group.finishes);
  const real=listed.filter(f=>f.polyHavenAsset);
- assert.equal(real.length,polyHavenVeneers.length);
+ assert.ok(real.length>=polyHavenVeneers.length);
+ assert.equal(new Set(listed.map(f=>f.id)).size,listed.length,'Each finish appears exactly once');
+ const groupOf=id=>finishGroups.find(g=>g.finishes.some(f=>f.id===id))?.label;
+ assert.equal(groupOf('white-mfc'),'MFC / melamine-faced boards');assert.equal(groupOf('raw-mdf'),'MDF / painted and raw');assert.equal(groupOf('brushed-brass'),'Metal');
+ assert.equal(groupOf('lino-cancun'),'MFC / melamine-faced boards');
  for(const [oldId,asset] of [['oak-veneer','oak_veneer_05'],['walnut-veneer','walnut_veneer'],['ash-veneer','ash_veneer']]){
   assert.ok(!listed.some(f=>f.id===oldId),'Legacy veneer must not be selectable');
   assert.equal(drawingFinish(oldId),drawingFinish('ph-'+asset),'Saved ID must resolve to the real finish');
@@ -139,4 +143,15 @@ console.log('Measurement regression passed: free surface raycasts, edge/corner s
  assert.ok(listed.some(f=>f.id==='birch-ply'));
  assert.ok(listed.some(f=>f.id==='lissa-oak'));
  console.log('Veneer regression passed: old colours removed, saved IDs resolve to real Poly Haven finishes, board and FINSA retained.');
+}
+
+// Dressing and scale objects do not manufacture anything or cut openings.
+{
+ const {drawingCutParts}=require('../lib/quickDrawings.ts');
+ const {roomOpening,roomObjectCorners}=require('../lib/quickDrawRoom.ts');
+ const fixture=fromTemplate('cabinet');const person={id:'scale',kind:'person',width:480,height:1750,depth:280,x:1000,z:1000,elevation:0,angle:0};
+ const room={visible:true,walls:[],objects:[person]};
+ assert.deepEqual(drawingCutParts({...fixture,room}),drawingCutParts(fixture));
+ assert.equal(roomObjectCorners(room,person).length,4);assert.equal(roomOpening({id:'wall',length:3000,height:2400,x:0,z:0,angle:0,thickness:100},person),undefined);
+ console.log('Room reference regression passed: cosmetics do not create manufactured panels or wall openings.');
 }

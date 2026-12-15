@@ -1,5 +1,5 @@
 import {floorPlan,type ReferenceDesign,type PanelCorner} from './quickDrawings';
-import {machiningPanels,assertMachiningReady,validateFeature,type MachiningPanel} from './quickDrawMachining';
+import {machiningPanels,assertMachiningReady,validateFeature,featureDepth,featureLabel,type MachiningPanel} from './quickDrawMachining';
 import {drawingFinish} from './quickDrawFinishes';
 import {bppOutline,bppZip} from './quickDrawBpp';
 
@@ -78,9 +78,9 @@ function notchXml(f:Notch,i:number){
 function drillingXml(holes:Hole[],t:number){
  const groups=new Map<string,Hole[]>();
  for(const h of holes){const key=n(h.diameter)+':'+n(h.depth);const group=groups.get(key)??[];group.push(h);groups.set(key,group);}
- return node('DRILLING',node('FACEDRILLING',val('QTY',holes.length)+val('QTYSERIALS',groups.size)+Array.from(groups.values()).map(group=>{
+ return node('DRILLING',node('FACEDRILLING',val('QTY',holes.length)+val('QTYSERIALS',groups.size)+Array.from(groups.values()).map((group,index)=>{
   const {diameter,depth}=group[0];
-  return node('DRILLINGLISTEQUALS',val('INDEX',0)+val('STARTDIAM',diameter)+val('ENDDIAM',diameter)+val('STARTDIAMPARTLEN',depth)+val('LENGTH',depth)+val('TYPE','FACETOBACKDIR')+val('QTY',group.length)+node('HOLES',group.map(h=>node('DRILLING',node('BASE',point([h.x,h.y],t))+node('DIR',point([0,0],-1)))).join('')));
+  return node('DRILLINGLISTEQUALS',val('INDEX',index)+val('STARTDIAM',diameter)+val('ENDDIAM',diameter)+val('STARTDIAMPARTLEN',depth)+val('LENGTH',depth)+val('TYPE','FACETOBACKDIR')+val('QTY',group.length)+node('HOLES',group.map(h=>node('DRILLING',node('BASE',point([h.x,h.y],t))+node('DIR',point([0,0],-1)))).join('')));
  }).join('')));
 }
 function features(p:MachiningPanel){
@@ -103,7 +103,7 @@ function issuesFor(unit:ReferenceDesign,p:MachiningPanel){
  if(p.part.name==='Doors'&&unit.trim?.doorStyle&&unit.trim.doorStyle!=='flat')issues.push('Framed/shaker machining is not covered by the supplied XML example.');
  for(const op of p.operations){
   const invalid=validateFeature(p,op);if(invalid)issues.push(invalid);
-  if(op.face!=='A')issues.push('Face B: the processor’s reverse-face datum is not verified.');
+  if(op.face!=='A')issues.push(featureLabel(op)+': face B ('+p.faceB+') is not mapped to the processor yet. Saved coordinates are retained in the workshop schedule.');
   if(op.kind==='mark'||op.kind==='groove'||(op.kind==='rectangle'&&!op.through))issues.push('Reference marks, grooves and blind rectangular pockets need an additional verified XML sample.');
   if(op.edged)issues.push('Internal edging needs a verified core allowance.');
  }
@@ -143,7 +143,7 @@ export function cncXmlPartIssues(part:CncXmlPart,options:CncXmlOptions){
 }
 export function cncResolvedMaterial(part:CncXmlPart,o:CncXmlOptions):CncMaterialMapping{
  const mapped=o.materials?.[part.materialKey];
- if(mapped?.name.trim())return {name:mapped.name.trim(),code:mapped.code.trim()};
+ if(mapped)return {name:mapped.name.trim(),code:mapped.code.trim()};
  return {name:part.material||o.fallbackMaterial.trim(),code:part.materialCode};
 }
 const materialMissing=(part:CncXmlPart,o:CncXmlOptions)=>!cncResolvedMaterial(part,o).name;
@@ -198,10 +198,17 @@ export function cncManufacturingPacket(parts:CncXmlPart[],options:CncXmlOptions,
  const csvCell=(value:unknown)=>{let s=String(value??'');if(/^[=+\-@\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
  const row=(v:unknown[])=>v.map(csvCell).join(',');
  const schedule=[row(['Order','Panel ID','Panel name','Material','Material code','Finish','Length mm','Width mm','Thickness mm','Grain axis','Edge bands (mm)','Requested contour start X/Y mm','Face A','Face B','Datum','Explicit operations','XML included','Review required']),...records.map(r=>row([r.sequence,r.id,r.name,r.material.name,r.material.code,r.finish,r.length,r.width,r.thickness,r.grainAxis??'',JSON.stringify(r.edging),r.requestedContour?.start.join(' / ')??'',r.faceA,r.faceB,r.datum,r.operations.length+r.legacyThroughHoles.length,r.xmlIncluded?'YES':'NO',r.issues.join('; ')]))].join('\r\n');
+ const operationRecords=parts.flatMap((p,i)=>{
+  const panel=p.panel,r=records[i];
+  const saved=panel.operations.map(op=>({sequence:r.sequence,panelId:r.id,panelName:r.name,operationId:op.id,purpose:featureLabel(op),kind:op.kind,face:op.face,faceDescription:op.face==='A'?panel.faceA:panel.faceB,datum:panel.datum,x:op.x,y:op.y,diameter:op.kind==='circle'?op.diameter:null,width:op.kind==='rectangle'||op.kind==='groove'?op.width:null,height:op.kind==='rectangle'||op.kind==='groove'?op.height:null,depth:featureDepth(op,panel.part.thickness),through:op.through,edged:Boolean(op.edged),xmlStatus:!r.xmlIncluded?'REVIEW REQUIRED':op.kind==='circle'&&!op.through?'FACE DRILLING':'THROUGH CUT-OUT'}));
+  const legacy=panel.legacyHoles.map((h,j)=>({sequence:r.sequence,panelId:r.id,panelName:r.name,operationId:'legacy-'+(j+1),purpose:'Through hole',kind:'circle',face:'A / B',faceDescription:'Through entire board',datum:panel.datum,x:h.x,y:h.y,diameter:h.diameter,width:null,height:null,depth:panel.part.thickness,through:true,edged:false,xmlStatus:r.xmlIncluded?'THROUGH CUT-OUT':'REVIEW REQUIRED'}));
+  return [...saved,...legacy];
+ });
+ const operationSchedule=[row(['Order','Panel ID','Panel name','Operation ID','Purpose','Type','Face','Face description','Datum','Centre X mm','Centre Y mm','Diameter mm','Width mm','Height mm','Depth mm','Through','Internal edging','XML status']),...operationRecords.map(o=>row([o.sequence,o.panelId,o.panelName,o.operationId,o.purpose,o.kind,o.face,o.faceDescription,o.datum,o.x,o.y,o.diameter,o.width,o.height,o.depth,o.through?'YES':'NO',o.edged?'YES':'NO',o.xmlStatus]))].join('\r\n');
  const xmls=parts.flatMap((p,i)=>records[i].xmlIncluded?[{name:'XML-TRIAL/'+String(i+1).padStart(3,'0')+'-'+safe(p.id+'-'+p.panel.label)+'.xml',data:createCncPanelXml(p,strict,project)}]:[]);
  const blocked=records.filter(r=>!r.xmlIncluded);
- const report=['DELTA JOINERY — MANUFACTURING HANDOFF / PROCESSOR REVIEW ONLY','Project: '+project,'Panels: '+records.length+' | XML trial files: '+xmls.length+' | Requires review: '+blocked.length,'All dimensions in millimetres. Stock: '+options.sheetLength+' x '+options.sheetWidth+' mm. Verify actual material, thickness and stock for every part.','Panel schedule contains all physical panels, edging, drawing-local coordinates, requested start point and explicit features. No unsupported machining is silently omitted from the data.','The XML files represent independent physical panels, ordered by largest blank area. They do not specify a nested machining program, tool selection, feed, workholding, angled lead-in or clearance.','Import only into the validated bCAD/Biesse postprocessor. Check all BPP output, drilling, depth, compensation, clamps/vacuum and simulation before cutting.','Automatic hardware drilling and unsupported pocket/groove/reverse-face operations are not programmed. Review the original workshop drawing.','',...blocked.flatMap(r=>[r.id+' | '+r.name,...r.issues.map(s=>' - '+s),''])].join('\r\n');
- return {records,files:[{name:'PANEL-SCHEDULE.csv',data:schedule},{name:'PANEL-GEOMETRY-REVIEW.json',data:JSON.stringify({version:1,project,units:'mm',purpose:'processor-review-not-machine-program',stock:{length:options.sheetLength,width:options.sheetWidth},panels:records},null,2)},{name:'READ-ME-PROCESSOR-REVIEW.txt',data:report},...xmls],xmlCount:xmls.length};
+ const report=['DELTA JOINERY — MANUFACTURING HANDOFF / PROCESSOR REVIEW ONLY','Project: '+project,'Panels: '+records.length+' | XML trial files: '+xmls.length+' | Requires review: '+blocked.length,'All dimensions in millimetres. Stock: '+options.sheetLength+' x '+options.sheetWidth+' mm. Verify actual material, thickness and stock for every part.','Panel schedule contains all physical panels, edging, drawing-local coordinates and requested start point. MACHINING-SCHEDULE.csv lists each saved hinge cup, screw hole, shelf support and other feature individually, including machining face, diameter and depth. No unsupported machining is silently omitted from the data.','The XML files represent independent physical panels, ordered by largest blank area. They do not specify a nested machining program, tool selection, feed, workholding, angled lead-in or clearance.','Import only into the validated bCAD/Biesse postprocessor. Check all BPP output, drilling, depth, compensation, clamps/vacuum and simulation before cutting.','Saved circular blind holes on Face A are included as face drilling when the panel passes all checks. Through holes use the cut-out mapping. Unsupported operations, including Face B hinge drilling, are listed in the machining schedule and block that panel XML. Hardware shown only in 3D without saved drilling dimensions is not automatically programmed.','',...blocked.flatMap(r=>[r.id+' | '+r.name,...r.issues.map(s=>' - '+s),''])].join('\r\n');
+ return {records,operationRecords,files:[{name:'PANEL-SCHEDULE.csv',data:schedule},{name:'MACHINING-SCHEDULE.csv',data:operationSchedule},{name:'PANEL-GEOMETRY-REVIEW.json',data:JSON.stringify({version:1,project,units:'mm',purpose:'processor-review-not-machine-program',stock:{length:options.sheetLength,width:options.sheetWidth},panels:records,operations:operationRecords},null,2)},{name:'READ-ME-PROCESSOR-REVIEW.txt',data:report},...xmls],xmlCount:xmls.length};
 }
 export function downloadCncManufacturingPacket(parts:CncXmlPart[],options:CncXmlOptions,project:string){
  const packet=cncManufacturingPacket(parts,options,project);

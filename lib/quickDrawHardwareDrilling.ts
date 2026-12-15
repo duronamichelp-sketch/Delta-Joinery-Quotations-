@@ -1,4 +1,4 @@
-import {movingParts,doorMotion,hingeTypes} from './quickDrawMotion';
+import {movingParts,doorMotion,hingeTypes,hingeCupOffset} from './quickDrawMotion';
 import {fixingPoints,fixingSpec} from './quickDrawFixings';
 import {machiningPanels,validateFeature,type MachiningPanel,type MachiningOperation,type PanelMachiningMap} from './quickDrawMachining';
 import type {ReferenceDesign,UnitDimensions} from './quickDrawings';
@@ -86,4 +86,29 @@ export function generateHardwareDrilling(unit:ReferenceDesign,size:UnitDimension
   map[panel.key]={signature:panel.signature,label:panel.label,operations:merged};
  }
  return {map,count,panelKeys:Array.from(generated.keys())};
+}
+
+// These visual reference positions are NOT machining operations. In particular,
+// a generic hinge model or bracket does not specify a real pilot-hole pattern.
+// Keep the display data separate from panelMachining and the CNC exporters.
+export type HardwarePosition={id:string;face:'A'|'B';x:number;y:number;diameter?:number;label:string};
+export function hardwareReferencePositions(unit:ReferenceDesign,size:UnitDimensions,panels:MachiningPanel[]):Record<string,HardwarePosition[]>{
+ const result:Record<string,HardwarePosition[]>={};
+ const add=(panel:MachiningPanel|undefined,source:string,position:HardwarePosition)=>{
+  if(!panel||panel.operations.some(op=>op.hardwareSource===source&&op.hardwareSignature===panel.hardwareSignature))return;
+  if(![position.x,position.y].every(Number.isFinite)||position.x<0||position.x>panel.part.length||position.y<0||position.y>panel.part.width)return;
+  (result[panel.key]??=[]).push(position);
+ };
+ const doors=movingParts(unit,size).filter(p=>p.kind==='door'),doorPanels=panels.filter(p=>p.part.name==='Doors');
+ if(doors.length===doorPanels.length)doors.forEach((door,i)=>{
+  const panel=doorPanels[i],motion=doorMotion(unit,door);
+  if(Math.abs(door.width-panel.part.length)>1e-5||Math.abs(door.height-panel.part.width)>1e-5)return;
+  const offset=hingeCupOffset(door),x=door.hingeSide==='right'?door.width-offset:offset;
+  motion.positions.forEach((y,j)=>add(panel,'hinge:'+motion.hinge,{id:'ref-hinge-'+door.id+'-'+j,face:'B',x,y,diameter:2*Math.min(17.5,door.width*.18),label:'Hinge '+(j+1)+' — model position; confirm actual drill pattern'}));
+ });
+ fixingPoints(unit,size).filter(p=>p.zone==='shelves').forEach((p,i)=>{
+  const panel=panels.find(g=>g.key===(p.direction[0]>0?'gable:1':'gable:2'));
+  add(panel,'shelf:'+p.spec.id,{id:'ref-shelf-'+i,face:'A',x:p.position[1]-size.legHeight,y:p.position[2],diameter:p.spec.kind==='pin'?p.spec.diameter:undefined,label:p.spec.label+' — model position; confirm actual drill pattern'});
+ });
+ return result;
 }

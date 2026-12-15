@@ -170,3 +170,77 @@ console.log('Measurement regression passed: free surface raycasts, edge/corner s
  assert.deepEqual(machiningPanels(withCad,unitDimensions(withCad)),machiningPanels(fixture,unitDimensions(fixture)),'CAD visuals must not alter existing machining');
  console.log('Blum CAD regression passed: 6 meshes, 7 instances, 7052 triangles, machining unchanged.');
 }
+
+
+// Professional panel geometry: independently rounded ends, exact arc segments,
+// rotated pockets, dimension calculations, and conservative overlap detection.
+const tech=require('../lib/quickDrawMachining.ts'),precision=require('../lib/quickDrawPanelPrecision.ts');
+const technicalDesign={...fromTemplate('panel'),id:'technical-fixture',name:'Technical geometry test',material:'Fixture MFC'};
+const technicalSize=unitDimensions(technicalDesign),technicalPanel=machiningPanels(technicalDesign,technicalSize)[0];
+const technicalGroove={id:'tech-groove',kind:'groove',face:'A',purpose:'LED channel',x:technicalPanel.part.length/2,y:technicalPanel.part.width/2,width:150,height:12,diameter:0,depth:9,through:false,angle:30,roundStart:true,roundEnd:true};
+assert.equal(tech.validateFeature(technicalPanel,technicalGroove),null);
+const capsule=tech.featureOutline(technicalGroove);
+assert.equal(capsule.segments.filter(s=>s.kind==='arc').length,4);
+assert.deepEqual(capsule.segments.at(-1).end,capsule.start);
+assert.equal(tech.featureOutline({...technicalGroove,roundEnd:false}).segments.filter(s=>s.kind==='arc').length,2);
+assert.equal(tech.featureOutline({...technicalGroove,roundStart:false,roundEnd:true}).segments.filter(s=>s.kind==='arc').length,2);
+assert.equal(tech.featureOutline({...technicalGroove,roundStart:false,roundEnd:false}).segments.length,4);
+const metrics=tech.featureAreaPerimeter(technicalGroove);
+approx(metrics.area,(150-12)*12+Math.PI*36);approx(metrics.perimeter,2*(150-12)+Math.PI*12);
+const endpoints=tech.grooveEndpoints(technicalGroove),reconstructed=precision.grooveFromEndpoints(endpoints.start,endpoints.end);
+approx(reconstructed.x,technicalGroove.x);approx(reconstructed.y,technicalGroove.y);approx(reconstructed.width,150);approx(reconstructed.angle,30);
+assert.ok(tech.validateFeature(technicalPanel,{...technicalGroove,radius:7}));
+assert.ok(tech.validateFeature(technicalPanel,{...technicalGroove,radius:0}));
+assert.ok(tech.featurePlacementIssue(technicalPanel,{...technicalGroove,id:'copy'},[technicalGroove]).includes('overlap'));
+const roundedSocket={...technicalGroove,id:'tech-socket',kind:'rectangle',width:70,height:40,angle:17,radius:5,roundStart:false,roundEnd:false,through:true};
+assert.equal(tech.validateFeature(technicalPanel,roundedSocket),null);
+assert.equal(tech.featureOutline(roundedSocket).segments.filter(s=>s.kind==='arc').length,4);
+const mirrored=precision.mirrorFeature(technicalPanel,technicalGroove,'horizontal');
+approx(mirrored.angle,150);
+assert.equal(mirrored.roundStart,true);
+assert.deepEqual(precision.snapPanelPoint(technicalPanel,[21,39],2,'grid',10).point,[20,40]);
+approx(precision.measurePoints([0,0],[3,4]).length,5);
+approx(precision.measurePoints([1,0],[0,0],[0,1]).angle,90);
+assert.ok(Number.isNaN(precision.measurePoints([0,0],[0,0],[1,1]).angle));
+technicalDesign.panelMachining={[technicalPanel.key]:{signature:technicalPanel.signature,label:technicalPanel.label,operations:[technicalGroove]}};
+const savedTechnical=machiningPanels(technicalDesign,technicalSize)[0];
+assert.equal(precision.snapPanelPoint(savedTechnical,[technicalGroove.x+.1,technicalGroove.y+.2],2,'centre').label,'Feature centre');
+const {buildMachinedBoard}=require('../app/tools/quick-drawings/machining3D.ts');
+const board=buildMachinedBoard(savedTechnical,true);
+assert.equal(board.references.length,0);
+const positions=board.geometry.getAttribute('position');
+assert.ok(Array.from({length:positions.count},(_,i)=>positions.getZ(i)).some(z=>Math.abs(z-(technicalPanel.part.thickness-9))<1e-5),'9 mm blind floor is represented');
+board.geometry.dispose();
+const {quickDrawDxf}=require('../lib/quickDrawDxf.ts');
+assert.ok(quickDrawDxf(technicalDesign).includes('42\n'+(-Math.tan(Math.PI/8))));
+const {quickDrawBpp}=require('../lib/quickDrawBpp.ts');
+const bpp=quickDrawBpp(technicalDesign);
+assert.ok(bpp.parts[0].content.includes('ARC_EPCE'));
+const {assertBppValid}=require('../lib/quickDrawBppValidation.ts');
+assertBppValid(bpp.parts[0].content);
+const technicalParts=cncXmlParts(technicalDesign),technicalPacket=cncManufacturingPacket(technicalParts,options,technicalDesign.name);
+assert.equal(technicalPacket.records[0].xmlIncluded,false);
+assert.ok(technicalPacket.records[0].issues.some(s=>s.includes('rounded or rotated')));
+assert.ok(technicalPacket.operationRecords[0].profile.segments.some(s=>s.kind==='arc'));
+assert.equal(technicalPacket.operationRecords[0].depth,9);
+assert.equal(technicalPacket.operationRecords[0].roundStart,true);
+assert.equal(technicalPacket.operationRecords[0].roundEnd,true);
+assert.ok(technicalPacket.files.find(f=>f.name==='MACHINING-SCHEDULE.csv').data.includes('Angle deg'));
+console.log('Technical machining regression passed: 9 mm rounded-end groove geometry, exact arc/rotation exports, overlap and radius checks, snap and measurement math, advanced XML blocking.');
+
+const {duplicateDrawingUnit,floorPlan:copyPlan}=require('../lib/quickDrawings.ts');
+const original={...technicalDesign,id:'copy-test-original',componentName:'LED panel',room:{walls:[],visible:false},locked:true};
+const copied=duplicateDrawingUnit(original,0,'copy-test-new');
+assert.ok(copied);assert.equal(copied.index,1);
+const copy=copied.design.adjacentUnits[0];
+assert.equal(copy.id,'copy-test-new');assert.equal(copy.locked,false);assert.equal(copy.componentName,'LED panel (copy)');
+assert.deepEqual(copy.panelMachining,original.panelMachining);
+assert.notEqual(copy.panelMachining,original.panelMachining);
+assert.equal(copy.room,undefined);assert.equal(copy.adjacentUnits,undefined);
+const copyLayout=copyPlan(copied.design);
+assert.ok(copyLayout.items[1].corners.every(p=>p[0]>=Math.max(...copyLayout.items[0].corners.map(q=>q[0]))+349.99));
+assert.equal(copyLayout.collisions.length,0);
+copy.panelMachining[technicalPanel.key].operations[0].depth=7;
+assert.equal(original.panelMachining[technicalPanel.key].operations[0].depth,9);
+assert.equal(duplicateDrawingUnit(original,0,original.id),null);
+console.log('Duplicate regression defined: unique objects, independent machining, clear placement, no duplicated room or project state.');

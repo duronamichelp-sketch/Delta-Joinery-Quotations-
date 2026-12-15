@@ -9,7 +9,7 @@ import {useEffect,useMemo,useRef,useState,type PointerEvent,type ReactNode} from
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import {drawingsKey,cuttingHandoffKey, type JoineryDrawing} from '../../../lib/joineryDrawings';
-import {drawingCutParts,panelHoleAnnotations,panelProfile,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
+import {drawingCutParts,panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import {QuickDrawTool,type QuickIcon} from './QuickDrawTool';
 import PanelHoles from './PanelHoles';
 import DissectUnit from './DissectUnit';
@@ -623,6 +623,24 @@ export default function QuickDrawings(){
   setDesign(current=>{const layout=floorPlan(current);if(!layout?.items[index])return current;const anchored=placeUnit(current,layout,-1,{x:0,y:0},undefined,false);const locked=!layout.items[index].unit.locked;return index===0?{...anchored,locked}:{...anchored,adjacentUnits:anchored.adjacentUnits?.map((row,i)=>i===index-1?{...row,locked}:row)};});
   setDirty(true);
  }
+ function duplicateObject(index:number){
+  if(busy||emptyLayout||!units[index])return;
+  if(draft){setNotice('Place or discard the current draft before copying a piece.');return;}
+  const copied=duplicateDrawingUnit(design,index,crypto.randomUUID());
+  if(!copied){setNotice('Check the drawing dimensions before duplicating this piece.');return;}
+  setDesign(copied.design);setActiveUnit(copied.index);setRoomSelection(null);setWorkspacePanel(null);setDirty(true);
+  setNotice('Piece copied. Drag the selected copy into position.'+(copied.omittedFillerMachining?' Site-generated corner filler machining stays with the original location.':''));
+ }
+ useEffect(()=>{
+  const keydown=(event:KeyboardEvent)=>{
+   if(event.defaultPrevented||event.repeat||!(event.ctrlKey||event.metaKey)||event.shiftKey||event.altKey||event.key.toLowerCase()!=='d')return;
+   const target=event.target;
+   if(target instanceof HTMLElement&&(target.isContentEditable||target.closest('input,textarea,select,[role="dialog"],dialog,[contenteditable="true"]')))return;
+   if(workspacePanel||projectPrompt||busy||draft||roomSelection||!units[activeUnit])return;
+   event.preventDefault();duplicateObject(activeUnit);
+  };
+  document.addEventListener('keydown',keydown);return()=>document.removeEventListener('keydown',keydown);
+ });
  function removeObject(index:number){
   if(busy||!units[index])return;
   const name=units[index].componentName?.trim()||'this '+(units[index].type==='worktop'?'worktop':units[index].type==='panel'?'panel':'unit');
@@ -938,7 +956,7 @@ export default function QuickDrawings(){
      <div className="dj-reference-unit-list" style={{display:'grid',gap:6}}>
       {units.map((unit,i)=><div key={unit.id||i} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',alignItems:'center',gap:8}}>
        <button type="button" aria-pressed={i===activeUnit} onClick={()=>setActiveUnit(i)} style={{textAlign:'left'}}>{unit.componentName?.trim()||((unit.type==='panel'?'Panel':unit.type==='worktop'?'Worktop':'Unit')+' '+(i+1))} · {unit.width} mm{unit.locked?' · Locked':''}</button>
-       <div className="dj-reference-actions"><button type="button" onClick={()=>toggleLock(i)}>{unit.locked?'Unlock':'Lock'}</button><button type="button" onClick={()=>openDissect(i)}>Dissect</button><button type="button" onClick={()=>removeObject(i)}>{tr("Delete")}</button></div>
+       <div className="dj-reference-actions"><button type="button" onClick={()=>toggleLock(i)}>{unit.locked?'Unlock':'Lock'}</button><button type="button" onClick={()=>openDissect(i)}>Dissect</button><button type="button" disabled={Boolean(draft)} onClick={()=>duplicateObject(i)}>{tr("Duplicate")}</button><button type="button" onClick={()=>removeObject(i)}>{tr("Delete")}</button></div>
       </div>)}
       {units.length===0&&<small>Add a unit, panel or worktop to start.</small>}
       {!editingDraft&&units.length>0&&elevationField()}
@@ -949,7 +967,7 @@ export default function QuickDrawings(){
       <button type="button" onClick={()=>{setDraft(null);setActiveUnit(index=>Math.max(0,Math.min(index,units.length-1)));}}>Discard new unit</button>
      </div>}
      
-     <section className="dj-quick-fields" hidden={buildTool!=='position'}>{elevationField()}{!editingDraft&&units.length>0&&<button type="button" onClick={()=>toggleLock(activeUnit)}>{active.locked?'Unlock position':'Lock position'}</button>}{!editingDraft&&<button type="button" disabled={Boolean(active.locked)} onClick={()=>placeOnTop(activeUnit)}>Place on top of unit</button>}{(active.type==='panel'||active.type==='worktop')&&<>{!editingDraft&&<><button type="button" disabled={Boolean(active.panelShape||active.panelHoles?.length)} onClick={()=>flipUnit(activeUnit,true)}>{active.type==='panel'?'Lay flat 90°':'Flip upright 90°'}</button><button type="button" onClick={()=>flipUpsideDown(activeUnit)}>Flip upside down 180°</button></>}</>}
+     <section className="dj-quick-fields" hidden={buildTool!=='position'}>{elevationField()}{!editingDraft&&units.length>0&&<button type="button" disabled={Boolean(draft)} onClick={()=>duplicateObject(activeUnit)}>{tr("Duplicate")}</button>}{!editingDraft&&units.length>0&&<button type="button" onClick={()=>toggleLock(activeUnit)}>{active.locked?'Unlock position':'Lock position'}</button>}{!editingDraft&&<button type="button" disabled={Boolean(active.locked)} onClick={()=>placeOnTop(activeUnit)}>Place on top of unit</button>}{(active.type==='panel'||active.type==='worktop')&&<>{!editingDraft&&<><button type="button" disabled={Boolean(active.panelShape||active.panelHoles?.length)} onClick={()=>flipUnit(activeUnit,true)}>{active.type==='panel'?'Lay flat 90°':'Flip upright 90°'}</button><button type="button" onClick={()=>flipUpsideDown(activeUnit)}>Flip upside down 180°</button></>}</>}
      {!editingDraft&&plan&&(plan.hasManualPositions||view==='top')&&<label>Unit front faces<select value={plan.items[activeUnit]?.angle??0} onChange={event=>moveUnit(activeUnit,{x:0,y:0},Number(event.target.value))}>
       {['Top','Right','Bottom','Left'].map((side,i)=><option key={side} value={i}>{side} of plan</option>)}
      </select></label>}
@@ -1164,7 +1182,7 @@ export default function QuickDrawings(){
       const {size,plan,design:visibleDesign}=displayGeometry;
       const preview=<Preview design={visibleDesign} key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
       activeUnit={activeUnit} onSelectUnit={setActiveUnit} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} layout={plan} roomPencil={view==='top'&&roomPencil&&!busy} onDrawWall={drawRoomWall} roomSelection={roomSelection} onSelectRoom={selectRoomPart} onMoveRoom={view==='top'&&!busy?moveRoom:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
-      return view==='isometric'?<Workspace3D toolbarHost={toolbarHost} onToggleLock={toggleLock} onDeleteObject={removeObject} room={design.room} roomSelection={roomSelection} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} showFixings={showFixings} fixingFocus={fixingFocus} fixingsAllUnits={fixingsAllUnits} editable={!busy&&validWall}
+      return view==='isometric'?<Workspace3D toolbarHost={toolbarHost} onToggleLock={toggleLock} onDuplicateObject={duplicateObject} onDeleteObject={removeObject} room={design.room} roomSelection={roomSelection} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} showFixings={showFixings} fixingFocus={fixingFocus} fixingsAllUnits={fixingsAllUnits} editable={!busy&&validWall}
        showUnitAxes={showUnitAxes} onToggleUnitAxes={()=>{setShowUnitAxes(value=>!value);setDirty(true);}}
        measurements={design.measurements??[]} onAddMeasurement={addMeasurement} onDeleteMeasurement={deleteMeasurement}
        onResize={resizeUnit} onEditDimensions={editDimensions} onFlip={flipUnit} onElevate={elevateUnit} onPlaceOnTop={placeOnTop} onUpsideDown={flipUpsideDown} onRadius={changeRadius} onSelect={setActiveUnit} onMove={moveUnit} onOpenLegs={index=>{setActiveUnit(index);setBuildTool('legs');setWorkspacePanel('build');}} onToggleMovingPart={toggleMovingPart} onDissect={openDissect} onOpenMovingFittings={(index,kind)=>{setActiveUnit(index);setBuildTool(kind==='door'?'doors':'drawers');setWorkspacePanel('build');}}

@@ -40,6 +40,7 @@ type Props={
  onOpenMovingFittings:(index:number,kind:'door'|'drawer')=>void;
  onDissect:(index:number)=>void;
  onDeleteObject:(index:number)=>void;
+ onDuplicateObject?:(index:number)=>void;
  room?:RoomLayout;
  roomSelection?:string|null;
  plan:Plan;
@@ -1540,6 +1541,7 @@ export default function Workspace3D(props:Props){
   </div>}
   {unavailable?<><p>Interactive 3D isn’t available on this device. Use Top view to move units.</p>{(plan.items.length>0?props.fallback:null)}</>:<div className="dj-reference-3d-frame">
    {props.toolbarHost&&createPortal(<div className="dj-reference-actions dj-reference-3d-tools" role="group" aria-label="3D tools">
+    {props.onDuplicateObject&&<button type="button" className="dj-quick-icon" title="Duplicate selected object (Ctrl+D)" disabled={!props.editable||!!props.draft||activeUnit>=plan.items.length||activeUnit<0||!!props.roomSelection} onClick={()=>props.onDuplicateObject?.(activeUnit)}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="1"/><path d="M16 8V4H4v12h4"/></svg><span>Duplicate</span></button>}
     <QuickDrawTool icon="fit" label="Fit" onClick={()=>runtime.current?.fit()}/>
     {mobileTools&&<QuickDrawTool icon="position" label={moveEnabled?'Moving':'Move'} aria-label="Move objects" aria-pressed={moveEnabled} disabled={!props.editable||!plan.items.length} onClick={()=>setMoveMode(!moving.current)}/>}
     <QuickDrawTool icon="measure" label="Measure" aria-label="Measure any two points" disabled={!plan.items.length&&!props.room?.visible} aria-pressed={measuring} onClick={toggleMeasure}/>
@@ -1589,6 +1591,7 @@ export default function Workspace3D(props:Props){
       {part&&item((isOpen?'Close ':'Open ')+part.label,()=>props.onToggleMovingPart(menu.index,part.id))}
        {part&&item(part.kind==='door'?'Edit door':'Edit drawer',()=>props.onOpenMovingFittings(menu.index,part.kind))}
        {item(unit.locked?'Unlock position':'Lock position',()=>props.onToggleLock(menu.index))}
+       {props.onDuplicateObject&&item(unit.type==='panel'?'Duplicate panel':unit.type==='worktop'?'Duplicate worktop':'Duplicate unit',()=>props.onDuplicateObject?.(menu.index),!props.editable||Boolean(props.draft))}
        {item('Delete object',()=>props.onDeleteObject(menu.index))}
        {menu.touch&&item('Move object',()=>setMoveMode(true),Boolean(unit.locked))}
        {item('Dissect',()=>props.onDissect(menu.index))}

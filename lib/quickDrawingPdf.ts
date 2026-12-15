@@ -1,6 +1,6 @@
 import {printMaterialTotals,printUnitDetails} from './quickDrawPdfDetails';
 import {drawingCutParts,elevationWidth,panelHoleAnnotations,templates,wallView,floorPlan,shelfMeasurements,shelfMm,unitDimensions,type ReferenceDesign} from './quickDrawings';
-import {assertMachiningReady,machiningPanels,featureDepth,featureSize,featureLabel,featureRect,featureMark,centreDimensions,type MachiningOperation} from './quickDrawMachining';
+import {assertMachiningReady,machiningPanels,featureDepth,featureSize,featureLabel,featureContour,featureMark,centreDimensions,type MachiningOperation} from './quickDrawMachining';
 import {hardwareReferencePositions} from './quickDrawHardwareDrilling';
 
 export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable<ReturnType<typeof unitDimensions>>,showDoors:boolean,transparentWalls=false,workspaceImage?:{data:string;width:number;height:number}){
@@ -214,7 +214,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
      const batch=ops.slice(offset,offset+7);
      for(const {op,tag} of batch){
       const [x,y]=at([op.x,op.y]);doc.setDrawColor(op.kind==='mark'?'#96620c':op.through?'#087e83':'#285d9c');doc.setLineWidth(.35);
-      if(op.kind==='circle')doc.circle(x,y,op.diameter*scale/2);else if(op.kind==='mark'){for(const seg of featureMark(op,w,h))stroke(seg,false);}else stroke(featureRect(op));
+      if(op.kind==='circle')doc.circle(x,y,op.diameter*scale/2);else if(op.kind==='mark'){for(const seg of featureMark(op,w,h))stroke(seg,false);}else stroke(featureContour(op));
       doc.setDrawColor('#64748b');doc.setLineWidth(.14);
       doc.line(x-1.25,y,x+1.25,y);doc.line(x,y-1.25,x,y+1.25);
       doc.setFontSize(7);doc.setTextColor('#183f32');doc.text(tag,x+1.6,y-1.2);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {validateFeature,featureRect,featureMark,type MachiningPanel,type MachiningOperation} from '../../../lib/quickDrawMachining';
+import {validateFeature,featureContour,featureMark,type MachiningPanel,type MachiningOperation} from '../../../lib/quickDrawMachining';
 
 type P=[number,number];
 type V=[number,number,number];
@@ -14,7 +14,7 @@ function ring(points:P[],ccw:boolean){
  return (area(clean)>0)===ccw?clean:clean.reverse();
 }
 function circle(x:number,y:number,d:number):P[]{return Array.from({length:64},(_,i)=>{const a=i*Math.PI*2/64;return [x+d/2*Math.cos(a),y+d/2*Math.sin(a)];});}
-function contour(op:MachiningOperation):P[]{return op.kind==='circle'?circle(op.x,op.y,op.diameter):featureRect(op);}
+function contour(op:MachiningOperation):P[]{return featureContour(op);}
 function bounds(p:P[]):[number,number,number,number]{return [Math.min(...p.map(v=>v[0])),Math.min(...p.map(v=>v[1])),Math.max(...p.map(v=>v[0])),Math.max(...p.map(v=>v[1]))];}
 const overlaps=(a:Void,b:Void)=>a.bounds[0]<=b.bounds[2]+eps&&a.bounds[2]>=b.bounds[0]-eps&&a.bounds[1]<=b.bounds[3]+eps&&a.bounds[3]>=b.bounds[1]-eps;
 // References use the exact same panel datum; offset by a fraction of a

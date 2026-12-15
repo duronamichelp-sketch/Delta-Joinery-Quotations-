@@ -7,6 +7,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {floorPlan,panelProfile,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
 import {createCornerMeasure,type CornerDistance} from './cornerMeasure';
+import {createAssemblyView,type AssemblyView,type AssemblyComponent} from './assemblyView';
 import {drawingFinish,type FinishPattern} from '../../../lib/quickDrawFinishes';
 import {finishImageUV,isFinishImage,type FinishImage} from '../../../lib/quickDrawTexture';
 import {finishTexture} from './finishTexture';
@@ -48,6 +49,7 @@ type Props={
  showUnitAxes:boolean;
  onToggleUnitAxes:()=>void;
  editable:boolean;
+ assemblyView?:AssemblyView;
  onSelect:(index:number)=>void;
  onMove:(index:number,delta:DrawingPoint)=>void;
  onRotate:(index:number,delta:number)=>void;
@@ -135,6 +137,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  const finishMaps=new Map<FinishPattern,THREE.Texture>();
  const imageSurfaces=new Map<string,{map:THREE.Texture;materials:Map<string,THREE.MeshPhysicalMaterial>}>();
  let disposed=false;
+ let assemblyController:ReturnType<typeof createAssemblyView>|undefined;
  const transparentRoomMaterial=new THREE.MeshLambertMaterial({color:'#78838c',transparent:true,opacity:.22,depthWrite:false,side:THREE.DoubleSide});
  const xrayMaterial=new THREE.MeshLambertMaterial({color:'#e4e9ef',transparent:true,opacity:.18,depthWrite:false,side:THREE.DoubleSide});
  const fixingMaterial=new THREE.MeshBasicMaterial({color:'#ff8500',transparent:true,opacity:1,depthTest:false,depthWrite:false});
@@ -610,7 +613,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      panel(p.width*.35,p.height*.5-5,-12,p.width*.3,10,12,'#353535','handle-'+p.id,drawer,p.id,unit.finishes?.handle);
      const boxW=Math.max(0,Math.min(p.width,w-2*t-24)),boxH=Math.max(0,Math.min(p.height-8,p.height*.8)),boxD=p.boxDepth??0;
      const left=(p.width-boxW)/2,sideT=Math.min(12,boxW/4,boxH/2,boxD/4),z=t;
-     if(boxW>0&&boxH>0&&boxD>0&&(m.extension>0||xray)){
+     if(boxW>0&&boxH>0&&boxD>0&&(m.extension>0||xray||events.current.assemblyView==='exploded')){
       panel(left,4,z,boxW,sideT,boxD,'#dcdcdc',p.id+'-bottom',drawer,p.id);
       panel(left,4+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-left',drawer,p.id);
       panel(left+boxW-sideT,4+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-right',drawer,p.id);
@@ -684,6 +687,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   if(drag||staged||resizeDrag){updateAfterDrag=true;return;}
   updateAfterDrag=false;
   unitAxes.removeFromParent();
+  assemblyController?.dispose();assemblyController=undefined;
   disposeImageGeometry(build);
   build.clear();
   targets=[];
@@ -691,7 +695,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   pruneImageSurfaces([...plan.items.map(item=>item.unit),...(draft?[draft]:[])]);
   groups=plan.items.map(item=>{
    const {size,unit,index,angle,origin}=item;
-   const group=cabinet(unit,size,angle,index===activeUnit,index);
+   const group=cabinet(unit,size,angle,!events.current.assemblyView&&index===activeUnit,index);
    group.position.set(origin[0],size.elevation,origin[1]);
    const shaped=(unit.panelShape||unit.panelHoles?.length||size.solid&&Object.keys(unit.panelMachining??{}).length>0)&&group.children[0] instanceof THREE.Mesh;
    if(shaped){
@@ -817,6 +821,38 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    }
    build.add(roomGroup);
    if(roomGroup.children.length){roomGroup.updateMatrixWorld(true);bounds.union(new THREE.Box3().setFromObject(roomGroup));}
+  }
+  if(events.current.assemblyView==='exploded'){
+   const parts:AssemblyComponent[]=[];
+   const add=(root:THREE.Object3D,direction:THREE.Vector3,distance:number)=>parts.push({root,direction,distance,transparentInXray:false});
+   for(let index=0;index<groups.length;index++){
+    const group=groups[index];
+    const item=plan.items[index];if(item.size.solid)continue;
+    const distance=Math.max(100,Math.min(320,Math.max(item.size.width,item.size.height,item.size.depth)*.22));
+    const movingIds=new Set(movingParts(item.unit,item.size).map(p=>p.id));
+    const direct=[...group.children];
+    // A built-up door, drawer or rebated top remains one assembly component.
+    const regroup=(roots:THREE.Object3D[])=>{const g=new THREE.Group();group.add(g);for(const root of roots)g.add(root);return g;};
+    const top=direct.filter(o=>typeof o.userData.measurePart==='string'&&o.userData.measurePart.startsWith('top-'));
+    if(top.length)add(regroup(top),new THREE.Vector3(0,1,0),distance);
+    for(const child of direct){
+     if(top.includes(child))continue;
+     if(child instanceof THREE.Group&&movingIds.has(child.name)){add(child,new THREE.Vector3(0,0,-1),distance*1.35);continue;}
+     if(!(child instanceof THREE.Mesh)||typeof child.userData.measurePart!=='string')continue;
+     const part=child.userData.measurePart as string;
+     const direction=part==='left'?[-1,0,0]:part==='right'?[1,0,0]:part==='top'?[0,1,0]:part==='base'||part.startsWith('leg-')||part.startsWith('foot-')?[0,-1,0]:part==='back'?[0,0,1]:[0,0,-1];
+     add(child,new THREE.Vector3(direction[0],direction[1],direction[2]),part.startsWith('shelf-')?distance*.7:distance);
+    }
+   }
+   for(const child of [...build.children]){
+    if(!(child instanceof THREE.Group)||groups.includes(child))continue;
+    if(child.children.some(o=>typeof o.userData.measurePart==='string'&&o.userData.measurePart.startsWith('filler-'))){
+     const direction=new THREE.Vector3(0,0,-1).applyQuaternion(child.quaternion);
+     add(child,direction,120);
+    }
+   }
+   assemblyController=createAssemblyView(parts,build);assemblyController.setView('exploded');
+   build.updateMatrixWorld(true);bounds.union(new THREE.Box3().setFromObject(build));
   }
   if(bounds.isEmpty())bounds.set(new THREE.Vector3(0,0,0),new THREE.Vector3(1000,200,1000));
   const sceneSize=bounds.getSize(new THREE.Vector3()),sceneCentre=bounds.getCenter(new THREE.Vector3());
@@ -1143,6 +1179,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   disposed=true;
   observer.disconnect();
   clearHold();
+  assemblyController?.dispose();assemblyController=undefined;
   disposeImageGeometry(build);
   if(staged)disposeImageGeometry(staged);
   pruneImageSurfaces([]);
@@ -1258,7 +1295,8 @@ export default function Workspace3D(props:Props){
    runtime.current=null;
   };
  },[captureRef]);
- useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.transparentWalls,props.showUnitAxes,props.measurements,props.room,props.roomSelection,props.showFixings,props.fixingFocus,props.fixingsAllUnits]);
+ useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.transparentWalls,props.showUnitAxes,props.measurements,props.room,props.roomSelection,props.showFixings,props.fixingFocus,props.fixingsAllUnits,props.assemblyView]);
+ useEffect(()=>{if(props.assemblyView)runtime.current?.fit();},[props.assemblyView]);
  const hasVisibleRoom=Boolean(props.room?.visible&&roomHasGeometry(props.room));
  useEffect(()=>{if(hasVisibleRoom)runtime.current?.fit();},[hasVisibleRoom]);
  function toggleResize(){

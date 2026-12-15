@@ -30,7 +30,7 @@ export type RoomWall={id:string;x:number;z:number;length:number;height:number;th
 export type RoomFloor={width:number;depth:number;x:number;z:number;elevation?:number;thickness?:number};
 export type RoomObjectKind='door'|'window'|'light'|'lampshade'|'beam'|'stud'|'pillar';
 export type RoomObject={id:string;kind:RoomObjectKind;x:number;z:number;elevation:number;width:number;height:number;depth:number;angle:number;wallId?:string;offset?:number};
-export type RoomLayout={objects?:RoomObject[];walls:RoomWall[];floor?:RoomFloor;visible:boolean;transparentWalls?:boolean};
+export type RoomLayout={autoFillers?:boolean;maxFillerGap?:number;objects?:RoomObject[];walls:RoomWall[];floor?:RoomFloor;visible:boolean;transparentWalls?:boolean};
 export type ReferenceDesign = {
   room?:RoomLayout;
   trim?:{plinth?:boolean;setback?:number;plinthThickness?:number;cornice?:number;corniceProjection?:number;corniceProfile?:'square'|'stepped'|'cove'|'round'|'ogee';led?:boolean;grooveWidth?:number;grooveDepth?:number;grooveOffset?:number;temperature?:number;doorStyle?:'flat'|'shaker'|'framed'};
@@ -256,7 +256,7 @@ export function doorFronts(size:UnitDimensions) {
 
 type CutPart={name:string;quantity:number;length:number;width:number;thickness:number;note:string;edgeKey:string;edgingSizes?:EdgeBanding;grainAxis?:'length'|'width'};
 
-export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers:{height:number;width:number;thickness:number}[]=[]):CutPart[]{
+export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers:{height:number;width:number;thickness:number;auto?:boolean}[]=[]):CutPart[]{
  const parts:CutPart[]=[];
  const {width,height,depth,thickness,backThickness,shelfDepth,shelves}=size;
  const add=(name:string,quantity:number,length:number,width:number,note:string,boardThickness=thickness,axis:'length'|'width'='length',front=false)=>{
@@ -292,7 +292,7 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
  const doors=doorFronts(size);
  if(doors.length)add('Doors',doors.length,doors[0].width,doors[0].height,'5 mm clearance per dimension',thickness,'width',true);
  for(const part of drawerFronts(unit,size))add('Drawer front',1,part.width,part.height,unit.drawerMode==='internal'?'Internal; 50 mm front recess':'External; bottom edge flush when offset is zero',thickness,'width',true);
- for(const f of fillers)add('Corner filler',1,f.height,f.width,'Carcass height; excludes legs',f.thickness);
+ for(const f of fillers)add('Corner filler',1,f.height,f.width,f.auto?'Automatic gap filler; excludes legs':'Carcass height; excludes legs',f.thickness);
  if(unit.custom)for(const part of unit.pieces??[]){
   if(part.type==='shelf')add('Fixed shelves',1,part.width,shelfDepth,'5 mm front recess');
   else if(part.type==='divider')add('Divider',1,part.height,depth-backThickness,'Reference size');
@@ -444,7 +444,7 @@ export function floorPlan(design:ReferenceDesign){
   items.push({index:i,size,unit,origin,u,v,corners,angle});
  }
  // Join perpendicular cabinet fronts at their nearest outward-facing ends.
- const fillers:{owner:number;origin:Point;angle:number;width:number;height:number;thickness:number;elevation:number;corners:Point[]}[]=[];
+ const fillers:{owner:number;origin:Point;angle:number;width:number;height:number;thickness:number;elevation:number;corners:Point[];auto?:boolean}[]=[];
  const dot=(a:Point,b:Point)=>a[0]*b[0]+a[1]*b[1];
  for(let i=1;i<items.length;i++){
   const b=items[i];if(b.size.solid||b.unit.fillerWidth==='0'||b.unit.fillerReturn==='0')continue;
@@ -488,6 +488,50 @@ export function floorPlan(design:ReferenceDesign){
    push(a,pa,da,w1+b.size.thickness);push(b,target,db,w2);
  }
  const bounds=(points:Point[])=>({minX:Math.min(...points.map(p=>p[0])),maxX:Math.max(...points.map(p=>p[0])),minZ:Math.min(...points.map(p=>p[1])),maxZ:Math.max(...points.map(p=>p[1]))});
+ // Optional gap fillers: never move units; only bridge aligned front planes and full-height walls.
+ if(design.room?.autoFillers){
+  const maxGap=Math.max(0,Math.min(300,Number(design.room.maxFillerGap??300)||0)),eps=.025;
+  const overlaps=(a:Point[],b:Point[])=>{const p=bounds(a),q=bounds(b);return Math.min(p.maxX,q.maxX)-Math.max(p.minX,q.minX)>eps&&Math.min(p.maxZ,q.maxZ)-Math.max(p.minZ,q.minZ)>eps;};
+  for(const item of items){
+   if(item.size.solid)continue;
+   const {size,origin,u,v}=item,t=size.thickness,elevation=size.elevation+size.legHeight,front=dot(origin,v)-t;
+   // Manual corner-filler machining must not be remapped onto generated panels.
+   if(Object.keys(item.unit.panelMachining??{}).some(key=>key.startsWith('corner-filler:')))continue;
+   for(const sign of [-1,1]){
+    const edge=dot(origin,u)+(sign===1?size.width:0),height=sign===1?size.rightHeight:size.leftHeight;
+    let gap=Infinity;
+    for(const other of items){
+     if(other===item||other.size.solid||other.angle!==item.angle)continue;
+     const otherBase=other.size.elevation+other.size.legHeight,otherHeight=sign===1?other.size.leftHeight:other.size.rightHeight;
+     if(Math.abs(dot(other.origin,v)-other.size.thickness-front)>eps||Math.abs(otherBase-elevation)>eps||Math.abs(otherHeight-height)>eps||Math.abs(other.size.thickness-t)>eps)continue;
+     const otherEdge=dot(other.origin,u)+(sign===-1?other.size.width:0),distance=(otherEdge-edge)*sign;
+     if(distance>=.05&&distance<=maxGap)gap=Math.min(gap,distance);
+    }
+    for(const wall of design.room.walls){
+     const a=wall.angle*Math.PI/180,axis:Point=[Math.cos(a),Math.sin(a)];
+     if(Math.abs(dot(axis,v))<.999999)continue;
+     const start:Point=[wall.x,wall.z],end=move(start,axis,wall.length),w0=dot(start,v),w1=dot(end,v),low=wall.elevation??0;
+     if(Math.min(w0,w1)>front+eps||Math.max(w0,w1)<front+t-eps||low>elevation+eps||low+wall.height<elevation+height-eps)continue;
+     const hasOpening=(design.room.objects??[]).some(o=>{
+      if(o.wallId!==wall.id||(o.kind!=='door'&&o.kind!=='window')||!Number.isFinite(o.offset))return false;
+      const centre=w0+dot(axis,v)*o.offset!;
+      return centre+o.width/2>front&&centre-o.width/2<front+t&&o.elevation+o.height>elevation&&o.elevation<elevation+height;
+     });
+     if(hasOpening)continue;
+     const face=dot(start,u)-sign*wall.thickness/2,distance=(face-edge)*sign;
+     if(distance>=.05&&distance<=maxGap)gap=Math.min(gap,distance);
+    }
+    if(!Number.isFinite(gap))continue;
+    const width=Math.floor((gap+1e-7)*20)/20;if(width<.05)continue;
+    const startU=sign===1?edge:edge-width;
+    const start:Point=[u[0]*startU+v[0]*front,u[1]*startU+v[1]*front],right=move(start,u,width);
+    const corners=[start,right,move(right,v,t),move(start,v,t)];
+    if(items.some(other=>other!==item&&Math.min(elevation+height,other.size.totalHeight)>Math.max(elevation,other.size.elevation)+eps&&overlaps(corners,other.corners)))continue;
+    if(fillers.some(f=>Math.min(elevation+height,f.elevation+f.height)>Math.max(elevation,f.elevation)+eps&&overlaps(corners,f.corners)))continue;
+    fillers.push({owner:item.index,origin:start,angle:item.angle,width,height,thickness:t,elevation,corners,auto:true});
+   }
+  }
+ }
  const b=bounds([...items,...fillers].flatMap(item=>item.corners));
  const asConvexStrips=(item:PlanUnit)=>{
   const corners=item.corners;

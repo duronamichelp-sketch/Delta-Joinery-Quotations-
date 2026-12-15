@@ -25,12 +25,12 @@ export default function HardwareDrilling({unit,size,fillers,onApply}:{unit:Refer
    const pattern:DrillRow[]=rows.map(r=>({x:Number(r.x),y:Number(r.y),diameter:Number(r.diameter),depth:Number(r.depth)}));
    const profile:HardwareProfile={kind:group.kind,hardwareId:group.id,partNumber,rows:pattern};
    const result=generateHardwareDrilling(unit,size,fillers,profile);
-   onApply(result.map,result.panelKeys[0]);setMessage(result.count+' holes generated. Save the drawing to retain them.');setConfirmed(false);
+   onApply(result.map,result.panelKeys[0]);setMessage(result.count+' holes applied automatically to matching panels. Save the drawing to retain them.');setConfirmed(false);
   }catch(e){setMessage(e instanceof Error?e.message:'Unable to generate drilling.');}
  }
  if(!groups.length)return null;
  return <details className="dj-reference-card" style={{padding:8}}>
-  <summary style={{cursor:'pointer',fontWeight:650}}>Generate hardware holes</summary>
+  <summary style={{cursor:'pointer',fontWeight:650}}>Hardware specifications</summary>
   <div className="dj-quick-fields" style={{marginTop:8}}>
    <label>Installed hardware<select value={source} onChange={e=>change(e.target.value)}><option value="">Select hardware</option>{groups.map(g=><option key={g.kind+':'+g.id} value={g.kind+':'+g.id}>{g.label}</option>)}</select></label>
    {group&&!eligible&&<small>For shelf brackets or support pins, select the actual bracket or pin under Fixings first. Connector and screw patterns require their own machining specification.</small>}
@@ -43,8 +43,8 @@ export default function HardwareDrilling({unit,size,fillers,onApply}:{unit:Refer
     </div>
     <button type="button" disabled={rows.length>=16} onClick={()=>{setRows(r=>[...r,blank()]);setConfirmed(false);}}>Add pattern hole</button>
     <label className="dj-reference-check"><input type="checkbox" checked={confirmed} disabled={!filled} onChange={e=>setConfirmed(e.target.checked)}/> Dimensions and offsets checked against the actual hardware drilling template.</label>
-    <button type="button" disabled={!filled||!confirmed} onClick={apply}>Generate holes on all matching panels</button>
-    <small>Existing manual holes are retained. Changing hardware or geometry requires regenerating the saved pattern. Reverse-face XML still requires Maxime's verified mapping.</small>
+    <button type="button" disabled={!filled||!confirmed} onClick={apply}>Save confirmed drilling pattern</button>
+    <small>Existing manual holes are retained. If hardware or geometry changes, the saved pattern must be reviewed before machining. Reverse-face XML still requires Maxime's verified mapping.</small>
    </>}
    {message&&<small role="status">{message}</small>}
   </div>

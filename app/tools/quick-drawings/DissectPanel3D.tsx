@@ -5,11 +5,13 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {type MachiningPanel,type MachiningOperation,type MachiningFace} from '../../../lib/quickDrawMachining';
 import {buildMachinedBoard,machiningReferences,mapGeometry,createBoardCoreMaterial,type ReferenceLine} from './machining3D';
 
+import type {HardwarePosition} from '../../../lib/quickDrawHardwareDrilling';
+
 type P=[number,number,number];
 export function uprightDatum(panel:MachiningPanel){
  return /^(gable|inset-back|divider|corner-filler):/.test(panel.key);
 }
-type Props={panel:MachiningPanel;face:MachiningFace;pending?:MachiningOperation;onPosition:(x:number,y:number)=>void;onPick:(op:MachiningOperation)=>void;fallback:ReactNode};
+type Props={panel:MachiningPanel;face:MachiningFace;pending?:MachiningOperation;hardwarePositions?:HardwarePosition[];onPosition:(x:number,y:number)=>void;onPick:(op:MachiningOperation)=>void;fallback:ReactNode};
 export default function DissectPanel3D(props:Props){
  const host=useRef<HTMLDivElement>(null),latest=useRef(props);
  latest.current=props;
@@ -60,11 +62,19 @@ export default function DissectPanel3D(props:Props){
   }
   function update(){
    clear(model);clear(faceLayer);
-   const {panel,pending,face}=latest.current,{vertical,t,w,h}=dimensions(),aHigh=!vertical;
+   const {panel,pending,face,hardwarePositions}=latest.current,{vertical,t,w,h}=dimensions(),aHigh=!vertical;
    const built=buildMachinedBoard(panel,aHigh),geometry=mapGeometry(built.geometry,project);
    let core=cores.get(panel.core);if(!core){core=createBoardCoreMaterial(panel.core);cores.set(panel.core,core);}
    model.add(new THREE.Mesh(geometry,[material,panel.core==='same'?material:core]),new THREE.LineSegments(new THREE.EdgesGeometry(geometry,20),edgeMaterial));
    drawReferences(faceLayer,built.references,referenceMaterial);
+   // Outlines and centre crosses are visual references only, never cut geometry.
+   for(const p of hardwarePositions??[]){
+    if(p.face!==face)continue;
+    const high=p.face==='A'?aHigh:!aHigh,z=high?t+.15:-.15,r=p.diameter?p.diameter/2:Math.max(3,Math.min(panel.part.length,panel.part.width)*.012);
+    const ring=Array.from({length:48},(_,i):P=>[p.x+r*Math.cos(i*Math.PI/24),p.y+r*Math.sin(i*Math.PI/24),z]);
+    const d=Math.min(4,r);
+    drawReferences(faceLayer,[{points:ring,closed:true},{points:[[p.x-d,p.y,z],[p.x+d,p.y,z]],closed:false},{points:[[p.x,p.y-d,z],[p.x,p.y+d,z]],closed:false}],referenceMaterial);
+   }
    if(pending)drawReferences(faceLayer,machiningReferences(panel,aHigh,[pending]),pendingMaterial);
    // Show the exact datum corner and directions on the selected face.
    const z=face==='A'?t+.12:-.12,r=Math.max(2,Math.min(w,h)*.028);
@@ -103,7 +113,7 @@ export default function DissectPanel3D(props:Props){
   fit();update();
   return ()=>{runtime.current?.dispose();runtime.current=null;};
  },[]);
- useEffect(()=>{runtime.current?.update();},[props.panel,props.pending,props.face]);
+ useEffect(()=>{runtime.current?.update();},[props.panel,props.pending,props.face,props.hardwarePositions]);
  useEffect(()=>{runtime.current?.fit();},[props.face,props.panel.key,props.panel.part.length,props.panel.part.width,props.panel.part.thickness]);
  if(unavailable)return <>{props.fallback}<small>3D is unavailable on this device. Use the scaled face view to position features.</small></>;
  return <div className="dj-quick-fields">

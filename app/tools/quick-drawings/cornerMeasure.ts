@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import {shelfMm,type CornerAnchor,type DrawingMeasure} from '../../../lib/quickDrawings';
 export type CornerDistance={distance:number;x:number;y:number;z:number};
+export type MeasureMode='smart'|'free'|'corners';
 const boxCorners=[-.5,.5].flatMap(x=>[-.5,.5].flatMap(y=>[-.5,.5].map(z=>new THREE.Vector3(x,y,z))));
 type Corner={anchor:CornerAnchor;mesh:THREE.Mesh;local:THREE.Vector3;point:THREE.Vector3};
-const key=({unit,part,vertex}:CornerAnchor)=>[unit,part,vertex].join(':');
+const meshKey=({unit,part,mesh}:CornerAnchor)=>JSON.stringify([unit,part,mesh??0]);
+const key=(a:CornerAnchor)=>JSON.stringify([a.unit,a.part,a.vertex,a.mesh??0]);
 const offset=(a:THREE.Vector3,b:THREE.Vector3):CornerDistance=>({distance:a.distanceTo(b),x:Math.abs(a.x-b.x),y:Math.abs(a.y-b.y),z:Math.abs(a.z-b.z)});
 
 export function createCornerMeasure(scene:THREE.Scene,camera:THREE.Camera,overlay:HTMLElement,events:{
@@ -25,6 +27,8 @@ export function createCornerMeasure(scene:THREE.Scene,camera:THREE.Camera,overla
  const ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),projected=new THREE.Vector3();
  let corners:Corner[]=[];
  let meshes:THREE.Mesh[]=[];
+ const meshAnchors=new Map<THREE.Mesh,CornerAnchor>();
+ const meshByKey=new Map<string,THREE.Mesh>();
  let current:Corner|undefined;
  let hover:Corner|undefined;
  const saved=new Map<string,{line:THREE.Line;label:HTMLDivElement;from?:Corner;to?:Corner}>();
@@ -53,16 +57,32 @@ export function createCornerMeasure(scene:THREE.Scene,camera:THREE.Camera,overla
  function refresh(build:THREE.Group,measurements:DrawingMeasure[]){
   meshes=[];
   corners=[];
+  meshAnchors.clear();meshByKey.clear();
+  const occurrences=new Map<string,number>();
   build.updateMatrixWorld(true);
   build.traverse(object=>{
-   if(!(object instanceof THREE.Mesh)||!object.material.visible||object.userData.measurePart===undefined)return;
-   meshes.push(object);
-   const vertices=(object.userData.measureVertices as THREE.Vector3[]|undefined)??boxCorners;
+   if(!(object instanceof THREE.Mesh)||object.userData.measurePart===undefined||!Number.isInteger(object.userData.measureUnit))return;
+   if(!(Array.isArray(object.material)?object.material.some(m=>m.visible):object.material.visible))return;
+   for(let p:THREE.Object3D|null=object;p;p=p.parent)if(!p.visible)return;
+   const unit=Number(object.userData.measureUnit),part=String(object.userData.measurePart),id=JSON.stringify([unit,part]);
+   const mesh=occurrences.get(id)??0;occurrences.set(id,mesh+1);
+   const anchor:CornerAnchor={unit,part,mesh,vertex:-1};
+   meshAnchors.set(object,anchor);meshByKey.set(meshKey(anchor),object);meshes.push(object);
+   const vertices=(object.userData.measureVertices as THREE.Vector3[]|undefined)??(object.userData.measureSurfaceOnly?[]:boxCorners);
    vertices.forEach((local,vertex)=>{
-    corners.push({anchor:{unit:object.userData.measureUnit,part:object.userData.measurePart,vertex},mesh:object,local,point:local.clone().applyMatrix4(object.matrixWorld)});
+    corners.push({anchor:{...anchor,vertex},mesh:object,local,point:local.clone().applyMatrix4(object.matrixWorld)});
    });
   });
   const found=new Map(corners.map(corner=>[key(corner.anchor),corner]));
+  function resolve(anchor:CornerAnchor){
+   if(anchor.local){
+    const object=meshByKey.get(meshKey(anchor));
+    if(!object||anchor.local.length!==3||!anchor.local.every(Number.isFinite))return;
+    const local=new THREE.Vector3(...anchor.local);
+    return {anchor,mesh:object,local,point:local.clone().applyMatrix4(object.matrixWorld)};
+   }
+   return found.get(key(anchor))??(anchor.mesh===undefined?corners.find(c=>c.anchor.unit===anchor.unit&&c.anchor.part===anchor.part&&c.anchor.vertex===anchor.vertex):undefined);
+  }
   const ids=new Set(measurements.map(item=>item.id));
   for(const [id,item] of Array.from(saved)){
    if(ids.has(id))continue;
@@ -97,17 +117,24 @@ export function createCornerMeasure(scene:THREE.Scene,camera:THREE.Camera,overla
     item={line,label};
     saved.set(entry.id,item);
    }
-   item.from=found.get(key(entry.from));
-   item.to=found.get(key(entry.to));
+   item.from=resolve(entry.from);
+   item.to=resolve(entry.to);
   }
-  const pending=current&&found.get(key(current.anchor));
+  const pending=current&&resolve(current.anchor);
   current=pending;
   hover=undefined;
   paint();
  }
- function snap(cursor:THREE.Vector2,width:number,height:number,radius:number){
+ function pointAt(mesh:THREE.Mesh,world:THREE.Vector3):Corner|undefined{
+  const base=meshAnchors.get(mesh);if(!base)return;
+  const local=mesh.worldToLocal(world.clone());
+  const anchor={...base,local:local.toArray() as [number,number,number]};
+  return {anchor,mesh,local,point:world.clone()};
+ }
+ function snap(cursor:THREE.Vector2,width:number,height:number,radius:number,mode:MeasureMode='smart'){
   const nearby:{corner:Corner;x:number;y:number;distance:number}[]=[];
-  for(const corner of corners){
+  if(mode!=='free')for(const corner of corners){
+   corner.point.copy(corner.local).applyMatrix4(corner.mesh.matrixWorld);
    projected.copy(corner.point).project(camera);
    if(projected.z < -1||projected.z > 1)continue;
    const distance=Math.hypot((projected.x-cursor.x)*width/2,(projected.y-cursor.y)*height/2);
@@ -119,6 +146,38 @@ export function createCornerMeasure(scene:THREE.Scene,camera:THREE.Camera,overla
    const closest=ray.intersectObjects(meshes,false)[0];
    if(!closest||closest.distance>=ray.ray.origin.distanceTo(corner.point)-.01)return corner;
   }
+  if(mode==='corners')return;
+  ray.setFromCamera(cursor,camera);
+  const hit=ray.intersectObjects(meshes,false)[0];
+  if(!hit||!(hit.object instanceof THREE.Mesh))return;
+  const mesh=hit.object;
+  if(mode==='smart'){
+   // Snap against the actual drawn perimeter/feature edges, not tessellation diagonals.
+   const candidate=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3();
+   let best=radius*.6,bestPoint:THREE.Vector3|undefined;
+   for(const child of mesh.children){
+    if(!(child instanceof THREE.LineSegments))continue;
+    const position=child.geometry.getAttribute('position');
+    if(!position||position.count>100000)continue;
+    for(let i=0;i+1<position.count;i+=2){
+     a.fromBufferAttribute(position,i).applyMatrix4(child.matrixWorld);b.fromBufferAttribute(position,i+1).applyMatrix4(child.matrixWorld);
+     ray.ray.distanceSqToSegment(a,b,undefined,candidate);
+     projected.copy(candidate).project(camera);
+     if(projected.z< -1||projected.z>1)continue;
+     const distance=Math.hypot((projected.x-cursor.x)*width/2,(projected.y-cursor.y)*height/2);
+     if(distance>=best)continue;
+     // Keep the edge candidate near the hit surface; reject hidden rear edges.
+     if(Math.abs(candidate.distanceTo(ray.ray.origin)-hit.distance)>Math.max(1,camera.position.distanceTo(hit.point)*.02))continue;
+     best=distance;bestPoint=candidate.clone();
+    }
+   }
+   if(bestPoint){
+    projected.copy(bestPoint).project(camera);ray.setFromCamera(ndc.set(projected.x,projected.y),camera);
+    const closest=ray.intersectObjects(meshes,false)[0];
+    if(!closest||closest.distance>=ray.ray.origin.distanceTo(bestPoint)-.05)return pointAt(mesh,bestPoint);
+   }
+  }
+  return pointAt(mesh,hit.point);
  }
  function pick(corner:Corner){
   hover=undefined;
@@ -148,7 +207,9 @@ export function createCornerMeasure(scene:THREE.Scene,camera:THREE.Camera,overla
    label.style.left=((projected.x+1)*50)+'%';
    label.style.top=((1-projected.y)*50)+'%';
    const button=label.firstElementChild!;
-   const value=shelfMm(a.distanceTo(b))+' mm';
+   const d=offset(a,b);
+   const value=shelfMm(d.distance)+' mm';
+   (button as HTMLButtonElement).title='X '+shelfMm(d.x)+' · Y '+shelfMm(d.y)+' · Z '+shelfMm(d.z)+' mm';
    if(button.textContent!==value)button.textContent=value;
   }
  }
@@ -157,8 +218,9 @@ export function createCornerMeasure(scene:THREE.Scene,camera:THREE.Camera,overla
   marks.visible=visible;
   return ()=>{marks.visible=previous;};
  },hover(point?:Corner){
-  if(hover===point)return false;
+  if(hover===point||hover&&point&&hover.mesh===point.mesh&&hover.point.distanceToSquared(point.point)<1e-8)return false;
   hover=point;
+  if(current)events.update(hover?offset(current.point,hover.point):null,true);
   paint();
   return true;
  },dispose(){

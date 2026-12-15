@@ -28,7 +28,9 @@ export type PanelShape={type:'bend';radius:number;reverse?:boolean}|{type:'round
 export type PanelHole={id:string;x:number;y:number;diameter:number};
 export type RoomWall={id:string;x:number;z:number;length:number;height:number;thickness:number;angle:number;elevation?:number};
 export type RoomFloor={width:number;depth:number;x:number;z:number;elevation?:number;thickness?:number};
-export type RoomLayout={walls:RoomWall[];floor?:RoomFloor;visible:boolean;transparentWalls?:boolean};
+export type RoomObjectKind='door'|'window'|'light'|'lampshade'|'beam'|'stud'|'pillar';
+export type RoomObject={id:string;kind:RoomObjectKind;x:number;z:number;elevation:number;width:number;height:number;depth:number;angle:number;wallId?:string;offset?:number};
+export type RoomLayout={objects?:RoomObject[];walls:RoomWall[];floor?:RoomFloor;visible:boolean;transparentWalls?:boolean};
 export type ReferenceDesign = {
   room?:RoomLayout;
   trim?:{plinth?:boolean;setback?:number;plinthThickness?:number;cornice?:number;corniceProjection?:number;corniceProfile?:'square'|'stepped'|'cove'|'round'|'ogee';led?:boolean;grooveWidth?:number;grooveDepth?:number;grooveOffset?:number;temperature?:number;doorStyle?:'flat'|'shaker'|'framed'};

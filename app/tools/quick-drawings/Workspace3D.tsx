@@ -11,7 +11,7 @@ import {drawingFinish,type FinishPattern} from '../../../lib/quickDrawFinishes';
 import {finishImageUV,isFinishImage,type FinishImage} from '../../../lib/quickDrawTexture';
 import {finishTexture} from './finishTexture';
 import {QuickDrawTool} from './QuickDrawTool';
-import {floorThickness,roomHasGeometry} from '../../../lib/quickDrawRoom';
+import {floorThickness,roomHasGeometry,roomObjectPose,roomWallBlocks} from '../../../lib/quickDrawRoom';
 import {fixingPoints,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
 import {movingParts,doorMotion,drawerMotion,hingeCupOffset,doorPivotOffset} from '../../../lib/quickDrawMotion';
 import {machiningPanels,type MachiningPanel} from '../../../lib/quickDrawMachining';
@@ -767,12 +767,16 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const roomGroup=new THREE.Group();
    for(const wall of room.walls){
     const a=wall.angle*Math.PI/180;
-    const mesh=new THREE.Mesh(box,room.transparentWalls?transparentRoomMaterial:material('#78838c'));
-    mesh.scale.set(wall.length,wall.height,wall.thickness);
-    mesh.rotation.y=-a;
-    mesh.position.set(wall.x+Math.cos(a)*wall.length/2,(wall.elevation??0)+wall.height/2,wall.z+Math.sin(a)*wall.length/2);
-    mesh.add(new THREE.LineSegments(edges,events.current.roomSelection===wall.id?activeLines:lines));
-    roomGroup.add(mesh);
+    const wallBlocks=roomWallBlocks(room,wall);
+    for(const block of wallBlocks){
+     const mesh=new THREE.Mesh(box,room.transparentWalls?transparentRoomMaterial:material('#78838c'));
+     mesh.scale.set(block.width,block.height,wall.thickness);
+     mesh.rotation.y=-a;
+     mesh.position.set(wall.x+Math.cos(a)*block.x,(wall.elevation??0)+block.y,wall.z+Math.sin(a)*block.x);
+     // Keep a continuous surface around openings without showing artificial construction joints.
+     if(wallBlocks.length===1||events.current.roomSelection===wall.id)mesh.add(new THREE.LineSegments(edges,events.current.roomSelection===wall.id?activeLines:lines));
+     roomGroup.add(mesh);
+    }
    }
    if(room.floor){
     const f=room.floor;
@@ -782,6 +786,34 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     mesh.position.set(f.x+f.width/2,(f.elevation??0)-thickness/2,f.z+f.depth/2);
     mesh.add(new THREE.LineSegments(edges,events.current.roomSelection==='floor'?activeLines:lines));
     roomGroup.add(mesh);
+   }
+   for(const o of room.objects??[]){
+    if(![o.width,o.height,o.depth,o.elevation,o.x,o.z,o.angle].every(Number.isFinite)||Math.min(o.width,o.height,o.depth)<=0)continue;
+    const pose=roomObjectPose(room,o),g=new THREE.Group();
+    g.position.set(pose.x,pose.elevation,pose.z);g.rotation.y=-pose.angle*Math.PI/180;
+    const block=(x:number,y:number,z:number,w:number,h:number,d:number,color:string,glass=false)=>{
+     if(Math.min(w,h,d)<=0)return;
+     const m=new THREE.Mesh(box,glass?surface('#b9e8e0','clear-glass'):material(color));
+     m.position.set(x,y,z);m.scale.set(w,h,d);
+     m.add(new THREE.LineSegments(edges,events.current.roomSelection===o.id?activeLines:lines));g.add(m);
+    };
+    if(o.kind==='door'||o.kind==='window'){
+     const t=Math.min(45,o.width/8,o.height/8),w=o.width,h=o.height,d=o.depth;
+     block(-w/2+t/2,h/2,0,t,h,d,'#e1ded7');block(w/2-t/2,h/2,0,t,h,d,'#e1ded7');
+     block(0,h-t/2,0,w-2*t,t,d,'#e1ded7');
+     if(o.kind==='window'){
+      block(0,t/2,0,w-2*t,t,d,'#e1ded7');
+      block(0,h/2,0,w-2*t,h-2*t,Math.min(12,d),'#b9e8e0',true);
+      block(0,h/2,0,t,h-2*t,d,'#e1ded7');
+     }else{
+      block(0,(h-t)/2,0,w-2*t,h-t,Math.min(d,40),'#b79b77');
+      block(w/2-t*2,h*.46,-d/2-8,Math.min(80,w/4),12,16,'#91989e');
+     }
+    }else if(o.kind==='light'||o.kind==='lampshade'){
+     const m=new THREE.Mesh(o.kind==='light'?fixingCylinder:fixingCone,material(o.kind==='light'?'#f6e5bb':'#e2d7be'));
+     m.scale.set(o.width/2,o.height,o.depth/2);m.position.y=o.height/2;g.add(m);
+    }else block(0,o.height/2,0,o.width,o.height,o.depth,o.kind==='pillar'?'#a1a8ad':'#ae9778');
+    roomGroup.add(g);
    }
    build.add(roomGroup);
    if(roomGroup.children.length){roomGroup.updateMatrixWorld(true);bounds.union(new THREE.Box3().setFromObject(roomGroup));}

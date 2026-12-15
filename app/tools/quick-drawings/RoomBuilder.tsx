@@ -1,8 +1,8 @@
 'use client';
 import {useStaffTranslation} from '../../staffLanguage';
 import {useState} from 'react';
-import type {RoomLayout,RoomWall,RoomFloor} from '../../../lib/quickDrawings';
-import {floorThickness,nextRoomWall,rectangularRoom,roundRoomMm,roomHasGeometry,scaledRoomPlan,wallEnd,type RectangleRoom} from '../../../lib/quickDrawRoom';
+import type {RoomLayout,RoomWall,RoomFloor,RoomObjectKind} from '../../../lib/quickDrawings';
+import {floorThickness,nextRoomWall,rectangularRoom,roundRoomMm,roomHasGeometry,scaledRoomPlan,wallEnd,roomOpening,roomObjectPose,type RectangleRoom} from '../../../lib/quickDrawRoom';
 
 function NumberField({label,value,min,onCommit}:{label:string;value:number;min?:number;onCommit:(n:number)=>void}){
  return <label>{label}<input type="number" inputMode="decimal" step=".05" min={min} key={value} defaultValue={roundRoomMm(value)}
@@ -15,6 +15,17 @@ export default function RoomBuilder({room,selection,onSelect,onChange,onView}:{r
  const [rectangle,setRectangle]=useState<RectangleRoom>({width:room.floor?.width??4000,depth:room.floor?.depth??3000,height:room.walls[0]?.height??2400,thickness:room.walls[0]?.thickness??100,x:room.floor?.x??0,z:room.floor?.z??0,elevation:room.floor?.elevation??0});
  const [message,setMessage]=useState('');
  const selectedWall=room.walls.find(w=>w.id===selection);
+ const selectedObject=room.objects?.find(o=>o.id===selection);
+ const objectDefaults:Record<RoomObjectKind,[number,number,number,number]>={door:[826,2040,44,0],window:[1200,1000,80,900],light:[150,60,150,2300],lampshade:[350,300,350,1950],beam:[2000,200,150,2100],stud:[45,2400,95,0],pillar:[300,2400,300,0]};
+ const addObject=(kind:RoomObjectKind)=>{
+  const [width,height,depth,elevation]=objectDefaults[kind],id=crypto.randomUUID();
+  onChange(r=>{
+   const opening=kind==='door'||kind==='window';
+   const wall=opening?(r.walls.find(w=>w.id===selection&&w.length>=width&&w.height>=height+elevation)??r.walls.find(w=>w.length>=width&&w.height>=height+elevation)):undefined;
+   return {...r,visible:true,objects:[...(r.objects??[]),{id,kind,width,height,depth,elevation:(wall?.elevation??r.floor?.elevation??0)+elevation,x:r.floor?.x??0,z:r.floor?.z??0,angle:wall?.angle??0,wallId:wall?.id,offset:wall?roundRoomMm(wall.length/2):undefined}]};
+  });onSelect(id);
+ };
+ const changeObject=(key:'width'|'height'|'depth'|'x'|'z'|'elevation'|'angle'|'offset',n:number)=>onChange(r=>({...r,objects:r.objects?.map(o=>o.id===selection?{...o,[key]:n}:o)}));
  const floorSelected=selection==='floor'&&room.floor;
  const extents=scaledRoomPlan({...room,visible:true});
  const changeWall=(key:Exclude<keyof RoomWall,'id'>,n:number)=>{if(selectedWall)onChange(r=>({...r,walls:r.walls.map(w=>w.id===selectedWall.id?{...w,[key]:n}:w)}));};
@@ -30,7 +41,7 @@ export default function RoomBuilder({room,selection,onSelect,onChange,onView}:{r
     {([['width','Internal width (mm)',1],['depth','Internal depth (mm)',1],['height','Wall height (mm)',1],['thickness','Wall thickness (mm)',1],['x','Floor start X (mm)',undefined],['z','Floor start Z (mm)',undefined],['elevation','Floor level (mm)',0]] as const).map(([key,label,min])=><NumberField key={key} label={label} min={min} value={rectangle[key]} onCommit={n=>setRectangle(r=>({...r,[key]:n}))}/>)}
    </div>
    <button type="button" onClick={()=>{
-    if(roomHasGeometry(room)&&!window.confirm('Replace the current room walls and floor? Cabinets will stay in place.'))return;
+    if(roomHasGeometry(room)&&!window.confirm('Replace the current room walls, floor and room objects? Cabinets will stay in place.'))return;
     onChange(()=>rectangularRoom(rectangle,()=>crypto.randomUUID()));onSelect('floor');onView('top');setMessage('Room created using the exact internal dimensions.');
    }}>Create room to size</button>
    <small>Wall thickness is added outside the internal floor dimensions.</small>
@@ -41,11 +52,29 @@ export default function RoomBuilder({room,selection,onSelect,onChange,onView}:{r
   </div>
   <label className="dj-reference-check"><input type="checkbox" checked={room.visible} onChange={e=>{const visible=e.target.checked;onChange(r=>({...r,visible}));}}/> {tr("Show room")}</label>
   <label className="dj-reference-check"><input type="checkbox" checked={Boolean(room.transparentWalls)} onChange={e=>{const transparentWalls=e.target.checked;onChange(r=>({...r,transparentWalls}));}}/> Transparent room walls in 3D</label>
+  <label className="dj-reference-check"><input type="checkbox" checked={Boolean(room.autoFillers)} onChange={e=>{const autoFillers=e.target.checked;onChange(r=>({...r,autoFillers}));}}/> {tr("Automatic gap fillers")}</label>
+  {room.autoFillers&&<><NumberField label={tr("Maximum filler width (mm)")} value={room.maxFillerGap??300} min={.05} onCommit={n=>onChange(r=>({...r,maxFillerGap:Math.min(300,n)}))}/><small>{tr("Fills aligned cabinet gaps and full-height side walls without moving units. Review dimensions before sending to CNC.")}</small></>}
   {roomHasGeometry(room)&&<small>Overall room footprint: {roundRoomMm(extents.width)} × {roundRoomMm(extents.depth)} mm</small>}
   <div className="dj-quick-fields" role="group" aria-label="Room components">
    {room.floor&&<button type="button" aria-pressed={selection==='floor'} onClick={()=>onSelect('floor')}>Floor · {room.floor.width} × {room.floor.depth} mm</button>}
    {room.walls.map((w,i)=><button type="button" key={w.id} aria-pressed={selection===w.id} onClick={()=>onSelect(w.id)}>Wall {i+1} · {roundRoomMm(w.length)} mm</button>)}
   </div>
+  <details><summary>{tr("Room objects")}</summary>
+   <div className="dj-reference-actions">{(Object.keys(objectDefaults) as RoomObjectKind[]).map(kind=><button key={kind} type="button" onClick={()=>addObject(kind)}>{tr("Add "+kind)}</button>)}</div>
+   {(room.objects??[]).map(o=><button key={o.id} type="button" aria-pressed={selection===o.id} onClick={()=>onSelect(o.id)}>{tr(o.kind)} · {o.width} × {o.height} mm</button>)}
+   {selectedObject&&<div className="dj-reference-dimensions" key={selectedObject.id}>
+    {(selectedObject.kind==='door'||selectedObject.kind==='window')&&<>
+     <label>{tr("Attach to wall")}<select value={room.walls.some(w=>w.id===selectedObject.wallId)?selectedObject.wallId:''} onChange={e=>{
+      const wall=room.walls.find(w=>w.id===e.target.value);
+      onChange(r=>({...r,objects:r.objects?.map(o=>{if(o.id!==selection)return o;const pose=roomObjectPose(r,o);return {...o,...pose,wallId:wall?.id,offset:wall?roundRoomMm(wall.length/2):undefined,elevation:wall?(wall.elevation??0)+(o.kind==='window'?900:0):pose.elevation};})}));
+     }}><option value="">{tr("Free-standing")}</option>{room.walls.map((w,i)=><option key={w.id} value={w.id}>Wall {i+1}</option>)}</select></label>
+     {selectedObject.wallId&&<NumberField label={tr("Opening centre from wall start (mm)")} value={selectedObject.offset??0} min={0} onCommit={n=>changeObject('offset',n)}/>}
+     {!room.walls.some(w=>roomOpening(w,selectedObject))&&<small role="status">{tr("Attach to a wall and keep the opening inside its full width and height to cut the wall.")}</small>}
+    </>}
+   {([['width','Width (mm)',1],['height','Height (mm)',1],['depth','Depth (mm)',1],['x','X (mm)',undefined],['z','Z (mm)',undefined],['elevation','Height from floor (mm)',0],['angle','Rotation (°)',undefined]] as const).filter(([key])=>!selectedObject.wallId||!room.walls.some(w=>w.id===selectedObject.wallId)||!['x','z','angle'].includes(key)).map(([key,label,min])=><NumberField key={key} label={tr(label)} min={min} value={selectedObject[key]} onCommit={n=>changeObject(key,n)}/>)}
+   <button type="button" onClick={()=>{onChange(r=>({...r,objects:r.objects?.filter(o=>o.id!==selection)}));onSelect(null);}}>{tr("Remove object")}</button></div>}
+   <small>{tr("Room objects are visual references. Doors and windows cut openings when attached to a valid wall.")}</small>
+  </details>
   {floorSelected&&room.floor&&<div className="dj-quick-fields" key="floor">
    <strong>Floor dimensions</strong>
    <div className="dj-reference-dimensions">

@@ -1,6 +1,7 @@
 'use client';
 import {useMemo,useState} from 'react';
 import {cncXmlParts,cncXmlPartIssues,cncXmlContour,downloadCncXmlPanel,downloadCncXmlJob,downloadCncXmlProject,cncResolvedMaterial,downloadCncManufacturingPacket,type CncMaterialMapping,type CncXmlOptions,type CncXmlPart} from '../../../lib/quickDrawCncXml';
+import {featureDescription} from '../../../lib/quickDrawMachining';
 import type {ReferenceDesign} from '../../../lib/quickDrawings';
 export default function CncXmlExport({design}:{design:ReferenceDesign}){
  const [selected,setSelected]=useState(''),[length,setLength]=useState('2440'),[width,setWidth]=useState('1220');
@@ -28,8 +29,10 @@ export default function CncXmlExport({design}:{design:ReferenceDesign}){
  };
  return <div className="dj-quick-fields">
   <strong>{result.parts.length} panels · {result.parts.length-blocked.length} pass XML input checks</strong>
+  <small>{result.parts.reduce((n,p)=>n+p.panel.operations.length+p.panel.legacyHoles.length,0)} saved machining features in job</small>
   <label>Panel<select value={part.id} onChange={e=>{setSelected(e.target.value);setNotice('');}}>{result.parts.map((p,i)=><option key={p.id} value={p.id}>{i+1}. {p.name} · {p.panel.part.length} × {p.panel.part.width} mm</option>)}</select></label>
   <small>{x} × {y} × {t} mm · {mapped.name||'Material unassigned'}</small>
+  {(p.operations.length+p.legacyHoles.length)>0&&<details><summary>Saved machining · {p.operations.length+p.legacyHoles.length}</summary>{p.operations.map(op=><small key={op.id} style={{display:'block',marginTop:4}}>{featureDescription(op,t)}</small>)}{p.legacyHoles.map((h,i)=><small key={'legacy-'+i} style={{display:'block',marginTop:4}}>Through hole · Ø {h.diameter} · X {h.x} Y {h.y} mm</small>)}</details>}
   <details open={missing.length>0}>
    <summary>Materials · {missing.length?missing.length+' panels unassigned':groups.length+' stock groups'}</summary>
    {groups.map(g=>{const value=materials[g.materialKey]??cncResolvedMaterial(g,options),count=result.parts.filter(p=>p.materialKey===g.materialKey).length;return <div key={g.materialKey} className="dj-quick-fields" style={{marginTop:8}}>
@@ -49,7 +52,7 @@ export default function CncXmlExport({design}:{design:ReferenceDesign}){
   {issues.length>0&&<p role="alert" style={{margin:0}}>{issues[0]}</p>}
   {blocked.length>0&&<details><summary>{blocked.length} of {result.parts.length} panels require review</summary>{blocked.map(p=><div key={p.id} style={{marginTop:8}}><strong>{p.name}</strong>{cncXmlPartIssues(p,options).map((s,i)=><small key={i} style={{display:'block'}}>{s}</small>)}</div>)}</details>}
   <div className="dj-reference-actions" style={{display:'grid',gridTemplateColumns:'1fr',gap:6}}>
-   <button type="button" onClick={()=>{try{const count=downloadCncManufacturingPacket(result.parts,options,project);setNotice('Workshop review ZIP downloaded: '+count+' XMLs and the full panel schedule.');}catch(e){setNotice(e instanceof Error?e.message:'Could not prepare workshop pack.');}}}>Download workshop pack (ZIP)</button>
+   <button type="button" onClick={()=>{try{const count=downloadCncManufacturingPacket(result.parts,options,project);setNotice('Workshop review ZIP downloaded: '+count+' XMLs, panel schedule and all saved machining details.');}catch(e){setNotice(e instanceof Error?e.message:'Could not prepare workshop pack.');}}}>Download workshop pack (ZIP)</button>
    <button type="button" disabled={blocked.length>0} onClick={()=>run(result.parts,()=>downloadCncXmlProject(result.parts,options,project))}>Download job XML</button>
    <button type="button" disabled={issues.length>0} onClick={()=>run([part],()=>downloadCncXmlPanel(part,options,project))}>Download selected panel XML</button>
    <button type="button" disabled={blocked.length>0} onClick={()=>run(result.parts,()=>downloadCncXmlJob(result.parts,options,project))}>Download individual XMLs (ZIP)</button>
@@ -67,7 +70,7 @@ export default function CncXmlExport({design}:{design:ReferenceDesign}){
    </svg>
    <small style={{display:'block'}}>Requested midpoint: X {Number(contour.start[0].toFixed(2))}, Y {Number(contour.start[1].toFixed(2))} mm. Longest straight edge: {Number(contour.longestEdge.toFixed(2))} mm.</small>
    <small style={{display:'block'}}>Face A: {p.faceA} · {p.datum}</small>
-   <small style={{display:'block'}}>Largest panel listed first. No automatic hardware drilling or nested toolpaths are included.</small>
+   <small style={{display:'block'}}>Largest panel listed first. Saved Dissect drilling is retained. Hardware visuals alone do not define drill holes. Nested toolpaths are not included.</small>
   </details>}
  </div>;
 }

@@ -36,6 +36,7 @@ type Props={
  onOpenMovingFittings:(index:number,kind:'door'|'drawer')=>void;
  onDissect:(index:number)=>void;
  onDeleteObject:(index:number)=>void;
+ onDuplicateObject?:(index:number)=>void;
  room?:RoomLayout;
  roomSelection?:string|null;
  plan:Plan;
@@ -1398,6 +1399,7 @@ export default function Workspace3D(props:Props){
       {part&&item((isOpen?'Close ':'Open ')+part.label,()=>props.onToggleMovingPart(menu.index,part.id))}
        {part&&item(part.kind==='door'?'Edit door':'Edit drawer',()=>props.onOpenMovingFittings(menu.index,part.kind))}
        {item(unit.locked?'Unlock position':'Lock position',()=>props.onToggleLock(menu.index))}
+       {props.onDuplicateObject&&item(unit.type==='panel'?'Duplicate panel':unit.type==='worktop'?'Duplicate worktop':'Duplicate unit',()=>props.onDuplicateObject?.(menu.index),!props.editable||Boolean(props.draft))}
        {item('Delete object',()=>props.onDeleteObject(menu.index))}
        {menu.touch&&item('Move object',()=>setMoveMode(true),Boolean(unit.locked))}
        {item('Dissect',()=>props.onDissect(menu.index))}

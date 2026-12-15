@@ -72,3 +72,18 @@ assert.equal(generateHardwareDrilling(hardware,hs,[],shelfPattern).map['gable:1'
 assert.throws(()=>generateHardwareDrilling(hardware,hs,[],{...hingePattern,rows:[{x:1,y:0,diameter:35,depth:12.5}]}),/fit/i);
 assert.throws(()=>generateHardwareDrilling(hardware,hs,[],{...shelfPattern,partNumber:''}),/part number/i);
 console.log('Hardware regression passed: mirrored door patterns, actual shelf support locations, no duplicate holes, stale patterns blocked and invalid dimensions rejected.');
+
+const {hardwareReferencePositions}=require('../lib/quickDrawHardwareDrilling.ts');
+const fresh={...fromTemplate('cabinet'),id:'auto-reference',fixings:{shelves:'shelf-bracket'}};
+const fsizes=unitDimensions(fresh),freshPanels=machiningPanels(fresh,fsizes);
+const refs=hardwareReferencePositions(fresh,fsizes,freshPanels);
+assert.equal(Object.values(refs).flat().length,8);
+assert.equal(refs['doors:1'].length,2);
+assert.equal(refs['doors:2'].length,2);
+assert.ok(refs['doors:1'].every(p=>p.face==='B'&&p.x===22&&p.diameter===35));
+assert.ok(refs['doors:2'].every(p=>p.face==='B'&&p.x===freshPanels.find(p=>p.key==='doors:2').part.length-22));
+assert.ok(refs['gable:1'].every(p=>p.face==='A'));
+assert.ok(freshPanels.every(p=>p.operations.length===0),'Unconfirmed visual positions must not become executable holes');
+const confirmedRefs=hardwareReferencePositions(hardware,hs,machiningPanels(hardware,hs));
+assert.equal(Object.values(confirmedRefs).flat().length,0,'Confirmed holes replace automatic reference positions');
+console.log('Automatic Dissect references passed: visible on opening, correct faces and mirrored positions, no unconfirmed machining export.');

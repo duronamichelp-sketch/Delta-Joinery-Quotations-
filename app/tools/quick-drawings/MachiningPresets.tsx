@@ -26,15 +26,18 @@ export default function MachiningPresets({values,onApply}:{values:Shape;onApply:
   const entry:Preset={id:existing?.id??crypto.randomUUID(),name:n,category:c,kind,purpose:purpose.trim()||n,diameter,width,height,through,depth,edged};
   if(await persist([...current.filter(p=>p.id!==entry.id),entry])){setCategory(c);setSelected(entry.id);}
  }
- function choose(id:string){setSelected(id);const p=items.find(p=>p.id===id);if(!p)return;const {kind,purpose,diameter,width,height,through,depth,edged}=p;onApply({kind,purpose,diameter,width,height,through,depth,edged:Boolean(edged)});setName(p.name);setMessage('Preset loaded. Enter centre X and Y, or click the panel.');}
- return <div className="dj-machining-presets dj-quick-fields">
-  <strong>Saved machining presets</strong>
-  <div className="dj-reference-dimensions"><label>Category<select value={category} onChange={e=>{setCategory(e.target.value);setSelected('');}}>{groups.map(c=><option key={c}>{c}</option>)}<option value="__new">New category…</option></select></label>
-  <label>Saved size<select value={selected} onChange={e=>choose(e.target.value)}><option value="">Choose preset</option>{items.filter(p=>p.category===category).map(p=><option key={p.id} value={p.id}>{p.name} · {p.kind==='circle'?'Ø '+p.diameter:p.kind==='mark'?'Mark':p.width+' × '+p.height} {p.kind==='mark'?'':'mm'}</option>)}</select></label></div>
-  {category==='__new'&&<label>New category<input value={custom} onChange={e=>setCustom(e.target.value)} maxLength={60}/></label>}
-  <label>Preset name<input value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. Double socket box" maxLength={60}/></label>
-  <div className="dj-reference-actions"><button type="button" disabled={busy||!account} onClick={save}>Save current dimensions</button>{selected&&<button type="button" disabled={busy} onClick={async()=>{if(window.confirm('Delete this saved preset?')&&await persist(library().filter(p=>p.id!==selected)))setSelected('');}}>Delete preset</button>}</div>
+ function choose(id:string){setSelected(id);const p=items.find(p=>p.id===id);if(!p)return;setCategory(p.category);const {kind,purpose,diameter,width,height,through,depth,edged}=p;onApply({kind,purpose,diameter,width,height,through,depth,edged:Boolean(edged)});setName(p.name);setMessage('Preset loaded. Enter centre X and Y, or click the panel.');}
+ return <div className="dj-dissect-presets">
+  <label>Saved template<select value={selected} onChange={e=>choose(e.target.value)}><option value="">{items.length?'Choose a template':'No saved templates'}</option>{groups.filter(c=>items.some(p=>p.category===c)).map(c=><optgroup key={c} label={c}>{items.filter(p=>p.category===c).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>)}</select></label>
+  <details className="dj-dissect-details"><summary>Save / manage templates</summary>
+   <div className="dj-quick-fields">
+    <label>Category<select value={category} onChange={e=>setCategory(e.target.value)}>{groups.map(c=><option key={c}>{c}</option>)}<option value="__new">New category…</option></select></label>
+    {category==='__new'&&<label>New category<input value={custom} onChange={e=>setCustom(e.target.value)} maxLength={60}/></label>}
+    <label>Template name<input value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. Double socket box" maxLength={60}/></label>
+    <div className="dj-reference-actions"><button type="button" disabled={busy||!account} onClick={save}>Save current dimensions</button>{selected&&<button type="button" disabled={busy} onClick={async()=>{if(window.confirm('Delete this saved preset?')&&await persist(library().filter(p=>p.id!==selected)))setSelected('');}}>Delete template</button>}</div>
+    <small>Saved to your account. Templates store size, shape and depth; choose a location for each placement.</small>
+   </div>
+  </details>
   {message&&<small role="status">{message}</small>}
-  <small>Presets save shape, dimensions and depth, not coordinates or machining face. Choose the face and centre for each placement.</small>
  </div>;
 }

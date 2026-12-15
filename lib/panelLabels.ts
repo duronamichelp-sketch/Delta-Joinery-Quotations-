@@ -27,9 +27,9 @@ export function printPanelLabels(settings:Settings,sheets:Placement[][],layout:L
   for(let slot=0;slot<cap;slot++){
    const label=labels[page*cap+slot-layout.start+1];if(!label)continue;
    const box=d.createElement('div');box.className='label';Object.assign(box.style,{left:(layout.left+slot%layout.columns*(layout.width+layout.gapX))+'mm',top:(layout.top+Math.floor(slot/layout.columns)*(layout.height+layout.gapY))+'mm',width:layout.width+'mm',height:layout.height+'mm'});
-   for(const [i,line] of [label.name,label.length+' × '+label.width+' mm',label.project+' · Sheet '+label.sheet,label.material,label.edging?'Edging: '+label.edging:'',label.id].entries()){
-    if(!line)continue;const row=d.createElement('div');if(i===0)row.className='name';row.textContent=line;box.append(row);
-   }el.append(box);
+   [label.name,label.length+' × '+label.width+' mm',label.project+' · Sheet '+label.sheet,label.material,label.edging?'Edging: '+label.edging:'',label.id].forEach((line,i)=>{
+    if(!line)return;const row=d.createElement('div');if(i===0)row.className='name';row.textContent=line;box.append(row);
+   });el.append(box);
   }
  }
  win.focus();win.print();

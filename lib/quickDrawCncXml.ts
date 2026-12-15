@@ -11,7 +11,7 @@ export type CncXmlPart={id:string;name:string;panel:MachiningPanel;material:stri
 export type CncXmlOptions={sheetLength:number;sheetWidth:number;fallbackMaterial:string};
 
 const n=(v:number)=>{if(!Number.isFinite(v))throw Error('Non-finite XML geometry');return String(Math.round(v*1e6)/1e6);};
-const esc=(v:string|number|boolean)=>String(v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[ch]??ch)).replace(/[^\x20-\x7e\t\r\n]/gu,ch=>'&#'+ch.codePointAt(0)+';');
+const esc=(v:string|number|boolean)=>String(v).replace(/[&<>"']/g,ch=>(({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'} as Record<string,string>)[ch]??ch)).replace(/[^\x20-\x7e\t\r\n]/gu,ch=>'&#'+ch.codePointAt(0)+';');
 const node=(tag:string,body:string)=>'<'+tag+'>'+body+'</'+tag+'>';
 const val=(tag:string,v:string|number|boolean)=>node(tag,esc(typeof v==='number'?n(v):v));
 const empty=(tag:string)=>node(tag,val('QTY',0));
@@ -94,6 +94,7 @@ function issuesFor(unit:ReferenceDesign,p:MachiningPanel){
  const issues:string[]=[],{length,width,thickness}=p.part;
  if(![length,width,thickness].every(v=>Number.isFinite(v)&&v>0))issues.push('Invalid board dimensions.');
  if(p.core==='same')issues.push('Non-wood or unidentified board core: confirm material with the CNC operator.');
+ if(p.roundShape&&(p.roundShape.corners?.length?p.roundShape.corners:[p.roundShape.corner]).some(c=>c!=='bottom-right'))issues.push('Only the bottom-right radius encoding is confirmed by the supplied XML; additional corner samples are needed.');
  if(unit.panelShape?.type==='bend')issues.push('Bent/formed blanks require the processor’s bend allowance.');
  if(Object.values(p.part.edgingSizes??{}).some(e=>e&&e.thickness>0))issues.push('Edged panel: core and finished dimensions must be mapped and verified with Maxime before XML export.');
  if(p.part.name==='Cornice')issues.push('Profiled cornice machining needs a verified processor rule.');
@@ -145,7 +146,7 @@ function coreMaterial(part:CncXmlPart,o:CncXmlOptions){
 export function createCncPanelXml(part:CncXmlPart,options:CncXmlOptions,project:string){
  const issues=cncXmlPartIssues(part,options);if(issues.length)throw Error(part.name+': '+issues[0]);
  const p=part.panel,{length:x,width:y,thickness:t,grainAxis}=p.part,material=coreMaterial(part,options),contour=contourXml(p),{holes,notches}=features(p);
- const board=node('BOARDSMP',val('NAME',part.name)+val('CODE',part.id)+val('QTY',1)+val('LAYER','3D panels')+val('SIZEX',x)+val('SIZEY',y)+val('THICKNESS',t)+val('BLANKSIZEX',x)+val('BLANKSIZEY',y)+val('BOT_NORM',true)+node('BOARDMATERIALCORE',material)+val('TEXTUREANG',grainAxis==='width'?Math.PI/2:0)+val('COREMATERIALSQUARE',x*y/1000000)+val('LENGTHCORECUTTING',x)+val('WIDTHCORECUTTING',y)+node('NOTCH',val('QTY',notches.length)+notches.map(notchXml).join(''))+empty('MILLING')+empty('SAWCUT')+node('BOARDCONTOUR',contour)+drillingXml(holes,t)+node('BOARDCONTOURCORE',contour)+cornerData(p.roundShape)+['EDGEBOT','EDGELEFT','EDGETOP','EDGERIGHT'].map((tag,i)=>node(tag,edge(i))).join(''));
+ const board=node('BOARDSMP',val('NAME',part.name)+val('CODE',part.id)+val('QTY',1)+val('LAYER','3D panels')+val('SIZEX',x)+val('SIZEY',y)+val('THICKNESS',t)+val('BLANKSIZEX',x)+val('BLANKSIZEY',y)+val('BOT_NORM',true)+node('BOARDMATERIALCORE',material)+val('TEXTUREANG',grainAxis==='width'?Math.PI/2:0)+val('COREMATERIALSQUARE',x*y/1000000)+val('LENGTHCORECUTTING',x)+val('WIDTHCORECUTTING',y)+node('NOTCH',val('QTY',notches.length)+notches.map(notchXml).join(''))+empty('MILLING')+empty('SAWCUT')+node('BOARDCONTOUR',contour)+drillingXml(holes,t)+node('BOARDCONTOURCORE',contour)+cornerData(p.roundShape)+['EDGEBOT','EDGELEFT','EDGETOP','EDGERIGHT'].map((tag,i)=>node(tag,edge(i))).join('')+(p.roundShape?node('EDGERB',edge(4)):''));
  const body=node('MATERIALROOTNODE',node('COREBOARDMAT',val('QTY',1)+node('MATERIALCORE',material))+empty('EDGEBOARDMAT')+empty('MATERIALADDITIONING')+empty('OPERATIONADDITIONING'))+node('BOARDROOTNODE',node('SMPBOARDS',val('QTY',1)+board)+empty('FIGBOARDS')+empty('BENTBOARDS'))+node('BINDINGROOTNODE',empty('AXISSYM')+empty('FASTENINGANGLES')+empty('ARBITRARYBND')+empty('COMPANENTRYBND'));
  // ASCII with character references is valid Windows-1252; no foreign machine path or DTD.
  return '<?xml version="1.0" encoding="windows-1252"?>\r\n<PROJECT version="2" subver="7" name="'+esc(project)+'" code="">'+body+'</PROJECT>\r\n';

@@ -17,7 +17,7 @@ import {assertMachiningReady,type PanelMachiningMap} from '../../../lib/quickDra
 import FinishPicker from './FinishPicker';
 import EdgingPicker from './EdgingPicker';
 import RoomBuilder from './RoomBuilder';
-import {emptyRoom,moveRoomPart,roomHasGeometry,scaledRoomPlan,roundRoomMm} from '../../../lib/quickDrawRoom';
+import {emptyRoom,moveRoomPart,roomHasGeometry,scaledRoomPlan,roundRoomMm,wallEnd} from '../../../lib/quickDrawRoom';
 import ProductionTools from './ProductionTools';
 import {downloadDxf} from '../../../lib/quickDrawDxf';
 import BppExport from './BppExport';
@@ -78,12 +78,12 @@ function FrontOperation({unit,size,kind,onChange,onPreview}:{unit:ReferenceDesig
  </div>;
 }
 
-function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,selected,onAdd,activeUnit,onSelectUnit,onMoveUnit,layout,roomSelection,onSelectRoom,onMoveRoom}:{
+function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,selected,onAdd,activeUnit,onSelectUnit,onMoveUnit,layout,roomSelection,onSelectRoom,onMoveRoom,roomPencil,onDrawWall}:{
  design:ReferenceDesign;
  size:UnitDimensions;view:View;showDoors:boolean;transparentWalls:boolean;pieces:LayoutPiece[];tool:PieceType|null;
  selected:string;onAdd:(piece:LayoutPiece)=>void;
  activeUnit:number;onSelectUnit:(index:number)=>void;onMoveUnit?:(index:number,delta:DrawingPoint)=>void;
- layout?:ReturnType<typeof floorPlan>;roomSelection:string|null;onSelectRoom:(id:string)=>void;onMoveRoom?:(id:string,delta:DrawingPoint)=>void;
+ roomPencil?:boolean;onDrawWall?:(a:DrawingPoint,b:DrawingPoint)=>void;layout?:ReturnType<typeof floorPlan>;roomSelection:string|null;onSelectRoom:(id:string)=>void;onMoveRoom?:(id:string,delta:DrawingPoint)=>void;
 }){
  const baseImage=wallView(design,view,showDoors,transparentWalls)??{...unitView(size,view,showDoors,pieces,transparentWalls),wallWidth:size.width,wallHeight:size.height,wallDepth:size.depth};
  const plan=layout??floorPlan(design);
@@ -92,6 +92,11 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
  const minX=top?.minX??plan?.minX??0,minZ=top?.minZ??plan?.minZ??0;
  const roomDrag=useRef<{id:string;pointer:number;start:DrawingPoint;clientX:number;clientY:number}|null>(null);
  const [roomDraft,setRoomDraft]=useState<(DrawingPoint&{id:string})|null>(null);
+ const pencilPointer=useRef<{id:number;start:DrawingPoint;clientX:number;clientY:number}|null>(null);
+ const [pencilStart,setPencilStart]=useState<DrawingPoint|null>(null);
+ const [pencilEnd,setPencilEnd]=useState<DrawingPoint|null>(null);
+ useEffect(()=>{if(!roomPencil){pencilPointer.current=null;setPencilStart(null);setPencilEnd(null);}},[roomPencil]);
+ const worldPoint=(p:DrawingPoint)=>({x:roundRoomMm(p.x+minX),y:roundRoomMm(p.y+minZ)});
  const unitDrag=useRef<{index:number;pointer:number;start:DrawingPoint;clientX:number;clientY:number}|null>(null);
  const [unitDraft,setUnitDraft]=useState<(DrawingPoint&{index:number})|null>(null);
  const gesture=useRef<{origin:DrawingPoint;pointer:number;clientX:number;clientY:number}|null>(null);
@@ -113,6 +118,12 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   setFeedback('');
  }
  function start(event:PointerEvent<SVGSVGElement>){
+  if(view==='top'&&roomPencil&&event.button===0){
+   const p=point(event);if(!p)return;const start=worldPoint(p);
+   pencilPointer.current={id:event.pointerId,start,clientX:event.clientX,clientY:event.clientY};
+   if(!pencilStart)setPencilStart(start);setPencilEnd(start);
+   event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);return;
+  }
   if(view!=='front'||!tool||event.button!==0||gesture.current)return;
   const origin=point(event);
   if(!origin||origin.x<0||origin.y<0||origin.x>size.width||origin.y>size.height){
@@ -126,7 +137,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   setFeedback('');
  }
  function startRoom(event:PointerEvent<SVGPolygonElement>,id:string){
-  if(event.button!==0||unitDrag.current||roomDrag.current)return;
+  if(roomPencil||event.button!==0||unitDrag.current||roomDrag.current)return;
   onSelectRoom(id);
   const svg=event.currentTarget.ownerSVGElement,matrix=svg?.getScreenCTM();
   if(!onMoveRoom||!svg||!matrix)return;
@@ -136,7 +147,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   roomDrag.current={id,pointer:event.pointerId,start:{x,y},clientX,clientY};
  }
  function startUnit(event:PointerEvent<SVGPolygonElement>,index:number){
-  if(event.button!==0||unitDrag.current)return;
+  if(roomPencil||event.button!==0||unitDrag.current)return;
   onSelectUnit(index);
   const svg=event.currentTarget.ownerSVGElement;
   const matrix=svg?.getScreenCTM();
@@ -152,6 +163,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   return current?{x:Math.round(current.x-start.x),y:Math.round(current.y-start.y)}:null;
  }
  function update(event:PointerEvent<SVGSVGElement>){
+  if(view==='top'&&roomPencil){const p=point(event);if(p&&pencilStart)setPencilEnd(worldPoint(p));return;}
   const roomMoving=roomDrag.current;
   if(roomMoving?.pointer===event.pointerId){const delta=unitDelta(event,roomMoving.start);if(delta)setRoomDraft({id:roomMoving.id,...delta});return;}
   const moving=unitDrag.current;
@@ -167,6 +179,15 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   if(end)setDraft(makePiece(tool,origin,end,size));
  }
  function finish(event:PointerEvent<SVGSVGElement>){
+  if(view==='top'&&roomPencil){
+   const p=pencilPointer.current;if(!p||p.id!==event.pointerId)return;pencilPointer.current=null;
+   if(event.type!=='pointerup'){setPencilStart(null);setPencilEnd(null);return;}
+   const end=point(event);if(!end)return;const b=worldPoint(end),a=pencilStart??p.start;
+   const distance=Math.hypot(b.x-a.x,b.y-a.y);
+   if(distance>=5&&(Math.hypot(event.clientX-p.clientX,event.clientY-p.clientY)>=4||Math.hypot(p.start.x-a.x,p.start.y-a.y)>=5)){
+    onDrawWall?.(a,b);setPencilStart(null);setPencilEnd(null);
+   }else{setPencilStart(a);setPencilEnd(b);}return;
+  }
   const roomMoving=roomDrag.current;
   if(roomMoving?.pointer===event.pointerId){roomDrag.current=null;setRoomDraft(null);if(event.type==='pointerup'&&Math.hypot(event.clientX-roomMoving.clientX,event.clientY-roomMoving.clientY)>=4){const delta=unitDelta(event,roomMoving.start);if(delta&&(delta.x||delta.y))onMoveRoom?.(roomMoving.id,delta);}return;}
   const moving=unitDrag.current;
@@ -203,7 +224,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
    <p role="status">{feedback||(anchor?'Choose the end point inside the unit.':`Draw a ${layoutTools[tool].toLowerCase()} by dragging inside the unit, or click or tap a start and end point.`)}</p>
    {anchor&&<button type="button" onClick={cancelPoint}>Cancel point</button>}
   </div>}
-  <svg className={'dj-reference-svg'+(drawing?' dj-reference-drawing':view==='top'&&onMoveUnit?' dj-reference-placement':'')} role={view==='top'?'group':'img'}
+  <svg style={roomPencil?{touchAction:'none',cursor:'crosshair'}:undefined} className={'dj-reference-svg'+(drawing?' dj-reference-drawing':view==='top'&&onMoveUnit?' dj-reference-placement':'')} role={view==='top'?'group':'img'}
   tabIndex={drawing?0:undefined} onKeyDown={event=>{if(event.key==='Escape'){cancelPoint();unitDrag.current=null;setUnitDraft(null);roomDrag.current=null;setRoomDraft(null);}}}
   onPointerDown={start} onPointerMove={update}
   onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} aria-label={views[view]+' drawing with dimensions'}
@@ -213,7 +234,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
    const points=part.corners.map(([x,z])=>[x-minX,z-minZ]);
    const centre=points.reduce(([x,z],p)=>[x+p[0]/points.length,z+p[1]/points.length],[0,0]);
    return <g key={part.id} transform={moved?`translate(${moved.x} ${moved.y})`:undefined}>
-    <polygon points={points.map(p=>p.join(',')).join(' ')} fill={part.kind==='floor'?'#dce2e5':'#82909a'} stroke={selected?'#168ac2':'#4a5964'} strokeWidth={selected?2.5:1.35} vectorEffect="non-scaling-stroke" onPointerDown={e=>startRoom(e,part.id)} style={{cursor:onMoveRoom?'move':undefined}}/>
+    <polygon points={points.map(p=>p.join(',')).join(' ')} fill={part.kind==='floor'?'#dce2e5':part.kind==='object'?'#c7a77b':'#82909a'} stroke={selected?'#168ac2':'#4a5964'} strokeWidth={selected?2.5:1.35} vectorEffect="non-scaling-stroke" onPointerDown={e=>startRoom(e,part.id)} style={{cursor:onMoveRoom?'move':undefined}}/>
     <text x={centre[0]} y={centre[1]} textAnchor="middle" dominantBaseline="central" fontSize={Math.min(font,part.kind==='floor'?140:100)} fill="#263a48" paintOrder="stroke" stroke={part.kind==='wall'?'#e7edf0':'none'} strokeWidth={part.kind==='wall'?9:0} pointerEvents="none">{part.label}</text>
    </g>;
   })}
@@ -254,6 +275,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   {view==='top'&&plan?.fillers.map((filler,index)=><polygon key={index}
    points={filler.corners.map(([x,z])=>[x-minX,z-minZ].join(',')).join(' ')}
    fill="#c7dde1" stroke="#28474f" vectorEffect="non-scaling-stroke" pointerEvents="none"/>)}
+  {roomPencil&&pencilStart&&pencilEnd&&<line x1={pencilStart.x-minX} y1={pencilStart.y-minZ} x2={pencilEnd.x-minX} y2={pencilEnd.y-minZ} stroke="#168ac2" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeDasharray="5 3" pointerEvents="none"/>}
   {[selectedPiece,draft].map((piece,index)=>piece&&<rect key={index} x={piece.x} y={piece.y} width={piece.width} height={piece.height}
    fill={index?'#9bd8e4':'none'} fillOpacity=".55" stroke={pieceFits(piece,size)?'#176d8b':'#9e302a'}
    strokeWidth="2" strokeDasharray={index?'5 3':undefined} vectorEffect="non-scaling-stroke" pointerEvents="none"/>)}
@@ -365,6 +387,19 @@ export default function QuickDrawings(){
  const room:RoomLayout=design.room??emptyRoom();
  const hasRoom=roomHasGeometry(room);
  const [roomSelection,setRoomSelection]=useState<string|null>(null);
+ const [roomPencil,setRoomPencil]=useState(false);
+ useEffect(()=>{if(view!=='top')setRoomPencil(false);},[view]);
+ function drawRoomWall(a:DrawingPoint,b:DrawingPoint){
+  const id=crypto.randomUUID();
+  editRoom(r=>{
+   const ends=r.walls.flatMap(w=>[{x:w.x,y:w.z},{x:wallEnd(w).x,y:wallEnd(w).z}]);
+   const snap=(p:DrawingPoint)=>ends.reduce((best,q)=>Math.hypot(q.x-p.x,q.y-p.y)<Math.min(50,Math.hypot(best.x-p.x,best.y-p.y)||Infinity)?q:best,p);
+   const start=snap(a),end=snap(b),dx=end.x-start.x,dz=end.y-start.y,length=roundRoomMm(Math.hypot(dx,dz));if(length<5)return r;
+   const previous=r.walls[r.walls.length-1];
+   return {...r,visible:true,walls:[...r.walls,{id,x:roundRoomMm(start.x),z:roundRoomMm(start.y),length,height:previous?.height??2400,thickness:previous?.thickness??100,angle:roundRoomMm(Math.atan2(dz,dx)*180/Math.PI),elevation:previous?.elevation??r.floor?.elevation??0}]};
+  });
+  setRoomSelection(id);
+ }
  function editRoom(update:(current:RoomLayout)=>RoomLayout){setDesign(current=>({...current,room:update(current.room??emptyRoom())}));setDirty(true);}
  function selectRoomPart(id:string){setRoomSelection(id);setBuildTool('room');setWorkspacePanel('build');}
  function moveRoom(id:string,delta:DrawingPoint){editRoom(r=>moveRoomPart(r,id,delta.x,delta.y));}
@@ -1076,11 +1111,11 @@ export default function QuickDrawings(){
       </div>
      </div>}
      {view==='front'&&(plan?.hasCorners||plan?.hasManualPositions)&&<p className="dj-quick-view-note">Unfolded front elevations, in unit order.</p>}
-     {view==='top'&&plan&&<p className="dj-quick-view-note">Drag a unit, wall or floor to move it. Green edges show unit fronts. All dimensions use the same millimetre scale.</p>}
+     {view==='top'&&plan&&<div className="dj-reference-actions"><button type="button" aria-pressed={roomPencil} disabled={busy} onClick={()=>setRoomPencil(v=>!v)}>{roomPencil?'Finish pencil':'Pencil wall'}</button><p className="dj-quick-view-note">{roomPencil?'Drag or tap the start and end of each wall. Nearby endpoints snap together. Select Finish pencil to move objects.':'Drag a unit, wall, room object or floor to move it. Green edges show unit fronts.'}</p></div>}
      {displayGeometry&&(()=>{
       const {size,plan,design:visibleDesign}=displayGeometry;
       const preview=<Preview design={visibleDesign} key={`${view}:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view={view} showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
-      activeUnit={activeUnit} onSelectUnit={setActiveUnit} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} layout={plan} roomSelection={roomSelection} onSelectRoom={selectRoomPart} onMoveRoom={view==='top'&&!busy?moveRoom:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
+      activeUnit={activeUnit} onSelectUnit={setActiveUnit} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} layout={plan} roomPencil={view==='top'&&roomPencil&&!busy} onDrawWall={drawRoomWall} roomSelection={roomSelection} onSelectRoom={selectRoomPart} onMoveRoom={view==='top'&&!busy?moveRoom:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
       return view==='isometric'?<Workspace3D toolbarHost={toolbarHost} onToggleLock={toggleLock} onDeleteObject={removeObject} room={design.room} roomSelection={roomSelection} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} showFixings={showFixings} fixingFocus={fixingFocus} fixingsAllUnits={fixingsAllUnits} editable={!busy&&validWall}
        showUnitAxes={showUnitAxes} onToggleUnitAxes={()=>{setShowUnitAxes(value=>!value);setDirty(true);}}
        measurements={design.measurements??[]} onAddMeasurement={addMeasurement} onDeleteMeasurement={deleteMeasurement}

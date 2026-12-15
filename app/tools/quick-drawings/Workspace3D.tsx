@@ -297,6 +297,9 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      if(disposed){loaded.dispose();return;}
      apply(loaded);mat.needsUpdate=true;render();
     },undefined,()=>{texture.dispose();console.warn('Wood texture unavailable:',finish.textureAsset,suffix);});
+    // Normalize horizontal photographic wood grain to the vertical V axis of cabinet UVs.
+    // Keep diffuse, normal and roughness transforms identical.
+    texture.center.set(.5,.5);texture.rotation=Math.PI/2;
     texture.wrapS=texture.wrapT=THREE.MirroredRepeatWrapping;
     texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
     finishMaps.set((finish.textureAsset+'-'+suffix) as FinishPattern,texture);
@@ -431,7 +434,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    if(Math.min(width,height,depth)<=0)return;
    const appliedImage=image??(color==='#ffffff'&&!motionPart?bodyImage:undefined);
    const texture=!xray&&isFinishImage(appliedImage)?appliedImage:undefined;
-   const grainAcross=part==='base'||part==='top'||part.startsWith('top-')||part.startsWith('shelf-')||customShelves.has(part);
+   const grainAcross=part==='base'||part==='top'||part.startsWith('top-')||part.startsWith('shelf-')||customShelves.has(part)||(part==='solid'&&unit.type==='worktop');
    const ref=!skipMachining?referenceFor(part):undefined;
    let geometry=texture?texturedBox(texture,width,height,depth,grainAcross)
     :!xray&&grainAcross&&drawingFinish(finishId)?.pattern==='wood'?crossGrainBox:box;
@@ -457,9 +460,9 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    if(manual){
     const made=buildMachinedBoard(manual,false),bend=unit.panelShape?.type==='bend'?unit.panelShape:undefined,floor=unit.type==='worktop';
     const project=([x,y,z]:[number,number,number]):[number,number,number]=>{if(floor)return [x,t-z,y];if(bend){const dir=bend.reverse?-1:1,a=x/bend.radius,o=z-t/2;return [(bend.radius-dir*o)*Math.sin(a),y,t/2+dir*bend.radius*(1-Math.cos(a))+o*Math.cos(a)];}return [x,y,z];};
-    let geometry=bend?mapGeometry(bendBlank(made.geometry,w,t,bend.radius,Boolean(bend.reverse)),p=>p):mapGeometry(made.geometry,project);
+    let geometry=bend?mapGeometry(bendBlank(made.geometry,w,t,bend.radius,Boolean(bend.reverse)),p=>p):mapGeometry(made.geometry,project,floor);
     const textured=isFinishImage(bodyImage);
-    if(textured){const source=geometry;geometry=imageGeometry(source,bodyImage,(p,_,i)=>{const x=p.getX(i),y=p.getY(i),z=p.getZ(i);if(bend){const dir=bend.reverse?-1:1;return [bend.radius*Math.atan2(x,dir*(t/2+dir*bend.radius-z)),y];}return [x,floor?z:y];});source.dispose();}
+    if(textured){const source=geometry;geometry=imageGeometry(source,bodyImage,(p,_,i)=>{const x=p.getX(i),y=p.getY(i),z=p.getZ(i);if(bend){const dir=bend.reverse?-1:1;return [bend.radius*Math.atan2(x,dir*(t/2+dir*bend.radius-z)),y];}return floor?[z,-x]:[x,y];});source.dispose();}
     const faceMaterial=textured?imageSurface(bodyImage,unit.finishes?.body):surface('#ffffff',unit.finishes?.body);
     const mesh=new THREE.Mesh(geometry,[faceMaterial,manual.core==='same'?faceMaterial:coreSurface(manual.core)]);
     const profile=panelProfile(unit,size);const vertices=profile?[0,profile.thickness].flatMap(level=>profile.corners.map(i=>{const [x,y]=profile.points[i];return profile.plane==='floor'?new THREE.Vector3(x,level,y):new THREE.Vector3(x,y,level);})): [0,w].flatMap(x=>[0,h].flatMap(y=>[0,d].map(z=>new THREE.Vector3(x,y,z))));
@@ -487,8 +490,9 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     const positions=geometry.getAttribute('position');
     const uv=new Float32Array(positions.count*2);
     for(let i=0;i<positions.count;i++){
-     uv[i*2]=positions.getX(i)/w;
-     uv[i*2+1]=floor?positions.getZ(i)/d:positions.getY(i)/h;
+     const u=positions.getX(i)/w,v=floor?positions.getZ(i)/d:positions.getY(i)/h;
+     uv[i*2]=floor?v:u;
+     uv[i*2+1]=floor?1-u:v;
     }
     geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
     const vertices=[0,profile.thickness].flatMap(level=>profile.corners.map(i=>{
@@ -506,7 +510,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      const dir=bend.reverse?-1:1;
      return [bend.radius*Math.atan2(x,dir*(t/2+dir*bend.radius-z)),y];
     }
-    return [x,profile.plane==='floor'?z:y];
+    return profile.plane==='floor'?[z,-x]:[x,y];
    }):shape.geometry;
    const mesh=new THREE.Mesh(geometry,textured?imageSurface(bodyImage,unit.finishes?.body):surface('#ffffff',unit.finishes?.body));
    mesh.userData={measureUnit:index,measurePart:unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:shape.vertices};

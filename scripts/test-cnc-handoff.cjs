@@ -36,3 +36,39 @@ assert.equal(packet.records.find(r=>r.id===d.id).xmlIncluded,false);
 assert.equal(packet.records.find(r=>r.id===g.id).xmlIncluded,true);
 assert.throws(()=>cncXmlParts({...unit,height:'730'}),/review/i,'Changed geometry must not carry stale coordinates into XML');
 console.log('CNC regression passed: individual panels, screw/shelf-support boring, through hole, reverse-face hinge preservation and stale-geometry blocking.');
+
+// Synthetic dimensions verify the coordinate math; not a manufacturer template.
+const {generateHardwareDrilling}=require('../lib/quickDrawHardwareDrilling.ts');
+const {movingParts,doorMotion}=require('../lib/quickDrawMotion.ts');
+const {fixingPoints}=require('../lib/quickDrawFixings.ts');
+const {panelMachiningIssues}=require('../lib/quickDrawMachining.ts');
+let hardware={...fromTemplate('cabinet'),id:'hardware-test',name:'Test only',material:'Fixture MFC',fixings:{shelves:'shelf-bracket'}};
+let hs=unitDimensions(hardware);
+const hingePattern={kind:'hinge',hardwareId:'standard',partNumber:'TEST ONLY',rows:[{x:22.5,y:0,diameter:35,depth:12.5},{x:32,y:24,diameter:5,depth:10},{x:32,y:-24,diameter:5,depth:10}]};
+const hr=generateHardwareDrilling(hardware,hs,[],hingePattern);
+hardware={...hardware,panelMachining:hr.map};
+const doors=movingParts(hardware,hs).filter(p=>p.kind==='door'),hp=machiningPanels(hardware,hs).filter(p=>p.part.name==='Doors');
+assert.equal(hr.count,12);
+doors.forEach((door,i)=>{
+ const p=hp[i],op=p.operations.find(o=>o.purpose==='Hinge 1 cup');
+ assert.ok(op);assert.equal(op.face,'B');assert.equal(op.x,door.hingeSide==='right'?p.part.length-22.5:22.5);assert.equal(op.y,doorMotion(hardware,door).positions[0]);assert.equal(op.depth,12.5);
+ assert.equal(p.operations.length,6);
+ assert.equal(panelMachiningIssues(p).length,0);
+});
+const changed={...hardware,motion:{doors:{[doors[0].id]:{count:3}}}};
+assert.ok(machiningPanels(changed,hs).find(p=>p.part.name==='Doors').operations.length);
+assert.ok(panelMachiningIssues(machiningPanels(changed,hs).find(p=>p.part.name==='Doors')).some(s=>s.includes('Regenerate')));
+const shelfPattern={kind:'shelf',hardwareId:'shelf-bracket',partNumber:'TEST ONLY',rows:[{x:-12,y:0,diameter:4,depth:9}]};
+const sr=generateHardwareDrilling(hardware,hs,[],shelfPattern);
+hardware={...hardware,panelMachining:sr.map};
+const gables=machiningPanels(hardware,hs).filter(p=>p.key.startsWith('gable:'));
+const fp=fixingPoints(hardware,hs).filter(p=>p.zone==='shelves');
+assert.equal(sr.count,fp.length);assert.equal(sr.count,4);
+for(const point of fp){
+ const p=gables.find(g=>g.key===(point.direction[0]>0?'gable:1':'gable:2'));
+ assert.ok(p.operations.some(o=>o.face==='A'&&o.diameter===4&&o.depth===9&&Math.abs(o.x-(point.position[1]-hs.legHeight-12))<1e-5&&o.y===point.position[2]));
+}
+assert.equal(generateHardwareDrilling(hardware,hs,[],shelfPattern).map['gable:1'].operations.length,2);
+assert.throws(()=>generateHardwareDrilling(hardware,hs,[],{...hingePattern,rows:[{x:1,y:0,diameter:35,depth:12.5}]}),/fit/i);
+assert.throws(()=>generateHardwareDrilling(hardware,hs,[],{...shelfPattern,partNumber:''}),/part number/i);
+console.log('Hardware regression passed: mirrored door patterns, actual shelf support locations, no duplicate holes, stale patterns blocked and invalid dimensions rejected.');

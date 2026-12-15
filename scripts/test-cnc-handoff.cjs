@@ -272,3 +272,17 @@ console.log('Duplicate regression defined: unique objects, independent machining
  assert.deepEqual(machiningPanels(cad,unitDimensions(cad)),machiningPanels(fixture,unitDimensions(fixture)));
  console.log('Blum hardware regression passed: both mirrored runners, locking device, actual millimetre dimensions, visual fit guard and unchanged machining.');
 }
+
+{
+ const {buildToolGroups,contextTools,defaultContextTools,normalizeContextTools,contextPresets}=require('../lib/quickDrawTools.ts');
+ const ids=contextTools.map(t=>t.id);
+ assert.equal(new Set(ids).size,ids.length);
+ assert.deepEqual(normalizeContextTools(['duplicate','unknown','duplicate','build:finishes']),['duplicate','build:finishes']);
+ assert.deepEqual(normalizeContextTools([]),[]);
+ assert.deepEqual(normalizeContextTools(undefined),defaultContextTools);
+ for(const p of contextPresets)assert.deepEqual(normalizeContextTools([...p.ids]),[...p.ids]);
+ for(const group of buildToolGroups)for(const [id] of group.tools)assert.ok(ids.includes('build:'+id));
+ assert.ok(buildToolGroups.find(g=>g.title==='Construct').tools.some(([id])=>id==='doors'));
+ assert.ok(buildToolGroups.find(g=>g.title==='Finishes').tools.some(([id])=>id==='handles'));
+ console.log('Ribbon and context menu regression passed: stable tool IDs, complete build catalogue, unique ordered preferences and valid presets.');
+}

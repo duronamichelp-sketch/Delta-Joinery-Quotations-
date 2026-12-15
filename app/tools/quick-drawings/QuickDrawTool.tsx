@@ -38,6 +38,7 @@ const icons = {
   new: 'M12 5v14M5 12h14',
   save: 'M4 3h13l3 3v15H4zM8 3v6h8V3M8 21v-8h8v8',
   pdf: 'M6 3h8l4 4v14H6zM14 3v5h4M9 13h6m-6 4h6',
+  copy: 'M8 8h12v12H8zM16 8V4H4v12h4',
   cut: 'M4 4h16v16H4zM4 9h16M12 9v11m0-5h8',
 } as const;
 

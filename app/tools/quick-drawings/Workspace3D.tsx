@@ -15,6 +15,8 @@ import {finishImageUV,isFinishImage,type FinishImage} from '../../../lib/quickDr
 import {finishTexture} from './finishTexture';
 import {veneerPreview,prepareVeneerPreview} from './veneerPreview';
 import {QuickDrawTool} from './QuickDrawTool';
+import {contextTools,defaultContextTools,normalizeContextTools} from '../../../lib/quickDrawTools';
+import {useStaffTranslation} from '../../staffLanguage';
 import {floorThickness,roomHasGeometry,roomObjectPose,roomWallBlocks} from '../../../lib/quickDrawRoom';
 import {fixingPoints,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
 import {movingParts,doorMotion,drawerMotion,hingeCupOffset,doorPivotOffset} from '../../../lib/quickDrawMotion';
@@ -34,6 +36,10 @@ const axisDirections=[
 ] as const;
 type Props={
  toolbarHost:HTMLDivElement|null;
+ transformHost?:HTMLDivElement|null;
+ contextMenuItems?:string[];
+ onContextTool?:(index:number,id:string)=>void;
+ onEditOptions?:()=>void;
  onToggleLock:(index:number)=>void;
  onOpenLegs:(index:number)=>void;
  onToggleMovingPart:(index:number,id:string)=>void;
@@ -165,7 +171,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    entry.loading=true;
    const types:PolyHavenMap[]=entry.mat.metalness>0?['diff','nor_gl','rough','ao','metal']:['diff','nor_gl','rough','ao'];
    const load=(suffix:PolyHavenMap):Promise<THREE.Texture|undefined>=>new Promise(resolve=>{
-    const preferred=polyHavenMapUrl(asset,suffix),remote=polyHavenMapUrl(asset,suffix,false);
+    const preferred=polyHavenMapUrl(asset,suffix),remote=polyHavenMapUrl(asset,suffix,true,'1k');
     function attempt(url:string,retry:boolean){
      const texture=new THREE.TextureLoader().setCrossOrigin('anonymous').load(url,t=>{
       t.wrapS=t.wrapT=THREE.MirroredRepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
@@ -178,7 +184,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    Promise.all(types.map(load)).then(([diff,normal,rough,ao,metal])=>{
     const textures=[diff,normal,rough,ao,metal].filter((t):t is THREE.Texture=>Boolean(t));
     if(disposed||veneerDetails.get(key)!==entry){textures.forEach(t=>t.dispose());return;}
-    entry.loading=false;entry.ready=true;entry.textures=textures;
+    entry.loading=false;entry.ready=Boolean(diff||entry.preview);entry.textures.push(...textures);
     const mat=entry.mat;
     if(diff){mat.map=diff;mat.color.set('#ffffff');entry.preview?.dispose();entry.preview=undefined;}
     if(normal){mat.normalMap=normal;mat.normalScale.set(.35,.35);}
@@ -386,7 +392,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   if(!finish)return material(color);
   const key='finish:'+finish.id;
   const cached=materials.get(key);
-  if(cached){if(finish.polyHavenAsset){const entry=veneerDetails.get(key);if(entry){veneerDetails.delete(key);veneerDetails.set(key,entry);}queueVeneerDetail(key,finish.polyHavenAsset);}return cached;}
+  if(cached){if(finish.polyHavenAsset){const entry=veneerDetails.get(key);if(entry){veneerDetails.delete(key);veneerDetails.set(key,entry);if(!entry.mat.map){const asset=finish.polyHavenAsset;void prepareVeneerPreview(asset).then(loaded=>{if(disposed||veneerDetails.get(key)!==entry||entry.mat.map||!loaded?.naturalWidth)return;const texture=new THREE.Texture(loaded);texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=texture.wrapT=THREE.MirroredRepeatWrapping;texture.needsUpdate=true;entry.preview=texture;entry.mat.map=texture;entry.mat.color.set('#ffffff');entry.mat.needsUpdate=true;scheduleFinishRender();});}}queueVeneerDetail(key,finish.polyHavenAsset);}return cached;}
   let map:THREE.Texture|undefined;
   // Poly Haven veneers must never display the old generated woodgrain or its tint.
   if(finish.pattern&&!finish.polyHavenAsset){
@@ -1457,6 +1463,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
 }
 
 export default function Workspace3D(props:Props){
+ const tr=useStaffTranslation();
  const host=useRef<HTMLDivElement>(null);
  const overlay=useRef<HTMLDivElement>(null);
  const compass=useRef<SVGSVGElement>(null);
@@ -1582,16 +1589,17 @@ export default function Workspace3D(props:Props){
    <button type="button" disabled={!size||!props.editable} onClick={onPlaceBeside}>Place beside layout</button>
   </div>}
   {unavailable?<><p>Interactive 3D isn’t available on this device. Use Top view to move units.</p>{(plan.items.length>0?props.fallback:null)}</>:<div className="dj-reference-3d-frame">
-   {props.toolbarHost&&createPortal(<div className="dj-reference-actions dj-reference-3d-tools" role="group" aria-label="3D tools">
-    {props.onDuplicateObject&&<button type="button" className="dj-quick-icon" title="Duplicate selected object (Ctrl+D)" disabled={!props.editable||!!props.draft||activeUnit>=plan.items.length||activeUnit<0||!!props.roomSelection} onClick={()=>props.onDuplicateObject?.(activeUnit)}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="1"/><path d="M16 8V4H4v12h4"/></svg><span>Duplicate</span></button>}
+   {props.toolbarHost&&createPortal(<div className="dj-reference-actions dj-reference-3d-tools" role="group" aria-label="Precision tools">
     <QuickDrawTool icon="fit" label="Fit" onClick={()=>runtime.current?.fit()}/>
-    {mobileTools&&<QuickDrawTool icon="position" label={moveEnabled?'Moving':'Move'} aria-label="Move objects" aria-pressed={moveEnabled} disabled={!props.editable||!plan.items.length} onClick={()=>setMoveMode(!moving.current)}/>}
     <QuickDrawTool icon="measure" label="Measure" aria-label="Measure any two points" disabled={!plan.items.length&&!props.room?.visible} aria-pressed={measuring} onClick={toggleMeasure}/>
     <QuickDrawTool icon="axes" label="Unit axis" aria-label={props.showUnitAxes?'Remove unit axis':'Restore unit axis'} aria-pressed={props.showUnitAxes} disabled={!props.editable||!plan.items.length} onClick={props.onToggleUnitAxes}/>
+    </div>,props.toolbarHost)}
+   {(props.transformHost??props.toolbarHost)&&createPortal(<div className="dj-reference-actions dj-reference-3d-tools" role="group" aria-label="Rotation and positioning">
+    {mobileTools&&<QuickDrawTool icon="position" label={moveEnabled?'Moving':'Move'} aria-label="Move objects" aria-pressed={moveEnabled} disabled={!props.editable||!plan.items.length} onClick={()=>setMoveMode(!moving.current)}/>}
     {mobileTools?<button type="button" className="dj-quick-icon" disabled={!props.editable||activeUnit>=plan.items.length||locked} aria-expanded={toolMenu==='rotate'} onClick={()=>setToolMenu(v=>v==='rotate'?null:'rotate')}>Rotate ▾</button>:<label className="dj-quick-select"><span>Rotate</span><select aria-label="Rotate selected object" value="" disabled={!props.editable||activeUnit>=plan.items.length||locked} onChange={event=>{if(event.target.value)onRotate(activeUnit,Number(event.target.value));}}><option value="">Choose ▾</option><option value="-1">Left 90°</option><option value="1">Right 90°</option></select></label>}
 <QuickDrawTool icon="resize" label="Resize" disabled={!props.editable||activeUnit>=plan.items.length||locked} aria-pressed={resizeEnabled} onClick={toggleResize}/>
     {mobileTools?<button type="button" className="dj-quick-icon" disabled={!props.editable||locked||!plan.items[activeUnit]?.size.solid} aria-expanded={toolMenu==='shape'} onClick={()=>setToolMenu(v=>v==='shape'?null:'shape')}>Shape ▾</button>:<label className="dj-quick-select"><span>Shape</span><select aria-label="Panel shape" value="" disabled={!props.editable||locked||!plan.items[activeUnit]?.size.solid} onChange={event=>{if(event.target.value)openRadius(activeUnit,undefined,event.target.value as 'bend'|'round');}}><option value="">Choose ▾</option>{plan.items[activeUnit]?.unit.type==='panel'&&<option value="bend">Bend panel</option>}<option value="round">Round corners</option></select></label>}
-    </div>,props.toolbarHost)}
+    </div>,(props.transformHost??props.toolbarHost)!)}
    {measuring?<div className="dj-reference-measure-readout" style={{flexWrap:'wrap'}}>
     <label style={{display:'flex',gap:6,alignItems:'center',fontSize:12}}>Snap<select aria-label="Measurement snapping mode" value={measureMode} onChange={e=>{const mode=e.target.value as MeasureMode;measureModeRef.current=mode;setMeasureMode(mode);}}><option value="smart">Smart (corners / edges / faces)</option><option value="free">Free point (no snap)</option><option value="corners">Corners only</option></select></label>
     <p className="dj-reference-3d-hint" role="status">{measurement.value
@@ -1619,8 +1627,35 @@ export default function Workspace3D(props:Props){
      const part=movingParts(unit,size).find(p=>p.id===menu.motionPart);
      const isOpen=part?(part.kind==='door'?doorMotion(unit,part).angle>0:drawerMotion(unit,part).extension>0):false;
      const single=unit.type==='panel';
-     const item=(name:string,action:()=>void,disabled=false)=><button type="button" role="menuitem" disabled={disabled}
-      onClick={()=>{setMenu(null);action();}}>{name}</button>;
+     const item=(id:string,name:string,action:()=>void,disabled=false)=><button key={id} type="button" role="menuitem" disabled={disabled}
+      onClick={()=>{setMenu(null);action();}}>{tr(name)}</button>;
+     const blocked=Boolean(unit.locked),solid=single||unit.type==='worktop';
+     const actions:Record<string,{label:string;run:()=>void;disabled?:boolean;visible?:boolean}>={
+      'part-motion':{label:(isOpen?'Close ':'Open ')+(part?.label??''),run:()=>{if(part)props.onToggleMovingPart(menu.index,part.id);},visible:Boolean(part)},
+      'part-edit':{label:part?.kind==='door'?'Edit door':'Edit drawer',run:()=>{if(part)props.onOpenMovingFittings(menu.index,part.kind);},visible:Boolean(part)},
+      lock:{label:unit.locked?'Unlock position':'Lock position',run:()=>props.onToggleLock(menu.index)},
+      duplicate:{label:single?'Duplicate panel':unit.type==='worktop'?'Duplicate worktop':'Duplicate unit',run:()=>props.onDuplicateObject?.(menu.index),visible:Boolean(props.onDuplicateObject),disabled:Boolean(props.draft)},
+      delete:{label:'Delete object',run:()=>props.onDeleteObject(menu.index)},
+      move:{label:'Move object',run:()=>setMoveMode(true),disabled:blocked},
+      dissect:{label:'Dissect',run:()=>props.onDissect(menu.index)},
+      dimensions:{label:'Edit dimensions',run:()=>openDimensions(menu.index),disabled:blocked},
+      legs:{label:'Edit legs',run:()=>props.onOpenLegs(menu.index),visible:!solid,disabled:blocked},
+      resize:{label:resizeEnabled?'Hide resize handles':'Resize corners',run:toggleResize,disabled:blocked},
+      'rotate-left':{label:'Turn left 90°',run:()=>onRotate(menu.index,-1),disabled:blocked},
+      'rotate-right':{label:'Turn right 90°',run:()=>onRotate(menu.index,1),disabled:blocked},
+      round:{label:'Round corners',run:()=>openRadius(menu.index,menu.corner,'round'),visible:solid,disabled:blocked},
+      bend:{label:'Bend panel',run:()=>openRadius(menu.index,menu.corner,'bend'),visible:single,disabled:blocked},
+      'lay-flat':{label:unit.type==='worktop'?'Flip upright 90°':'Lay flat 90°',run:()=>props.onFlip(menu.index,true),visible:solid,disabled:blocked||Boolean(unit.panelShape||unit.panelHoles?.length)},
+      'place-top':{label:'Place on top of unit',run:()=>props.onPlaceOnTop(menu.index),disabled:blocked},
+      'upside-down':{label:'Flip upside down 180°',run:()=>props.onUpsideDown(menu.index),visible:solid,disabled:blocked},
+      'flip-shape':{label:'Flip shape',run:()=>props.onFlip(menu.index),visible:solid,disabled:blocked||!unit.panelShape},
+      'flip-handles':{label:'Flip door handles',run:()=>props.onFlip(menu.index),visible:!solid&&!unit.custom&&Number(unit.doors)>0,disabled:blocked},
+      measure:{label:'Measure',run:()=>{if(!measuring)toggleMeasure();}},
+      fit:{label:'Fit drawing to screen',run:()=>runtime.current?.fit()},
+      axis:{label:props.showUnitAxes?'Hide unit axis':'Show unit axis',run:props.onToggleUnitAxes},
+     };
+     const ids=props.contextMenuItems?normalizeContextTools(props.contextMenuItems):defaultContextTools;
+     const catalog=new Map(contextTools.map(t=>[t.id,t]));
      return <div ref={menuElement} className="dj-reference-piece-menu" role="menu" aria-label="Piece options" onContextMenu={event=>event.preventDefault()}
       onKeyDown={event=>{
        if(event.key==='Escape'){event.preventDefault();event.stopPropagation();setMenu(null);return;}
@@ -1630,25 +1665,14 @@ export default function Workspace3D(props:Props){
        const index=entries.indexOf(document.activeElement as HTMLButtonElement);
        entries[(index+(event.key==='ArrowDown'?1:entries.length-1))%entries.length]?.focus();
       }}>
-      {part&&item((isOpen?'Close ':'Open ')+part.label,()=>props.onToggleMovingPart(menu.index,part.id))}
-       {part&&item(part.kind==='door'?'Edit door':'Edit drawer',()=>props.onOpenMovingFittings(menu.index,part.kind))}
-       {item(unit.locked?'Unlock position':'Lock position',()=>props.onToggleLock(menu.index))}
-       {props.onDuplicateObject&&item(unit.type==='panel'?'Duplicate panel':unit.type==='worktop'?'Duplicate worktop':'Duplicate unit',()=>props.onDuplicateObject?.(menu.index),!props.editable||Boolean(props.draft))}
-       {item('Delete object',()=>props.onDeleteObject(menu.index))}
-       {menu.touch&&item('Move object',()=>setMoveMode(true),Boolean(unit.locked))}
-       {item('Dissect',()=>props.onDissect(menu.index))}
-       {item('Edit dimensions',()=>openDimensions(menu.index),Boolean(unit.locked))}
-      {menu.touch&&unit.type!=='panel'&&unit.type!=='worktop'&&item('Edit legs',()=>props.onOpenLegs(menu.index),Boolean(unit.locked))}
-      {item(resizeEnabled?'Hide resize handles':'Resize corners',toggleResize,Boolean(unit.locked))}
-      {item('Turn left 90°',()=>onRotate(menu.index,-1),Boolean(unit.locked))}
-      {item('Turn right 90°',()=>onRotate(menu.index,1),Boolean(unit.locked))}
-      {(single||unit.type==='worktop')&&item('Round corners',()=>openRadius(menu.index,menu.corner,'round'),Boolean(unit.locked))}
-      {single&&item('Bend panel',()=>openRadius(menu.index,menu.corner,'bend'),Boolean(unit.locked))}
-      {(single||unit.type==='worktop')&&item(unit.type==='worktop'?'Flip upright 90°':'Lay flat 90°',()=>props.onFlip(menu.index,true),Boolean(unit.panelShape||unit.panelHoles?.length))}
-      {item('Place on top of unit',()=>props.onPlaceOnTop(menu.index),Boolean(unit.locked))}
-      {(single||unit.type==='worktop')&&item('Flip upside down 180°',()=>props.onUpsideDown(menu.index))}
-      {(single||unit.type==='worktop')&&item('Flip shape',()=>props.onFlip(menu.index),!unit.panelShape||Boolean(unit.locked))}
-      {!single&&!unit.custom&&Number(unit.doors)>0&&item('Flip door handles',()=>props.onFlip(menu.index))}
+      {ids.map(id=>{
+       const action=actions[id];
+       if(action)return action.visible===false?null:item(id,action.label,action.run,action.disabled||!props.editable);
+       const tool=catalog.get(id);
+       if(!tool||!props.onContextTool)return null;
+       return item(id,tool.label,()=>props.onContextTool?.(menu.index,id),!props.editable||Boolean(props.draft));
+      })}
+      {props.onEditOptions&&<button type="button" className="dj-context-edit-entry" role="menuitem" onClick={()=>{setMenu(null);props.onEditOptions?.();}}>{tr('Edit options')}</button>}
      </div>;
     })()}
     {dimensions&&plan.items[dimensions.index]&&<form className="dj-reference-radius-editor" onSubmit={event=>{

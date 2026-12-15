@@ -11,6 +11,7 @@ import {read} from '../../../lib/data';
 import {drawingsKey,cuttingHandoffKey, type JoineryDrawing} from '../../../lib/joineryDrawings';
 import {drawingCutParts,panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import {QuickDrawTool,type QuickIcon} from './QuickDrawTool';
+import PrecisionCalculator from './PrecisionCalculator';
 import {applyDrivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
 import {buildToolGroups,defaultContextTools,normalizeContextTools,type BuildTool} from '../../../lib/quickDrawTools';
 import ContextOptions from './ContextOptions';
@@ -342,6 +343,9 @@ export default function QuickDrawings(){
  const [projectPrompt,setProjectPrompt]=useState<'initial'|'new'|null>('initial');
  const [projectName,setProjectName]=useState('');
  const [toolbarHost,setToolbarHost]=useState<HTMLDivElement|null>(null);
+ const [calculatorOpen,setCalculatorOpen]=useState(false);
+ const calculatorStorageKey='dj.quickdraw.calculator.v1.'+(account?.email?.toLowerCase()??'local');
+ function closeCalculator(){setCalculatorOpen(false);document.getElementById('quick-draw-calculator-button')?.focus();}
  const [transformHost,setTransformHost]=useState<HTMLDivElement|null>(null);
  const [contextItems,setContextItems]=useState<string[]>(()=>[...defaultContextTools]);
  const menuStorageKey='dj.quickdraw.context.v1.'+(account?.email?.toLowerCase()??'local');
@@ -956,10 +960,11 @@ export default function QuickDrawings(){
     <button type="button" className="dj-cube-side" aria-pressed={view==='side'} disabled={emptyLayout} onClick={()=>setView('side')}>{tr("SIDE")}</button>
     <button type="button" className="dj-cube-perspective" aria-pressed={view==='isometric'} onClick={()=>setView('isometric')}>3D</button>
    </div>
-    <div className="dj-quick-dock dj-ribbon-group" role="group" aria-label="Precision"><span className="dj-ribbon-title">{tr("Precision")}</span><div className="dj-ribbon-buttons" ref={setToolbarHost}/></div>
+    <div className="dj-quick-dock dj-ribbon-group" role="group" aria-label="Precision"><span className="dj-ribbon-title">{tr("Precision")}</span><div className="dj-ribbon-buttons"><div className="dj-ribbon-buttons dj-precision-3d-host" ref={setToolbarHost}/><QuickDrawTool id="quick-draw-calculator-button" icon="calculator" label="Calculator" aria-expanded={calculatorOpen} aria-controls="quick-draw-calculator" onClick={()=>setCalculatorOpen(value=>!value)}/></div></div>
     <div className="dj-quick-dock dj-ribbon-group" role="group" aria-label="Personalise"><span className="dj-ribbon-title">{tr("Personalise")}</span><div className="dj-ribbon-buttons"><QuickDrawTool icon="objects" label="Edit options" onClick={()=>setWorkspacePanel('context-options')}/></div></div>
    </header>
    <div className="dj-quick-body">
+    <PrecisionCalculator key={calculatorStorageKey} open={calculatorOpen} onClose={closeCalculator} storageKey={calculatorStorageKey} project={design.name}/>
     <section id="quick-draw-file" className="dj-reference-card dj-quick-panel dj-quick-file" hidden={workspacePanel!=='file'} aria-label="Drawing file actions">
      <QuickDrawTool icon="new" label="New" disabled={busy} onClick={()=>{setWorkspacePanel(null);setProjectName('');setProjectPrompt('new');}} aria-label="New drawing"/>
      <QuickDrawTool icon="save" label="Save" disabled={busy||(emptyLayout&&!hasRoom)||!size||!validWall||invalidPiece||!account} onClick={save} aria-label="Save drawing"/>

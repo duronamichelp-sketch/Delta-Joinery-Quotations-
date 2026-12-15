@@ -369,3 +369,24 @@ console.log('Duplicate regression defined: unique objects, independent machining
  assert.equal(changed.design.adjacentUnits[0].width,neighbour.width);
  console.log('Driving dimension regression passed: exact external and clear shelf spans, fixed material thickness and recess, rotated datum, custom divider alignment, manual shelf reflow, independent units and invalid-measurement guards.');
 }
+
+
+// Precision calculator: precedence, decimals, parentheses, percent and saved history.
+{
+ const {calculateExpression,readCalculatorHistory,appendCalculatorHistory,calculatorHistoryLimit}=require('../lib/quickDrawCalculator.ts');
+ assert.equal(calculateExpression('720 − 2 × 18.5'),'683');
+ assert.equal(calculateExpression('(2400-100-2*18.5)/3'),'754.333333333333');
+ assert.equal(calculateExpression('0.1+0.2'),'0.3');
+ assert.equal(calculateExpression('−18.5+20'),'1.5');
+ assert.equal(calculateExpression('1200*15%'),'180');
+ assert.equal(calculateExpression('1e-7*10'),'0.000001');
+ assert.equal(calculateExpression('18.5÷2'),'9.25');
+ for(const bad of ['1/0','1+','()','(1+2','1abc','1;alert(1)','2(3)','1e999','2**3'])assert.throws(()=>calculateExpression(bad));
+ const row={expression:'720-37',result:'683',time:1700000000000,project:'Test cabinet'};
+ const rows=appendCalculatorHistory([],row);
+ assert.deepEqual(readCalculatorHistory(JSON.stringify(rows)),[row]);
+ assert.deepEqual(readCalculatorHistory('broken'),[]);
+ assert.deepEqual(readCalculatorHistory('[{"expression":42}]'),[]);
+ assert.equal(appendCalculatorHistory(Array.from({length:calculatorHistoryLimit},()=>row),row).length,calculatorHistoryLimit);
+ console.log('Precision calculator regression passed: workshop arithmetic, safe expression parsing, history round-trip and retention.');
+}

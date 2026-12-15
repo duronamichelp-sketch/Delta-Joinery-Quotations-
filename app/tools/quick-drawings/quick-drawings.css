@@ -948,3 +948,47 @@ body main.dj-reference .dj-reference-content .dj-driving-dimension{width:min(310
 .dj-driving-readout{display:grid;grid-template-columns:1fr auto;gap:8px;font-size:12px;padding:8px;background:#1a2531;border:1px solid #445b70;border-radius:4px;}
 .dj-driving-readout b{text-align:right;font-size:12px;color:#e3edf7;}
 .dj-driving-dimension .dj-reference-actions{flex-wrap:wrap;}
+
+/* Precision calculator: non-modal, independent of the drawing and CAD undo state. */
+.dj-precision-3d-host:empty{display:none}
+body main.dj-reference.dj-quick-workspace .dj-precision-calculator{
+ position:absolute;z-index:21;top:var(--quick-panel-top);right:var(--quick-right);
+ width:min(292px,calc(100% - var(--quick-left) - var(--quick-right)));
+ max-height:calc(100% - var(--quick-panel-top) - max(8px,env(safe-area-inset-bottom)));
+ display:flex;flex-direction:column;gap:8px;overflow:auto;overscroll-behavior:contain;
+ box-sizing:border-box;padding:12px;border:1px solid #53677d;border-radius:10px;
+ background:#1b2634;color:#eef3fa;box-shadow:0 12px 30px #0006;touch-action:pan-y;
+}
+body main.dj-reference.dj-quick-workspace .dj-precision-calculator[hidden]{display:none}
+.dj-precision-calculator-header,.dj-precision-history-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dj-precision-calculator-header strong{font-size:14px}
+.dj-precision-calculator-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+body main.dj-reference.dj-quick-workspace .dj-precision-calculator button{
+ min-height:32px!important;padding:5px 8px!important;margin:0;
+ background:#29384b!important;color:#ecf2fa!important;border:1px solid #50647b!important;
+ border-radius:5px;font:inherit;font-size:12px!important;font-weight:600;touch-action:manipulation;
+}
+body main.dj-reference.dj-quick-workspace .dj-precision-calculator button[aria-pressed=true],
+body main.dj-reference.dj-quick-workspace .dj-precision-calculator button.dj-calc-equals{background:#35678b!important;border-color:#76a9cc!important}
+.dj-precision-calculator-form{display:grid;gap:5px;margin:0}
+body main.dj-reference.dj-quick-workspace .dj-precision-calculator input.dj-precision-calc-display{
+ width:100%;min-width:0;box-sizing:border-box;min-height:44px;
+ background:#0f1926!important;color:#f5f8ff!important;border:1px solid #607c95!important;
+ border-radius:5px;padding:8px!important;text-align:right;font-size:20px!important;font-variant-numeric:tabular-nums;
+}
+.dj-precision-calc-result{min-height:17px;text-align:right;color:#a8c7df;font-size:12px;overflow-wrap:anywhere}
+.dj-precision-keypad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+body main.dj-reference.dj-quick-workspace .dj-precision-keypad button{min-height:36px!important;font-size:16px!important}
+body main.dj-reference.dj-quick-workspace .dj-precision-keypad button.dj-calc-digit{background:#202d3c!important}
+.dj-calc-equals{grid-column:1/-1}
+.dj-precision-calc-note,.dj-precision-history small,.dj-precision-calculator>small{font-size:11px;color:#a8bcd0}
+.dj-precision-history{display:grid;gap:6px;min-width:0}
+.dj-precision-history ol{list-style:none;padding:0;margin:0;display:grid;gap:5px;max-height:250px;overflow:auto}
+body main.dj-reference.dj-quick-workspace .dj-precision-history li button{display:grid;gap:3px;width:100%;text-align:right;overflow-wrap:anywhere}
+.dj-precision-history li strong{font-size:16px;font-variant-numeric:tabular-nums}
+.dj-precision-history p{font-size:12px;color:#b8c5d3;margin:10px 0}
+@media (pointer:coarse) and (max-height:500px){
+ body main.dj-reference.dj-quick-workspace .dj-precision-calculator{padding:7px;gap:5px;width:min(288px,calc(100% - 12px))}
+ body main.dj-reference.dj-quick-workspace .dj-precision-keypad button{min-height:30px!important}
+ .dj-precision-history ol{max-height:160px}
+}

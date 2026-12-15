@@ -3,6 +3,24 @@ import {createContext,useContext} from 'react';
 export type StaffLanguage='en'|'ro'|'ru';
 export const StaffLanguageContext=createContext<StaffLanguage>('en');
 const dictionary:Record<string,[string,string]>={
+  "Calculator": ["Calculator","Калькулятор"],
+  "History": ["Istoric","История"],
+  "Close calculator": ["Închide calculatorul","Закрыть калькулятор"],
+  "Calculator view": ["Vizualizare calculator","Режим калькулятора"],
+  "Saved on this device": ["Salvat pe acest dispozitiv","Сохранено на этом устройстве"],
+  "Clear history": ["Șterge istoricul","Очистить историю"],
+  "Clear all calculator history?": ["Ștergeți tot istoricul calculatorului?","Очистить всю историю калькулятора?"],
+  "Use result": ["Folosește rezultatul","Использовать результат"],
+  "No calculations saved yet.": ["Nu există calcule salvate.","Нет сохранённых вычислений."],
+  "Select a result to reuse it.": ["Selectați un rezultat pentru a-l reutiliza.","Выберите результат для повторного использования."],
+  "Calculation": ["Calcul","Вычисление"],
+  "Result": ["Rezultat","Результат"],
+  "Clear calculation": ["Șterge calculul","Очистить вычисление"],
+  "Backspace": ["Șterge ultimul caracter","Удалить последний символ"],
+  "Invalid calculation": ["Calcul nevalid","Неверное выражение"],
+  "Cannot divide by zero": ["Nu se poate împărți la zero","Деление на ноль невозможно"],
+  "Browser storage is unavailable. History is session only.": ["Stocarea browserului nu este disponibilă. Istoricul este păstrat doar pentru sesiune.","Хранилище браузера недоступно. История сохраняется только в текущем сеансе."],
+  "Calculations saved automatically on this device.": ["Calculele sunt salvate automat pe acest dispozitiv.","Вычисления автоматически сохраняются на этом устройстве."],
   "Home": [
     "Acasă",
     "Главная"

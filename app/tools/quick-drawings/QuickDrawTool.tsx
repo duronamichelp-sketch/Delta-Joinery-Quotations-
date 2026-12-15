@@ -33,6 +33,7 @@ const icons = {
   fit: 'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M8 8h8v8H8z',
   measure: 'M4 4v16h16M4 4h16v16M4 20 20 4M8 16h3m5-8v3',
   axes: 'M11 16V3m0 13 10-5m-10 5-8 5m5-15 3-3 3 3m4 4 3 1-1 3',
+  calculator: 'M6 3h12v18H6zM9 6h6v4H9zM9 13h.1m3 0h.1m3 0h.1M9 17h.1m3 0h.1m3 0h.1',
   rotate: 'M3 10a9 9 0 1 1 3 9M3 4v6h6',
   resize: 'M4 4h16v16H4zM8 16l8-8m-5 0h5v5',
   new: 'M12 5v14M5 12h14',

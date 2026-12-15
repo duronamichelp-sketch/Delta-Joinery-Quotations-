@@ -39,7 +39,7 @@ export default function FinishPicker({unit,onChange,onImageChange}:{unit:Referen
   {groups.length?groups.map(group=><div key={group.label} className="dj-finish-group">
    <h3>{group.label}</h3>
    <div className="dj-finish-grid">{group.finishes.map(finish=><button type="button" key={finish.id} aria-pressed={selected?.id===finish.id} onClick={()=>onChange(activeTarget,finish.id)}>
-    <span className="dj-finish-chip" aria-hidden="true" data-pattern={finish.pattern} style={{backgroundColor:finish.color}}/>
+    <span className="dj-finish-chip" aria-hidden="true" data-pattern={finish.pattern} style={{backgroundColor:finish.color,...(finish.textureAsset?{backgroundImage:'url(/wood-textures/'+finish.textureAsset+'/diff.jpg)',backgroundSize:'cover'}:{})}}/>
     <span>{finish.name}{(finish.code||finish.texture)&&<small>{[finish.code,finish.texture].filter(Boolean).join(' · ')}</small>}</span>
    </button>)}</div>
   </div>):<p role="status">No matching finishes.</p>}

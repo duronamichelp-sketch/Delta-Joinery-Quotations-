@@ -938,3 +938,13 @@ body main.dj-reference.dj-quick-workspace .dj-context-editor button.dj-context-s
  .dj-context-columns>section>header{padding:7px;}
  .dj-context-row{padding:5px 0;}
 }
+
+/* Editable dimension labels use the existing yellow engineering annotation. */
+body main.dj-reference .dj-reference-content .dj-reference-dimension-tag button:first-child{cursor:pointer;}
+body main.dj-reference .dj-reference-content .dj-reference-dimension-tag button:first-child:hover{background:#ffcf5c!important;outline:1px solid #fff1b0;}
+body main.dj-reference .dj-reference-content .dj-driving-dimension{width:min(310px,calc(100% - 16px));z-index:8;}
+.dj-driving-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.dj-driving-heading small{color:#ffdc7f;}
+.dj-driving-readout{display:grid;grid-template-columns:1fr auto;gap:8px;font-size:12px;padding:8px;background:#1a2531;border:1px solid #445b70;border-radius:4px;}
+.dj-driving-readout b{text-align:right;font-size:12px;color:#e3edf7;}
+.dj-driving-dimension .dj-reference-actions{flex-wrap:wrap;}

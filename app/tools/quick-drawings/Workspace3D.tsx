@@ -9,6 +9,7 @@ import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {floorPlan,panelProfile,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
 import {createCornerMeasure,type CornerDistance,type MeasureMode} from './cornerMeasure';
+import {drivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
 import {createAssemblyView,type AssemblyView,type AssemblyComponent} from './assemblyView';
 import {drawingFinish,polyHavenMapUrl,type PolyHavenMap} from '../../../lib/quickDrawFinishes';
 import {finishImageUV,isFinishImage,type FinishImage} from '../../../lib/quickDrawTexture';
@@ -75,6 +76,7 @@ type Props={
  measurements:DrawingMeasure[];
  onAddMeasurement:(from:CornerAnchor,to:CornerAnchor)=>void;
  onDeleteMeasurement:(id:string)=>void;
+ onEditMeasurement?:(span:MeasuredSpan,value:number)=>string|null;
  onResize:(index:number,axis:ResizeAxis,value:number)=>void;
  onRadius:(index:number,shape:PanelShape|undefined)=>boolean;
  captureRef?:React.MutableRefObject<(()=>WorkspaceImage|null)|null>;
@@ -82,7 +84,7 @@ type Props={
 type Runtime=ReturnType<typeof createWorkspace>;
 
 function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGElement,events:React.MutableRefObject<Props>,measurement:{
- enabled:()=>boolean; mode:()=>MeasureMode; resize:()=>boolean; moveMode:()=>boolean; openRadius:(index:number,corner:PanelCorner)=>void; menu:(value:PieceMenu|null)=>void; update:(value:CornerDistance|null,started:boolean)=>void;
+ enabled:()=>boolean; mode:()=>MeasureMode; resize:()=>boolean; moveMode:()=>boolean; openRadius:(index:number,corner:PanelCorner)=>void; menu:(value:PieceMenu|null)=>void; editDimension:(span:MeasuredSpan)=>void; update:(value:CornerDistance|null,started:boolean)=>void;
 }){
  const scene=new THREE.Scene();
  scene.background=new THREE.Color('#10151d');
@@ -270,6 +272,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  const cursor=new THREE.Vector2();
  const measure=createCornerMeasure(scene,camera,overlay,{
   update:measurement.update,add:(from,to)=>events.current.onAddMeasurement(from,to),remove:id=>events.current.onDeleteMeasurement(id),
+  edit:span=>{if(!events.current.editable||!events.current.onEditMeasurement)return false;measurement.editDimension(span);return true;},
  });
  const sizeLabel=document.createElement('span');
  sizeLabel.className='dj-reference-size-tag';
@@ -1489,6 +1492,9 @@ export default function Workspace3D(props:Props){
  const menuElement=useRef<HTMLDivElement>(null);
  const [dimensions,setDimensions]=useState<{index:number;values:Partial<Record<UnitSizeField,string>>}|null>(null);
  const [dimensionError,setDimensionError]=useState('');
+ const [driving,setDriving]=useState<{span:MeasuredSpan;value:string}|null>(null);
+ const [drivingError,setDrivingError]=useState('');
+ function openDrivingDimension(span:MeasuredSpan){setMenu(null);setDimensions(null);setRadius(null);setDriving({span,value:shelfMm(span.distance)});setDrivingError('');}
  const [radius,setRadius]=useState<{index:number;type:'bend'|'round';corner:PanelCorner;corners:PanelCorner[];labelCorners:PanelCorner[];value:string;reverse:boolean}|null>(null);
  const [radiusError,setRadiusError]=useState('');
  function openRadius(index:number,corner:PanelCorner|undefined,type?:'round'|'bend'){
@@ -1500,7 +1506,7 @@ export default function Workspace3D(props:Props){
   const initial=chosen==='bend'?Math.ceil(Math.max(size.width*2/Math.PI,size.thickness)):Math.min(50,size.width/2,(item.unit.type==='worktop'?size.depth:size.height)/2);
   const labelCorners=runtime.current?.visibleCornerOrder(index)??[cornerNames[1],cornerNames[0],cornerNames[3],cornerNames[2]];
   const selectedCorner=corner??labelCorners[3];
-  setDimensions(null);
+  setDimensions(null);setDriving(null);
   setRadius({
    index,type:chosen,labelCorners,corner:existing?.type==='round'?existing.corner:selectedCorner,corners:existing?.type==='round'?(existing.corners?.length?existing.corners:[existing.corner]):[selectedCorner],
    value:String(existing?.type===chosen?existing.radius:initial),reverse:existing?.type==='bend'&&Boolean(existing.reverse),
@@ -1512,7 +1518,7 @@ export default function Workspace3D(props:Props){
   if(!item)return;
   const {size,unit}=item;
   const fields:UnitSizeField[]=unit.type==='panel'?['width','height','thickness']:unit.type==='worktop'?['width','depth','thickness']:['width','height','depth'];
-  setRadius(null);
+  setRadius(null);setDriving(null);
   setDimensions({index,values:Object.fromEntries(fields.map(field=>[field,shelfMm(size[field])]))});
   setDimensionError('');
  }
@@ -1547,13 +1553,15 @@ export default function Workspace3D(props:Props){
  }
  const {plan,draft,activeUnit,onRotate,onPlaceBeside,captureRef}=props;
  const locked=Boolean(plan.items[activeUnit]?.unit.locked);
+ const constraint=driving?drivingMeasurement(plan,driving.span,Number(driving.value)):null;
+ const originalConstraint=driving?drivingMeasurement(plan,driving.span,driving.span.distance):null;
  events.current=props;
  const size=draft&&unitDimensions(draft);
  const example=size&&unitView(size,'isometric',props.showDoors);
  useEffect(()=>{
   if(!host.current||!overlay.current||!compass.current)return;
   let workspace:Runtime;
-  try{workspace=createWorkspace(host.current,overlay.current,compass.current,events,{enabled:()=>measurementEnabled.current,mode:()=>measureModeRef.current,resize:()=>resizing.current,moveMode:()=>moving.current,openRadius,menu:setMenu,update:(value,started)=>setMeasurement(current=>!value&&!started&&!current.started?current:{value,started})});}
+  try{workspace=createWorkspace(host.current,overlay.current,compass.current,events,{enabled:()=>measurementEnabled.current,mode:()=>measureModeRef.current,resize:()=>resizing.current,moveMode:()=>moving.current,openRadius,menu:setMenu,editDimension:openDrivingDimension,update:(value,started)=>setMeasurement(current=>!value&&!started&&!current.started?current:{value,started})});}
   catch{setUnavailable(true);return;}
   runtime.current=workspace;
   if(captureRef)captureRef.current=workspace.capture;
@@ -1614,7 +1622,7 @@ export default function Workspace3D(props:Props){
     <label style={{display:'flex',gap:6,alignItems:'center',fontSize:12}}>Snap<select aria-label="Measurement snapping mode" value={measureMode} onChange={e=>{const mode=e.target.value as MeasureMode;measureModeRef.current=mode;setMeasureMode(mode);}}><option value="smart">Smart (corners / edges / faces)</option><option value="free">Free point (no snap)</option><option value="corners">Corners only</option></select></label>
     <p className="dj-reference-3d-hint" role="status">{measurement.value
      ?<><strong>{shelfMm(measurement.value.distance)} mm</strong><span> X {shelfMm(measurement.value.x)} · Y {shelfMm(measurement.value.y)} · Z {shelfMm(measurement.value.z)} mm{measurement.started?' · Pick second point to save':''}</span></>
-     :measurement.started?'Pick the second point.':'Pick two points anywhere on visible geometry. Click a dimension label to delete it.'}</p>
+     :measurement.started?'Pick the second point.':'Pick two points anywhere on visible geometry. Click a yellow dimension to edit its size or delete it.'}</p>
     {measurement.started&&<button type="button" onClick={()=>runtime.current?.clearMeasure()}>Clear measurement</button>}
    </div>:moveEnabled?<p className="dj-reference-3d-hint dj-quick-resize-hint">Drag any unlocked object to reposition it. Tap Move again to return to camera controls.</p>:resizeEnabled&&<p className="dj-reference-3d-hint dj-quick-resize-hint">Drag a blue corner to resize the object.</p>}
    <div className="dj-reference-3d-surface">
@@ -1685,6 +1693,23 @@ export default function Workspace3D(props:Props){
       {props.onEditOptions&&<button type="button" className="dj-context-edit-entry" role="menuitem" onClick={()=>{setMenu(null);props.onEditOptions?.();}}>{tr('Edit options')}</button>}
      </div>;
     })()}
+    {driving&&<form className="dj-reference-radius-editor dj-driving-dimension" aria-label="Edit measured dimension" onSubmit={event=>{
+     event.preventDefault();
+     if(!constraint?.ok||!props.onEditMeasurement)return;
+     const error=props.onEditMeasurement(driving.span,Number(driving.value));
+     if(error)setDrivingError(error);else setDriving(null);
+    }}>
+     <div className="dj-driving-heading"><strong>Edit dimension</strong><small>{shelfMm(driving.span.distance)} mm</small></div>
+     {originalConstraint?.ok?<><small>{plan.items[originalConstraint.index]?.unit.componentName||'Piece '+(originalConstraint.index+1)} · {originalConstraint.axis}</small>
+     <label>New measured span (mm)<input type="number" autoFocus min="1" max="10000" step=".01" inputMode="decimal" required value={driving.value} onFocus={event=>event.currentTarget.select()} onChange={event=>{setDriving({...driving,value:event.currentTarget.value});setDrivingError('');}}/></label>
+     {constraint?.ok&&<div className="dj-driving-readout"><span>Overall {constraint.axis}</span><b>{shelfMm(constraint.outer)} mm</b><span>Board thickness</span><b>{shelfMm(plan.items[constraint.index].size.thickness)} mm · unchanged</b></div>}
+     <p>Shelves, panels and clearances recalculate from the unit geometry. Other units stay in position.</p>
+     {constraint&&!constraint.ok&&<p role="status">{constraint.message}</p>}
+     {drivingError&&<p role="alert">{drivingError}</p>}
+     <button type="submit" disabled={!constraint?.ok||!props.editable}>Apply size</button>
+     </>:<><p>{originalConstraint&&!originalConstraint.ok?originalConstraint.message:'This measurement cannot drive a dimension.'}</p>{driving.span.from.unit===driving.span.to.unit&&plan.items[driving.span.from.unit]&&!plan.items[driving.span.from.unit].unit.locked&&<button type="button" onClick={()=>openDimensions(driving.span.from.unit)}>Edit piece dimensions instead</button>}</>}
+     <div className="dj-reference-actions"><button type="button" onClick={()=>{props.onDeleteMeasurement(driving.span.id);setDriving(null);}}>Delete measurement</button><button type="button" onClick={()=>setDriving(null)}>Close</button></div>
+    </form>}
     {dimensions&&plan.items[dimensions.index]&&<form className="dj-reference-radius-editor" onSubmit={event=>{
      event.preventDefault();
      const values=Object.fromEntries(Object.entries(dimensions.values).map(([key,value])=>[key,Number(value)]));

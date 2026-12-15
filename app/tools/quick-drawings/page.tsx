@@ -11,6 +11,7 @@ import {read} from '../../../lib/data';
 import {drawingsKey,cuttingHandoffKey, type JoineryDrawing} from '../../../lib/joineryDrawings';
 import {drawingCutParts,panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import {QuickDrawTool,type QuickIcon} from './QuickDrawTool';
+import {applyDrivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
 import {buildToolGroups,defaultContextTools,normalizeContextTools,type BuildTool} from '../../../lib/quickDrawTools';
 import ContextOptions from './ContextOptions';
 import PanelHoles from './PanelHoles';
@@ -491,6 +492,13 @@ export default function QuickDrawings(){
  function deleteMeasurement(id:string){
   setDesign(current=>({...current,measurements:current.measurements?.filter(item=>item.id!==id)}));
   setDirty(true);
+ }
+ function editMeasuredDimension(span:MeasuredSpan,value:number){
+  if(busy||emptyLayout)return 'Drawing is not available for resizing.';
+  const result=applyDrivingMeasurement(design,span,value);
+  if(!result.ok)return result.message;
+  setDesign(result.design);setActiveUnit(span.from.unit);setRoomSelection(null);setDirty(true);setNotice('Dimension updated. Board thicknesses retained.');
+  return null;
  }
  function resizeUnit(index:number,axis:'width'|'height'|'depth',value:number){
   if(units[index]?.locked)return;
@@ -1227,7 +1235,7 @@ export default function QuickDrawings(){
       activeUnit={activeUnit} onSelectUnit={setActiveUnit} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} layout={plan} roomPencil={view==='top'&&roomPencil&&!busy} onDrawWall={drawRoomWall} roomSelection={roomSelection} onSelectRoom={selectRoomPart} onMoveRoom={view==='top'&&!busy?moveRoom:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
       return view==='isometric'?<Workspace3D toolbarHost={toolbarHost} transformHost={transformHost} contextMenuItems={contextItems} onEditOptions={()=>setWorkspacePanel('context-options')} onContextTool={contextTool} onToggleLock={toggleLock} onDuplicateObject={duplicateObject} onDeleteObject={removeObject} room={design.room} roomSelection={roomSelection} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} showFixings={showFixings} fixingFocus={fixingFocus} fixingsAllUnits={fixingsAllUnits} editable={!busy&&validWall}
        showUnitAxes={showUnitAxes} onToggleUnitAxes={()=>{setShowUnitAxes(value=>!value);setDirty(true);}}
-       measurements={design.measurements??[]} onAddMeasurement={addMeasurement} onDeleteMeasurement={deleteMeasurement}
+       measurements={design.measurements??[]} onAddMeasurement={addMeasurement} onDeleteMeasurement={deleteMeasurement} onEditMeasurement={editMeasuredDimension}
        onResize={resizeUnit} onEditDimensions={editDimensions} onFlip={flipUnit} onElevate={elevateUnit} onPlaceOnTop={placeOnTop} onUpsideDown={flipUpsideDown} onRadius={changeRadius} onSelect={setActiveUnit} onMove={moveUnit} onOpenLegs={index=>{setActiveUnit(index);setBuildTool('legs');setWorkspacePanel('build');}} onToggleMovingPart={toggleMovingPart} onDissect={openDissect} onOpenMovingFittings={(index,kind)=>{setActiveUnit(index);setBuildTool(kind==='door'?'doors':'drawers');setWorkspacePanel('build');}}
        onRotate={(index,delta)=>{const selected=plan.items[index];if(selected)moveUnit(index,{x:0,y:0},(selected.angle+delta+4)%4);}}
        onPlace={placeDraft} onPlaceBeside={placeDraftBeside} fallback={preview}/>:preview;

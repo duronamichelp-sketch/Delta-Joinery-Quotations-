@@ -313,3 +313,59 @@ console.log('Duplicate regression defined: unique objects, independent machining
  }
  console.log('Blum mounting regression passed: flange underside clearance, both door hands, fixed gable anchor and connected preview endpoints through 90 degrees.');
 }
+
+{
+ const {resizeParametricUnit,drivingMeasurement,applyDrivingMeasurement}=require('../lib/quickDrawDimensionEdit.ts');
+ const {floorPlan,unitDimensions,drawingCutParts}=require('../lib/quickDrawings.ts');
+ const anchor=(part,vertex,unit=0)=>({unit,part,vertex});
+ const cabinet={...fromTemplate('cabinet'),id:'driving-test',width:'1500',height:'900',depth:'600',thickness:'18.5',shelves:'2',backThickness:'9'};
+ const span=(from,to,delta,id='measure')=>({id,from,to,delta,distance:Math.hypot(...delta),rectangular:true});
+ const outer=span(anchor('left',0),anchor('right',4),[1500,0,0]);
+ const withMeasurement={...cabinet,measurements:[{id:outer.id,from:outer.from,to:outer.to}]};
+ const result=applyDrivingMeasurement(withMeasurement,outer,1000);
+ assert.equal(result.ok,true,JSON.stringify(result));
+ assert.equal(result.design.width,'1000');assert.equal(result.design.thickness,'18.5');assert.equal(result.design.backThickness,'9');
+ const sizes=drawingCutParts(result.design,unitDimensions(result.design));
+ assert.equal(sizes.find(p=>p.name==='Fixed shelves').length,963);
+ assert.equal(sizes.find(p=>p.name==='Fixed shelves').thickness,18.5);
+ assert.equal(sizes.find(p=>p.name==='Fixed shelves').width,586);
+ assert.equal(result.design.measurements.length,1);
+ const inner=span(anchor('shelf-0',0),anchor('shelf-0',4),[1463,0,0]);
+ const innerResult=drivingMeasurement(floorPlan(cabinet),inner,1000);
+ assert.ok(innerResult.ok,JSON.stringify(innerResult));assert.equal(innerResult.outer,1037);
+ const depth=span(anchor('shelf-0',0),anchor('shelf-0',1),[0,0,586]);
+ const depthResult=drivingMeasurement(floorPlan(cabinet),depth,400);
+ assert.ok(depthResult.ok,JSON.stringify(depthResult));assert.equal(depthResult.outer,414);
+ assert.equal(depthResult.unit.thickness,'18.5');
+ const thickness=span(anchor('left',0),anchor('left',4),[18.5,0,0]);
+ assert.equal(drivingMeasurement(floorPlan(cabinet),thickness,25).ok,false);
+ assert.equal(drivingMeasurement(floorPlan(cabinet),span(anchor('left',0),anchor('right',6),[1500,900,0]),1000).ok,false);
+ const turned={...cabinet,placement:{x:120,y:20,angle:1}};
+ assert.ok(drivingMeasurement(floorPlan(turned),span(anchor('left',0),anchor('right',4),[0,0,1500]),1000).ok);
+ assert.equal(drivingMeasurement(floorPlan({...cabinet,locked:true}),outer,1000).ok,false);
+ assert.equal(drivingMeasurement(floorPlan(cabinet),{...outer,to:anchor('right',4,1)},1000).ok,false);
+ assert.equal(drivingMeasurement(floorPlan({...cabinet,width:'1490'}),outer,1000).ok,false);
+ const manual={...cabinet,shelfHeights:['650','300']};
+ const lower=resizeParametricUnit(manual,'height',600);
+ assert.ok(lower);assert.equal(lower.thickness,'18.5');assert.ok(unitDimensions(lower));assert.notEqual(lower.shelfHeights[0],'650');
+ const custom={...cabinet,custom:true,pieces:[
+  {id:'divider',type:'divider',x:740.75,y:18.5,width:18.5,height:863},
+  {id:'left-shelf',type:'shelf',x:18.5,y:300,width:722.25,height:18.5},
+  {id:'right-shelf',type:'shelf',x:759.25,y:300,width:722.25,height:18.5},
+ ]};
+ const customResized=resizeParametricUnit(custom,'width',1000);
+ assert.ok(customResized);
+ const [divider,leftShelf,rightShelf]=customResized.pieces;
+ approx(divider.width,18.5);approx(leftShelf.height,18.5);
+ approx(leftShelf.x+leftShelf.width,divider.x);approx(divider.x+divider.width,rightShelf.x);approx(rightShelf.x+rightShelf.width,981.5);
+ const worktop={...fromTemplate('worktop'),width:'1500',depth:'600',thickness:'38'};
+ const worktopResult=drivingMeasurement(floorPlan(worktop),span(anchor('solid',0),anchor('solid',4),[1500,0,0]),1000);
+ assert.ok(worktopResult.ok);assert.equal(worktopResult.unit.thickness,'38');
+ assert.equal(resizeParametricUnit(worktop,'height',10),null);
+ const neighbour={...fromTemplate('cabinet'),id:'neighbour',placement:{x:1800,y:0,angle:0}};
+ const run={...withMeasurement,adjacentUnits:[neighbour]};
+ const changed=applyDrivingMeasurement(run,outer,1000);assert.ok(changed.ok);
+ assert.deepEqual(changed.design.adjacentUnits[0].placement,neighbour.placement);
+ assert.equal(changed.design.adjacentUnits[0].width,neighbour.width);
+ console.log('Driving dimension regression passed: exact external and clear shelf spans, fixed material thickness and recess, rotated datum, custom divider alignment, manual shelf reflow, independent units and invalid-measurement guards.');
+}

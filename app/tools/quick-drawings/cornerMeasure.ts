@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {shelfMm,type CornerAnchor,type DrawingMeasure} from '../../../lib/quickDrawings';
+import type {MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
 export type CornerDistance={distance:number;x:number;y:number;z:number};
 export type MeasureMode='smart'|'free'|'corners';
 const boxCorners=[-.5,.5].flatMap(x=>[-.5,.5].flatMap(y=>[-.5,.5].map(z=>new THREE.Vector3(x,y,z))));
@@ -9,7 +10,7 @@ const key=(a:CornerAnchor)=>JSON.stringify([a.unit,a.part,a.vertex,a.mesh??0]);
 const offset=(a:THREE.Vector3,b:THREE.Vector3):CornerDistance=>({distance:a.distanceTo(b),x:Math.abs(a.x-b.x),y:Math.abs(a.y-b.y),z:Math.abs(a.z-b.z)});
 
 export function createCornerMeasure(scene:THREE.Scene,camera:THREE.Camera,overlay:HTMLElement,events:{
- update:(value:CornerDistance|null,started:boolean)=>void; add:(from:CornerAnchor,to:CornerAnchor)=>void; remove:(id:string)=>void;
+ update:(value:CornerDistance|null,started:boolean)=>void; add:(from:CornerAnchor,to:CornerAnchor)=>void; remove:(id:string)=>void; edit?:(span:MeasuredSpan)=>boolean;
 }){
  const marks=new THREE.Group();
  marks.renderOrder=101;
@@ -103,6 +104,16 @@ export function createCornerMeasure(scene:THREE.Scene,camera:THREE.Camera,overla
     label.className='dj-reference-dimension-tag';
     select.type=remove.type='button';
     select.onclick=()=>{
+     const current=saved.get(entry.id);
+     if(events.edit&&current?.from&&current.to){
+      const a=current.from,b=current.to;
+      const pa=a.local.clone().applyMatrix4(a.mesh.matrixWorld),pb=b.local.clone().applyMatrix4(b.mesh.matrixWorld);
+      const delta=pb.sub(pa);
+      const rectangular=[a,b].every(v=>!v.mesh.userData.measureVertices&&!v.mesh.userData.measureSurfaceOnly);
+      if(events.edit({id:entry.id,from:a.anchor,to:b.anchor,delta:delta.toArray() as [number,number,number],distance:delta.length(),rectangular})){
+       remove.hidden=true;return;
+      }
+     }
      const open=remove.hidden;
      overlay.querySelectorAll<HTMLButtonElement>('.dj-reference-delete-dimension').forEach(button=>{button.hidden=true;});
      remove.hidden=!open;
@@ -209,7 +220,7 @@ export function createCornerMeasure(scene:THREE.Scene,camera:THREE.Camera,overla
    const button=label.firstElementChild!;
    const d=offset(a,b);
    const value=shelfMm(d.distance)+' mm';
-   (button as HTMLButtonElement).title='X '+shelfMm(d.x)+' · Y '+shelfMm(d.y)+' · Z '+shelfMm(d.z)+' mm';
+   (button as HTMLButtonElement).title='X '+shelfMm(d.x)+' · Y '+shelfMm(d.y)+' · Z '+shelfMm(d.z)+' mm'+(events.edit?' — Click to edit dimension':'');
    if(button.textContent!==value)button.textContent=value;
   }
  }

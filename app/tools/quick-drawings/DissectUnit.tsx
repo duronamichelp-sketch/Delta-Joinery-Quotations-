@@ -4,7 +4,7 @@ import MachiningPresets from './MachiningPresets';
 import HardwareDrilling from './HardwareDrilling';
 import {hardwareReferencePositions,type HardwarePosition} from '../../../lib/quickDrawHardwareDrilling';
 import DissectPanel3D,{uprightDatum} from './DissectPanel3D';
-import {machiningPanels,validateFeature,panelMachiningIssues,featureDepth,featureDescription,type MachiningPanel,type MachiningOperation,type MachiningKind,type MachiningFace,type PanelMachiningMap} from '../../../lib/quickDrawMachining';
+import {machiningPanels,validateFeature,panelMachiningIssues,featureDepth,featureDescription,centreDimensions,centreDimensionText,type MachiningPanel,type MachiningOperation,type MachiningKind,type MachiningFace,type PanelMachiningMap} from '../../../lib/quickDrawMachining';
 import type {ReferenceDesign,UnitDimensions} from '../../../lib/quickDrawings';
 type Values={kind:MachiningKind;face:MachiningFace;purpose:string;x:string;y:string;diameter:string;width:string;height:string;through:boolean;depth:string;edged:boolean};
 const round=(n:number)=>String(Math.round(n*20)/20);
@@ -17,18 +17,42 @@ function Feature({op,h,colour,selected,onPick}:{op:MachiningOperation;h:number;c
  if(op.kind==='mark')return <g onPointerDown={props.onPointerDown} style={props.style}><path d={'M '+(op.x-4)+' '+y+' h 8 M '+op.x+' '+(y-4)+' v 8'} fill="none" stroke={colour} strokeWidth={2} vectorEffect="non-scaling-stroke"/><circle cx={op.x} cy={y} r={7} fill="transparent"/></g>;
  return op.width>0&&op.height>0?<rect x={op.x-op.width/2} y={y-op.height/2} width={op.width} height={op.height} {...props}/>:null;
 }
+// Use a single selected feature for dimension guides so multiple hardware
+// bores do not clutter the drawing. Values remain in the CNC reference datum.
+function CentreGuides({panel,point,margin}:{panel:MachiningPanel;point:{x:number;y:number};margin:number}){
+ const d=centreDimensions(panel,point),x=d.left,y=d.height-d.bottom;
+ if(![x,y].every(Number.isFinite)||x<0||x>d.width||y<0||y>d.height)return null;
+ const fs=margin*.32,offset=margin*.42;
+ const ink='#1554a0';
+ return <g pointerEvents="none">
+  <g stroke={ink} strokeWidth="1.1" fill="none" strokeDasharray="3 2" vectorEffect="non-scaling-stroke">
+   <path d={'M 0 '+y+' H '+d.width+' M '+x+' 0 V '+d.height}/>
+   <path d={'M 0 '+y+' V '+(-offset)+' M '+x+' '+y+' V '+(-offset)+' M '+d.width+' '+y+' V '+(-offset)+' M '+x+' 0 H '+(d.width+offset)+' M '+x+' '+y+' H '+(d.width+offset)+' M '+x+' '+d.height+' H '+(d.width+offset)}/>
+  </g>
+  <g fill="#e1e6ec" stroke="#101820" strokeWidth={fs*.12} paintOrder="stroke" fontSize={fs} textAnchor="middle">
+   <text x={x/2} y={-offset}>{round(d.left)}</text><text x={(x+d.width)/2} y={-offset}>{round(d.right)}</text>
+   <text x={d.width+offset*.9} y={y/2} transform={'rotate(-90 '+(d.width+offset*.9)+' '+(y/2)+')'}>{round(d.top)}</text>
+   <text x={d.width+offset*.9} y={(y+d.height)/2} transform={'rotate(-90 '+(d.width+offset*.9)+' '+((y+d.height)/2)+')'}>{round(d.bottom)}</text>
+  </g>
+  <circle cx={x} cy={y} r={Math.max(1,margin*.055)} fill="#ff9c36" stroke={ink} vectorEffect="non-scaling-stroke"/>
+ </g>;
+}
 function PanelEditor({panel,hardwarePositions,onChange}:{panel:MachiningPanel;hardwarePositions:HardwarePosition[];onChange:(operations:MachiningOperation[],signature:string)=>void}){
  const [values,setValues]=useState<Values>(()=>defaults(panel,panel.part.name==='Doors'?'B':'A'));
  const [editing,setEditing]=useState<string|null>(null);
  const [error,setError]=useState('');
  const [view,setView]=useState<'3d'|'2d'>('3d');
+ const [dimensionId,setDimensionId]=useState('');
  const {part}=panel,w=part.length,h=part.width;
  const vertical=uprightDatum(panel),displayW=vertical?h:w,displayH=vertical?w:h;
  const issues=panelMachiningIssues(panel),pending=asOperation(values,editing??'draft'),preview=validateFeature(panel,pending)===null,margin=Math.max(w,h)*.07;
  const visible=panel.operations.filter(o=>o.face===values.face||o.through);
  const hardwareVisible=hardwarePositions.filter(p=>p.face===values.face);
+ const centreOptions=[...visible.map(op=>({id:op.id,x:op.x,y:op.y,label:featureDescription(op,part.thickness)})),...panel.legacyHoles.map((o,i)=>({...o,id:'legacy-'+i,label:'Through hole '+(i+1)+' · Dia '+round(o.diameter)+' mm'})),...hardwareVisible.map(p=>({id:p.id,x:p.x,y:p.y,label:p.label}))];
+ const located=centreOptions.find(o=>o.id===dimensionId)??centreOptions.find(o=>o.id===editing)??centreOptions[0];
+ const dimensionPoint=preview&&(!located||editing)?pending:located;
  function set<K extends keyof Values>(key:K,value:Values[K]){setValues(v=>({...v,[key]:value}));setError('');}
- function edit(op:MachiningOperation){setEditing(op.id);setError('');setValues({kind:op.kind,face:op.face,purpose:op.purpose,x:String(op.x),y:String(op.y),diameter:String(op.diameter),width:String(op.width),height:String(op.height),through:op.through,depth:String(op.depth),edged:Boolean(op.edged)});}
+ function edit(op:MachiningOperation){setDimensionId(op.id);setEditing(op.id);setError('');setValues({kind:op.kind,face:op.face,purpose:op.purpose,x:String(op.x),y:String(op.y),diameter:String(op.diameter),width:String(op.width),height:String(op.height),through:op.through,depth:String(op.depth),edged:Boolean(op.edged)});}
  function reset(){setEditing(null);setValues(defaults(panel,values.face));setError('');}
  function apply(){
   const previous=editing?panel.operations.find(o=>o.id===editing):undefined;
@@ -54,6 +78,7 @@ function PanelEditor({panel,hardwarePositions,onChange}:{panel:MachiningPanel;ha
     {preview&&<Feature op={pending} h={h} colour="#d86e11" selected/>}
     <circle cx="0" cy={h} r={margin*.14} fill="#d86e11"/>
     </g>
+    {dimensionPoint&&<CentreGuides panel={panel} point={dimensionPoint} margin={margin}/>}
     <text x="0" y={displayH+margin*.55} fill="#d9e3ed" fontSize={margin*.32}>0,0</text>
     <text x={displayW/2} y={displayH+margin*.55} textAnchor="middle" fill="#d9e3ed" fontSize={margin*.38}>{vertical?'Y':'X'} → {round(displayW)} mm</text>
     <text x={-margin*.45} y={displayH/2} transform={'rotate(-90 '+(-margin*.45)+' '+(displayH/2)+')'} textAnchor="middle" fill="#d9e3ed" fontSize={margin*.38}>{vertical?'X':'Y'} → {round(displayH)} mm</text>
@@ -66,11 +91,14 @@ function PanelEditor({panel,hardwarePositions,onChange}:{panel:MachiningPanel;ha
     {preview&&<Feature op={pending} h={h} colour="#d86e11" selected/>}
     <circle cx="0" cy={h} r={margin*.14} fill="#d86e11"/>
     </g>
+    {dimensionPoint&&<CentreGuides panel={panel} point={dimensionPoint} margin={margin}/>}
     <text x="0" y={displayH+margin*.55} fill="#d9e3ed" fontSize={margin*.32}>0,0</text>
     <text x={displayW/2} y={displayH+margin*.55} textAnchor="middle" fill="#d9e3ed" fontSize={margin*.38}>{vertical?'Y':'X'} → {round(displayW)} mm</text>
     <text x={-margin*.45} y={displayH/2} transform={'rotate(-90 '+(-margin*.45)+' '+(displayH/2)+')'} textAnchor="middle" fill="#d9e3ed" fontSize={margin*.38}>{vertical?'X':'Y'} → {round(displayH)} mm</text>
    </svg>}
 
+   {centreOptions.length>0&&<label>Centre dimensions<select value={located?.id??''} onChange={e=>{setDimensionId(e.target.value);setEditing(null);setView('2d');}}>{centreOptions.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select></label>}
+   {dimensionPoint&&<div className="dj-quick-fields"><strong>Feature centre location (mm)</strong><div className="dj-reference-dimensions">{(()=>{const d=centreDimensions(panel,dimensionPoint);return <><small>Left → centre: <b>{round(d.left)}</b></small><small>Right → centre: <b>{round(d.right)}</b></small><small>{d.nearLabel} → centre: <b>{round(d.bottom)}</b></small><small>{d.farLabel} → centre: <b>{round(d.top)}</b></small></>;})()}</div><small>Based on the labelled reference datum. Reverse-face viewing may mirror the visible sides. {view==='3d'?'Select 2D precise view for dimension guides.':''}</small></div>}
    {hardwareVisible.length>0&&<small style={{color:'#f5a347'}}>{hardwareVisible.length} automatic hardware position(s) on this face. Orange outlines are model references until the exact drilling specification is confirmed.</small>}
    <small>Click the panel to position a feature, or enter its exact X/Y centre. Click an existing feature to edit it. {vertical?'X runs vertically; Y runs across the panel.':'X runs across; Y runs vertically.'} The panel is upright in both views.</small>
   </div>
@@ -95,10 +123,10 @@ function PanelEditor({panel,hardwarePositions,onChange}:{panel:MachiningPanel;ha
    <div className="dj-reference-actions"><button type="button" className="dj-reference-primary" onClick={apply}>{editing?'Update feature':'Add feature'}</button>{editing&&<button type="button" onClick={reset}>Cancel edit</button>}</div>
    {error&&<p role="alert" style={{color:'#ffb4a9'}}>{error}</p>}
    {issues.length>0&&<div className="dj-quick-fields" role="alert"><strong>Review required before CNC export</strong>{issues.map((s,i)=><small key={i}>{s}</small>)}<button type="button" disabled={panel.operations.some(op=>Boolean(validateFeature(panel,op)))} onClick={()=>onChange(panel.operations,panel.signature)}>Confirm reviewed dimensions and features</button></div>}
-   {hardwarePositions.length>0&&<details><summary>Automatic hardware positions ({hardwarePositions.length})</summary>{hardwarePositions.map(p=><small key={p.id} style={{display:'block',marginTop:4}}>{p.label} · Face {p.face} · X {round(p.x)} Y {round(p.y)} mm</small>)}</details>}
+   {hardwarePositions.length>0&&<details><summary>Automatic hardware positions ({hardwarePositions.length})</summary>{hardwarePositions.map(p=><small key={p.id} style={{display:'block',marginTop:4}}>{p.label} · Face {p.face} · {centreDimensionText(panel,p)}</small>)}</details>}
    <strong>Saved features ({panel.operations.length})</strong>
    {!panel.operations.length&&<small>No manual machining added to this panel.</small>}
-   {panel.operations.map((op,i)=><div key={op.id} className="dj-dissect-feature"><small>M{i+1} · {featureDescription(op,part.thickness)}</small><div className="dj-reference-actions"><button type="button" onClick={()=>edit(op)}>Edit</button><button type="button" onClick={()=>{onChange(panel.operations.filter(o=>o.id!==op.id),panel.record?.signature??panel.signature);if(editing===op.id)reset();}}>Delete</button></div></div>)}
+   {panel.operations.map((op,i)=><div key={op.id} className="dj-dissect-feature"><small>M{i+1} · {featureDescription(op,part.thickness)}</small><small>{centreDimensionText(panel,op)}</small><div className="dj-reference-actions"><button type="button" onClick={()=>edit(op)}>Edit</button><button type="button" onClick={()=>{onChange(panel.operations.filter(o=>o.id!==op.id),panel.record?.signature??panel.signature);if(editing===op.id)reset();}}>Delete</button></div></div>)}
   </div>
  </div>;
 }

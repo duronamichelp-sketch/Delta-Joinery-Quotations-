@@ -12,8 +12,13 @@ const validUrl=url=>{try{const u=new URL(url);return u.protocol==='https:'&&u.ho
 const cdn=(id,type)=>'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/'+id+'/'+id+'_'+type+'_2k.jpg';
 const digest=buf=>crypto.createHash('md5').update(buf).digest('hex');
 const get=async(url,ms=12000)=>{const response=await fetch(url,{headers,signal:AbortSignal.timeout(ms)});if(!response.ok)throw Error('HTTP '+response.status);return response;};
+// The existing PDF dependency provides an optional native canvas in the build environment.
+// A failed preview never prevents a full-quality texture from being bundled.
+let imageTools;
+try{imageTools=await import('@napi-rs/canvas');}catch(error){console.warn('[Poly Haven] Preview generator unavailable:',error.message);}
+let previews=0;
 const originals=JSON.parse(await fs.readFile(manifest,'utf8'));
-const entries=new Map(originals.filter(v=>validId(v.asset)).map(v=>[v.asset,{...v,localMaps:[],remoteMaps:{}}]));
+const entries=new Map(originals.filter(v=>validId(v.asset)).map(v=>[v.asset,{...v,localMaps:[],remoteMaps:{},preview:false}]));
 let listed=false;
 try{
  const assets=await (await get('https://api.polyhaven.com/assets?t=textures&c=veneer')).json();
@@ -57,6 +62,16 @@ async function worker(){
     if(data.length<100||data[0]!==255||data[1]!==216)throw Error('Invalid cached JPEG');
     await fs.mkdir(path.dirname(dest),{recursive:true});await fs.writeFile(dest,data);
     v.localMaps.push(type);local++;
+    if(type==='diff'&&imageTools){
+     try{
+      const image=await imageTools.loadImage(data);
+      const scale=Math.min(1,256/Math.max(image.width,image.height));
+      const canvas=imageTools.createCanvas(Math.max(1,Math.round(image.width*scale)),Math.max(1,Math.round(image.height*scale)));
+      canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+      await fs.writeFile(path.join(publicDir,v.asset,'preview.jpg'),canvas.toBuffer('image/jpeg',82));
+      v.preview=true;previews++;
+     }catch(error){console.warn('[Poly Haven] Preview '+v.asset+': '+error.message);}
+    }
    }catch(e){failed++;console.warn('[Poly Haven] '+v.asset+'/'+type+' will load on demand: '+e.message);}
   }
  }
@@ -64,4 +79,4 @@ async function worker(){
 await Promise.all(Array.from({length:Math.min(10,items.length)},()=>worker()));
 items.sort((a,b)=>a.name.localeCompare(b.name));
 await fs.writeFile(manifest,JSON.stringify(items,null,2)+'\n');
-console.log('[Poly Haven] '+items.length+' finishes; '+local+' maps bundled; '+failed+' remote fallbacks.');
+console.log('[Poly Haven] '+items.length+' finishes; '+local+' maps bundled; '+failed+' remote fallbacks; '+previews+' lightweight previews.');

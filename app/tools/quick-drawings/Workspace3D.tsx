@@ -11,6 +11,7 @@ import {createAssemblyView,type AssemblyView,type AssemblyComponent} from './ass
 import {drawingFinish,polyHavenMapUrl,type PolyHavenMap} from '../../../lib/quickDrawFinishes';
 import {finishImageUV,isFinishImage,type FinishImage} from '../../../lib/quickDrawTexture';
 import {finishTexture} from './finishTexture';
+import {veneerPreview} from './veneerPreview';
 import {QuickDrawTool} from './QuickDrawTool';
 import {floorThickness,roomHasGeometry,roomObjectPose,roomWallBlocks} from '../../../lib/quickDrawRoom';
 import {fixingPoints,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
@@ -135,6 +136,52 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  const coreMaterials=new Map<MachiningPanel['core'],THREE.MeshStandardMaterial>();
  function coreSurface(core:MachiningPanel['core']){let mat=coreMaterials.get(core);if(!mat){mat=createBoardCoreMaterial(core);coreMaterials.set(core,mat);}return mat;}
  const finishMaps=new Map<string,THREE.Texture>();
+ const veneerDetails=new Map<string,{mat:THREE.MeshPhysicalMaterial;timer?:number;loading:boolean;ready:boolean;textures:THREE.Texture[];preview?:THREE.Texture}>();
+ let finishFrame=0;
+ function scheduleFinishRender(){if(disposed||finishFrame)return;finishFrame=requestAnimationFrame(()=>{finishFrame=0;if(!disposed)render();});}
+ function visibleMaterials(){const used=new Set<THREE.Material>();scene.traverse(o=>{if(o instanceof THREE.Mesh){const list=Array.isArray(o.material)?o.material:[o.material];list.forEach(m=>used.add(m));}});return used;}
+ function trimVeneerCache(){
+  const used=visibleMaterials();
+  const inactive=Array.from(veneerDetails.entries()).filter(([,entry])=>!used.has(entry.mat));
+  // Retain two recently used full-quality sets for rapid A/B comparisons.
+  for(const [key,entry] of inactive.slice(0,Math.max(0,inactive.length-2))){
+   if(entry.timer!==undefined)window.clearTimeout(entry.timer);
+   veneerDetails.delete(key);materials.delete(key);
+   entry.preview?.dispose();entry.textures.forEach(t=>t.dispose());entry.mat.dispose();
+  }
+ }
+ function queueVeneerDetail(key:string,asset:string){
+  const entry=veneerDetails.get(key);if(!entry||entry.ready||entry.loading||entry.timer!==undefined)return;
+  entry.timer=window.setTimeout(()=>{
+   entry.timer=undefined;
+   if(disposed||veneerDetails.get(key)!==entry||!visibleMaterials().has(entry.mat))return;
+   entry.loading=true;
+   const types:PolyHavenMap[]=['diff','nor_gl','rough','ao'];
+   const load=(suffix:PolyHavenMap):Promise<THREE.Texture|undefined>=>new Promise(resolve=>{
+    const preferred=polyHavenMapUrl(asset,suffix),remote=polyHavenMapUrl(asset,suffix,false);
+    function attempt(url:string,retry:boolean){
+     const texture=new THREE.TextureLoader().setCrossOrigin('anonymous').load(url,t=>{
+      t.wrapS=t.wrapT=THREE.MirroredRepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+      if(suffix==='diff')t.colorSpace=THREE.SRGBColorSpace;
+      if(disposed||veneerDetails.get(key)!==entry){t.dispose();resolve(undefined);}else resolve(t);
+     },undefined,()=>{texture.dispose();if(!disposed&&veneerDetails.get(key)===entry&&retry)attempt(remote,false);else resolve(undefined);});
+    }
+    attempt(preferred,preferred!==remote);
+   });
+   Promise.all(types.map(load)).then(([diff,normal,rough,ao])=>{
+    const textures=[diff,normal,rough,ao].filter((t):t is THREE.Texture=>Boolean(t));
+    if(disposed||veneerDetails.get(key)!==entry){textures.forEach(t=>t.dispose());return;}
+    entry.loading=false;entry.ready=true;entry.textures=textures;
+    const mat=entry.mat;
+    if(diff){mat.map=diff;mat.color.set('#ffffff');entry.preview?.dispose();entry.preview=undefined;}
+    if(normal){mat.normalMap=normal;mat.normalScale.set(.35,.35);}
+    if(rough){mat.roughnessMap=rough;mat.roughness=1;}
+    if(ao){mat.aoMap=ao;mat.aoMapIntensity=.65;}
+    mat.needsUpdate=true;
+    if(visibleMaterials().has(mat))scheduleFinishRender();
+   });
+  },160);
+ }
  const imageSurfaces=new Map<string,{map:THREE.Texture;materials:Map<string,THREE.MeshPhysicalMaterial>}>();
  let disposed=false;
  let assemblyController:ReturnType<typeof createAssemblyView>|undefined;
@@ -278,7 +325,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   if(!finish)return material(color);
   const key='finish:'+finish.id;
   const cached=materials.get(key);
-  if(cached)return cached;
+  if(cached){if(finish.polyHavenAsset){const entry=veneerDetails.get(key);if(entry){veneerDetails.delete(key);veneerDetails.set(key,entry);}queueVeneerDetail(key,finish.polyHavenAsset);}return cached;}
   let map:THREE.Texture|undefined;
   if(finish.pattern){
    map=finishMaps.get(finish.pattern)??finishTexture(finish.pattern);
@@ -293,23 +340,20 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   materials.set(key,mat);
   if(finish.polyHavenAsset){
    const asset=finish.polyHavenAsset;
-   const loadMap=(suffix:PolyHavenMap,apply:(texture:THREE.Texture)=>void)=>{
-    const preferred=polyHavenMapUrl(asset,suffix),remote=polyHavenMapUrl(asset,suffix,false);
-    const load=(url:string,retry:boolean)=>{
-     const texture=new THREE.TextureLoader().setCrossOrigin('anonymous').load(url,loaded=>{
-      if(disposed){loaded.dispose();return;}
-      apply(loaded);mat.needsUpdate=true;render();
-     },undefined,()=>{texture.dispose();if(!disposed&&retry)load(remote,false);});
-     texture.wrapS=texture.wrapT=THREE.MirroredRepeatWrapping;
-     texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
-     finishMaps.set(finish.id+'-'+suffix,texture);
-    };
-    load(preferred,preferred!==remote);
+   const entry={mat,loading:false,ready:false,textures:[] as THREE.Texture[],preview:undefined as THREE.Texture|undefined};
+   veneerDetails.set(key,entry);
+   const image=veneerPreview(asset);
+   const applyPreview=()=>{
+    if(disposed||veneerDetails.get(key)!==entry||entry.ready&&mat.map!==map)return;
+    if(!image?.naturalWidth)return;
+    const texture=new THREE.Texture(image);texture.colorSpace=THREE.SRGBColorSpace;
+    texture.wrapS=texture.wrapT=THREE.MirroredRepeatWrapping;
+    texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());texture.needsUpdate=true;
+    entry.preview?.dispose();entry.preview=texture;mat.map=texture;mat.color.set('#ffffff');mat.needsUpdate=true;
+    scheduleFinishRender();
    };
-   loadMap('diff',texture=>{texture.colorSpace=THREE.SRGBColorSpace;mat.map=texture;mat.color.set('#ffffff');});
-   loadMap('nor_gl',texture=>{mat.normalMap=texture;mat.normalScale.set(.35,.35);});
-   loadMap('rough',texture=>{mat.roughnessMap=texture;mat.roughness=1;});
-   loadMap('ao',texture=>{mat.aoMap=texture;mat.aoMapIntensity=.65;});
+   if(image?.complete&&image.naturalWidth)applyPreview();else image?.addEventListener('load',applyPreview,{once:true});
+   queueVeneerDetail(key,asset);
   }
   return mat;
  }
@@ -451,7 +495,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    }}
    const faceMaterial=xray?xrayMaterial:texture?imageSurface(texture,finishId):surface(color,finishId);
    const body=new THREE.Mesh(geometry,machining&&ref?[faceMaterial,xray||ref.panel.core==='same'?faceMaterial:coreSurface(ref.panel.core)]:faceMaterial);
-   body.userData={measureUnit:index,measurePart:part,motionPart};
+   const finishRole=part.startsWith('door-handle-')||part.startsWith('handle-')?'handle':color==='#ffffff'?(doorIds.includes(part)||drawerIds.includes(part)||part==='plinth'||part==='cornice'||part==='cornice-cap'?'front':'body'):undefined;
+   body.userData={measureUnit:index,measurePart:part,motionPart,finishRole,finishColor:color,grainAcross};
    body.position.set(x+width/2,y+height/2,z+depth/2);
    body.scale.set(width,height,depth);
    body.add(machining?machiningEdges(geometry,outline):new THREE.LineSegments(edges,outline));
@@ -689,9 +734,45 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   }
   return group;
  }
+ let lastSceneProps:Props|undefined;
+ const finishKeys=['body','front','handle'] as const;
+ const otherUnitFields=(a:ReferenceDesign,b:ReferenceDesign)=>{
+  const ignore=new Set(['finishes','adjacentUnits']);
+  return Array.from(new Set([...Object.keys(a),...Object.keys(b)])).every(key=>ignore.has(key)||a[key as keyof ReferenceDesign]===b[key as keyof ReferenceDesign]);
+ };
+ function refreshFinishes(previous:Props,current:Props){
+  if(previous.plan===current.plan||previous.draft!==current.draft||current.draft||previous.activeUnit!==current.activeUnit||previous.showDoors!==current.showDoors||previous.transparentWalls!==current.transparentWalls||previous.showUnitAxes!==current.showUnitAxes||previous.room!==current.room||previous.roomSelection!==current.roomSelection||previous.showFixings||current.showFixings||previous.fixingFocus!==current.fixingFocus||previous.fixingsAllUnits!==current.fixingsAllUnits||previous.assemblyView||current.assemblyView||JSON.stringify(previous.measurements)!==JSON.stringify(current.measurements))return false;
+  const old=previous.plan.items,now=current.plan.items;
+  if(old.length!==now.length||JSON.stringify(previous.plan.fillers)!==JSON.stringify(current.plan.fillers))return false;
+  const changed=new Set<number>();
+  for(let i=0;i<now.length;i++){
+   const a=old[i],b=now[i];
+   if(a.angle!==b.angle||a.origin[0]!==b.origin[0]||a.origin[1]!==b.origin[1]||!otherUnitFields(a.unit,b.unit))return false;
+   if(!finishKeys.some(key=>a.unit.finishes?.[key]!==b.unit.finishes?.[key]))continue;
+   // Custom images, profiled pieces and machining cores can require UV or geometry changes.
+   if(b.unit.panelShape||b.unit.panelHoles?.length||Object.keys(b.unit.panelMachining??{}).length||Object.values(b.unit.finishImages??{}).some(isFinishImage))return false;
+   changed.add(i);
+  }
+  if(!changed.size)return false;
+  const swaps:{mesh:THREE.Mesh;id?:string;color:string;across:boolean}[]=[];
+  let safe=true;
+  build.traverse(object=>{
+   if(!(object instanceof THREE.Mesh)||!changed.has(object.userData.measureUnit)||!object.userData.finishRole)return;
+   const {finishRole:role,finishColor:color,grainAcross:across}=object.userData;
+   if(Array.isArray(object.material)||(object.geometry!==box&&object.geometry!==crossGrainBox)){safe=false;return;}
+   const finishes=now[object.userData.measureUnit].unit.finishes;
+   const id=role==='front'?finishes?.front??finishes?.body:role==='handle'?finishes?.handle:finishes?.body;
+   swaps.push({mesh:object,id,color,across:Boolean(across)});
+  });
+  if(!safe||!swaps.length)return false;
+  for(const {mesh,id,color,across} of swaps){mesh.material=surface(color,id);mesh.geometry=across&&drawingFinish(id)?.pattern==='wood'?crossGrainBox:box;}
+  trimVeneerCache();render();return true;
+ }
  function refresh(){
   if(drag||staged||resizeDrag){updateAfterDrag=true;return;}
   updateAfterDrag=false;
+  const previous=lastSceneProps,current=events.current;lastSceneProps=current;
+  if(previous&&refreshFinishes(previous,current))return;
   unitAxes.removeFromParent();
   assemblyController?.dispose();assemblyController=undefined;
   disposeImageGeometry(build);
@@ -743,7 +824,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    if(made){if(geometry.userData.finishUV)geometry.dispose();geometry=mapGeometry(made.geometry,project);if(textured){const source=geometry;geometry=imageGeometry(source,image,(pos,n,i)=>{const x=(pos.getX(i)+.5)*f.width,y=(pos.getY(i)+.5)*f.height,z=(pos.getZ(i)+.5)*f.thickness;return Math.abs(n.getX(i))>.5?[z,y]:Math.abs(n.getY(i))>.5?[x,z]:[x,y];});source.dispose();}}
    const faceMaterial=textured?imageSurface(image,finish):surface('#ffffff',finish);
    const mesh=new THREE.Mesh(geometry,made&&manual?[faceMaterial,manual.core==='same'?faceMaterial:coreSurface(manual.core)]:faceMaterial);
-   mesh.userData={measureUnit:f.owner,measurePart:'filler-'+part};
+   mesh.userData={measureUnit:f.owner,measurePart:'filler-'+part,finishRole:'front',finishColor:'#ffffff',grainAcross:false};
    mesh.scale.set(f.width,f.height,f.thickness);
    mesh.position.set(f.width/2,f.height/2,f.thickness/2);
    mesh.add(made?machiningEdges(geometry,lines):new THREE.LineSegments(edges,lines));
@@ -875,6 +956,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   grid.position.set(sceneCentre.x,-1,sceneCentre.z);
   scene.add(grid);
   measure.refresh(build,events.current.measurements);
+  trimVeneerCache();
   render();
  }
  function aim(clientX:number,clientY:number){
@@ -1192,6 +1274,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   canvas.style.cursor=enabled?'crosshair':'';
  },render,dispose(){
   disposed=true;
+  if(finishFrame)cancelAnimationFrame(finishFrame);
+  veneerDetails.forEach(entry=>{if(entry.timer!==undefined)window.clearTimeout(entry.timer);entry.preview?.dispose();entry.textures.forEach(t=>t.dispose());});veneerDetails.clear();
   observer.disconnect();
   clearHold();
   assemblyController?.dispose();assemblyController=undefined;

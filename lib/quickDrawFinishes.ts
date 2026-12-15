@@ -1,7 +1,7 @@
 import polyHavenCatalogue from './polyHavenVeneers.json';
 
 export type PolyHavenMap='diff'|'nor_gl'|'rough'|'ao';
-export type PolyHavenVeneer={asset:string;name:string;color:string;localMaps:PolyHavenMap[];remoteMaps:Partial<Record<PolyHavenMap,string>>};
+export type PolyHavenVeneer={asset:string;name:string;color:string;localMaps:PolyHavenMap[];remoteMaps:Partial<Record<PolyHavenMap,string>>;preview?:boolean};
 export const polyHavenVeneers:PolyHavenVeneer[]=polyHavenCatalogue as PolyHavenVeneer[];
 const veneerByAsset=new Map(polyHavenVeneers.map(v=>[v.asset,v] as const));
 export function polyHavenMapUrl(asset:string,map:PolyHavenMap,local=true){
@@ -9,6 +9,7 @@ export function polyHavenMapUrl(asset:string,map:PolyHavenMap,local=true){
  if(local&&entry?.localMaps.includes(map))return '/textures/polyhaven/'+asset+'/'+map+'.jpg';
  return entry?.remoteMaps[map]??'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/'+asset+'/'+asset+'_'+map+'_2k.jpg';
 }
+export function polyHavenPreviewUrl(asset:string){return veneerByAsset.get(asset)?.preview?'/textures/polyhaven/'+asset+'/preview.jpg':undefined;}
 const polyHavenAliases:Record<string,string>={'oak-veneer':'oak_veneer_05','walnut-veneer':'walnut_veneer','ash-veneer':'ash_veneer'};
 export type FinishPattern='wood'|'textile'|'stone'|'metal'|'fluted';
 export type DrawingFinish={

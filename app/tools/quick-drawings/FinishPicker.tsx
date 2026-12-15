@@ -7,10 +7,10 @@ import type {ReferenceDesign} from '../../../lib/quickDrawings';
 
 type Target=keyof DrawingFinishes;
 
-export default function FinishPicker({unit,onChange,onImageChange}:{unit:ReferenceDesign;onChange:(target:Target,id:string)=>void;onImageChange:(target:Target,image?:FinishImage)=>void}){
- const [target,setTarget]=useState<Target>('body');
+export default function FinishPicker({unit,onChange,onImageChange,initialTarget='body'}:{unit:ReferenceDesign;onChange:(target:Target,id:string)=>void;onImageChange:(target:Target,image?:FinishImage)=>void;initialTarget?:Target}){
+ const [target,setTarget]=useState<Target>(initialTarget);
  const [search,setSearch]=useState('');
- const [category,setCategory]=useState('MFC / melamine-faced boards');
+ const [category,setCategory]=useState(initialTarget==='handle'?'Metal':'MFC / melamine-faced boards');
  const [limit,setLimit]=useState(48);
  const [pending,setPending]=useState<string|null>(null);
  const [loadError,setLoadError]=useState('');
@@ -24,17 +24,17 @@ export default function FinishPicker({unit,onChange,onImageChange}:{unit:Referen
  function choose(finish:DrawingFinish){
   cancelPending();
   const chosen=++request.current;
-  if(selected?.id===finish.id&&!unit.finishImages?.[activeTarget])return;
-  if(!finish.polyHavenAsset){onChange(activeTarget,finish.id);return;}
+  // Selection is a design edit, not a network request. Keep it even if the
+  // genuine texture is slow or temporarily unavailable.
+  onChange(activeTarget,finish.id);
+  if(!finish.polyHavenAsset)return;
   const image=veneerPreview(finish.polyHavenAsset);
-  if(image?.complete&&image.naturalWidth){onChange(activeTarget,finish.id);return;}
-  // Don't swap to a fake or outdated woodgrain while the real diffuse map loads.
+  if(image?.complete&&image.naturalWidth)return;
   setPending(finish.id);
   void prepareVeneerPreview(finish.polyHavenAsset).then(loaded=>{
    if(chosen!==request.current)return;
    setPending(null);
-   if(loaded?.naturalWidth)onChange(activeTarget,finish.id);
-   else setLoadError('Could not load '+finish.name+'. Please try again.');
+   if(!loaded?.naturalWidth)setLoadError(finish.name+' is selected, but its texture could not be loaded. Retry texture to try again.');
   });
  }
  const terms=finishSearchKey(search.trim()).split(/\s+/).filter(Boolean);
@@ -59,7 +59,7 @@ export default function FinishPicker({unit,onChange,onImageChange}:{unit:Referen
    {selected&&<button type="button" onClick={()=>{cancelPending();onChange(activeTarget,'');}}>Reset finish</button>}
   </div>
   {pending&&<small role="status">Loading {drawingFinish(pending)?.name??'texture'}…</small>}
-  {loadError&&<small role="alert">{loadError}</small>}
+  {loadError&&<div className="dj-finish-current" role="status"><small>{loadError}</small>{selected?.polyHavenAsset&&<button type="button" onClick={()=>choose(selected)}>Retry texture</button>}</div>}
   {manufacturer&&<div className="dj-finish-current">
    <a href={manufacturer} target="_blank" rel="noreferrer">FINSA product information</a>
    <a href={finsaSuperPanSpec} target="_blank" rel="noreferrer">SuperPan Decor data sheet (PDF)</a>

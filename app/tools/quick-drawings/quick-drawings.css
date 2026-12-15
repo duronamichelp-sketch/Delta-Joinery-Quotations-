@@ -878,3 +878,63 @@ body main.dj-reference.dj-quick-workspace .dj-tech-workspace input:not([type=che
  .dj-tech-view-bar,.dj-tech-status,.dj-tech-precision-bar{font-size:10px}
  .dj-tech-toolbar .dj-tech-tool{min-width:48px!important}
 }
+
+/* Compact CAD ribbon: keep all groups on one horizontally scrolling row. */
+body main.dj-reference.dj-quick-workspace .dj-quick-shell{--quick-panel-top:calc(var(--quick-top) + 88px);}
+.dj-quick-workspace .dj-quick-toolbar .dj-ribbon-group{
+ display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:3px;padding:4px 5px;
+ border-radius:7px;min-height:62px;
+}
+.dj-ribbon-title{
+ display:block;color:#a6bad0;letter-spacing:.8px;font-size:10px;font-weight:650;text-transform:uppercase;
+ text-align:center;white-space:nowrap;line-height:13px;border-bottom:1px solid #53667c66;padding:0 3px 3px;
+}
+.dj-ribbon-buttons,.dj-ribbon-transform{display:flex;flex-flow:row nowrap;align-items:center;gap:3px;flex-shrink:0;}
+.dj-ribbon-transform:empty{display:none;}
+.dj-quick-workspace .dj-quick-toolbar .dj-ribbon-group:has(.dj-ribbon-buttons:empty){display:none;}
+body main.dj-reference.dj-quick-workspace .dj-reference-piece-menu{
+ max-height:min(65dvh,530px);overflow-y:auto;overscroll-behavior:contain;
+}
+body main.dj-reference.dj-quick-workspace .dj-reference-piece-menu .dj-context-edit-entry{
+ position:sticky;bottom:0;border-top:1px solid #5b748f;background:#263a51!important;color:#d2edff!important;
+ font-weight:650;margin-top:5px;text-align:center;min-height:36px;
+}
+/* Full-screen editor: active shortcuts and available catalogue. */
+body main.dj-reference.dj-quick-workspace .dj-quick-project-dialog:has(.dj-context-editor){
+ width:calc(100vw - 24px);max-width:calc(100vw - 24px);height:calc(100dvh - 24px);max-height:calc(100dvh - 24px);
+ grid-template-rows:auto minmax(0,1fr);overflow:hidden;background:#151e29;color:#e5edf5;border:1px solid #43566c;
+}
+.dj-context-editor{display:flex;flex-direction:column;min-height:0;gap:12px;overflow:hidden;}
+.dj-context-intro{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;}
+.dj-context-intro h3{margin:0 0 4px;font-size:17px;}
+.dj-context-intro p,.dj-context-editor small{color:#a6b9cb;font-size:12px;margin:0;}
+.dj-context-presets{display:flex;gap:6px;flex-wrap:wrap;}
+.dj-context-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;flex:1;min-height:0;}
+.dj-context-columns>section{min-height:0;min-width:0;display:flex;flex-direction:column;background:#192633;border:1px solid #3c5166;border-radius:6px;overflow:hidden;}
+.dj-context-columns>section>header{display:grid;gap:6px;padding:12px;border-bottom:1px solid #405369;flex-shrink:0;}
+.dj-context-columns strong{font-size:14px;color:#e2ecf6;}
+.dj-context-scroll{overflow:auto;min-height:0;padding:7px 10px;}
+.dj-context-scroll h4{font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:#92b3cf;margin:14px 0 5px;}
+.dj-context-row{display:flex;gap:6px;align-items:center;padding:7px 0;border-bottom:1px solid #394d604f;}
+.dj-context-row>div{flex:1;min-width:0;display:grid;gap:4px;font-size:12px;overflow-wrap:anywhere;}
+.dj-context-row b{font-size:12px;font-weight:550;}
+.dj-context-index{font-family:monospace;font-size:11px;color:#8ab9dd;}
+body main.dj-reference.dj-quick-workspace .dj-context-editor button{min-height:32px;padding:5px 9px;border-radius:4px;font-size:12px;background:#253749;color:#dfeaf4;border:1px solid #4b6178;}
+body main.dj-reference.dj-quick-workspace .dj-context-editor button:disabled{opacity:.35;}
+body main.dj-reference.dj-quick-workspace .dj-context-editor input{background:#101b27;border:1px solid #536b82;color:#e1edf7;min-height:36px;width:100%;border-radius:4px;padding:6px 9px;}
+.dj-context-editor footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:8px 0;flex-shrink:0;}
+.dj-context-editor footer small{margin-right:auto;}
+body main.dj-reference.dj-quick-workspace .dj-context-editor button.dj-context-save{background:#2b628b;border-color:#579cd0;color:#fff;font-weight:650;}
+@media(max-width:600px){
+ .dj-context-columns{display:flex;flex-direction:column;overflow:auto;}
+ .dj-context-columns>section{min-height:220px;max-height:48dvh;flex:none;}
+ .dj-context-editor footer{flex-wrap:wrap;}
+ .dj-context-editor footer small{flex:1 1 100%;}
+ .dj-context-row{flex-wrap:wrap;}
+}
+@media(max-height:500px){
+ .dj-context-intro p{display:none;}
+ .dj-context-editor{gap:6px;}
+ .dj-context-columns>section>header{padding:7px;}
+ .dj-context-row{padding:5px 0;}
+}

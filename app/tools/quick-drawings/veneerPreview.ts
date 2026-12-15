@@ -8,7 +8,8 @@ const images=new Map<string,PreviewEntry>();
 function entryFor(asset:string):PreviewEntry|undefined{
  if(typeof Image==='undefined')return undefined;
  const cached=images.get(asset);if(cached)return cached;
- const urls=Array.from(new Set([polyHavenPreviewUrl(asset),polyHavenMapUrl(asset,'diff',true,'1k'),polyHavenMapUrl(asset,'diff'),polyHavenMapUrl(asset,'diff',false)].filter((url):url is string=>Boolean(url))));
+ const preferred=polyHavenMapUrl(asset,'diff');
+ const urls=Array.from(new Set([polyHavenPreviewUrl(asset),preferred.startsWith('/textures/')?preferred:undefined,polyHavenMapUrl(asset,'diff',true,'1k'),preferred].filter((url):url is string=>Boolean(url))));
  const image=new Image();
  image.crossOrigin='anonymous';
  image.decoding='async';
@@ -29,7 +30,7 @@ function entryFor(asset:string):PreviewEntry|undefined{
   if(timer!==undefined)window.clearTimeout(timer);
   const url=urls[index++];
   if(!url){finish();return;}
-  timer=window.setTimeout(attempt,8000);
+  timer=window.setTimeout(attempt,22000);
   image.src=url;
  }
  image.onload=()=>{if(image.naturalWidth&&image.naturalHeight)finish(image);else attempt();};

@@ -12,12 +12,16 @@ export async function assetFiles(id:string){
  if(!res.ok)return undefined;
  return await res.json() as Record<string,any>;
 }
-export function imageFile(files:Record<string,any>,type:string,quality:string){
- const key=type==='metal'&& !files.metal?'metalness':type;
- const order=quality==='1k'?['1k','2k']:['2k','1k','4k'];
- for(const size of order)for(const ext of ['jpg','png','webp']){const url=assetUrl(files[key]?.[size]?.[ext]?.url);if(url)return url;}
- return undefined;
+export function imageFiles(files:Record<string,any>,type:string,quality:string):string[]{
+ const keys=type==='metal'?['metal','metalness']:type==='diff'?['diff','albedo','base_color','basecolor']:type==='rough'?['rough','roughness']:[type];
+ const order=quality==='1k'?['1k','2k','512']:['2k','1k','512'];
+ const urls:string[]=[];
+ for(const size of order)for(const key of keys)for(const ext of ['jpg','jpeg','webp','png']){
+  const url=assetUrl(files[key]?.[size]?.[ext]?.url);if(url&&!urls.includes(url))urls.push(url);
+ }
+ return urls;
 }
+export function imageFile(files:Record<string,any>,type:string,quality:string){return imageFiles(files,type,quality)[0];}
 export function modelFile(files:Record<string,any>){
  for(const size of ['1k','2k','4k'])for(const ext of ['glb','gltf']){
   const info=files.gltf?.[size]?.[ext]??files.glb?.[size]?.[ext];

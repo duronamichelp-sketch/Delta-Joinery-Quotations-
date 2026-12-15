@@ -1,6 +1,6 @@
 'use client';
 import {useMemo,useState} from 'react';
-import {cncXmlParts,cncXmlPartIssues,cncXmlContour,downloadCncXmlPanel,downloadCncXmlJob,type CncXmlOptions} from '../../../lib/quickDrawCncXml';
+import {cncXmlParts,cncXmlPartIssues,cncXmlContour,downloadCncXmlPanel,downloadCncXmlJob,downloadCncXmlProject,type CncXmlOptions} from '../../../lib/quickDrawCncXml';
 import type {ReferenceDesign} from '../../../lib/quickDrawings';
 export default function CncXmlExport({design}:{design:ReferenceDesign}){
  const [selected,setSelected]=useState(''),[length,setLength]=useState('2440'),[width,setWidth]=useState('1220'),[material,setMaterial]=useState('');
@@ -33,12 +33,13 @@ export default function CncXmlExport({design}:{design:ReferenceDesign}){
   </svg><small>Orange dot: requested external contour entry at X {Number(contour.start[0].toFixed(2))}, Y {Number(contour.start[1].toFixed(2))} mm (longest straight edge: {Number(contour.longestEdge.toFixed(2))} mm). Verify the generated BPP actually uses this point.</small></>}
   {issues.map((s,i)=><p key={i} role="alert">{s}</p>)}
   <p role="status">{result.parts.length} physical panel(s) · {blocked.length} blocked by unsupported geometry/material/stock checks.</p>
-  <p role="note">Separate physical panels only. A complete job ZIP contains one XML per panel, largest first, not a nested sheet. Automatic hardware drilling is not added. Do not cut a shared-sheet job until Maxime approves entry, spacing, tool clearance and workholding in the processor.</p>
+  <p role="note">The job ZIP contains one XML per panel, largest first. The combined XML is an ordered board list for the processor, not a nested sheet. Automatic hardware drilling is not added. Do not cut a shared-sheet job until Maxime approves entry, spacing, tool clearance and workholding in the processor.</p>
   {blocked.length>0&&<details><summary>Panels requiring review</summary>{blocked.map(p=><div key={p.id}><strong>{p.name}</strong>{cncXmlPartIssues(p,options).map((s,i)=><small key={i} style={{display:'block'}}>{s}</small>)}</div>)}</details>}
   <label className="dj-reference-check"><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/> I confirm material and stock dimensions and understand this is a processor-import trial, not a machining program.</label>
   <div className="dj-reference-actions">
    <button type="button" disabled={!ack||issues.length>0} onClick={()=>run(()=>downloadCncXmlPanel(part,options,design.name||'Quick drawing'))}>Download selected XML</button>
    <button type="button" disabled={!ack||blocked.length>0} onClick={()=>run(()=>downloadCncXmlJob(result.parts,options,design.name||'Quick drawing'))}>Download job XMLs (ZIP)</button>
+   <button type="button" disabled={!ack||blocked.length>0} onClick={()=>{if(window.confirm('This combined XML is for processor compatibility testing only. It has no approved shared-sheet clearance or machining order. Maxime must inspect and simulate the resulting toolpaths before cutting. Continue?'))run(()=>downloadCncXmlProject(result.parts,options,design.name||'Quick drawing'));}}>Download combined job XML (trial)</button>
   </div>
   {notice&&<p role="status">{notice}</p>}
  </div>;

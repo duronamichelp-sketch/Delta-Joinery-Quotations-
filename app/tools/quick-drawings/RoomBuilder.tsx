@@ -52,6 +52,8 @@ export default function RoomBuilder({room,selection,onSelect,onChange,onView}:{r
   </div>
   <label className="dj-reference-check"><input type="checkbox" checked={room.visible} onChange={e=>{const visible=e.target.checked;onChange(r=>({...r,visible}));}}/> {tr("Show room")}</label>
   <label className="dj-reference-check"><input type="checkbox" checked={Boolean(room.transparentWalls)} onChange={e=>{const transparentWalls=e.target.checked;onChange(r=>({...r,transparentWalls}));}}/> Transparent room walls in 3D</label>
+  <label className="dj-reference-check"><input type="checkbox" checked={Boolean(room.autoFillers)} onChange={e=>{const autoFillers=e.target.checked;onChange(r=>({...r,autoFillers}));}}/> {tr("Automatic gap fillers")}</label>
+  {room.autoFillers&&<><NumberField label={tr("Maximum filler width (mm)")} value={room.maxFillerGap??300} min={.05} onCommit={n=>onChange(r=>({...r,maxFillerGap:Math.min(300,n)}))}/><small>{tr("Fills aligned cabinet gaps and full-height side walls without moving units. Review dimensions before sending to CNC.")}</small></>}
   {roomHasGeometry(room)&&<small>Overall room footprint: {roundRoomMm(extents.width)} × {roundRoomMm(extents.depth)} mm</small>}
   <div className="dj-quick-fields" role="group" aria-label="Room components">
    {room.floor&&<button type="button" aria-pressed={selection==='floor'} onClick={()=>onSelect('floor')}>Floor · {room.floor.width} × {room.floor.depth} mm</button>}

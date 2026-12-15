@@ -27,7 +27,7 @@ export default function FinishPicker({unit,onChange,onImageChange}:{unit:Referen
   </select></label>}
   {activeTarget!=='handle'&&<TextureImagePicker key={activeTarget} image={unit.finishImages?.[activeTarget]}
    onChange={image=>onImageChange(activeTarget,image)}/>}
-  <label>Search finishes<input type="search" value={search} onChange={event=>setSearch(event.currentTarget.value)} placeholder="Name, FINSA code or material"/></label>
+  <label>Search finishes<input type="search" value={search} onChange={event=>setSearch(event.currentTarget.value)} placeholder="Name, FINSA code, Poly Haven or material"/></label>
   <div className="dj-finish-current">
    <span>{selected?.name??(activeTarget==='front'?'Matches cabinet body':'Default finish')}</span>
    {selected&&<button type="button" onClick={()=>onChange(activeTarget,'')}>Reset finish</button>}
@@ -36,10 +36,12 @@ export default function FinishPicker({unit,onChange,onImageChange}:{unit:Referen
    <a href={manufacturer} target="_blank" rel="noreferrer">FINSA product information</a>
    <a href={finsaSuperPanSpec} target="_blank" rel="noreferrer">SuperPan Decor data sheet (PDF)</a>
   </div>}
+  {selected?.polyHavenAsset&&<div className="dj-finish-current"><a href={'https://polyhaven.com/a/'+selected.polyHavenAsset} target="_blank" rel="noreferrer">Poly Haven original texture and downloads (CC0)</a></div>}
   {groups.length?groups.map(group=><div key={group.label} className="dj-finish-group">
    <h3>{group.label}</h3>
+   {group.label.startsWith('Poly Haven')&&<small>Real PBR veneer textures · <a href="https://polyhaven.com/textures/wood" target="_blank" rel="noreferrer">Powered by Poly Haven</a></small>}
    <div className="dj-finish-grid">{group.finishes.map(finish=><button type="button" key={finish.id} aria-pressed={selected?.id===finish.id} onClick={()=>onChange(activeTarget,finish.id)}>
-    <span className="dj-finish-chip" aria-hidden="true" data-pattern={finish.pattern} style={{backgroundColor:finish.color}}/>
+    <span className="dj-finish-chip" aria-hidden="true" data-pattern={finish.pattern} style={{backgroundColor:finish.color,...(finish.polyHavenAsset?{backgroundImage:'url("https://cdn.polyhaven.com/asset_img/thumbs/'+finish.polyHavenAsset+'.png?width=128&height=128")',backgroundSize:'cover',backgroundPosition:'center'}:{})}}/>
     <span>{finish.name}{(finish.code||finish.texture)&&<small>{[finish.code,finish.texture].filter(Boolean).join(' · ')}</small>}</span>
    </button>)}</div>
   </div>):<p role="status">No matching finishes.</p>}

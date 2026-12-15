@@ -1,3 +1,15 @@
+import polyHavenCatalogue from './polyHavenVeneers.json';
+
+export type PolyHavenMap='diff'|'nor_gl'|'rough'|'ao';
+export type PolyHavenVeneer={asset:string;name:string;color:string;localMaps:PolyHavenMap[];remoteMaps:Partial<Record<PolyHavenMap,string>>};
+export const polyHavenVeneers:PolyHavenVeneer[]=polyHavenCatalogue as PolyHavenVeneer[];
+const veneerByAsset=new Map(polyHavenVeneers.map(v=>[v.asset,v] as const));
+export function polyHavenMapUrl(asset:string,map:PolyHavenMap,local=true){
+ const entry=veneerByAsset.get(asset);
+ if(local&&entry?.localMaps.includes(map))return '/textures/polyhaven/'+asset+'/'+map+'.jpg';
+ return entry?.remoteMaps[map]??'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/'+asset+'/'+asset+'_'+map+'_2k.jpg';
+}
+const polyHavenAliases:Record<string,string>={'oak-veneer':'oak_veneer_05','walnut-veneer':'walnut_veneer','ash-veneer':'ash_veneer'};
 export type FinishPattern='wood'|'textile'|'stone'|'metal'|'fluted';
 export type DrawingFinish={
  id:string;
@@ -8,6 +20,7 @@ export type DrawingFinish={
  pattern?:FinishPattern;
  opacity?:number;
  roughness?:number;
+ polyHavenAsset?:string;
 };
 export type DrawingFinishes=Partial<Record<'body'|'front'|'handle',string>>;
 type FinishGroup={label:string;finishes:DrawingFinish[]};
@@ -66,6 +79,7 @@ export const finishGroups:FinishGroup[]=[
   ...samples([['oak-veneer','Natural Oak Veneer','#bc996d'],['walnut-veneer','Walnut Veneer','#77553e'],['ash-veneer','Ash Veneer','#c9b292'],['birch-ply','Birch Plywood','#d4b68e']],'wood'),
   ...samples([['raw-mdf','Raw MDF','#af906b'],['black-mdf','Black MDF','#343333'],['white-mfc','White MFC','#f7f5ef'],['painted-9010','Painted MDF — RAL 9010','#f1ece1']]),
  ]},
+ {label:'Poly Haven — Veneers (CC0)',finishes:polyHavenVeneers.map(v=>({id:'ph-'+v.asset,name:v.name,color:v.color,pattern:'wood' as const,polyHavenAsset:v.asset}))},
  {label:'Metal',finishes:[
   ...samples([['brushed-brass','Brushed Brass','#bb9353'],['antique-brass','Antique Brass','#947243'],
    ['brushed-copper','Brushed Copper','#aa7055'],['brushed-bronze','Brushed Bronze','#88684c'],
@@ -86,6 +100,10 @@ export const finishGroups:FinishGroup[]=[
  ]},
 ];
 
+// Preserve existing project finish IDs.
+for(const group of finishGroups)for(const finish of group.finishes){
+ const asset=polyHavenAliases[finish.id];if(asset)finish.polyHavenAsset=asset;
+}
 const finishes=new Map(finishGroups.flatMap(group=>group.finishes.map(finish=>[finish.id,finish] as const)));
 export const drawingFinish=(id?:string)=>id?finishes.get(id):undefined;
 export const finishSearchKey=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();

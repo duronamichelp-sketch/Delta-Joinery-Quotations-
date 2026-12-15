@@ -8,7 +8,7 @@ import {floorPlan,panelProfile,pieceFits,unitDimensions,unitView,type RoomLayout
 
 import {createCornerMeasure,type CornerDistance,type MeasureMode} from './cornerMeasure';
 import {createAssemblyView,type AssemblyView,type AssemblyComponent} from './assemblyView';
-import {drawingFinish,type FinishPattern} from '../../../lib/quickDrawFinishes';
+import {drawingFinish,polyHavenMapUrl,type PolyHavenMap} from '../../../lib/quickDrawFinishes';
 import {finishImageUV,isFinishImage,type FinishImage} from '../../../lib/quickDrawTexture';
 import {finishTexture} from './finishTexture';
 import {QuickDrawTool} from './QuickDrawTool';
@@ -134,7 +134,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  const materials=new Map<string,THREE.Material>();
  const coreMaterials=new Map<MachiningPanel['core'],THREE.MeshStandardMaterial>();
  function coreSurface(core:MachiningPanel['core']){let mat=coreMaterials.get(core);if(!mat){mat=createBoardCoreMaterial(core);coreMaterials.set(core,mat);}return mat;}
- const finishMaps=new Map<FinishPattern,THREE.Texture>();
+ const finishMaps=new Map<string,THREE.Texture>();
  const imageSurfaces=new Map<string,{map:THREE.Texture;materials:Map<string,THREE.MeshPhysicalMaterial>}>();
  let disposed=false;
  let assemblyController:ReturnType<typeof createAssemblyView>|undefined;
@@ -291,20 +291,25 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    transparent,opacity:finish.opacity??1,depthWrite:!transparent,
   });
   materials.set(key,mat);
-  if(finish.id==='oak-veneer'){
-   const base='https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/oak_veneer_05/oak_veneer_05_';
-   const loadMap=(suffix:string,apply:(texture:THREE.Texture)=>void)=>{
-    const texture=new THREE.TextureLoader().setCrossOrigin('anonymous').load(base+suffix+'_2k.jpg',loaded=>{
-     if(disposed){loaded.dispose();return;}
-     apply(loaded);mat.needsUpdate=true;render();
-    },undefined,()=>texture.dispose());
-    texture.wrapS=texture.wrapT=THREE.MirroredRepeatWrapping;
-    texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
-    finishMaps.set(('oak-veneer-'+suffix) as FinishPattern,texture);
+  if(finish.polyHavenAsset){
+   const asset=finish.polyHavenAsset;
+   const loadMap=(suffix:PolyHavenMap,apply:(texture:THREE.Texture)=>void)=>{
+    const preferred=polyHavenMapUrl(asset,suffix),remote=polyHavenMapUrl(asset,suffix,false);
+    const load=(url:string,retry:boolean)=>{
+     const texture=new THREE.TextureLoader().setCrossOrigin('anonymous').load(url,loaded=>{
+      if(disposed){loaded.dispose();return;}
+      apply(loaded);mat.needsUpdate=true;render();
+     },undefined,()=>{texture.dispose();if(!disposed&&retry)load(remote,false);});
+     texture.wrapS=texture.wrapT=THREE.MirroredRepeatWrapping;
+     texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+     finishMaps.set(finish.id+'-'+suffix,texture);
+    };
+    load(preferred,preferred!==remote);
    };
    loadMap('diff',texture=>{texture.colorSpace=THREE.SRGBColorSpace;mat.map=texture;mat.color.set('#ffffff');});
    loadMap('nor_gl',texture=>{mat.normalMap=texture;mat.normalScale.set(.35,.35);});
    loadMap('rough',texture=>{mat.roughnessMap=texture;mat.roughness=1;});
+   loadMap('ao',texture=>{mat.aoMap=texture;mat.aoMapIntensity=.65;});
   }
   return mat;
  }

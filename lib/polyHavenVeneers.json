@@ -1,0 +1,282 @@
+[
+  {
+    "asset": "oak_veneer_01",
+    "name": "Oak Veneer 01",
+    "color": "#bd9467",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "oak_veneer_02",
+    "name": "Oak Veneer 02",
+    "color": "#ba956c",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "oak_veneer_03",
+    "name": "Oak Veneer 03",
+    "color": "#d0b38b",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "oak_veneer_04",
+    "name": "Oak Veneer 04",
+    "color": "#ad8963",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "oak_veneer_05",
+    "name": "Oak Veneer 05",
+    "color": "#bc996d",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "white_oak_veneer",
+    "name": "White Oak Veneer",
+    "color": "#d0bda0",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "red_oak_veneer",
+    "name": "Red Oak Veneer",
+    "color": "#bf947d",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "black_oak_veneer",
+    "name": "Black Oak Veneer",
+    "color": "#37312b",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "grey_oak_veneer_01",
+    "name": "Grey Oak Veneer 01",
+    "color": "#9b9386",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "grey_oak_veneer_02",
+    "name": "Grey Oak Veneer 02",
+    "color": "#8e887e",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "silver_oak_veneer_01",
+    "name": "Silver Oak Veneer 01",
+    "color": "#b4a99b",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "silver_oak_veneer_02",
+    "name": "Silver Oak Veneer 02",
+    "color": "#aaa397",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "mocha_oak_veneer",
+    "name": "Mocha Oak Veneer",
+    "color": "#70503b",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "washed_grey_oak_veneer",
+    "name": "Washed Grey Oak Veneer",
+    "color": "#aaa397",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "walnut_veneer",
+    "name": "Walnut Veneer",
+    "color": "#77553e",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "walnut_veneer_02",
+    "name": "Walnut Veneer 02",
+    "color": "#89664d",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "black_walnut_veneer_01",
+    "name": "Black Walnut Veneer 01",
+    "color": "#584235",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "black_walnut_veneer_02",
+    "name": "Black Walnut Veneer 02",
+    "color": "#634733",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "black_walnut_veneer_03",
+    "name": "Black Walnut Veneer 03",
+    "color": "#604936",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "european_walnut_veneer_04",
+    "name": "European Walnut Veneer 04",
+    "color": "#89705c",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "european_walnut_veneer_05",
+    "name": "European Walnut Veneer 05",
+    "color": "#77604a",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "american_walnut_veneer",
+    "name": "American Walnut Veneer",
+    "color": "#73513b",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "natural_walnut_veneer",
+    "name": "Natural Walnut Veneer",
+    "color": "#926e51",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "smoked_walnut_veneer",
+    "name": "Smoked Walnut Veneer",
+    "color": "#584738",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "teak_veneer",
+    "name": "Teak Veneer",
+    "color": "#aa8053",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "white_maple_veneer",
+    "name": "White Maple Veneer",
+    "color": "#e0cba6",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "smoke_speckled_veneer",
+    "name": "Smoke Speckled Veneer",
+    "color": "#605447",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "cherry_veneer",
+    "name": "Cherry Veneer",
+    "color": "#b98260",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "grey_lati_veneer",
+    "name": "Grey Lati Veneer",
+    "color": "#8e877e",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "flamed_black_veneer",
+    "name": "Flamed Black Veneer",
+    "color": "#35312c",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "rosewood_veneer1",
+    "name": "Rosewood Veneer 01",
+    "color": "#7b4834",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "rosewood_veneer_02",
+    "name": "Rosewood Veneer 02",
+    "color": "#784c39",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "romantic_veneer",
+    "name": "Romantic Veneer",
+    "color": "#9e7764",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "sapele_veneer",
+    "name": "Sapele Veneer",
+    "color": "#9a573d",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "sapele_veneer_02",
+    "name": "Sapele Veneer 02",
+    "color": "#a46c47",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "ash_veneer",
+    "name": "Ash Veneer",
+    "color": "#c9b292",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "bamboo_veneer",
+    "name": "Bamboo Veneer",
+    "color": "#c2a277",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "olive_veneer",
+    "name": "Olive Veneer",
+    "color": "#a08a60",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "okoume_veneer",
+    "name": "Okoume Veneer",
+    "color": "#c29479",
+    "localMaps": [],
+    "remoteMaps": {}
+  },
+  {
+    "asset": "angli_veneer",
+    "name": "Angli Veneer",
+    "color": "#9f8c72",
+    "localMaps": [],
+    "remoteMaps": {}
+  }
+]

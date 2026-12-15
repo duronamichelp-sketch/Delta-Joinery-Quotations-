@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "test:cnc": "node scripts/test-cnc-handoff.cjs",
-    "prebuild": "npm run test:cnc"
+    "prebuild": "npm run test:cnc && npm run textures:sync",
+    "textures:sync": "node scripts/sync-polyhaven-veneers.mjs"
   },
   "dependencies": {
     "@types/node": "20.6.2",

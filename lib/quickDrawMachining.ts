@@ -2,7 +2,7 @@ import {drawingCutParts,floorPlan,panelProfile,type ReferenceDesign,type UnitDim
 
 export type MachiningKind='circle'|'rectangle'|'groove'|'mark';
 export type MachiningFace='A'|'B';
-export type MachiningOperation={id:string;kind:MachiningKind;face:MachiningFace;purpose:string;x:number;y:number;diameter:number;width:number;height:number;through:boolean;depth:number;edged?:boolean};
+export type MachiningOperation={id:string;kind:MachiningKind;face:MachiningFace;purpose:string;x:number;y:number;diameter:number;width:number;height:number;through:boolean;depth:number;edged?:boolean;hardwareSource?:string;hardwareSignature?:string;hardwarePartNumber?:string};
 export type PanelMachiningRecord={signature:string;label:string;operations:MachiningOperation[]};
 export type PanelMachiningMap=Record<string,PanelMachiningRecord>;
 type Point=[number,number];
@@ -20,7 +20,7 @@ export function boardCore(material?:string,finish?:string):BoardCore{
  if(/^(paint-|painted-|raw-mdf)|veneer$/.test(f))return 'mdf';
  return 'chipboard';
 }
-export type MachiningPanel={core:BoardCore;key:string;label:string;rowIndex:number;copy:number;part:CutPart;signature:string;faceA:string;faceB:string;datum:string;outline:Point[];record?:PanelMachiningRecord;operations:MachiningOperation[];roundShape?:Extract<NonNullable<ReferenceDesign['panelShape']>,{type:'round'}>;legacyHoles:{x:number;y:number;diameter:number}[]};
+export type MachiningPanel={core:BoardCore;key:string;label:string;rowIndex:number;copy:number;part:CutPart;signature:string;hardwareSignature:string;faceA:string;faceB:string;datum:string;outline:Point[];record?:PanelMachiningRecord;operations:MachiningOperation[];roundShape?:Extract<NonNullable<ReferenceDesign['panelShape']>,{type:'round'}>;legacyHoles:{x:number;y:number;diameter:number}[]};
 const groupKey=(part:CutPart,solid:boolean)=>solid?'solid':part.name==='Side panels / gables'?'gable':part.name.toLowerCase().replace(/[^a-z0-9]+/g,'-');
 export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers:Filler[]=[]):MachiningPanel[]{
  const rows=drawingCutParts(unit,size,fillers),totals:Record<string,number>={},seen:Record<string,number>={};
@@ -43,9 +43,13 @@ export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers
   const roundShape=size.solid&&unit.panelShape?.type==='round'?unit.panelShape:undefined;
   const outline:Point[]=roundShape?(panelProfile(unit,size)?.points??[[0,0],[part.length,0],[part.length,part.width],[0,part.width]]):[[0,0],[part.length,0],[part.length,part.width],[0,part.width]];
   const signature=JSON.stringify([unit.type,group,n,totals[group],part.length,part.width,part.thickness,part.note,context,size.solid?unit.panelShape??null:null,size.solid?Boolean(unit.upsideDown):false]);
+  // Motion animation is deliberately excluded. Changes to hardware position,
+  // count, type or fixings invalidate generated machining without touching manual holes.
+  const doors=Object.entries(unit.motion?.doors??{}).sort(([a],[b])=>a.localeCompare(b)).map(([id,v])=>[id,v.hinge??null,v.count??null,v.inset??null]);
+  const hardwareSignature=JSON.stringify([signature,doors,unit.fixings??null]);
   const record=unit.panelMachining?.[key];
   const front=['Doors','Drawer front','Plinth','Cornice','Corner filler'].includes(part.name);
-  return {core:boardCore(unit.material,front?unit.finishes?.front??unit.finishes?.body:unit.finishes?.body),key,label,rowIndex,copy,part,signature,faceA,faceB,datum,outline,record,operations:record?.operations??[],roundShape,legacyHoles:size.solid?(unit.panelHoles??[]):[]};
+  return {core:boardCore(unit.material,front?unit.finishes?.front??unit.finishes?.body:unit.finishes?.body),key,label,rowIndex,copy,part,signature,hardwareSignature,faceA,faceB,datum,outline,record,operations:record?.operations??[],roundShape,legacyHoles:size.solid?(unit.panelHoles??[]):[]};
  }));
 }
 const fmt=(n:number)=>String(Math.round(n*1e6)/1e6);
@@ -75,7 +79,9 @@ export function panelMachiningIssues(panel:MachiningPanel){
  if(!panel.operations.length)return [];
  const issues:string[]=[];
  if(panel.record?.signature!==panel.signature)issues.push('Panel dimensions, shape or arrangement changed. Review the features before export.');
- panel.operations.forEach((op,i)=>{const issue=validateFeature(panel,op);if(issue)issues.push('M'+(i+1)+': '+issue);});
+ panel.operations.forEach((op,i)=>{const issue=validateFeature(panel,op);if(issue)issues.push('M'+(i+1)+': '+issue);
+  if(op.hardwareSignature&&op.hardwareSignature!==panel.hardwareSignature)issues.push('M'+(i+1)+': hardware settings or geometry changed. Regenerate the hardware drilling pattern before export.');
+ });
  return issues;
 }
 export function assertMachiningReady(design:ReferenceDesign){

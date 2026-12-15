@@ -1,5 +1,5 @@
 import {drawingCutParts,floorPlan,panelProfile,type ReferenceDesign} from './quickDrawings';
-import {assertMachiningReady,machiningPanels,featureRect,featureMark,featureLayer} from './quickDrawMachining';
+import {assertMachiningReady,machiningPanels,featureOutline,featureMark,featureLayer} from './quickDrawMachining';
 
 type Point=[number,number];
 
@@ -60,7 +60,16 @@ export function quickDrawDxf(design:ReferenceDesign){
      const layer='REF-'+featureLayer(op,i,thickness)+'-'+id;register(layer,op.kind==='mark'?2:op.through?3:op.face==='B'?6:5);
      if(op.kind==='circle'){const [x,y]=place([op.x,op.y]);entity('CIRCLE',layer,'AcDbCircle',['10',x,'20',y,'30',0,'40',op.diameter/2]);}
      else if(op.kind==='mark'){for(const [a,b] of featureMark(op,length,width)){const [x1,y1]=place(a),[x2,y2]=place(b);entity('LINE',layer,'AcDbLine',['10',x1,'20',y1,'30',0,'11',x2,'21',y2,'31',0]);}}
-     else polyline(layer,featureRect(op).map(place));
+     else {
+      const profile=featureOutline(op);
+      // The transform preserves orientation; each arc is a clockwise quarter circle.
+      let from=profile.start;
+      const vertices=profile.segments.flatMap(seg=>{
+       const [x,y]=place(from);from=seg.end;
+       return ['10',x,'20',y,'42',seg.kind==='arc'?-Math.tan(Math.PI/8):0];
+      });
+      entity('LWPOLYLINE',layer,'AcDbPolyline',['90',profile.segments.length,'70','1',...vertices]);
+     }
     });
     origin+=blankX+20;
     count++;

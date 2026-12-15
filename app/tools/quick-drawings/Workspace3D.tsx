@@ -773,7 +773,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    for(const wall of room.walls){
     const a=wall.angle*Math.PI/180;
     const wallBlocks=roomWallBlocks(room,wall);
-    for(const [blockIndex,block] of wallBlocks.entries()){
+    for(const [blockIndex,block] of Array.from(wallBlocks.entries())){
      const mesh=new THREE.Mesh(box,room.transparentWalls?transparentRoomMaterial:material('#78838c'));
      mesh.userData={measureUnit:-1,measurePart:'room-wall:'+wall.id+':'+blockIndex};
      mesh.scale.set(block.width,block.height,wall.thickness);

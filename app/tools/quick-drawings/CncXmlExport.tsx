@@ -1,37 +1,44 @@
 'use client';
 import {useMemo,useState} from 'react';
-import {cncXmlParts,cncXmlPartIssues,cncXmlContour,downloadCncXmlPanel,downloadCncXmlJob,downloadCncXmlProject,type CncXmlOptions,type CncXmlPart} from '../../../lib/quickDrawCncXml';
+import {cncXmlParts,cncXmlPartIssues,cncXmlContour,downloadCncXmlPanel,downloadCncXmlJob,downloadCncXmlProject,cncResolvedMaterial,downloadCncManufacturingPacket,type CncMaterialMapping,type CncXmlOptions,type CncXmlPart} from '../../../lib/quickDrawCncXml';
 import type {ReferenceDesign} from '../../../lib/quickDrawings';
 export default function CncXmlExport({design}:{design:ReferenceDesign}){
- const [selected,setSelected]=useState(''),[length,setLength]=useState('2440'),[width,setWidth]=useState('1220'),[material,setMaterial]=useState('');
+ const [selected,setSelected]=useState(''),[length,setLength]=useState('2440'),[width,setWidth]=useState('1220');
+ const [materials,setMaterials]=useState<Record<string,CncMaterialMapping>>({});
  const [notice,setNotice]=useState('');
  const result=useMemo(()=>{try{return {parts:cncXmlParts(design),error:''};}catch(e){return {parts:[],error:e instanceof Error?e.message:'Unable to prepare XML.'};}},[design]);
  if(!result.parts.length)return <p role="alert">{result.error||'No panels in this drawing.'}</p>;
- const options:CncXmlOptions={sheetLength:Number(length),sheetWidth:Number(width),fallbackMaterial:material,allowUnassignedMaterial:true};
+ const options:CncXmlOptions={sheetLength:Number(length),sheetWidth:Number(width),fallbackMaterial:'',materials};
  const part=result.parts.find(p=>p.id===selected)??result.parts[0],p=part.panel,{length:x,width:y,thickness:t}=p.part;
  const issues=cncXmlPartIssues(part,options),blocked=result.parts.filter(p=>cncXmlPartIssues(p,options).length);
- const missing=result.parts.filter(p=>!p.material);
- const namedMaterials=Array.from(new Set(result.parts.map(p=>p.material).filter(Boolean)));
+ const missing=result.parts.filter(p=>!cncResolvedMaterial(p,options).name);
+ const groups=Array.from(new Map(result.parts.map(p=>[p.materialKey,p])).values());
+ const mapped=cncResolvedMaterial(part,options);
+ const setMapping=(p:CncXmlPart,field:'name'|'code',value:string)=>{
+  const prior=cncResolvedMaterial(p,options);
+  setMaterials(m=>({...m,[p.materialKey]:{...(m[p.materialKey]??prior),[field]:value}}));setNotice('');
+ };
  const contour=(()=>{try{return cncXmlContour(p);}catch{return null;}})();
  const project=design.name||'Quick drawing';
- const run=(parts:CncXmlPart[],action:()=>void,combined=false)=>{
+ const run=(parts:CncXmlPart[],action:()=>void)=>{
   setNotice('');
   const invalid=parts.find(p=>cncXmlPartIssues(p,options).length);
   if(invalid){setNotice(invalid.name+': '+cncXmlPartIssues(invalid,options)[0]);return;}
-  const unassigned=parts.some(p=>!p.material&&!material.trim());
-  if(unassigned&&!window.confirm('Download review XML with unassigned material? Maxime must map the actual stock in the processor before generating a BPP. Do not cut from an unverified program.'))return;
-  if(combined&&!unassigned&&!window.confirm('Download an ordered list of boards, not a nested sheet? Verify the generated BPP and simulate all toolpaths before cutting.'))return;
-  try{action();setNotice(unassigned?'Review XML downloaded — material must be assigned in processor.':'XML download prepared.');}catch(e){setNotice(e instanceof Error?e.message:'Unable to export XML.');}
+  try{action();setNotice('Processor XML downloaded. Verify the generated BPP before cutting.');}catch(e){setNotice(e instanceof Error?e.message:'Unable to export XML.');}
  };
  return <div className="dj-quick-fields">
-  <strong>{result.parts.length} {result.parts.length===1?'panel':'panels'}</strong>
+  <strong>{result.parts.length} panels · {result.parts.length-blocked.length} pass XML input checks</strong>
   <label>Panel<select value={part.id} onChange={e=>{setSelected(e.target.value);setNotice('');}}>{result.parts.map((p,i)=><option key={p.id} value={p.id}>{i+1}. {p.name} · {p.panel.part.length} × {p.panel.part.width} mm</option>)}</select></label>
-  <small>{x} × {y} × {t} mm · {part.material||material.trim()||'Material unassigned'}</small>
-  {missing.length>0&&<label>Material for {missing.length} unnamed {missing.length===1?'panel':'panels'} (optional for review)
-   <input value={material} list="dj-cnc-materials" placeholder="Enter processor material name" onChange={e=>{setMaterial(e.target.value);setNotice('');}}/>
-   <datalist id="dj-cnc-materials">{namedMaterials.map(name=><option key={name} value={name}/>)}</datalist>
-   {!material.trim()&&<small>Leave blank to download a marked review file and assign material in the processor.</small>}
-  </label>}
+  <small>{x} × {y} × {t} mm · {mapped.name||'Material unassigned'}</small>
+  <details open={missing.length>0}>
+   <summary>Materials · {missing.length?missing.length+' panels unassigned':groups.length+' stock groups'}</summary>
+   {groups.map(g=>{const value=materials[g.materialKey]??cncResolvedMaterial(g,options),count=result.parts.filter(p=>p.materialKey===g.materialKey).length;return <div key={g.materialKey} className="dj-quick-fields" style={{marginTop:8}}>
+    <small>{g.panel.part.thickness} mm · {g.finishName} · {count} {count===1?'panel':'panels'}</small>
+    <label>Processor core material<input value={value.name} placeholder="Exact stock name" onChange={e=>setMapping(g,'name',e.target.value)}/></label>
+    <label>Material code (optional)<input value={value.code} placeholder="Processor stock code" onChange={e=>setMapping(g,'code',e.target.value)}/></label>
+   </div>;})}
+   <small>Drawing stock names are used by default. Confirm the exact processor material for each thickness and finish.</small>
+  </details>
   <details>
    <summary>Stock size · {length||'—'} × {width||'—'} mm</summary>
    <div className="dj-reference-dimensions" style={{marginTop:8}}>
@@ -42,12 +49,13 @@ export default function CncXmlExport({design}:{design:ReferenceDesign}){
   {issues.length>0&&<p role="alert" style={{margin:0}}>{issues[0]}</p>}
   {blocked.length>0&&<details><summary>{blocked.length} of {result.parts.length} panels require review</summary>{blocked.map(p=><div key={p.id} style={{marginTop:8}}><strong>{p.name}</strong>{cncXmlPartIssues(p,options).map((s,i)=><small key={i} style={{display:'block'}}>{s}</small>)}</div>)}</details>}
   <div className="dj-reference-actions" style={{display:'grid',gridTemplateColumns:'1fr',gap:6}}>
-   <button type="button" disabled={blocked.length>0} onClick={()=>run(result.parts,()=>downloadCncXmlProject(result.parts,options,project),true)}>Download job XML</button>
+   <button type="button" onClick={()=>{try{const count=downloadCncManufacturingPacket(result.parts,options,project);setNotice('Workshop review ZIP downloaded: '+count+' XMLs and the full panel schedule.');}catch(e){setNotice(e instanceof Error?e.message:'Could not prepare workshop pack.');}}}>Download workshop pack (ZIP)</button>
+   <button type="button" disabled={blocked.length>0} onClick={()=>run(result.parts,()=>downloadCncXmlProject(result.parts,options,project))}>Download job XML</button>
    <button type="button" disabled={issues.length>0} onClick={()=>run([part],()=>downloadCncXmlPanel(part,options,project))}>Download selected panel XML</button>
    <button type="button" disabled={blocked.length>0} onClick={()=>run(result.parts,()=>downloadCncXmlJob(result.parts,options,project))}>Download individual XMLs (ZIP)</button>
   </div>
   {notice&&<p role="status" style={{margin:0}}>{notice}</p>}
-  <small>Processor trial only. Confirm stock and simulate the BPP before cutting. Multi-panel nesting clearance is not validated.</small>
+  <small>Processor trial only. The workshop pack includes every panel and all explicit features, plus XML for panels passing input checks. Verify stock and simulate the BPP; nested cutting is not validated.</small>
   {contour&&<details><summary>Panel preview & machining details</summary>
    <svg role="img" aria-label="Panel contour and requested midpoint start" viewBox={[-x*.06,-y*.09,x*1.12,y*1.18].join(' ')} style={{width:'100%',maxHeight:180,background:'#18242c',border:'1px solid #536673',marginTop:8}}>
     <g transform={'translate(0 '+y+') scale(1 -1)'} fill="none" stroke="#62d4a0" strokeWidth={Math.max(x,y)/250}>

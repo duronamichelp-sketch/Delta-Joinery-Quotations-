@@ -1,6 +1,6 @@
 'use client';
 import {useRef,useState,type ReactNode} from 'react';
-import {CircleDot,Square,Layers,RectangleHorizontal,Ruler,MousePointer2,Move,MapPin,Undo2,Redo2,Copy,FlipHorizontal2,FlipVertical2,Grid3X3,Magnet,Trash2} from 'lucide-react';
+
 import MachiningPresets from './MachiningPresets';
 import HardwareDrilling from './HardwareDrilling';
 import DissectPanel3D from './DissectPanel3D';
@@ -9,6 +9,24 @@ import {hardwareReferencePositions,type HardwarePosition} from '../../../lib/qui
 import {machiningPanels,validateFeature,featurePlacementIssue,panelMachiningIssues,featureDepth,featureDescription,featureLabel,featureSize,featureAreaPerimeter,centreDimensions,featureBounds,grooveEndpoints,featureRadii,type MachiningPanel,type MachiningOperation,type MachiningKind,type MachiningFace,type PanelMachiningMap} from '../../../lib/quickDrawMachining';
 import {displaySize,grooveFromEndpoints,measurePoints,mirrorFeature,toDatum,toDisplay,type Point2,type SnapMode,type MeasureMode} from '../../../lib/quickDrawPanelPrecision';
 import type {ReferenceDesign,UnitDimensions} from '../../../lib/quickDrawings';
+// Local line icons keep the machining workspace independent of additional packages.
+const icon=(d:string)=>(props:{size?:number})=><svg width={props.size??18} height={props.size??18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d}/></svg>;
+const CircleDot=icon('M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0zM12 12h.01');
+const Square=icon('M4 4h16v16H4z');
+const Layers=icon('m3 7 9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4');
+const RectangleHorizontal=icon('M3 8h18v8H3zM6 12h12');
+const Ruler=icon('m3 16 13-13 5 5L8 21zM7 12l3 3m1-7 3 3m1-7 3 3');
+const MousePointer2=icon('M5 3l14 11-7 1-3 6z');
+const Move=icon('M12 2v20M2 12h20M9 5l3-3 3 3m-6 14 3 3 3-3M5 9l-3 3 3 3m14-6 3 3-3 3');
+const MapPin=icon('M12 3a6 6 0 0 1 6 6c0 4-6 12-6 12S6 13 6 9a6 6 0 0 1 6-6zM12 9h.01');
+const Undo2=icon('M8 5 3 10l5 5M3 10h11a5 5 0 0 1 0 10h-3');
+const Redo2=icon('m16 5 5 5-5 5m5-5H10a5 5 0 0 0 0 10h3');
+const Copy=icon('M8 8h12v13H8zM16 8V3H3v13h5');
+const FlipHorizontal2=icon('M12 3v18M9 6 3 12l6 6zm6 0 6 6-6 6z');
+const FlipVertical2=icon('M3 12h18M6 9l6-6 6 6zm0 6 6 6 6-6z');
+const Grid3X3=icon('M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18');
+const Magnet=icon('M5 3v11a7 7 0 0 0 14 0V3h-5v11a2 2 0 0 1-4 0V3zM5 8h5m4 0h5');
+const Trash2=icon('M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7');
 type Tool='select'|'bore'|'cutout'|'pocket'|'groove'|'mark'|'measure'|'pan';
 type Values={kind:MachiningKind;face:MachiningFace;purpose:string;x:string;y:string;diameter:string;width:string;height:string;through:boolean;depth:string;edged:boolean;angle:string;radius:string;roundStart:boolean;roundEnd:boolean};
 const fmt=(n:number)=>Number.isFinite(n)?String(Math.round(n*1e6)/1e6):'—';
@@ -105,7 +123,7 @@ function PanelEditor({panel,references,hardwareSettings,onChange,canUndo,canRedo
    <button type="button" className="dj-tech-tool" disabled={!canUndo} onClick={undo} title="Undo"><Undo2 size={17}/><span>Undo</span></button>
    <button type="button" className="dj-tech-tool" disabled={!canRedo} onClick={redo} title="Redo"><Redo2 size={17}/><span>Redo</span></button>
    <span className="dj-tech-divider"/>
-   <div className="dj-tech-icon-group"><button type="button" aria-pressed={view==='2d'} onClick={()=>setView('2d')}>2D</button><button type="button" aria-pressed={view==='3d'} onClick={()=>setView('3d')}>3D</button></div>
+   <div className="dj-tech-icon-group"><button type="button" aria-pressed={view==='2d'} onClick={()=>setView('2d')}>2D</button><button type="button" aria-pressed={view==='3d'} disabled={tool==='measure'||tool==='pan'} onClick={()=>setView('3d')}>3D</button></div>
   </div>
   <div className="dj-tech-layout">
    <aside className="dj-tech-tree">

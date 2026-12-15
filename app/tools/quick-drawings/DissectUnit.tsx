@@ -2,6 +2,7 @@
 import {useState,type PointerEvent} from 'react';
 import MachiningPresets from './MachiningPresets';
 import HardwareDrilling from './HardwareDrilling';
+import {hardwareReferencePositions,type HardwarePosition} from '../../../lib/quickDrawHardwareDrilling';
 import DissectPanel3D,{uprightDatum} from './DissectPanel3D';
 import {machiningPanels,validateFeature,panelMachiningIssues,featureDepth,featureDescription,type MachiningPanel,type MachiningOperation,type MachiningKind,type MachiningFace,type PanelMachiningMap} from '../../../lib/quickDrawMachining';
 import type {ReferenceDesign,UnitDimensions} from '../../../lib/quickDrawings';
@@ -16,7 +17,7 @@ function Feature({op,h,colour,selected,onPick}:{op:MachiningOperation;h:number;c
  if(op.kind==='mark')return <g onPointerDown={props.onPointerDown} style={props.style}><path d={'M '+(op.x-4)+' '+y+' h 8 M '+op.x+' '+(y-4)+' v 8'} fill="none" stroke={colour} strokeWidth={2} vectorEffect="non-scaling-stroke"/><circle cx={op.x} cy={y} r={7} fill="transparent"/></g>;
  return op.width>0&&op.height>0?<rect x={op.x-op.width/2} y={y-op.height/2} width={op.width} height={op.height} {...props}/>:null;
 }
-function PanelEditor({panel,onChange}:{panel:MachiningPanel;onChange:(operations:MachiningOperation[],signature:string)=>void}){
+function PanelEditor({panel,hardwarePositions,onChange}:{panel:MachiningPanel;hardwarePositions:HardwarePosition[];onChange:(operations:MachiningOperation[],signature:string)=>void}){
  const [values,setValues]=useState<Values>(()=>defaults(panel,panel.part.name==='Doors'?'B':'A'));
  const [editing,setEditing]=useState<string|null>(null);
  const [error,setError]=useState('');
@@ -25,6 +26,7 @@ function PanelEditor({panel,onChange}:{panel:MachiningPanel;onChange:(operations
  const vertical=uprightDatum(panel),displayW=vertical?h:w,displayH=vertical?w:h;
  const issues=panelMachiningIssues(panel),pending=asOperation(values,editing??'draft'),preview=validateFeature(panel,pending)===null,margin=Math.max(w,h)*.07;
  const visible=panel.operations.filter(o=>o.face===values.face||o.through);
+ const hardwareVisible=hardwarePositions.filter(p=>p.face===values.face);
  function set<K extends keyof Values>(key:K,value:Values[K]){setValues(v=>({...v,[key]:value}));setError('');}
  function edit(op:MachiningOperation){setEditing(op.id);setError('');setValues({kind:op.kind,face:op.face,purpose:op.purpose,x:String(op.x),y:String(op.y),diameter:String(op.diameter),width:String(op.width),height:String(op.height),through:op.through,depth:String(op.depth),edged:Boolean(op.edged)});}
  function reset(){setEditing(null);setValues(defaults(panel,values.face));setError('');}
@@ -43,10 +45,11 @@ function PanelEditor({panel,onChange}:{panel:MachiningPanel;onChange:(operations
    <small>{panel.datum} Both faces use the same reference coordinates; the 3D reverse view is seen from behind. Verify actual orientation before CNC setup.</small>
    <label>Machining face<select value={values.face} onChange={e=>{setEditing(null);setValues(v=>({...v,face:e.target.value as MachiningFace}));setError('');}}><option value="A">A — {panel.faceA}</option><option value="B">B — {panel.faceB}</option></select></label>
    <div className="dj-reference-actions"><button type="button" aria-pressed={view==='3d'} onClick={()=>setView('3d')}>3D panel</button><button type="button" aria-pressed={view==='2d'} onClick={()=>setView('2d')}>2D precise view</button></div>
-   {view==='3d'?<DissectPanel3D panel={panel} face={values.face} pending={preview?pending:undefined} onPosition={positionAt} onPick={edit} fallback={<svg className="dj-dissect-plan" role="img" aria-label="Panel plan; click to set feature centre" viewBox={[-margin,-margin,displayW+2*margin,displayH+2*margin].join(' ')} onPointerDown={position} preserveAspectRatio="xMidYMid meet">
+   {view==='3d'?<DissectPanel3D panel={panel} hardwarePositions={hardwarePositions} face={values.face} pending={preview?pending:undefined} onPosition={positionAt} onPick={edit} fallback={<svg className="dj-dissect-plan" role="img" aria-label="Panel plan; click to set feature centre" viewBox={[-margin,-margin,displayW+2*margin,displayH+2*margin].join(' ')} onPointerDown={position} preserveAspectRatio="xMidYMid meet">
     <g transform={vertical?'matrix(0 -1 -1 0 '+h+' '+w+')':undefined}>
     <polygon points={panel.outline.map(([x,y])=>x+','+(h-y)).join(' ')} fill="#e1e6ec" stroke="#71839a" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>
     {panel.legacyHoles.map((o,i)=><circle key={i} cx={o.x} cy={h-o.y} r={o.diameter/2} fill="#bcc5d0" stroke="#546577" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>)}
+    {hardwareVisible.map(p=><g key={p.id} pointerEvents="none"><circle cx={p.x} cy={h-p.y} r={p.diameter?p.diameter/2:Math.max(3,Math.min(w,h)*.012)} fill="none" stroke="#d86e11" strokeWidth="1.7" vectorEffect="non-scaling-stroke" strokeDasharray="4 2"/><path d={'M '+(p.x-3)+' '+(h-p.y)+' h 6 M '+p.x+' '+(h-p.y-3)+' v 6'} stroke="#d86e11" fill="none" vectorEffect="non-scaling-stroke"/></g>)}
     {visible.map(op=><Feature key={op.id} op={op} h={h} colour={op.kind==='mark'?'#9a5700':op.through?'#056b76':op.face==='B'?'#713abd':'#1f58a8'} selected={editing===op.id} onPick={()=>edit(op)}/>)}
     {preview&&<Feature op={pending} h={h} colour="#d86e11" selected/>}
     <circle cx="0" cy={h} r={margin*.14} fill="#d86e11"/>
@@ -58,6 +61,7 @@ function PanelEditor({panel,onChange}:{panel:MachiningPanel;onChange:(operations
     <g transform={vertical?'matrix(0 -1 -1 0 '+h+' '+w+')':undefined}>
     <polygon points={panel.outline.map(([x,y])=>x+','+(h-y)).join(' ')} fill="#e1e6ec" stroke="#71839a" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>
     {panel.legacyHoles.map((o,i)=><circle key={i} cx={o.x} cy={h-o.y} r={o.diameter/2} fill="#bcc5d0" stroke="#546577" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>)}
+    {hardwareVisible.map(p=><g key={p.id} pointerEvents="none"><circle cx={p.x} cy={h-p.y} r={p.diameter?p.diameter/2:Math.max(3,Math.min(w,h)*.012)} fill="none" stroke="#d86e11" strokeWidth="1.7" vectorEffect="non-scaling-stroke" strokeDasharray="4 2"/><path d={'M '+(p.x-3)+' '+(h-p.y)+' h 6 M '+p.x+' '+(h-p.y-3)+' v 6'} stroke="#d86e11" fill="none" vectorEffect="non-scaling-stroke"/></g>)}
     {visible.map(op=><Feature key={op.id} op={op} h={h} colour={op.kind==='mark'?'#9a5700':op.through?'#056b76':op.face==='B'?'#713abd':'#1f58a8'} selected={editing===op.id} onPick={()=>edit(op)}/>)}
     {preview&&<Feature op={pending} h={h} colour="#d86e11" selected/>}
     <circle cx="0" cy={h} r={margin*.14} fill="#d86e11"/>
@@ -67,6 +71,7 @@ function PanelEditor({panel,onChange}:{panel:MachiningPanel;onChange:(operations
     <text x={-margin*.45} y={displayH/2} transform={'rotate(-90 '+(-margin*.45)+' '+(displayH/2)+')'} textAnchor="middle" fill="#d9e3ed" fontSize={margin*.38}>{vertical?'X':'Y'} → {round(displayH)} mm</text>
    </svg>}
 
+   {hardwareVisible.length>0&&<small style={{color:'#f5a347'}}>{hardwareVisible.length} automatic hardware position(s) on this face. Orange outlines are model references until the exact drilling specification is confirmed.</small>}
    <small>Click the panel to position a feature, or enter its exact X/Y centre. Click an existing feature to edit it. {vertical?'X runs vertically; Y runs across the panel.':'X runs across; Y runs vertically.'} The panel is upright in both views.</small>
   </div>
   <div className="dj-quick-fields">
@@ -90,6 +95,7 @@ function PanelEditor({panel,onChange}:{panel:MachiningPanel;onChange:(operations
    <div className="dj-reference-actions"><button type="button" className="dj-reference-primary" onClick={apply}>{editing?'Update feature':'Add feature'}</button>{editing&&<button type="button" onClick={reset}>Cancel edit</button>}</div>
    {error&&<p role="alert" style={{color:'#ffb4a9'}}>{error}</p>}
    {issues.length>0&&<div className="dj-quick-fields" role="alert"><strong>Review required before CNC export</strong>{issues.map((s,i)=><small key={i}>{s}</small>)}<button type="button" disabled={panel.operations.some(op=>Boolean(validateFeature(panel,op)))} onClick={()=>onChange(panel.operations,panel.signature)}>Confirm reviewed dimensions and features</button></div>}
+   {hardwarePositions.length>0&&<details><summary>Automatic hardware positions ({hardwarePositions.length})</summary>{hardwarePositions.map(p=><small key={p.id} style={{display:'block',marginTop:4}}>{p.label} · Face {p.face} · X {round(p.x)} Y {round(p.y)} mm</small>)}</details>}
    <strong>Saved features ({panel.operations.length})</strong>
    {!panel.operations.length&&<small>No manual machining added to this panel.</small>}
    {panel.operations.map((op,i)=><div key={op.id} className="dj-dissect-feature"><small>M{i+1} · {featureDescription(op,part.thickness)}</small><div className="dj-reference-actions"><button type="button" onClick={()=>edit(op)}>Edit</button><button type="button" onClick={()=>{onChange(panel.operations.filter(o=>o.id!==op.id),panel.record?.signature??panel.signature);if(editing===op.id)reset();}}>Delete</button></div></div>)}
@@ -98,7 +104,8 @@ function PanelEditor({panel,onChange}:{panel:MachiningPanel;onChange:(operations
 }
 export default function DissectUnit({unit,size,fillers,onChange}:{unit:ReferenceDesign;size:UnitDimensions;fillers:{height:number;width:number;thickness:number}[];onChange:(map:PanelMachiningMap)=>void}){
  const panels=machiningPanels(unit,size,fillers);
- const [selection,setSelection]=useState(panels[0]?.key??'');
+ const hardware=hardwareReferencePositions(unit,size,panels);
+ const [selection,setSelection]=useState(panels.find(p=>p.part.name==='Doors'&&(p.operations.length||hardware[p.key]?.length))?.key??panels.find(p=>p.operations.length||hardware[p.key]?.length)?.key??panels[0]?.key??'');
  const selected=panels.find(p=>p.key===selection)??panels[0];
  const orphaned=Object.entries(unit.panelMachining??{}).filter(([key,record])=>record.operations.length&&!panels.some(p=>p.key===key));
  if(!selected)return <p>No physical panels are available.</p>;
@@ -106,9 +113,9 @@ export default function DissectUnit({unit,size,fillers,onChange}:{unit:Reference
  return <div className="dj-quick-fields dj-dissect">
   <small>Dissect: {unit.componentName?.trim()||unit.type}. Edit each physical panel independently. Use Save in Quick Draw to save changes to your cloud project.</small>
   <HardwareDrilling unit={unit} size={size} fillers={fillers} onApply={(map,key)=>{onChange(map);setSelection(key);}}/>
-  <label>Individual panel<select value={selected.key} onChange={e=>setSelection(e.target.value)}>{panels.map(p=><option key={p.key} value={p.key}>{p.label} · {round(p.part.length)} × {round(p.part.width)} × {round(p.part.thickness)} mm · {p.operations.length} feature(s)</option>)}</select></label>
+  <label>Individual panel<select value={selected.key} onChange={e=>setSelection(e.target.value)}>{panels.map(p=><option key={p.key} value={p.key}>{p.label} · {round(p.part.length)} × {round(p.part.width)} × {round(p.part.thickness)} mm · {p.operations.length} saved{hardware[p.key]?.length?' + '+hardware[p.key].length+' hardware positions':''}</option>)}</select></label>
   {orphaned.length>0&&<div className="dj-quick-fields"><strong>Removed panels — review before export</strong>{orphaned.map(([key,record])=><div key={key}><small>{record.label}: {record.operations.length} saved feature(s)</small><button type="button" onClick={()=>{if(!window.confirm('Delete machining saved for this removed panel?'))return;const map={...unit.panelMachining};delete map[key];onChange(map);}}>Delete removed panel records</button></div>)}</div>}
-  <PanelEditor key={selected.key} panel={selected} onChange={change}/>
+  <PanelEditor key={selected.key} panel={selected} hardwarePositions={hardware[selected.key]??[]} onChange={change}/>
   <small>Every saved machining feature, including hinge, screw and shelf-support holes, is retained in the workshop machining schedule and geometry exports. XML includes supported features only; unverified operations block that panel XML rather than being dropped. Face B uses the same labelled datum and requires a verified processor mapping. The orange outlines indicate features requiring review.</small>
  </div>;
 }

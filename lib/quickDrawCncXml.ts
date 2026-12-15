@@ -7,8 +7,9 @@ type Point=[number,number];
 type Segment={kind:'line';start:Point;end:Point}|{kind:'arc';start:Point;end:Point;centre:Point};
 type Hole={x:number;y:number;diameter:number;depth:number};
 type Notch={x:number;y:number;width:number;height:number;circle:boolean};
-export type CncXmlPart={id:string;name:string;panel:MachiningPanel;material:string;materialCode:string;issues:string[]};
-export type CncXmlOptions={sheetLength:number;sheetWidth:number;fallbackMaterial:string;allowUnassignedMaterial?:boolean};
+export type CncXmlPart={id:string;name:string;panel:MachiningPanel;material:string;materialCode:string;materialKey:string;finishName:string;issues:string[]};
+export type CncMaterialMapping={name:string;code:string};
+export type CncXmlOptions={sheetLength:number;sheetWidth:number;fallbackMaterial:string;allowUnassignedMaterial?:boolean;materials?:Record<string,CncMaterialMapping>};
 
 const n=(v:number)=>{if(!Number.isFinite(v))throw Error('Non-finite XML geometry');return String(Math.round(v*1e6)/1e6);};
 const esc=(v:string|number|boolean)=>String(v).replace(/[&<>"']/g,ch=>(({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'} as Record<string,string>)[ch]??ch)).replace(/[^\x20-\x7e\t\r\n]/gu,ch=>'&#'+ch.codePointAt(0)+';');
@@ -121,7 +122,9 @@ export function cncXmlParts(design:ReferenceDesign):CncXmlPart[]{
  const parts=plan.items.flatMap(({unit,size,index})=>machiningPanels(unit,size,plan.fillers.filter(f=>f.owner===index)).map((panel,i)=>{
   const front=['Doors','Drawer front','Plinth','Cornice','Corner filler'].includes(panel.part.name);
   const finish=drawingFinish(front?unit.finishes?.front??unit.finishes?.body:unit.finishes?.body);
-  return {id:'U'+(index+1)+'-P'+(i+1),name:(unit.componentName?.trim()||'Unit '+(index+1))+' / '+panel.label,panel,material:unit.material?.trim()||'',materialCode:finish?.code??'',issues:issuesFor(unit,panel)};
+  const material=unit.material?.trim()||'',finishName=finish?.name??'No selected finish';
+  const materialKey=JSON.stringify([material,finish?.id??'',panel.core,panel.part.thickness]);
+  return {id:'U'+(index+1)+'-P'+(i+1),name:(unit.componentName?.trim()||'Unit '+(index+1))+' / '+panel.label,panel,material,materialCode:'',materialKey,finishName,issues:issuesFor(unit,panel)};
  }));
  if(!parts.length)throw Error('Place at least one valid panel first.');
  return parts.sort((a,b)=>b.panel.part.length*b.panel.part.width-a.panel.part.length*a.panel.part.width||Math.max(b.panel.part.length,b.panel.part.width)-Math.max(a.panel.part.length,a.panel.part.width)||a.id.localeCompare(b.id));
@@ -135,17 +138,22 @@ export function cncXmlPartIssues(part:CncXmlPart,options:CncXmlOptions){
   const a=turn?width:length,b=turn?length:width;
   if((a>l||b>w)&&(fixed||b>l||a>w))issues.push('Panel does not fit the specified sheet in its permitted grain orientation.');
  }
- if(!(part.material||options.fallbackMaterial.trim())&&!options.allowUnassignedMaterial)issues.push('Enter the actual core material name.');
+ if(!cncResolvedMaterial(part,options).name&&!options.allowUnassignedMaterial)issues.push('Assign the actual processor core material.');
  return issues;
 }
-const materialMissing=(part:CncXmlPart,o:CncXmlOptions)=>!(part.material||o.fallbackMaterial.trim());
+export function cncResolvedMaterial(part:CncXmlPart,o:CncXmlOptions):CncMaterialMapping{
+ const mapped=o.materials?.[part.materialKey];
+ if(mapped?.name.trim())return {name:mapped.name.trim(),code:mapped.code.trim()};
+ return {name:part.material||o.fallbackMaterial.trim(),code:part.materialCode};
+}
+const materialMissing=(part:CncXmlPart,o:CncXmlOptions)=>!cncResolvedMaterial(part,o).name;
 const unassignedSuffix=(parts:CncXmlPart[],o:CncXmlOptions)=>parts.some(p=>materialMissing(p,o))?'-UNASSIGNED-MATERIAL':'';
 function coreMaterial(part:CncXmlPart,o:CncXmlOptions){
  const t=part.panel.part.thickness,grain=Boolean(part.panel.part.grainAxis),missing=materialMissing(part,o);
  // A trial may carry an explicit placeholder, never a guessed stock material.
- const material=part.material||o.fallbackMaterial.trim()||('UNASSIGNED CORE '+n(t)+' mm - MAP IN PROCESSOR');
+ const resolved=cncResolvedMaterial(part,o),material=resolved.name||('UNASSIGNED CORE '+n(t)+' mm - MAP IN PROCESSOR');
  // Neutral non-machining commercial metadata; never copy a different product's supplier/price.
- return val('NAME',material)+val('CODE',missing?'':part.materialCode)+node('PATH',val('QTY',1)+node('PATHITEM',val('INDEX',0)+val('VALUE',material)))+val('THICKNESS',t)+val('isotropic',!grain)+val('COMMENT',missing?'UNASSIGNED MATERIAL: review only; map actual stock in processor before generating BPP':'Delta Joinery XML compatibility trial; confirm material mapping')+val('SUPPLIER','')+node('PRICE',val('VALUE',0)+val('CURRENCY','EURO')+val('SIGN',''))+val('MESUREUNIT',2)+val('OVERRUN',1)+empty('ADDITIONINGOPERATIONS')+val('APPEARANCEEDGE','')+val('APPEARANCEFACE','')+val('APPEARANCEBACK','')+node('SHEETDATA',node('RECTANGLE',val('LENGTH',o.sheetLength)+val('WIDTH',o.sheetWidth))+val('DENSITY',0)+val('TEXTURED',grain));
+ return val('NAME',material)+val('CODE',missing?'':resolved.code)+node('PATH',val('QTY',1)+node('PATHITEM',val('INDEX',0)+val('VALUE',material)))+val('THICKNESS',t)+val('isotropic',!grain)+val('COMMENT',missing?'UNASSIGNED MATERIAL: review only; map actual stock in processor before generating BPP':'Delta Joinery XML compatibility trial; confirm material mapping')+val('SUPPLIER','')+node('PRICE',val('VALUE',0)+val('CURRENCY','EURO')+val('SIGN',''))+val('MESUREUNIT',2)+val('OVERRUN',1)+empty('ADDITIONINGOPERATIONS')+val('APPEARANCEEDGE','')+val('APPEARANCEFACE','')+val('APPEARANCEBACK','')+node('SHEETDATA',node('RECTANGLE',val('LENGTH',o.sheetLength)+val('WIDTH',o.sheetWidth))+val('DENSITY',0)+val('TEXTURED',grain));
 }
 function boardXml(part:CncXmlPart,options:CncXmlOptions){
  const issues=cncXmlPartIssues(part,options);if(issues.length)throw Error(part.name+': '+issues[0]);
@@ -173,4 +181,30 @@ export function downloadCncXmlJob(parts:CncXmlPart[],options:CncXmlOptions,proje
  const files=parts.map((p,i)=>({name:String(i+1).padStart(3,'0')+'-'+safe(p.id+'-'+p.panel.label)+unassignedSuffix([p],options)+'-PROCESSOR-TRIAL.xml',data:createCncPanelXml(p,options,project)}));
  const note=['DELTA JOINERY — XML POST-PROCESSOR COMPATIBILITY TRIAL','Not machine-ready. One physical panel per XML; no shared-sheet nesting or toolpath is generated.',...(unassignedSuffix(parts,options)?['UNASSIGNED MATERIAL: select and verify actual core material in the processor before creating BPP.']:[]),'Largest blank area first. Contour first vertex is the midpoint of the longest straight edge. The post-processor must be checked to ensure it preserves that start.','Face A is exported using the local datum; verify stock orientation and material. Through circles and rectangles are notches; explicit blind circles are face drilling. Automatic hardware drilling is not added.','Do not combine these panels into a shared-sheet job without operator-approved tool entry, cutter/holder clearance, workholding and simulated approach/retract paths.','Confirm XML schema and post-processor import against the operator reference; inspect generated BPP and simulate/dry-run before machining.','',...parts.map((p,i)=>{const c=cncXmlContour(p.panel);return files[i].name+' | '+p.name+' | '+p.panel.part.length+' x '+p.panel.part.width+' x '+p.panel.part.thickness+' mm | Requested contour start '+c.start.join(', ')+' | Face A: '+p.panel.faceA+' | '+p.panel.datum;})].join('\r\n');
  download(new Blob([bppZip([...files,{name:'READ-ME-PROCESSOR-TRIAL.txt',data:note}])],{type:'application/zip'}),safe(project)+unassignedSuffix(parts,options)+'-SEPARATE-PANEL-XML-TRIAL.zip');
+}
+
+/** A workshop handoff is an auditable data packet, never an executable CNC program.
+ * Unsupported operations remain in the schedule and prevent that panel's XML.
+ */
+export function cncManufacturingPacket(parts:CncXmlPart[],options:CncXmlOptions,project:string){
+ const strict:CncXmlOptions={...options,allowUnassignedMaterial:false};
+ const records=parts.map((p,i)=>{
+  const panel=p.panel,issues=cncXmlPartIssues(p,strict),stock=cncResolvedMaterial(p,strict);
+  let contour:ReturnType<typeof cncXmlContour>|null=null;
+  try{contour=cncXmlContour(panel);}catch{}
+  return {sequence:i+1,id:p.id,name:p.name,material:stock,finish: p.finishName,core:panel.core,length:panel.part.length,width:panel.part.width,thickness:panel.part.thickness,grainAxis:panel.part.grainAxis??null,edging:panel.part.edgingSizes??{},faceA:panel.faceA,faceB:panel.faceB,datum:panel.datum,outline:panel.outline,roundShape:panel.roundShape??null,requestedContour:contour,legacyThroughHoles:panel.legacyHoles,operations:panel.operations,notes:panel.part.note,issues,xmlIncluded:issues.length===0};
+ });
+ // Spreadsheet formula prefixes are escaped because material names and labels are user-entered.
+ const csvCell=(value:unknown)=>{let s=String(value??'');if(/^[=+\-@\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+ const row=(v:unknown[])=>v.map(csvCell).join(',');
+ const schedule=[row(['Order','Panel ID','Panel name','Material','Material code','Finish','Length mm','Width mm','Thickness mm','Grain axis','Edge bands (mm)','Requested contour start X/Y mm','Face A','Face B','Datum','Explicit operations','XML included','Review required']),...records.map(r=>row([r.sequence,r.id,r.name,r.material.name,r.material.code,r.finish,r.length,r.width,r.thickness,r.grainAxis??'',JSON.stringify(r.edging),r.requestedContour?.start.join(' / ')??'',r.faceA,r.faceB,r.datum,r.operations.length+r.legacyThroughHoles.length,r.xmlIncluded?'YES':'NO',r.issues.join('; ')]))].join('\r\n');
+ const xmls=parts.flatMap((p,i)=>records[i].xmlIncluded?[{name:'XML-TRIAL/'+String(i+1).padStart(3,'0')+'-'+safe(p.id+'-'+p.panel.label)+'.xml',data:createCncPanelXml(p,strict,project)}]:[]);
+ const blocked=records.filter(r=>!r.xmlIncluded);
+ const report=['DELTA JOINERY — MANUFACTURING HANDOFF / PROCESSOR REVIEW ONLY','Project: '+project,'Panels: '+records.length+' | XML trial files: '+xmls.length+' | Requires review: '+blocked.length,'All dimensions in millimetres. Stock: '+options.sheetLength+' x '+options.sheetWidth+' mm. Verify actual material, thickness and stock for every part.','Panel schedule contains all physical panels, edging, drawing-local coordinates, requested start point and explicit features. No unsupported machining is silently omitted from the data.','The XML files represent independent physical panels, ordered by largest blank area. They do not specify a nested machining program, tool selection, feed, workholding, angled lead-in or clearance.','Import only into the validated bCAD/Biesse postprocessor. Check all BPP output, drilling, depth, compensation, clamps/vacuum and simulation before cutting.','Automatic hardware drilling and unsupported pocket/groove/reverse-face operations are not programmed. Review the original workshop drawing.','',...blocked.flatMap(r=>[r.id+' | '+r.name,...r.issues.map(s=>' - '+s),''])].join('\r\n');
+ return {records,files:[{name:'PANEL-SCHEDULE.csv',data:schedule},{name:'PANEL-GEOMETRY-REVIEW.json',data:JSON.stringify({version:1,project,units:'mm',purpose:'processor-review-not-machine-program',stock:{length:options.sheetLength,width:options.sheetWidth},panels:records},null,2)},{name:'READ-ME-PROCESSOR-REVIEW.txt',data:report},...xmls],xmlCount:xmls.length};
+}
+export function downloadCncManufacturingPacket(parts:CncXmlPart[],options:CncXmlOptions,project:string){
+ const packet=cncManufacturingPacket(parts,options,project);
+ download(new Blob([bppZip(packet.files)],{type:'application/zip'}),safe(project)+'-MANUFACTURING-REVIEW.zip');
+ return packet.xmlCount;
 }

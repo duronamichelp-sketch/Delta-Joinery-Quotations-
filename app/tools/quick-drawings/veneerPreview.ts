@@ -1,23 +1,45 @@
 'use client';
-import {polyHavenPreviewUrl} from '../../../lib/quickDrawFinishes';
+import {polyHavenMapUrl,polyHavenPreviewUrl} from '../../../lib/quickDrawFinishes';
 
-// Keep tiny, decoded diffuse previews shared by the picker and Three.js.
-// Only the chosen material's original maps are ever uploaded to the GPU.
-const images=new Map<string,HTMLImageElement>();
-export function veneerPreview(asset:string):HTMLImageElement|undefined{
- const url=polyHavenPreviewUrl(asset);
- if(!url||typeof Image==='undefined')return undefined;
- let image=images.get(asset);
- if(!image){
-  image=new Image();
-  image.decoding='async';
-  image.src=url;
-  images.set(asset,image);
-  image.addEventListener('error',()=>{if(images.get(asset)===image)images.delete(asset);},{once:true});
+// Only genuine diffuse maps are used for veneer previews. A single shared image
+// is reused by both the picker and Three.js so selection never waits twice.
+type PreviewEntry={image:HTMLImageElement;ready:Promise<HTMLImageElement|undefined>};
+const images=new Map<string,PreviewEntry>();
+function entryFor(asset:string):PreviewEntry|undefined{
+ if(typeof Image==='undefined')return undefined;
+ const cached=images.get(asset);if(cached)return cached;
+ const urls=Array.from(new Set([polyHavenPreviewUrl(asset),polyHavenMapUrl(asset,'diff'),polyHavenMapUrl(asset,'diff',false)].filter((url):url is string=>Boolean(url))));
+ const image=new Image();
+ image.crossOrigin='anonymous';
+ image.decoding='async';
+ let settle:(image:HTMLImageElement|undefined)=>void=()=>{};
+ const ready=new Promise<HTMLImageElement|undefined>(resolve=>{settle=resolve;});
+ const entry={image,ready};
+ images.set(asset,entry);
+ let index=0,done=false,timer:number|undefined;
+ function finish(result?:HTMLImageElement){
+  if(done)return;done=true;
+  if(timer!==undefined)window.clearTimeout(timer);
+  image.onload=null;image.onerror=null;
+  if(!result&&images.get(asset)===entry)images.delete(asset);
+  settle(result);
  }
- return image;
+ function attempt(){
+  if(done)return;
+  if(timer!==undefined)window.clearTimeout(timer);
+  const url=urls[index++];
+  if(!url){finish();return;}
+  timer=window.setTimeout(attempt,8000);
+  image.src=url;
+ }
+ image.onload=()=>{if(image.naturalWidth&&image.naturalHeight)finish(image);else attempt();};
+ image.onerror=attempt;
+ attempt();
+ return entry;
 }
+export function veneerPreview(asset:string):HTMLImageElement|undefined{return entryFor(asset)?.image;}
+export function prepareVeneerPreview(asset:string):Promise<HTMLImageElement|undefined>{return entryFor(asset)?.ready??Promise.resolve(undefined);}
 export function preloadVeneerPreviews(assets:string[]){
- // All forty 256px maps together use around 10 MB decoded, unlike 2K PBR sets.
- for(const asset of new Set(assets))veneerPreview(asset);
+ // Preload only small, bundled previews; never fetch forty full-resolution maps.
+ for(const asset of new Set(assets))if(polyHavenPreviewUrl(asset))void prepareVeneerPreview(asset);
 }

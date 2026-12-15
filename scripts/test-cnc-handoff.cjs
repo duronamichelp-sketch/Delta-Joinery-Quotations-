@@ -124,3 +124,19 @@ approx(updates.at(-1).v.distance,Math.hypot(120,20));tool.pick(second);assert.eq
 const roomPoint=tool.snap(at(0,-110),800,800,15,'free');assert.equal(roomPoint.anchor.unit,-1);
 tool.pick(tool.snap(at(-60,10),800,800,15,'free'));a.position.x+=10;tool.refresh(build,[]);tool.pick(tool.snap(at(60,30),800,800,15,'free'));approx(updates.at(-1).v.x,110);tool.dispose();
 console.log('Measurement regression passed: free surface raycasts, edge/corner snap, cross-unit and room points, local anchors follow movement.');
+
+// Veneer catalogue regression: retired colours must be absent from the picker,
+// while existing drawings transparently use the exact same real material ID.
+{
+ const {drawingFinish,finishGroups,polyHavenVeneers}=require('../lib/quickDrawFinishes.ts');
+ const listed=finishGroups.flatMap(group=>group.finishes);
+ const real=listed.filter(f=>f.polyHavenAsset);
+ assert.equal(real.length,polyHavenVeneers.length);
+ for(const [oldId,asset] of [['oak-veneer','oak_veneer_05'],['walnut-veneer','walnut_veneer'],['ash-veneer','ash_veneer']]){
+  assert.ok(!listed.some(f=>f.id===oldId),'Legacy veneer must not be selectable');
+  assert.equal(drawingFinish(oldId),drawingFinish('ph-'+asset),'Saved ID must resolve to the real finish');
+ }
+ assert.ok(listed.some(f=>f.id==='birch-ply'));
+ assert.ok(listed.some(f=>f.id==='lissa-oak'));
+ console.log('Veneer regression passed: old colours removed, saved IDs resolve to real Poly Haven finishes, board and FINSA retained.');
+}

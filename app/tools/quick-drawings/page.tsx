@@ -15,6 +15,7 @@ import PanelHoles from './PanelHoles';
 import DissectUnit from './DissectUnit';
 import {assertMachiningReady,type PanelMachiningMap} from '../../../lib/quickDrawMachining';
 import FinishPicker from './FinishPicker';
+import {drawingFinish} from '../../../lib/quickDrawFinishes';
 import EdgingPicker from './EdgingPicker';
 import RoomBuilder from './RoomBuilder';
 import AssemblyShare from './AssemblyShare';
@@ -1004,7 +1005,7 @@ export default function QuickDrawings(){
      </section>}
      {buildTool==='finishes'&&workspacePanel==='build'&&<section className="dj-quick-fields" aria-label="Component finishes">
       {emptyLayout&&!editingDraft?<p>Add a unit, panel or worktop to apply a finish.</p>:<FinishPicker key={activeUnit+':'+active.id} unit={active} onChange={(target,id)=>{
-       editActive(unit=>({...unit,finishes:{...unit.finishes,[target]:id||undefined}}));
+       editActive(unit=>({...unit,finishes:{...unit.finishes,[target]:id||undefined},...(drawingFinish(id)?.polyHavenAsset&&unit.finishImages?.[target]?{finishImages:{...unit.finishImages,[target]:undefined}}:{})}));
        setView('isometric');
       }} onImageChange={(target,image)=>{
        editActive(unit=>({...unit,finishImages:{...unit.finishImages,[target]:image}}));

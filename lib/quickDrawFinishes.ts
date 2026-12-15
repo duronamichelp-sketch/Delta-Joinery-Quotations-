@@ -76,8 +76,8 @@ export const finishGroups:FinishGroup[]=[
   ['titanio-tambo','Titanio Tambo','#827970','253B','Moon'],['champan','Champán Metalizado','#b9a689','266B','Moon'],
   ['gris-metalizado','Gris Metalizado','#929397','303','Moon'],
  ],'metal')},
- {label:'Veneer and board',finishes:[
-  ...samples([['oak-veneer','Natural Oak Veneer','#bc996d'],['walnut-veneer','Walnut Veneer','#77553e'],['ash-veneer','Ash Veneer','#c9b292'],['birch-ply','Birch Plywood','#d4b68e']],'wood'),
+ {label:'Board materials',finishes:[
+  ...samples([['birch-ply','Birch Plywood','#d4b68e']],'wood'),
   ...samples([['raw-mdf','Raw MDF','#af906b'],['black-mdf','Black MDF','#343333'],['white-mfc','White MFC','#f7f5ef'],['painted-9010','Painted MDF — RAL 9010','#f1ece1']]),
  ]},
  {label:'Poly Haven — Veneers (CC0)',finishes:polyHavenVeneers.map(v=>({id:'ph-'+v.asset,name:v.name,color:v.color,pattern:'wood' as const,polyHavenAsset:v.asset}))},
@@ -101,12 +101,10 @@ export const finishGroups:FinishGroup[]=[
  ]},
 ];
 
-// Preserve existing project finish IDs.
-for(const group of finishGroups)for(const finish of group.finishes){
- const asset=polyHavenAliases[finish.id];if(asset)finish.polyHavenAsset=asset;
-}
+// Saved drawings using a retired veneer ID resolve directly to its real Poly Haven finish.
+// These aliases are not selectable catalogue entries and never create a second material.
 const finishes=new Map(finishGroups.flatMap(group=>group.finishes.map(finish=>[finish.id,finish] as const)));
-export const drawingFinish=(id?:string)=>id?finishes.get(id):undefined;
+export const drawingFinish=(id?:string)=>id?finishes.get(Object.prototype.hasOwnProperty.call(polyHavenAliases,id)?'ph-'+polyHavenAliases[id]:id):undefined;
 export const finishSearchKey=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 
 const finsaProductPages:Record<string,string>={

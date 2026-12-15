@@ -11,7 +11,7 @@ import {createAssemblyView,type AssemblyView,type AssemblyComponent} from './ass
 import {drawingFinish,polyHavenMapUrl,type PolyHavenMap} from '../../../lib/quickDrawFinishes';
 import {finishImageUV,isFinishImage,type FinishImage} from '../../../lib/quickDrawTexture';
 import {finishTexture} from './finishTexture';
-import {veneerPreview} from './veneerPreview';
+import {veneerPreview,prepareVeneerPreview} from './veneerPreview';
 import {QuickDrawTool} from './QuickDrawTool';
 import {floorThickness,roomHasGeometry,roomObjectPose,roomWallBlocks} from '../../../lib/quickDrawRoom';
 import {fixingPoints,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
@@ -327,13 +327,14 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const cached=materials.get(key);
   if(cached){if(finish.polyHavenAsset){const entry=veneerDetails.get(key);if(entry){veneerDetails.delete(key);veneerDetails.set(key,entry);}queueVeneerDetail(key,finish.polyHavenAsset);}return cached;}
   let map:THREE.Texture|undefined;
-  if(finish.pattern){
+  // Poly Haven veneers must never display the old generated woodgrain or its tint.
+  if(finish.pattern&&!finish.polyHavenAsset){
    map=finishMaps.get(finish.pattern)??finishTexture(finish.pattern);
    if(map)finishMaps.set(finish.pattern,map);
   }
   const transparent=finish.opacity!==undefined;
   const mat=new THREE.MeshPhysicalMaterial({
-   color:finish.color,map:map??null,roughness:finish.roughness??(finish.pattern==='metal'?.44:.75),
+   color:finish.polyHavenAsset?'#ffffff':finish.color,map:map??null,roughness:finish.roughness??(finish.pattern==='metal'?.44:.75),
    clearcoat:transparent?.7:finish.pattern==='metal'?.45:0,
    transparent,opacity:finish.opacity??1,depthWrite:!transparent,
   });
@@ -343,16 +344,15 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const entry={mat,loading:false,ready:false,textures:[] as THREE.Texture[],preview:undefined as THREE.Texture|undefined};
    veneerDetails.set(key,entry);
    const image=veneerPreview(asset);
-   const applyPreview=()=>{
-    if(disposed||veneerDetails.get(key)!==entry||entry.ready&&mat.map!==map)return;
-    if(!image?.naturalWidth)return;
-    const texture=new THREE.Texture(image);texture.colorSpace=THREE.SRGBColorSpace;
+   const applyPreview=(loaded?:HTMLImageElement)=>{
+    if(disposed||veneerDetails.get(key)!==entry||(entry.ready&&mat.map&&mat.map!==entry.preview)||!loaded?.naturalWidth)return;
+    const texture=new THREE.Texture(loaded);texture.colorSpace=THREE.SRGBColorSpace;
     texture.wrapS=texture.wrapT=THREE.MirroredRepeatWrapping;
     texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());texture.needsUpdate=true;
     entry.preview?.dispose();entry.preview=texture;mat.map=texture;mat.color.set('#ffffff');mat.needsUpdate=true;
     scheduleFinishRender();
    };
-   if(image?.complete&&image.naturalWidth)applyPreview();else image?.addEventListener('load',applyPreview,{once:true});
+   if(image?.complete&&image.naturalWidth)applyPreview(image);else void prepareVeneerPreview(asset).then(applyPreview);
    queueVeneerDetail(key,asset);
   }
   return mat;

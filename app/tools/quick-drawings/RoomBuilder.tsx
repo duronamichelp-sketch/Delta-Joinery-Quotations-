@@ -1,7 +1,7 @@
 'use client';
 import {useStaffTranslation} from '../../staffLanguage';
 import {useState} from 'react';
-import type {RoomLayout,RoomWall,RoomFloor} from '../../../lib/quickDrawings';
+import type {RoomLayout,RoomWall,RoomFloor,RoomObjectKind} from '../../../lib/quickDrawings';
 import {floorThickness,nextRoomWall,rectangularRoom,roundRoomMm,roomHasGeometry,scaledRoomPlan,wallEnd,type RectangleRoom} from '../../../lib/quickDrawRoom';
 
 function NumberField({label,value,min,onCommit}:{label:string;value:number;min?:number;onCommit:(n:number)=>void}){
@@ -15,6 +15,13 @@ export default function RoomBuilder({room,selection,onSelect,onChange,onView}:{r
  const [rectangle,setRectangle]=useState<RectangleRoom>({width:room.floor?.width??4000,depth:room.floor?.depth??3000,height:room.walls[0]?.height??2400,thickness:room.walls[0]?.thickness??100,x:room.floor?.x??0,z:room.floor?.z??0,elevation:room.floor?.elevation??0});
  const [message,setMessage]=useState('');
  const selectedWall=room.walls.find(w=>w.id===selection);
+ const selectedObject=room.objects?.find(o=>o.id===selection);
+ const objectDefaults:Record<RoomObjectKind,[number,number,number,number]>={door:[826,2040,44,0],window:[1200,1000,80,900],light:[150,60,150,2300],lampshade:[350,300,350,1950],beam:[2000,200,150,2100],stud:[45,2400,95,0],pillar:[300,2400,300,0]};
+ const addObject=(kind:RoomObjectKind)=>{
+  const [width,height,depth,elevation]=objectDefaults[kind],id=crypto.randomUUID();
+  onChange(r=>({...r,visible:true,objects:[...(r.objects??[]),{id,kind,width,height,depth,elevation:(r.floor?.elevation??0)+elevation,x:r.floor?.x??0,z:r.floor?.z??0,angle:0}]}));onSelect(id);
+ };
+ const changeObject=(key:'width'|'height'|'depth'|'x'|'z'|'elevation'|'angle',n:number)=>onChange(r=>({...r,objects:r.objects?.map(o=>o.id===selection?{...o,[key]:n}:o)}));
  const floorSelected=selection==='floor'&&room.floor;
  const extents=scaledRoomPlan({...room,visible:true});
  const changeWall=(key:Exclude<keyof RoomWall,'id'>,n:number)=>{if(selectedWall)onChange(r=>({...r,walls:r.walls.map(w=>w.id===selectedWall.id?{...w,[key]:n}:w)}));};
@@ -46,6 +53,14 @@ export default function RoomBuilder({room,selection,onSelect,onChange,onView}:{r
    {room.floor&&<button type="button" aria-pressed={selection==='floor'} onClick={()=>onSelect('floor')}>Floor · {room.floor.width} × {room.floor.depth} mm</button>}
    {room.walls.map((w,i)=><button type="button" key={w.id} aria-pressed={selection===w.id} onClick={()=>onSelect(w.id)}>Wall {i+1} · {roundRoomMm(w.length)} mm</button>)}
   </div>
+  <details><summary>{tr("Room objects")}</summary>
+   <div className="dj-reference-actions">{(Object.keys(objectDefaults) as RoomObjectKind[]).map(kind=><button key={kind} type="button" onClick={()=>addObject(kind)}>{tr("Add "+kind)}</button>)}</div>
+   {(room.objects??[]).map(o=><button key={o.id} type="button" aria-pressed={selection===o.id} onClick={()=>onSelect(o.id)}>{tr(o.kind)} · {o.width} × {o.height} mm</button>)}
+   {selectedObject&&<div className="dj-reference-dimensions" key={selectedObject.id}>
+   {([['width','Width (mm)',1],['height','Height (mm)',1],['depth','Depth (mm)',1],['x','X (mm)',undefined],['z','Z (mm)',undefined],['elevation','Height from floor (mm)',0],['angle','Rotation (°)',undefined]] as const).map(([key,label,min])=><NumberField key={key} label={tr(label)} min={min} value={selectedObject[key]} onCommit={n=>changeObject(key,n)}/>)}
+   <button type="button" onClick={()=>{onChange(r=>({...r,objects:r.objects?.filter(o=>o.id!==selection)}));onSelect(null);}}>{tr("Remove object")}</button></div>}
+   <small>{tr("Object geometry and wall openings require the room rendering integration.")}</small>
+  </details>
   {floorSelected&&room.floor&&<div className="dj-quick-fields" key="floor">
    <strong>Floor dimensions</strong>
    <div className="dj-reference-dimensions">

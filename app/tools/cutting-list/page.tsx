@@ -9,6 +9,7 @@ import EdgeBandSizePicker from '../EdgeBandSizePicker';
 import { useDeltaAccount } from '../../CloudSync';
 import { cuttingHandoffKey, type CuttingHandoff } from '../../../lib/joineryDrawings';
 import { canTurnPlacement, edgesOnSheet, edgingDescription, edgingSizesOnSheet, fmt, optimize, partEdges, partEdgeLabels as edgeLabels, positionFromCorner, restorePositions, snapPosition, startCorners, ticks, turnPlacement, type EdgeBandSize, type Part, type PartEdge, type Placement, type PlacementEdit, type Position, type Settings, type StartCorner } from '../../../lib/cuttingList';
+import {printPanelLabels,validateLabelLayout,type LabelLayout} from '../../../lib/panelLabels';
 import './cutting-list.css';
 
 const initial:Settings={project:'New Project',material:'18mm MFC',length:'2440',width:'1220',kerf:'3.20',trim:'5'};
@@ -203,6 +204,8 @@ export default function CuttingList(){
  const [selected,setSelected]=useState(0);
  const [saved,setSaved]=useState<string[]>([]);
  const [notice,setNotice]=useState('');
+ const [showLabels,setShowLabels]=useState(false);
+ const [labelLayout,setLabelLayout]=useState<LabelLayout>({columns:3,rows:8,width:63,height:33,left:7,top:8,gapX:3,gapY:2,start:1});
  const [importedBatches,setImportedBatches]=useState<{material:string;parts:Part[]}[]>([]);
  const [batchIndex,setBatchIndex]=useState(0);
  useEffect(()=>{const refresh=()=>{try{const all=JSON.parse(localStorage.getItem('dj_cutting_projects')||'{}');setSaved(Object.keys(all));}catch{setSaved([])}};refresh();const onSync=(e:Event)=>{if((e as CustomEvent).detail==='dj_cutting_projects')refresh()};window.addEventListener('dj-cloud-received',onSync);return()=>window.removeEventListener('dj-cloud-received',onSync)},[]);
@@ -315,9 +318,22 @@ export default function CuttingList(){
     <div className="dj-cut-actions">
      <button className="dj-cut-button dj-cut-primary" type="button" onClick={save}>{tr("Save project")}</button>
      <button className="dj-cut-button" type="button" onClick={()=>window.print()}>{tr("Print / Save PDF")}</button>
+     <button className="dj-cut-button" type="button" onClick={()=>setShowLabels(v=>!v)}>{tr("Print labels")}</button>
      <Link className="dj-cut-button" href={team?teamHref('/tools/measurements'):'/tools/measurements'}>{tr("Measurements")}</Link>
     </div>
    </header>
+   {showLabels&&<section className="dj-cut-panel" aria-label={tr("Label layout")}>
+    <h2>{tr("A4 panel labels")}</h2>
+    <p>{tr("Provisional template — measure your label sheet before printing. Dimensions in mm. Print at actual size, 100%, with headers and footers disabled.")}</p>
+    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(125px,1fr))',gap:8}}>
+    {([['columns','Columns'],['rows','Rows'],['width','Label width'],['height','Label height'],['left','Left margin'],['top','Top margin'],['gapX','Horizontal gap'],['gapY','Vertical gap'],['start','First label position']] as const).map(([key,label])=><label key={key} className="dj-cut-field">{tr(label)}<input type="number" step={key==='columns'||key==='rows'||key==='start'?1:.05} value={Number.isFinite(labelLayout[key])?labelLayout[key]:''} onChange={e=>{const n=e.target.value===''?NaN:Number(e.target.value);setLabelLayout(l=>({...l,[key]:n}));}}/></label>)}
+    </div>
+    <p>{sheets.flat().length} {tr("placed panels in the current material batch")}</p>
+    {!validateLabelLayout(labelLayout)&&<p role="alert">{tr("The label layout must fit an A4 sheet.")}</p>}
+    {automatic.missing.length>0&&<p role="alert">{tr("Some panels could not be placed. Resolve these before printing labels.")}</p>}
+    <button type="button" className="dj-cut-button" disabled={!validateLabelLayout(labelLayout)||!sheets.flat().length||automatic.missing.length>0} onClick={()=>{try{printPanelLabels(settings,sheets,labelLayout);}catch(error){setNotice(error instanceof Error?error.message:'Unable to print labels');}}}>{tr("Preview / Print labels")}</button>
+    <button type="button" className="dj-cut-button" onClick={()=>setShowLabels(false)}>{tr("Close")}</button>
+   </section>}
    {importedBatches.length>0&&<section className="dj-cut-panel"><h2>{tr("Drawing sheet requirements")}</h2><p>{batchResults.reduce((sum,b)=>sum+b.result.sheets.length,0)} sheets total using current sheet dimensions{batchResults.some(b=>b.result.missing.length)?' — some panels cannot be placed; check each group.':''}</p><p>Board types are not specified by Quick Draw. Review material and grain before ordering. Each thickness is packed separately.</p><div className="dj-cut-actions">{batchResults.map((batch,i)=><button key={i} type="button" className="dj-cut-button" aria-pressed={i===batchIndex} onClick={()=>{if(i===batchIndex)return;setImportedBatches(previous=>previous.map((b,j)=>j===batchIndex?{...b,parts,material:settings.material}:b));setBatchIndex(i);setSettings(s=>({...s,material:importedBatches[i].material}));setParts(importedBatches[i].parts);setPositions({});setSelected(0);setSelectedPanelId(null);}}>{batch.material}: {batch.result.sheets.length} sheets{batch.result.missing.length?' (check sizes)':''}</button>)}</div></section>}
    <section className="dj-cut-panel dj-cut-settings" aria-label="Sheet settings">
     {field('Project name','project')}{field('Material','material')}

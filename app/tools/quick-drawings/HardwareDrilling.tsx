@@ -29,8 +29,8 @@ export default function HardwareDrilling({unit,size,fillers,onApply}:{unit:Refer
   }catch(e){setMessage(e instanceof Error?e.message:'Unable to generate drilling.');}
  }
  if(!groups.length)return null;
- return <details className="dj-reference-card" style={{padding:8}}>
-  <summary style={{cursor:'pointer',fontWeight:650}}>Hardware specifications</summary>
+ return <details className="dj-dissect-details dj-dissect-hardware">
+  <summary>Hardware settings</summary>
   <div className="dj-quick-fields" style={{marginTop:8}}>
    <label>Installed hardware<select value={source} onChange={e=>change(e.target.value)}><option value="">Select hardware</option>{groups.map(g=><option key={g.kind+':'+g.id} value={g.kind+':'+g.id}>{g.label}</option>)}</select></label>
    {group&&!eligible&&<small>For shelf brackets or support pins, select the actual bracket or pin under Fixings first. Connector and screw patterns require their own machining specification.</small>}

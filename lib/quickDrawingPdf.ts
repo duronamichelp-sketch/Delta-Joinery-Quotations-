@@ -206,7 +206,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
     for(let offset=0;offset<ops.length;offset+=7){
      pageHeading('DISSECT | '+id+' | FACE '+face,panel.label+' | '+shelfMm(dw)+' x '+shelfMm(dh)+' x '+shelfMm(t)+' mm | '+(face==='A'?panel.faceA:panel.faceB));
      doc.setFontSize(8);doc.text(doc.splitTextToSize(panel.datum+' Both faces use the same reference datum; Face B is not mirrored.',267).slice(0,2),14,49);
-     const scale=Math.min(124/dw,106/dh),ox=20+(124-dw*scale)/2,oy=68+(106-dh*scale)/2;
+     const scale=Math.min(111/dw,106/dh),ox=20+(111-dw*scale)/2,oy=68+(106-dh*scale)/2;
      const at=([x,y]:[number,number]):[number,number]=>{const d=centreDimensions(panel,{x,y});return [ox+d.left*scale,oy+(dh-d.bottom)*scale];};
      const stroke=(points:[number,number][],close=true)=>{for(let k=1;k<points.length;k++){const a=at(points[k-1]),b=at(points[k]);doc.line(a[0],a[1],b[0],b[1]);}if(close&&points.length>2){const a=at(points[points.length-1]),b=at(points[0]);doc.line(a[0],a[1],b[0],b[1]);}};
      doc.setDrawColor('#28474f');doc.setLineWidth(.3);stroke(panel.outline);

@@ -43,7 +43,7 @@ export function generateHardwareDrilling(unit:ReferenceDesign,size:UnitDimension
  const panels=machiningPanels(unit,size,fillers),generated=new Map<string,MachiningOperation[]>();
  const source=profile.kind+':'+profile.hardwareId;
  const add=(panel:MachiningPanel,id:string,face:'A'|'B',x:number,y:number,row:DrillRow,purpose:string)=>{
-  const op:MachiningOperation={id:'hardware:'+source+':'+id,kind:'circle',face,purpose,x:precise(x),y:precise(y),diameter:row.diameter,width:0,height:0,depth:row.depth,through:false,edged:false,hardwareSource:source,hardwareSignature:panel.hardwareSignature,hardwarePartNumber:profile.partNumber.trim()};
+  const op:MachiningOperation={id:'hardware:'+source+':'+id,kind:'circle',face,purpose,x:precise(x),y:precise(y),diameter:row.diameter,width:0,height:0,depth:row.depth,through:false,edged:false,hardwareSource:source,hardwareSignature:panel.hardwareSignature,hardwarePartNumber:profile.partNumber.trim(),hardwarePattern:profile.rows.map(r=>({...r}))};
   const issue=validateFeature(panel,op);if(issue)throw Error(panel.label+' / '+purpose+': '+issue);
   generated.set(panel.key,[...(generated.get(panel.key)??[]),op]);
  };

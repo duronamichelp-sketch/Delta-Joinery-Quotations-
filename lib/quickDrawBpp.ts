@@ -1,6 +1,6 @@
 import {assertBppValid,bppValidationReport} from './quickDrawBppValidation';
 import {drawingCutParts,floorPlan,type ReferenceDesign,type PanelCorner} from './quickDrawings';
-import {assertMachiningReady,machiningPanels,featureRect,featureMark,featureLayer,featureDepth,featureLabel,type MachiningOperation} from './quickDrawMachining';
+import {assertMachiningReady,machiningPanels,featureOutline,featureMark,featureLayer,featureDepth,featureLabel,featureSize,type MachiningOperation} from './quickDrawMachining';
 
 type Point=[number,number];
 type Geometry=({kind:'line';end:Point}|{kind:'arc';end:Point;centre:Point});
@@ -70,7 +70,7 @@ function programForPart(length:number,width:number,thickness:number,_note:string
   const layer=featureLayer(op,i,thickness),id=()=> 'P'+(++featureId);
   if(op.kind==='circle'){geo(id(),layer);command('CIRCLE_CR',[...transform([op.x,op.y]),op.diameter/2,0,1,0,0,0,0,0]);command('ENDPATH');}
   else if(op.kind==='mark'){for(const [a,b] of featureMark(op,sourceLength,sourceWidth))path(id(),layer,a,[{kind:'line',end:b}]);}
-  else {const [a,b,c,d]=featureRect(op);path(id(),layer,a,[b,c,d,a].map(end=>({kind:'line',end})));}
+  else {const profile=featureOutline(op);path(id(),layer,profile.start,profile.segments,true);}
  });
  const variables=[
   'PAN=LPX|'+num(length)+'||4|','PAN=LPY|'+num(width)+'||4|','PAN=LPZ|'+num(thickness)+'||4|',
@@ -123,7 +123,7 @@ export function quickDrawBpp(design:ReferenceDesign):BppJob{
     const panel=individual.find(p=>p.rowIndex===pi&&p.copy===copy),manual=panel?.operations??[];
     const filename=id+'-'+safeName(panel?.label??part.name)+'-GEOMETRY-ONLY.bpp';
     const panelNotes=[...notes];
-    if(panel&&manual.length){panelNotes.push('Dissect: '+panel.label+'. Face A = '+panel.faceA+'; Face B = '+panel.faceB+'. '+panel.datum+' Both faces projected to same datum; operator to orient Face B.');manual.forEach((op,i)=>{const [x,y]=transform([op.x,op.y]);const dims=op.kind==='circle'?'diameter '+num(op.diameter):op.kind==='mark'?'position only':num(turn?op.height:op.width)+' x '+num(turn?op.width:op.height);panelNotes.push('M'+(i+1)+' '+featureLabel(op)+' | Face '+op.face+' | BPP X '+num(x)+' Y '+num(y)+' mm | '+dims+' | '+(op.kind==='mark'?'MARK ONLY':(op.through?'THROUGH ':'BLIND ')+num(featureDepth(op,thickness))+' mm depth')+(op.kind==='mark'?'':op.edged?' | Matching internal edging (no dimensional allowance)':' | Exposed core')+' | geometry layer '+featureLayer(op,i,thickness));});}
+    if(panel&&manual.length){panelNotes.push('Dissect: '+panel.label+'. Face A = '+panel.faceA+'; Face B = '+panel.faceB+'. '+panel.datum+' Both faces projected to same datum; operator to orient Face B.');manual.forEach((op,i)=>{const [x,y]=transform([op.x,op.y]);const dims=featureSize(op)+' (reference dimensions before grain-axis rotation)';panelNotes.push('M'+(i+1)+' '+featureLabel(op)+' | Face '+op.face+' | BPP X '+num(x)+' Y '+num(y)+' mm | '+dims+' | '+(op.kind==='mark'?'MARK ONLY':(op.through?'THROUGH ':'BLIND ')+num(featureDepth(op,thickness))+' mm depth')+(op.kind==='mark'?'':op.edged?' | Matching internal edging (no dimensional allowance)':' | Exposed core')+' | geometry layer '+featureLayer(op,i,thickness));});}
     parts.push({id,filename,label:panel?(unit.componentName?.trim()||'Unit '+(index+1))+' / '+panel.label:label,length:blankX,width:blankY,thickness,notes:panelNotes,content:programForPart(blankX,blankY,thickness,id+' '+(panel?.label??part.name),outline,transform,holes,groove,manual,length,width)});
    }
   });

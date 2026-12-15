@@ -744,3 +744,45 @@ body main.dj-reference.dj-quick-workspace .dj-reference-content .dj-quick-file b
  border-radius:8px;
 }
 .dj-quick-file .dj-quick-icon svg { width:18px; height:18px; }
+
+/* Dissect only: consistent dark workspace, compact placement workflow. */
+body main.dj-reference.dj-quick-workspace .dj-dissect{gap:10px;padding-bottom:0}
+body main.dj-reference.dj-quick-workspace .dj-dissect-panel-select{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px}
+.dj-dissect-panel-select select{min-width:0;width:100%}
+.dj-dissect-view-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.dj-dissect-view-toolbar strong{display:flex;flex-direction:column;gap:3px}
+.dj-dissect-view-controls{display:flex;align-items:center;gap:6px;max-width:100%;flex-wrap:wrap}
+.dj-dissect-view-controls select{max-width:240px}
+.dj-dissect-view-controls .dj-reference-actions{flex-wrap:nowrap}
+.dj-dissect-drawing-note{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}
+.dj-dissect-reference-note{color:#f5b16b!important}
+.dj-dissect-section-title{display:flex;justify-content:space-between;align-items:center}
+.dj-dissect-presets{display:grid;gap:6px}
+.dj-dissect-location-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dj-dissect-location-fields label{min-width:0}
+.dj-dissect-location-fields select,.dj-dissect-location-fields input{width:100%;min-width:0;box-sizing:border-box}
+.dj-dissect-centre{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;padding:8px 10px;background:#202d3a;border:1px solid #405065;border-radius:6px;font-size:12px}
+.dj-dissect-centre span{display:flex;justify-content:space-between;gap:4px}
+.dj-dissect-choice-summary{display:grid;gap:3px;padding:7px 10px;border-radius:6px;background:#202d3a;font-size:12px}
+body main.dj-reference.dj-quick-workspace .dj-dissect-details{border:1px solid #405065;border-radius:7px;padding:0;background:#1a222e;color:#eef3f8;min-width:0}
+.dj-dissect-details summary{cursor:pointer;padding:9px 10px;font-size:12px;font-weight:600;list-style-position:inside}
+.dj-dissect-details>.dj-quick-fields{padding:9px 10px;gap:8px;border-top:1px solid #405065;min-width:0}
+.dj-dissect-details:not([open])> :not(summary){display:none}
+.dj-dissect-reference-item{text-align:left;white-space:normal;overflow-wrap:anywhere}
+body main.dj-reference.dj-quick-workspace .dj-dissect-place{width:100%;min-height:42px}
+.dj-dissect-placement{gap:8px!important}
+.dj-dissect-canvas-wrap{min-height:0;min-width:0}
+.dj-dissect-canvas-wrap>.dj-quick-fields{padding:0;gap:6px}
+@media(min-width:1000px) and (pointer:fine){
+ .dj-dissect-editor{grid-template-columns:minmax(0,1fr) minmax(300px,350px);gap:14px;min-height:0}
+ .dj-dissect-editor>.dj-dissect-drawing{display:flex;flex-direction:column;overflow:hidden;padding:0}
+ .dj-dissect-editor>.dj-dissect-placement{padding:0 6px 6px 14px;overflow:auto;align-content:start}
+ .dj-dissect-canvas-wrap{flex:1;display:flex;flex-direction:column}
+ .dj-dissect-canvas-wrap>.dj-quick-fields{flex:1;min-height:0;display:flex;flex-direction:column}
+ .dj-dissect-canvas-wrap .dj-dissect-3d,.dj-dissect-canvas-wrap .dj-dissect-plan{height:auto;min-height:0;flex:1;max-height:none}
+}
+@media(max-width:600px){
+ .dj-dissect-view-toolbar{gap:5px}
+ .dj-dissect-view-controls select{max-width:100%}
+ .dj-dissect-location-fields{gap:6px}
+}

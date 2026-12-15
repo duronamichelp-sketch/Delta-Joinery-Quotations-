@@ -1,6 +1,7 @@
 import {printMaterialTotals,printUnitDetails} from './quickDrawPdfDetails';
 import {drawingCutParts,elevationWidth,panelHoleAnnotations,templates,wallView,floorPlan,shelfMeasurements,shelfMm,unitDimensions,type ReferenceDesign} from './quickDrawings';
-import {assertMachiningReady,machiningPanels,featureDepth,featureSize,featureLabel,featureRect,featureMark} from './quickDrawMachining';
+import {assertMachiningReady,machiningPanels,featureDepth,featureSize,featureLabel,featureRect,featureMark,centreDimensions,type MachiningOperation} from './quickDrawMachining';
+import {hardwareReferencePositions} from './quickDrawHardwareDrilling';
 
 export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable<ReturnType<typeof unitDimensions>>,showDoors:boolean,transparentWalls=false,workspaceImage?:{data:string;width:number;height:number}){
  const {jsPDF}=await import('jspdf');
@@ -154,20 +155,26 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
   doc.setTextColor('#183f32');doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(doc.splitTextToSize(subtitle,267).slice(0,2),14,37);
  };
  for(let offset=0;offset<drillingHoles.length;offset+=22){
-  pageHeading('PANEL DRILLING','Round through-holes | Centres from left and bottom / front edges | Dimensions in mm');
+  pageHeading('PANEL DRILLING','Round through-holes | Distance from each reference edge to the centre | Dimensions in mm');
   doc.setFont('helvetica','bold');
   doc.text('Panel',14,52);
-  doc.text('Diameter',165,52);
-  doc.text('Centre X',205,52);
-  doc.text('Centre Y',245,52);
+  doc.text('Diameter',125,52);
+  doc.text('Left',157,52);
+  doc.text('Right',190,52);
+  doc.text('Bottom/front',218,52);
+  doc.text('Top/back',260,52);
   doc.setFont('helvetica','normal');
   drillingHoles.slice(offset,offset+22).forEach((hole,row)=>{
    const y=59+row*6;
    const name=units[hole.index].componentName?.trim();
-   doc.text(doc.splitTextToSize('U'+(hole.index+1)+(name?'  '+name:''),143)[0],14,y);
-   doc.text(shelfMm(hole.diameter),165,y);
-   doc.text(shelfMm(hole.x),205,y);
-   doc.text(shelfMm(hole.y),245,y);
+   doc.text(doc.splitTextToSize('U'+(hole.index+1)+(name?'  '+name:''),105)[0],14,y);
+   const u=unitDimensions(units[hole.index])!;
+   const h=units[hole.index].type==='worktop'?u.depth:u.height;
+   doc.text(shelfMm(hole.diameter),125,y);
+   doc.text(shelfMm(hole.x),157,y);
+   doc.text(shelfMm(u.width-hole.x),190,y);
+   doc.text(shelfMm(hole.y),218,y);
+   doc.text(shelfMm(h-hole.y),260,y);
   });
  }
  const ledRows=units.flatMap((unit,i)=>{const u=unitDimensions(unit),g=unit.trim;if(!u||u.solid||!g?.led)return [];return [{i,u,gw:Number(g.grooveWidth??12),gd:Number(g.grooveDepth??6),go:Number(g.grooveOffset??35)}];});
@@ -178,31 +185,60 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
   if(!valid){doc.text('INVALID GROOVE: correct dimensions before machining.',14,55);continue;}
   doc.text('Panel: '+shelfMm(length)+' x '+shelfMm(u.depth)+' x '+shelfMm(u.thickness),14,53);
   doc.text('Groove: '+shelfMm(gw)+' wide x '+shelfMm(gd)+' deep; full length '+shelfMm(length)+'; offset '+shelfMm(go)+' from front.',14,61);
-  const scale=Math.min(250/length,105/u.depth),x=23,y=77;
+  doc.setFontSize(9);doc.text('Centreline: '+shelfMm(go+gw/2)+' from front / '+shelfMm(u.depth-go-gw/2)+' from back. Left and right to groove midpoint: '+shelfMm(length/2)+' mm each.',14,69);
+  const scale=Math.min(250/length,99/u.depth),x=23,y=83;
   doc.setDrawColor('#28474f');doc.setLineWidth(.3);doc.rect(x,y,length*scale,u.depth*scale);
   doc.setDrawColor('#2976a9');doc.setLineWidth(.5);doc.rect(x,y+go*scale,length*scale,gw*scale);
+  doc.setDrawColor('#64748b');doc.setLineDashPattern([1,1],0);doc.line(x,y+(go+gw/2)*scale,x+length*scale,y+(go+gw/2)*scale);doc.setLineDashPattern([],0);
   doc.setFontSize(9);doc.text('FRONT EDGE',x,y-3);doc.text('Underside view | Blue outline = routed channel',14,194);
   doc.text('DXF groove layer identifies depth; not a verified machine toolpath.',14,199);
  }
  if(plan)for(const item of plan.items){
   const panels=machiningPanels(item.unit,item.size,plan.fillers.filter(f=>f.owner===item.index));
-  for(const panel of panels){if(!panel.operations.length)continue;
+  const automatic=hardwareReferencePositions(item.unit,item.size,panels);
+  for(const panel of panels){
+   const references:MachiningOperation[]=(automatic[panel.key]??[]).map(p=>({id:p.id,kind:'mark',face:p.face,purpose:p.label,x:p.x,y:p.y,diameter:0,width:0,height:0,depth:0,through:false}));
+   const all=[...panel.operations,...references];if(!all.length)continue;
    const id='U'+(item.index+1)+'-P'+(panel.rowIndex+1)+'-'+(panel.copy+1),{length:w,width:h,thickness:t}=panel.part;
+   const dims=centreDimensions(panel,{x:0,y:0}),dw=dims.width,dh=dims.height;
    for(const face of ['A','B'] as const){
-    const ops=panel.operations.map((op,i)=>({op,i})).filter(({op})=>op.face===face||op.through);if(!ops.length)continue;
-    for(let offset=0;offset<ops.length;offset+=9){
-     pageHeading('DISSECT | '+id+' | FACE '+face,panel.label+' | '+shelfMm(w)+' x '+shelfMm(h)+' x '+shelfMm(t)+' mm | '+(face==='A'?panel.faceA:panel.faceB));
+    const ops=all.map((op,i)=>({op,i,tag:i<panel.operations.length?'M'+(i+1):'R'+(i-panel.operations.length+1)})).filter(({op})=>op.face===face||op.through);if(!ops.length)continue;
+    for(let offset=0;offset<ops.length;offset+=7){
+     pageHeading('DISSECT | '+id+' | FACE '+face,panel.label+' | '+shelfMm(dw)+' x '+shelfMm(dh)+' x '+shelfMm(t)+' mm | '+(face==='A'?panel.faceA:panel.faceB));
      doc.setFontSize(8);doc.text(doc.splitTextToSize(panel.datum+' Both faces use the same reference datum; Face B is not mirrored.',267).slice(0,2),14,49);
-     const scale=Math.min(132/w,118/h),ox=18+(132-w*scale)/2,oy=64+(118-h*scale)/2;
-     const at=([x,y]:[number,number]):[number,number]=>[ox+x*scale,oy+(h-y)*scale];
+     const scale=Math.min(124/dw,106/dh),ox=20+(124-dw*scale)/2,oy=68+(106-dh*scale)/2;
+     const at=([x,y]:[number,number]):[number,number]=>{const d=centreDimensions(panel,{x,y});return [ox+d.left*scale,oy+(dh-d.bottom)*scale];};
      const stroke=(points:[number,number][],close=true)=>{for(let k=1;k<points.length;k++){const a=at(points[k-1]),b=at(points[k]);doc.line(a[0],a[1],b[0],b[1]);}if(close&&points.length>2){const a=at(points[points.length-1]),b=at(points[0]);doc.line(a[0],a[1],b[0],b[1]);}};
      doc.setDrawColor('#28474f');doc.setLineWidth(.3);stroke(panel.outline);
      doc.setDrawColor('#8998a5');for(const hole of panel.legacyHoles){const [x,y]=at([hole.x,hole.y]);doc.circle(x,y,hole.diameter*scale/2);}
-     for(const {op,i} of ops){const [x,y]=at([op.x,op.y]);doc.setDrawColor(op.kind==='mark'?'#96620c':op.through?'#087e83':'#285d9c');doc.setLineWidth(.35);if(op.kind==='circle')doc.circle(x,y,op.diameter*scale/2);else if(op.kind==='mark'){for(const seg of featureMark(op,w,h))stroke(seg,false);}else stroke(featureRect(op));doc.setFontSize(7);doc.setTextColor('#183f32');doc.text('M'+(i+1),x+1,y-1);}
-     doc.setFontSize(8);doc.setTextColor('#183f32');doc.text('0,0',ox,oy+h*scale+4);doc.text('X = '+shelfMm(w)+' mm',ox+w*scale,oy+h*scale+4,{align:'right'});doc.text('Y = '+shelfMm(h)+' mm',ox,oy-3);
-     doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text('FEATURE / CENTRE / DEPTH',157,65);
-     doc.setFont('helvetica','normal');doc.setFontSize(8);ops.slice(offset,offset+9).forEach(({op,i},r)=>{const y=73+r*12;doc.text(doc.splitTextToSize('M'+(i+1)+' '+featureLabel(op),126)[0],157,y);doc.text('X '+shelfMm(op.x)+' Y '+shelfMm(op.y)+' | '+featureSize(op),157,y+4);doc.text(op.kind==='mark'?'LOCATION ONLY':(op.through?'THROUGH ':'BLIND ')+shelfMm(featureDepth(op,t))+' mm | Face '+op.face+(op.edged?' | Edged':' | Raw core'),157,y+8);});
-     doc.setFontSize(8);doc.text('Reference geometry only. Operator must verify datum, face, tool choice and machining depth before cutting.',14,195);
+     const batch=ops.slice(offset,offset+7);
+     for(const {op,tag} of batch){
+      const [x,y]=at([op.x,op.y]);doc.setDrawColor(op.kind==='mark'?'#96620c':op.through?'#087e83':'#285d9c');doc.setLineWidth(.35);
+      if(op.kind==='circle')doc.circle(x,y,op.diameter*scale/2);else if(op.kind==='mark'){for(const seg of featureMark(op,w,h))stroke(seg,false);}else stroke(featureRect(op));
+      doc.setDrawColor('#64748b');doc.setLineWidth(.14);
+      doc.line(x-1.25,y,x+1.25,y);doc.line(x,y-1.25,x,y+1.25);
+      doc.setFontSize(7);doc.setTextColor('#183f32');doc.text(tag,x+1.6,y-1.2);
+     }
+     if(batch.length===1){
+      const {op}=batch[0],d=centreDimensions(panel,op),[x,y]=at([op.x,op.y]),right=ox+dw*scale,bottom=oy+dh*scale;
+      doc.setDrawColor('#64748b');doc.setLineWidth(.18);doc.setLineDashPattern([1,1],0);
+      doc.line(ox,y,right,y);doc.line(x,oy,x,bottom);doc.line(ox,oy-4,right,oy-4);doc.line(x,y,x,oy-4);doc.line(ox,oy-4,ox,y);doc.line(right,oy-4,right,y);
+      doc.line(right+4,oy,right+4,bottom);doc.line(x,y,right+4,y);doc.setLineDashPattern([],0);
+      doc.setFontSize(7);doc.text(shelfMm(d.left),ox+(x-ox)/2,oy-5.5,{align:'center'});doc.text(shelfMm(d.right),x+(right-x)/2,oy-5.5,{align:'center'});
+      doc.text(shelfMm(d.top),right+5.5,oy+(y-oy)/2);doc.text(shelfMm(d.bottom),right+5.5,y+(bottom-y)/2);
+     }
+     doc.setFontSize(8);doc.setTextColor('#183f32');
+     doc.text('LEFT',ox,oy+dh*scale+4);doc.text('RIGHT',ox+dw*scale,oy+dh*scale+4,{align:'right'});doc.text(dims.farLabel.toUpperCase(),ox,oy-9);
+     doc.text(dims.nearLabel.toUpperCase()+' | '+shelfMm(dw)+' mm overall width',ox,oy+dh*scale+8);
+     doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text('FEATURE | ALL EDGE DISTANCES TO CENTRE (mm)',154,64);
+     doc.setFont('helvetica','normal');doc.setFontSize(8);batch.forEach(({op,tag},r)=>{
+      const y=72+r*16,d=centreDimensions(panel,op);
+      doc.text(doc.splitTextToSize(tag+' '+featureLabel(op),129)[0],154,y);
+      doc.text('Left '+shelfMm(d.left)+' | Right '+shelfMm(d.right)+' | '+d.nearLabel+' '+shelfMm(d.bottom)+' | '+d.farLabel+' '+shelfMm(d.top),154,y+4);
+      doc.text('X '+shelfMm(op.x)+' Y '+shelfMm(op.y)+' | '+featureSize(op),154,y+8);
+      doc.text(op.kind==='mark'?'POSITION ONLY - NOT A DRILLING INSTRUCTION':(op.through?'THROUGH ':'BLIND ')+shelfMm(featureDepth(op,t))+' mm | Face '+op.face+(op.edged?' | Edged':' | Raw core'),154,y+12);
+     });
+     doc.setFontSize(8);doc.text('M = saved feature; R = unconfirmed model reference. Verify face, dimensions and depth before machining.',14,195);
     }
    }
   }

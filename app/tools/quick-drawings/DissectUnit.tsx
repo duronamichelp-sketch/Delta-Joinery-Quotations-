@@ -1,6 +1,7 @@
 'use client';
 import {useState,type PointerEvent} from 'react';
 import MachiningPresets from './MachiningPresets';
+import HardwareDrilling from './HardwareDrilling';
 import DissectPanel3D,{uprightDatum} from './DissectPanel3D';
 import {machiningPanels,validateFeature,panelMachiningIssues,featureDepth,featureDescription,type MachiningPanel,type MachiningOperation,type MachiningKind,type MachiningFace,type PanelMachiningMap} from '../../../lib/quickDrawMachining';
 import type {ReferenceDesign,UnitDimensions} from '../../../lib/quickDrawings';
@@ -16,7 +17,7 @@ function Feature({op,h,colour,selected,onPick}:{op:MachiningOperation;h:number;c
  return op.width>0&&op.height>0?<rect x={op.x-op.width/2} y={y-op.height/2} width={op.width} height={op.height} {...props}/>:null;
 }
 function PanelEditor({panel,onChange}:{panel:MachiningPanel;onChange:(operations:MachiningOperation[],signature:string)=>void}){
- const [values,setValues]=useState<Values>(()=>defaults(panel));
+ const [values,setValues]=useState<Values>(()=>defaults(panel,panel.part.name==='Doors'?'B':'A'));
  const [editing,setEditing]=useState<string|null>(null);
  const [error,setError]=useState('');
  const [view,setView]=useState<'3d'|'2d'>('3d');
@@ -28,7 +29,8 @@ function PanelEditor({panel,onChange}:{panel:MachiningPanel;onChange:(operations
  function edit(op:MachiningOperation){setEditing(op.id);setError('');setValues({kind:op.kind,face:op.face,purpose:op.purpose,x:String(op.x),y:String(op.y),diameter:String(op.diameter),width:String(op.width),height:String(op.height),through:op.through,depth:String(op.depth),edged:Boolean(op.edged)});}
  function reset(){setEditing(null);setValues(defaults(panel,values.face));setError('');}
  function apply(){
-  const op=asOperation(values,editing??crypto.randomUUID()),issue=validateFeature(panel,op);if(issue){setError(issue);return;}
+  const previous=editing?panel.operations.find(o=>o.id===editing):undefined;
+  const op={...previous,...asOperation(values,editing??crypto.randomUUID())},issue=validateFeature(panel,op);if(issue){setError(issue);return;}
   const next=editing?panel.operations.map(o=>o.id===editing?op:o):[...panel.operations,op];
   onChange(next,panel.record?.signature??panel.signature);reset();
  }
@@ -103,6 +105,7 @@ export default function DissectUnit({unit,size,fillers,onChange}:{unit:Reference
  const change=(operations:MachiningOperation[],signature:string)=>{const map={...unit.panelMachining};if(operations.length)map[selected.key]={operations,signature,label:selected.label};else delete map[selected.key];onChange(map);};
  return <div className="dj-quick-fields dj-dissect">
   <small>Dissect: {unit.componentName?.trim()||unit.type}. Edit each physical panel independently. Use Save in Quick Draw to save changes to your cloud project.</small>
+  <HardwareDrilling unit={unit} size={size} fillers={fillers} onApply={(map,key)=>{onChange(map);setSelection(key);}}/>
   <label>Individual panel<select value={selected.key} onChange={e=>setSelection(e.target.value)}>{panels.map(p=><option key={p.key} value={p.key}>{p.label} · {round(p.part.length)} × {round(p.part.width)} × {round(p.part.thickness)} mm · {p.operations.length} feature(s)</option>)}</select></label>
   {orphaned.length>0&&<div className="dj-quick-fields"><strong>Removed panels — review before export</strong>{orphaned.map(([key,record])=><div key={key}><small>{record.label}: {record.operations.length} saved feature(s)</small><button type="button" onClick={()=>{if(!window.confirm('Delete machining saved for this removed panel?'))return;const map={...unit.panelMachining};delete map[key];onChange(map);}}>Delete removed panel records</button></div>)}</div>}
   <PanelEditor key={selected.key} panel={selected} onChange={change}/>

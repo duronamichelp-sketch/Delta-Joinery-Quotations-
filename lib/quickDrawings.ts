@@ -812,3 +812,33 @@ export function shelfAnnotations(design:ReferenceDesign){
   return rows.map((row,j)=>({x:x+size.width*.22,labelX:x+size.width*.55,y:top+row.y,previousY:j?top+rows[j-1].y:height-size.legHeight-size.elevation,centre:row.centre,spacing:row.spacing,font:Math.min(size.width/16,size.height/(Math.max(rows.length,1)*5),42),unit:i,index:j}));
  });
 }
+
+/** Duplicate a placed unit, standalone panel or worktop. Local component IDs
+ * intentionally stay intact: door motion and machining records refer to them.
+ * The copy receives an independent unit ID and independent nested data.
+ */
+export function duplicateDrawingUnit(design:ReferenceDesign,index:number,id:string){
+ const plan=floorPlan(design),source=plan?.items[index];
+ if(!plan||!source||!id||plan.items.some(p=>p.unit.id===id))return null;
+ const anchored=placeUnit(design,plan,-1,{x:0,y:0},undefined,false);
+ // Never duplicate project-level state (room, measurements or other units).
+ const {adjacentUnits,room,measurements,placement,turn,cornerClearance,...component}=source.unit;
+ const copy=JSON.parse(JSON.stringify(component)) as ReferenceDesign;
+ const base=source.unit.componentName?.trim()||((copy.type==='panel'?'Panel':copy.type==='worktop'?'Worktop':'Unit')+' '+(index+1));
+ const names=new Set(plan.items.map(p=>p.unit.componentName?.trim()).filter(Boolean));
+ let name=base+' (copy)',n=2;while(names.has(name))name=base+' (copy '+(n++)+')';
+ // Corner fillers are generated for a particular site position, not part of
+ // the cabinet blank. Retain the source record; never assign its holes to a
+ // different automatically generated filler.
+ const omitted=Object.entries(copy.panelMachining??{}).filter(([key])=>key.startsWith('corner-filler:'));
+ if(omitted.length&&copy.panelMachining){for(const [key] of omitted)delete copy.panelMachining[key];}
+ // Put the copy clear of existing footprints/fillers, in the same orientation
+ // and at the same elevation. 350 mm clears the automatic filler search range.
+ const maxX=Math.max(...plan.items.flatMap(p=>p.corners.map(q=>q[0])),...plan.fillers.flatMap(p=>p.corners.map(q=>q[0])));
+ const sourceMinX=Math.min(...source.corners.map(q=>q[0]));
+ const x=source.origin[0]+maxX+350-sourceMinX;
+ const duplicate:ReferenceDesign={...copy,id,name:'',componentName:name,locked:false,placement:{x,y:source.origin[1],angle:source.angle}};
+ const next:ReferenceDesign={...anchored,adjacentUnits:[...(anchored.adjacentUnits??[]),duplicate]};
+ const check=floorPlan(next);if(!check)return null;
+ return {design:next,index:check.items.length-1,omittedFillerMachining:omitted.reduce((n,[,r])=>n+r.operations.length,0)};
+}

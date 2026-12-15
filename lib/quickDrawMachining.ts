@@ -93,3 +93,19 @@ export function assertMachiningReady(design:ReferenceDesign){
   for(const p of panels){const issues=panelMachiningIssues(p);if(issues.length)throw new Error('Unit '+(index+1)+' / '+p.label+': '+issues[0]+' Open Dissect to review.');}
  }
 }
+
+// The reference face datum is shared by the 2D view, reverse face, PDF and CNC.
+// Gables, dividers, inset backs and corner fillers have X as height.
+export function isUprightMachiningDatum(panel:Pick<MachiningPanel,'key'>){
+ return /^(gable|inset-back|divider|corner-filler):/.test(panel.key);
+}
+export function centreDimensions(panel:Pick<MachiningPanel,'key'|'part'>,point:{x:number;y:number}){
+ const upright=isUprightMachiningDatum(panel),w=upright?panel.part.width:panel.part.length,h=upright?panel.part.length:panel.part.width;
+ const left=upright?point.y:point.x,bottom=upright?point.x:point.y;
+ const horizontal=panel.part.name==='Top panel'||panel.part.name==='Bottom panel'||panel.part.name==='Fixed shelves'||panel.part.name.toLowerCase().includes('worktop');
+ return {left,right:w-left,bottom,top:h-bottom,width:w,height:h,horizontal,nearLabel:horizontal?'Front':'Bottom',farLabel:horizontal?'Back':'Top'};
+}
+export function centreDimensionText(panel:Pick<MachiningPanel,'key'|'part'>,point:{x:number;y:number}){
+ const d=centreDimensions(panel,point);
+ return 'Left '+fmt(d.left)+' | Right '+fmt(d.right)+' | '+d.nearLabel+' '+fmt(d.bottom)+' | '+d.farLabel+' '+fmt(d.top)+' mm to centre';
+}

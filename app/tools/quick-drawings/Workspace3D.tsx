@@ -6,7 +6,7 @@ import {createPortal} from 'react-dom';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {floorPlan,panelProfile,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
-import {createCornerMeasure,type CornerDistance} from './cornerMeasure';
+import {createCornerMeasure,type CornerDistance,type MeasureMode} from './cornerMeasure';
 import {createAssemblyView,type AssemblyView,type AssemblyComponent} from './assemblyView';
 import {drawingFinish,type FinishPattern} from '../../../lib/quickDrawFinishes';
 import {finishImageUV,isFinishImage,type FinishImage} from '../../../lib/quickDrawTexture';
@@ -71,7 +71,7 @@ type Props={
 type Runtime=ReturnType<typeof createWorkspace>;
 
 function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGElement,events:React.MutableRefObject<Props>,measurement:{
- enabled:()=>boolean; resize:()=>boolean; moveMode:()=>boolean; openRadius:(index:number,corner:PanelCorner)=>void; menu:(value:PieceMenu|null)=>void; update:(value:CornerDistance|null,started:boolean)=>void;
+ enabled:()=>boolean; mode:()=>MeasureMode; resize:()=>boolean; moveMode:()=>boolean; openRadius:(index:number,corner:PanelCorner)=>void; menu:(value:PieceMenu|null)=>void; update:(value:CornerDistance|null,started:boolean)=>void;
 }){
  const scene=new THREE.Scene();
  scene.background=new THREE.Color('#10151d');
@@ -772,8 +772,9 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    for(const wall of room.walls){
     const a=wall.angle*Math.PI/180;
     const wallBlocks=roomWallBlocks(room,wall);
-    for(const block of wallBlocks){
+    for(const [blockIndex,block] of wallBlocks.entries()){
      const mesh=new THREE.Mesh(box,room.transparentWalls?transparentRoomMaterial:material('#78838c'));
+     mesh.userData={measureUnit:-1,measurePart:'room-wall:'+wall.id+':'+blockIndex};
      mesh.scale.set(block.width,block.height,wall.thickness);
      mesh.rotation.y=-a;
      mesh.position.set(wall.x+Math.cos(a)*block.x,(wall.elevation??0)+block.y,wall.z+Math.sin(a)*block.x);
@@ -786,6 +787,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     const f=room.floor;
     const mesh=new THREE.Mesh(box,material('#454b50'));
     const thickness=floorThickness(f);
+    mesh.userData={measureUnit:-1,measurePart:'room-floor'};
     mesh.scale.set(f.width,thickness,f.depth);
     mesh.position.set(f.x+f.width/2,(f.elevation??0)-thickness/2,f.z+f.depth/2);
     mesh.add(new THREE.LineSegments(edges,events.current.roomSelection==='floor'?activeLines:lines));
@@ -795,9 +797,11 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     if(![o.width,o.height,o.depth,o.elevation,o.x,o.z,o.angle].every(Number.isFinite)||Math.min(o.width,o.height,o.depth)<=0)continue;
     const pose=roomObjectPose(room,o),g=new THREE.Group();
     g.position.set(pose.x,pose.elevation,pose.z);g.rotation.y=-pose.angle*Math.PI/180;
+    let measureBlock=0;
     const block=(x:number,y:number,z:number,w:number,h:number,d:number,color:string,glass=false)=>{
      if(Math.min(w,h,d)<=0)return;
      const m=new THREE.Mesh(box,glass?surface('#b9e8e0','clear-glass'):material(color));
+     m.userData={measureUnit:-1,measurePart:'room-object:'+o.id+':'+measureBlock++};
      m.position.set(x,y,z);m.scale.set(w,h,d);
      m.add(new THREE.LineSegments(edges,events.current.roomSelection===o.id?activeLines:lines));g.add(m);
     };
@@ -815,6 +819,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      }
     }else if(o.kind==='light'||o.kind==='lampshade'){
      const m=new THREE.Mesh(o.kind==='light'?fixingCylinder:fixingCone,material(o.kind==='light'?'#f6e5bb':'#e2d7be'));
+     m.userData={measureUnit:-1,measurePart:'room-object:'+o.id+':0',measureSurfaceOnly:true};
      m.scale.set(o.width/2,o.height,o.depth/2);m.position.y=o.height/2;g.add(m);
     }else block(0,o.height/2,0,o.width,o.height,o.depth,o.kind==='pillar'?'#a1a8ad':'#ae9778');
     roomGroup.add(g);
@@ -932,7 +937,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    if(event.pointerType==='touch'&&!measurement.moveMode()&&!measurement.resize())return;
   if(!event.isTrusted||event.button!==0||drag||staged||resizeDrag||!aim(event.clientX,event.clientY))return;
   if(measurement.enabled()){
-   const point=measure.snap(cursor,host.clientWidth,host.clientHeight,event.pointerType==='touch'?24:15);
+   const point=measure.snap(cursor,host.clientWidth,host.clientHeight,event.pointerType==='touch'?24:15,measurement.mode());
    if(point){
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -961,7 +966,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  }
  function move(event:globalThis.PointerEvent){
   if(event.isTrusted&&measurement.enabled()&&!drag&&!staged&&event.buttons===0){
-   const snapped=aim(event.clientX,event.clientY)?measure.snap(cursor,host.clientWidth,host.clientHeight,15):undefined;
+   const snapped=aim(event.clientX,event.clientY)?measure.snap(cursor,host.clientWidth,host.clientHeight,15,measurement.mode()):undefined;
    if(measure.hover(snapped))render();
   }
   if(resizeDrag?.pointer===event.pointerId){
@@ -1122,7 +1127,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
       controls.update();render();
      }
     }
-   }else if(!multiTouch&&!held&&touchMoved&&!measurement.enabled()){
+   }else if(!multiTouch&&!held&&touchMoved){
     const offset=camera.position.clone().sub(controls.target);
     const spherical=new THREE.Spherical().setFromVector3(offset);
     spherical.theta-=(p.x-old.x)*.005;
@@ -1136,7 +1141,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   if(drag?.pointer===e.pointerId||resizeDrag?.pointer===e.pointerId){finish(e);if(!fingers.size){touchStart=undefined;touchHit=undefined;multiTouch=false;}return;}
   if(e.type==='pointerup'&&!multiTouch&&!touchMoved&&!held){
    if(measurement.enabled()&&aim(e.clientX,e.clientY)){
-    const point=measure.snap(cursor,host.clientWidth,host.clientHeight,24);
+    const point=measure.snap(cursor,host.clientWidth,host.clientHeight,24,measurement.mode());
     if(point){measure.pick(point);render();}
    }else if(touchHit){events.current.onSelect(touchHit.index);}
   }
@@ -1267,6 +1272,8 @@ export default function Workspace3D(props:Props){
  const draftPointer=useRef<{id:number;x:number;y:number}|null>(null);
  const [unavailable,setUnavailable]=useState(false);
  const [measuring,setMeasuring]=useState(false);
+ const [measureMode,setMeasureMode]=useState<MeasureMode>('smart');
+ const measureModeRef=useRef<MeasureMode>('smart');
  const [measurement,setMeasurement]=useState<{value:CornerDistance|null;started:boolean}>({value:null,started:false});
  const measurementEnabled=useRef(false);
  function toggleMeasure(){
@@ -1285,7 +1292,7 @@ export default function Workspace3D(props:Props){
  useEffect(()=>{
   if(!host.current||!overlay.current||!compass.current)return;
   let workspace:Runtime;
-  try{workspace=createWorkspace(host.current,overlay.current,compass.current,events,{enabled:()=>measurementEnabled.current,resize:()=>resizing.current,moveMode:()=>moving.current,openRadius,menu:setMenu,update:(value,started)=>setMeasurement(current=>!value&&!started&&!current.started?current:{value,started})});}
+  try{workspace=createWorkspace(host.current,overlay.current,compass.current,events,{enabled:()=>measurementEnabled.current,mode:()=>measureModeRef.current,resize:()=>resizing.current,moveMode:()=>moving.current,openRadius,menu:setMenu,update:(value,started)=>setMeasurement(current=>!value&&!started&&!current.started?current:{value,started})});}
   catch{setUnavailable(true);return;}
   runtime.current=workspace;
   if(captureRef)captureRef.current=workspace.capture;
@@ -1334,16 +1341,17 @@ export default function Workspace3D(props:Props){
    {props.toolbarHost&&createPortal(<div className="dj-reference-actions dj-reference-3d-tools" role="group" aria-label="3D tools">
     <QuickDrawTool icon="fit" label="Fit" onClick={()=>runtime.current?.fit()}/>
     {mobileTools&&<QuickDrawTool icon="position" label={moveEnabled?'Moving':'Move'} aria-label="Move objects" aria-pressed={moveEnabled} disabled={!props.editable||!plan.items.length} onClick={()=>setMoveMode(!moving.current)}/>}
-    <QuickDrawTool icon="measure" label="Measure" aria-label="Measure corners" disabled={!plan.items.length} aria-pressed={measuring} onClick={toggleMeasure}/>
+    <QuickDrawTool icon="measure" label="Measure" aria-label="Measure any two points" disabled={!plan.items.length&&!props.room?.visible} aria-pressed={measuring} onClick={toggleMeasure}/>
     <QuickDrawTool icon="axes" label="Unit axis" aria-label={props.showUnitAxes?'Remove unit axis':'Restore unit axis'} aria-pressed={props.showUnitAxes} disabled={!props.editable||!plan.items.length} onClick={props.onToggleUnitAxes}/>
     {mobileTools?<button type="button" className="dj-quick-icon" disabled={!props.editable||activeUnit>=plan.items.length||locked} aria-expanded={toolMenu==='rotate'} onClick={()=>setToolMenu(v=>v==='rotate'?null:'rotate')}>Rotate ▾</button>:<label className="dj-quick-select"><span>Rotate</span><select aria-label="Rotate selected object" value="" disabled={!props.editable||activeUnit>=plan.items.length||locked} onChange={event=>{if(event.target.value)onRotate(activeUnit,Number(event.target.value));}}><option value="">Choose ▾</option><option value="-1">Left 90°</option><option value="1">Right 90°</option></select></label>}
 <QuickDrawTool icon="resize" label="Resize" disabled={!props.editable||activeUnit>=plan.items.length||locked} aria-pressed={resizeEnabled} onClick={toggleResize}/>
     {mobileTools?<button type="button" className="dj-quick-icon" disabled={!props.editable||locked||!plan.items[activeUnit]?.size.solid} aria-expanded={toolMenu==='shape'} onClick={()=>setToolMenu(v=>v==='shape'?null:'shape')}>Shape ▾</button>:<label className="dj-quick-select"><span>Shape</span><select aria-label="Panel shape" value="" disabled={!props.editable||locked||!plan.items[activeUnit]?.size.solid} onChange={event=>{if(event.target.value)openRadius(activeUnit,undefined,event.target.value as 'bend'|'round');}}><option value="">Choose ▾</option>{plan.items[activeUnit]?.unit.type==='panel'&&<option value="bend">Bend panel</option>}<option value="round">Round corners</option></select></label>}
     </div>,props.toolbarHost)}
-   {measuring?<div className="dj-reference-measure-readout">
+   {measuring?<div className="dj-reference-measure-readout" style={{flexWrap:'wrap'}}>
+    <label style={{display:'flex',gap:6,alignItems:'center',fontSize:12}}>Snap<select aria-label="Measurement snapping mode" value={measureMode} onChange={e=>{const mode=e.target.value as MeasureMode;measureModeRef.current=mode;setMeasureMode(mode);}}><option value="smart">Smart (corners / edges / faces)</option><option value="free">Free point (no snap)</option><option value="corners">Corners only</option></select></label>
     <p className="dj-reference-3d-hint" role="status">{measurement.value
-     ?<><strong>{shelfMm(measurement.value.distance)} mm</strong><span> X {shelfMm(measurement.value.x)} · Y {shelfMm(measurement.value.y)} · Z {shelfMm(measurement.value.z)} mm</span></>
-     :measurement.started?'Pick the second corner.':'Pick two corners. Click a dimension label to delete it.'}</p>
+     ?<><strong>{shelfMm(measurement.value.distance)} mm</strong><span> X {shelfMm(measurement.value.x)} · Y {shelfMm(measurement.value.y)} · Z {shelfMm(measurement.value.z)} mm{measurement.started?' · Pick second point to save':''}</span></>
+     :measurement.started?'Pick the second point.':'Pick two points anywhere on visible geometry. Click a dimension label to delete it.'}</p>
     {measurement.started&&<button type="button" onClick={()=>runtime.current?.clearMeasure()}>Clear measurement</button>}
    </div>:moveEnabled?<p className="dj-reference-3d-hint dj-quick-resize-hint">Drag any unlocked object to reposition it. Tap Move again to return to camera controls.</p>:resizeEnabled&&<p className="dj-reference-3d-hint dj-quick-resize-hint">Drag a blue corner to resize the object.</p>}
    <div className="dj-reference-3d-surface">

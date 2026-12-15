@@ -9,7 +9,7 @@ import EdgeBandSizePicker from '../EdgeBandSizePicker';
 import { useDeltaAccount } from '../../CloudSync';
 import { cuttingHandoffKey, type CuttingHandoff } from '../../../lib/joineryDrawings';
 import { canTurnPlacement, edgesOnSheet, edgingDescription, edgingSizesOnSheet, fmt, optimize, partEdges, partEdgeLabels as edgeLabels, positionFromCorner, restorePositions, snapPosition, startCorners, ticks, turnPlacement, type EdgeBandSize, type Part, type PartEdge, type Placement, type PlacementEdit, type Position, type Settings, type StartCorner } from '../../../lib/cuttingList';
-import {printPanelLabels,validateLabelLayout,type LabelLayout} from '../../../lib/panelLabels';
+import {printPanelLabels,validateLabelLayout,workshopLabelLayout,type LabelLayout} from '../../../lib/panelLabels';
 import './cutting-list.css';
 
 const initial:Settings={project:'New Project',material:'18mm MFC',length:'2440',width:'1220',kerf:'3.20',trim:'5'};
@@ -205,7 +205,7 @@ export default function CuttingList(){
  const [saved,setSaved]=useState<string[]>([]);
  const [notice,setNotice]=useState('');
  const [showLabels,setShowLabels]=useState(false);
- const [labelLayout,setLabelLayout]=useState<LabelLayout>({columns:3,rows:8,width:63,height:33,left:7,top:8,gapX:3,gapY:2,start:1});
+ const [labelLayout,setLabelLayout]=useState<LabelLayout>(workshopLabelLayout);
  const [importedBatches,setImportedBatches]=useState<{material:string;parts:Part[]}[]>([]);
  const [batchIndex,setBatchIndex]=useState(0);
  useEffect(()=>{const refresh=()=>{try{const all=JSON.parse(localStorage.getItem('dj_cutting_projects')||'{}');setSaved(Object.keys(all));}catch{setSaved([])}};refresh();const onSync=(e:Event)=>{if((e as CustomEvent).detail==='dj_cutting_projects')refresh()};window.addEventListener('dj-cloud-received',onSync);return()=>window.removeEventListener('dj-cloud-received',onSync)},[]);
@@ -324,7 +324,7 @@ export default function CuttingList(){
    </header>
    {showLabels&&<section className="dj-cut-panel" aria-label={tr("Label layout")}>
     <h2>{tr("A4 panel labels")}</h2>
-    <p>{tr("Provisional template — measure your label sheet before printing. Dimensions in mm. Print at actual size, 100%, with headers and footers disabled.")}</p>
+    <p>{tr("Workshop sticker template: thickness, dimensions and material, centred as in your Excel layout. Confirm alignment on plain paper before using adhesive labels. Print at actual size, 100%, with headers and footers disabled.")}</p>
     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(125px,1fr))',gap:8}}>
     {([['columns','Columns'],['rows','Rows'],['width','Label width'],['height','Label height'],['left','Left margin'],['top','Top margin'],['gapX','Horizontal gap'],['gapY','Vertical gap'],['start','First label position']] as const).map(([key,label])=><label key={key} className="dj-cut-field">{tr(label)}<input type="number" step={key==='columns'||key==='rows'||key==='start'?1:.05} value={Number.isFinite(labelLayout[key])?labelLayout[key]:''} onChange={e=>{const n=e.target.value===''?NaN:Number(e.target.value);setLabelLayout(l=>({...l,[key]:n}));}}/></label>)}
     </div>

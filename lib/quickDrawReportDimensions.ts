@@ -1,5 +1,5 @@
 import {Vector3} from 'three';
-import {shelfMm,type DrawingMeasure,type ReferenceDesign} from './quickDrawings';
+import {shelfMm,shelfMeasurements,type DrawingMeasure,type ReferenceDesign} from './quickDrawings';
 import type {ReportPlan} from './quickDrawReport';
 
 export type ReportDimensionChoice={id:string;label:string;group:string};
@@ -13,6 +13,15 @@ export function reportDimensionChoices(plan:ReportPlan,indices:number[],saved:Dr
   const {size,index,unit}=item,group=reportObjectName(unit,index);
   const fields:[string,string,number][]=[['width','Width',size.width],['height','Height'+(size.legHeight?' incl. legs':''),size.totalHeight-size.elevation],['depth','Depth',size.depth]];
   for(const [key,label,value] of fields)rows.push({id:'unit:'+index+':'+key,group,label:label+' · '+shelfMm(value)+' mm'});
+  if(!size.solid&&!unit.custom){
+   const shelves=shelfMeasurements(unit);
+   for(const [i,shelf] of Array.from(shelves.entries())){
+    rows.push({id:'unit:'+index+':shelf:'+i+':centre',group,label:'Shelf '+(i+1)+' centre from base · '+shelfMm(shelf.centre)+' mm'});
+    if(shelf.clearGap>0)rows.push({id:'unit:'+index+':shelf:'+i+':gap',group,label:'Clear gap below shelf '+(i+1)+' · '+shelfMm(shelf.clearGap)+' mm'});
+   }
+   const topGap=size.height-size.thickness-(shelves.length?shelves[shelves.length-1].centre+size.thickness/2:size.thickness);
+   if(topGap>0)rows.push({id:'unit:'+index+':top-gap',group,label:'Top clear opening · '+shelfMm(topGap)+' mm'});
+  }
  }
  const name=(unit:number,part:string)=>unit<0?'Room / '+part:plan.items[unit]?reportObjectName(plan.items[unit].unit,unit)+' / '+part:'Component '+(unit+1);
  for(const m of saved){
@@ -41,6 +50,17 @@ export function automaticReportSpans(plan:ReportPlan,indices:number[],ids:string
   add('unit:'+index+':width',prefix+' W',point(0,top,0),point(s.width,top,0),s.width);
   add('unit:'+index+':height',prefix+' H',point(0,base,0),point(0,top,0),top-base);
   add('unit:'+index+':depth',prefix+' D',point(s.width,top,0),point(s.width,top,s.depth),s.depth);
+  if(!s.solid&&!item.unit.custom){
+   const shelves=shelfMeasurements(item.unit),carcassBase=base+s.legHeight,x=s.width*.5;
+   for(const [i,shelf] of Array.from(shelves.entries())){
+    const y=carcassBase+shelf.centre,front=5;
+    add('unit:'+index+':shelf:'+i+':centre',prefix+' shelf '+(i+1)+' centre',point(x,carcassBase,front),point(x,y,front),shelf.centre);
+    const lower=i?carcassBase+shelves[i-1].centre+s.thickness/2:carcassBase+s.thickness;
+    add('unit:'+index+':shelf:'+i+':gap',prefix+' shelf '+(i+1)+' gap',point(x,lower,front),point(x,y-s.thickness/2,front),shelf.clearGap);
+   }
+   const lower=shelves.length?carcassBase+shelves[shelves.length-1].centre+s.thickness/2:carcassBase+s.thickness;
+   add('unit:'+index+':top-gap',prefix+' top opening',point(x,lower,5),point(x,carcassBase+s.height-s.thickness,5),carcassBase+s.height-s.thickness-lower);
+  }
  }
  return spans;
 }

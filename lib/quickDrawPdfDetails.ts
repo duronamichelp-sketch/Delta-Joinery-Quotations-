@@ -36,6 +36,16 @@ function table(doc:jsPDF,heading:Heading,title:string,subtitle:string,columns:Co
  return y;
 }
 
+function appendReportTable(doc:jsPDF,heading:Heading,title:string,subtitle:string,columns:Column[],rows:string[][],previousEnd:number){
+ doc.setFont('helvetica','normal');doc.setFontSize(8);
+ const needed=20+rows.reduce((sum,row)=>sum+Math.max(7,Math.max(...row.map((value,i)=>(doc.splitTextToSize(value,columns[i].width) as string[]).length))*3.5+3),0);
+ if(previousEnd+needed<=192){
+  doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(ink);doc.text(title,17,previousEnd+8);
+  return table(doc,heading,title,subtitle,columns,rows,previousEnd+12);
+ }
+ return table(doc,heading,title,subtitle,columns,rows);
+}
+
 export function printMaterialTotals(doc:jsPDF,heading:Heading,items:PlanUnit[],fillers:Filler[][],scopeLabel?:string){
  const boards=new Map<string,{qty:number;area:number}>();
  const edging=new Map<string,number>();
@@ -58,6 +68,24 @@ export function printMaterialTotals(doc:jsPDF,heading:Heading,items:PlanUnit[],f
     edging.set(label,(edging.get(label)??0)+length*part.quantity/1000);
    }
   }
+  countWorkshopHardware(item,items,count);
+ }
+ table(doc,heading,'MATERIAL TOTALS','Board blanks and edging for '+(scopeLabel??'the full drawing')+' | Net quantities before waste',[
+  {label:'Material / finish / thickness',x:17,width:165},{label:'Quantity',x:190,width:36},{label:'Net area / length',x:235,width:47},
+ ],[
+  ...Array.from(boards,([name,row])=>[name,String(row.qty)+' panels',row.area.toFixed(3)+' m²']),
+  ...Array.from(edging,([name,length])=>[name,'-',length.toFixed(3)+' m']),
+ ]);
+ table(doc,heading,'FIXINGS & HARDWARE TOTALS','One total per specification for '+(scopeLabel??'the job')+' | Connector housings with bolts count as one assembly',[
+  {label:'Specification',x:17,width:197},{label:'Total',x:235,width:47},
+ ],totals.size?Array.from(totals).sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).map(([label,row])=>[
+  label,(row.unit==='m'?row.quantity.toFixed(3):String(row.quantity))+' '+row.unit,
+ ]):[['No hardware specified','-']]);
+}
+
+
+function countWorkshopHardware(item:PlanUnit,items:readonly PlanUnit[],count:(label:string,quantity:number,unit?:string)=>void){
+ const {unit,size}=item;
   for(const {spec} of fixingPoints(unit,size,item,items)){
    count(spec.kind==='screw'?mm(spec.diameter)+' x '+mm(spec.length)+' mm '+(spec.family==='Confirmat screws'?'Confirmat screw':'wood screw'):spec.label,1);
   }
@@ -74,18 +102,59 @@ export function printMaterialTotals(doc:jsPDF,heading:Heading,items:PlanUnit[],f
    count('LED strip / '+(groove.temperature??3000)+' K',(size.width-2*size.thickness)/1000,'m');
    count(mm(gw)+' x '+mm(gd)+' mm LED channel allowance',(size.width-2*size.thickness)/1000,'m');
   }
+}
+
+/** Compact print report: selected 3D images, grouped cutting/material schedule,
+ * and hardware totals. Keep the full placement context for joint screw lengths. */
+export function printWorkshopBreakdown(doc:jsPDF,heading:Heading,plan:import('./quickDrawReport').ReportPlan,indices:number[],scopeLabel:string){
+ const selected=new Set(indices),items=plan.items.filter(item=>selected.has(item.index));
+ const groups=new Map<string,PlanUnit[]>();
+ for(const item of items){
+  const key=item.unit.sectionName?.trim()?'named:'+item.unit.sectionName.trim():'unassigned';
+  const group=groups.get(key)??[];group.push(item);groups.set(key,group);
  }
- table(doc,heading,'MATERIAL TOTALS','Board blanks and edging for '+(scopeLabel??'the full drawing')+' | Net quantities before waste',[
-  {label:'Material / finish / thickness',x:17,width:165},{label:'Quantity',x:190,width:36},{label:'Net area / length',x:235,width:47},
- ],[
-  ...Array.from(boards,([name,row])=>[name,String(row.qty)+' panels',row.area.toFixed(3)+' m²']),
-  ...Array.from(edging,([name,length])=>[name,'-',length.toFixed(3)+' m']),
- ]);
- table(doc,heading,'FIXINGS & HARDWARE TOTALS','One total per specification for '+(scopeLabel??'the job')+' | Connector housings with bolts count as one assembly',[
-  {label:'Specification',x:17,width:197},{label:'Total',x:235,width:47},
- ],totals.size?Array.from(totals).sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).map(([label,row])=>[
-  label,(row.unit==='m'?row.quantity.toFixed(3):String(row.quantity))+' '+row.unit,
- ]):[['No hardware specified','-']]);
+ const rows:string[][]=[],fixingRows:string[][]=[];
+ const grand=new Map<string,{quantity:number;unit:string}>();
+ const boards=new Map<string,{qty:number;area:number}>();
+ const edging=new Map<string,number>();
+ const qty=(n:number,u:string)=> (u==='m'?n.toFixed(3):String(n))+' '+u;
+ for(const [key,group] of Array.from(groups)){
+  const section=key==='unassigned'?'Ungrouped components':key.slice(6);
+  const hardware=new Map<string,{quantity:number;unit:string}>();
+  const components=new Map<string,{label:string;stock:string;dims:string;quantity:number;refs:Set<string>;edge:string}>();
+  for(const item of group){
+   const {unit,size,index}=item,ref='U'+(index+1)+(unit.componentName?.trim()?' '+unit.componentName.trim():'');
+   for(const part of drawingCutParts(unit,size,plan.fillers.filter(f=>f.owner===index))){
+    const stock=[unit.material?.trim()||'Board',finishName(unit,part)].filter(Boolean).join(' / ');
+    const dims=[part.length,part.width,part.thickness].map(mm).join(' x ');
+    const bands=partEdges.flatMap(edge=>{const band=part.edgingSizes?.[edge];if(!band)return [];const label=mm(band.thickness)+' x '+mm(band.width)+' mm';edging.set(label,(edging.get(label)??0)+(edge==='top'||edge==='bottom'?part.length:part.width)*part.quantity/1000);return [edge.charAt(0).toUpperCase()+': '+label];});
+    const edge=bands.join(', ')||'-',key=JSON.stringify([part.name,stock,dims,edge]);
+    const entry=components.get(key)??{label:part.name,stock,dims,quantity:0,refs:new Set<string>(),edge};
+    entry.quantity+=part.quantity;entry.refs.add(ref);components.set(key,entry);
+    const board=stock+' / '+mm(part.thickness)+' mm',b=boards.get(board)??{qty:0,area:0};b.qty+=part.quantity;b.area+=part.length*part.width*part.quantity/1e6;boards.set(board,b);
+   }
+   countWorkshopHardware(item,plan.items,(label,quantity,unit='pcs')=>{
+    if(!quantity)return;
+    for(const map of [hardware,grand]){const k=JSON.stringify([label,unit]);map.set(k,{quantity:(map.get(k)?.quantity??0)+quantity,unit});}
+   });
+  }
+  for(const row of Array.from(components.values()))rows.push([section,row.label,row.dims,row.stock,row.edge,String(row.quantity),row.refs.size===1?Array.from(row.refs)[0]:Array.from(row.refs).map(ref=>ref.split(' ')[0]).join(', ')]);
+  for(const [key,row] of Array.from(hardware).sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})))fixingRows.push([section,JSON.parse(key)[0],qty(row.quantity,row.unit)]);
+ }
+ const materialEnd=table(doc,heading,'MATERIAL BREAKDOWN',scopeLabel+' | Named sections and individual cut parts | Length x width x thickness (mm)',[
+  {label:'Section',x:17,width:38},{label:'Part',x:58,width:33},{label:'Dimensions (mm)',x:94,width:46},{label:'Material / finish',x:143,width:44},{label:'Edging',x:190,width:36},{label:'Qty',x:229,width:12},{label:'Components',x:244,width:37}
+ ],rows.length?rows:[['-','No cut parts','-','-','-','0','-']]);
+ const totalsEnd=appendReportTable(doc,heading,'MATERIAL TOTALS',scopeLabel+' | Net board and edging quantities before waste',[
+  {label:'Stock / finish / thickness',x:17,width:165},{label:'Quantity',x:190,width:36},{label:'Net area / length',x:235,width:47},
+ ],[...Array.from(boards,([name,row])=>[name,row.qty+' panels',row.area.toFixed(3)+' m²']),...Array.from(edging,([name,length])=>[name+' edging','-',length.toFixed(3)+' m'])],materialEnd);
+ const end=appendReportTable(doc,heading,'FIXINGS & HARDWARE',scopeLabel+' | Quantities by assembly section',[
+  {label:'Section',x:17,width:70},{label:'Specification',x:91,width:133},{label:'Quantity',x:235,width:47}
+ ],fixingRows.length?fixingRows:[['-','No fixings specified','-']],totalsEnd);
+ if(groups.size>1&&grand.size){
+  const columns=[{label:'Specification',x:17,width:205},{label:'Total',x:235,width:47}];
+  const totals=Array.from(grand).sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).map(([key,row])=>[JSON.parse(key)[0],qty(row.quantity,row.unit)]);
+  appendReportTable(doc,heading,'FIXINGS & HARDWARE TOTALS',scopeLabel+' | All selected sections combined',columns,totals,end);
+ }
 }
 
 function finishName(unit:ReferenceDesign,part:CutPart){
@@ -308,3 +377,4 @@ export function printUnitDetails(doc:jsPDF,heading:Heading,items:PlanUnit[],skip
   hingeReference(doc,heading,item);
  }
 }
+

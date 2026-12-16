@@ -30,7 +30,7 @@ export type WorkspaceImage={data:string;width:number;height:number;missingDimens
 export type {ReportAngle} from '../../../lib/quickDrawCamera';
 import {fitCameraDistance,reportCameraDirection,workspaceCameraDirection,type ReportAngle,type WorkspaceCameraAngle} from '../../../lib/quickDrawCamera';
 import {automaticReportSpans} from '../../../lib/quickDrawReportDimensions';
-import {annotateReportImage} from './reportDimensionCanvas';
+import {annotateReportImage,annotateExplodedReportImage} from './reportDimensionCanvas';
 export type ReportCaptureOptions={indices?:number[];angle?:ReportAngle;exploded?:boolean;includeRoom?:boolean;dimensionIds?:string[]};
 export type WorkspaceCapture=(options?:ReportCaptureOptions)=>WorkspaceImage|null;
 type ResizeAxis='width'|'height'|'depth';
@@ -383,6 +383,11 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     child.visible=index>=0?selected.has(index):filler?selected.has(Number(filler.userData.measureUnit)):visible&&includeRoom&&!exploded;
    }
    build.updateMatrixWorld(true);
+   // Resolve actual assembled measurements before separating geometry.
+   const assembledSpans=exploded&&dimensionIds.length?(()=>{
+    measure.refresh(build,events.current.measurements);
+    return [...automaticReportSpans(events.current.plan,Array.from(selected),dimensionIds),...measure.reportSpans(dimensionIds)];
+   })():[];
    const scopedGroups=groups.filter((_,index)=>selected.has(index));
    const groupBounds=new THREE.Box3();
    scopedGroups.forEach(group=>groupBounds.union(new THREE.Box3().setFromObject(group)));
@@ -426,6 +431,9 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     const spans=[...automaticReportSpans(events.current.plan,Array.from(selected),dimensionIds),...measure.reportSpans(dimensionIds)];
     missingDimensions=dimensionIds.filter(id=>!spans.some(span=>span.id===id));
     data=annotateReportImage(canvas,view,spans);
+   }else if(exploded&&dimensionIds.length){
+    missingDimensions=dimensionIds.filter(id=>!assembledSpans.some(span=>span.id===id));
+    data=annotateExplodedReportImage(canvas,assembledSpans);
    }else data=canvas.toDataURL('image/png');
    return {data,width:canvas.width,height:canvas.height,missingDimensions};
   }finally{
@@ -434,7 +442,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    scene.background=background;unitAxes.visible=hadAxes;if(grid)grid.visible=Boolean(hadGrid);if(roomFloorMesh)roomFloorMesh.visible=Boolean(hadFloor);
    activeLines.color.copy(selection);restoreMeasure();resizeTools.visible=hadTools;
    renderer.setPixelRatio(oldRatio);renderer.setSize(oldSize.x,oldSize.y,false);
-   if(dimensionIds.length&&!exploded)measure.refresh(build,events.current.measurements);
+   if(dimensionIds.length)measure.refresh(build,events.current.measurements);
    render();
   }
  }
@@ -1836,3 +1844,4 @@ export default function Workspace3D(props:Props){
   </div>}
  </>;
 }
+

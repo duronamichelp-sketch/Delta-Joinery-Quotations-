@@ -41,3 +41,25 @@ export function annotateReportImage(source:HTMLCanvasElement,camera:Camera,spans
  }
  return canvas.toDataURL('image/png');
 }
+
+/** Actual assembled values beside an exploded image: no fictitious dimensions
+ * across the illustrative separation gaps. */
+export function annotateExplodedReportImage(source:HTMLCanvasElement,spans:ReportDimensionSpan[]):string{
+ if(!spans.length)return source.toDataURL('image/png');
+ const canvas=document.createElement('canvas');canvas.width=source.width;canvas.height=source.height;
+ const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Unable to render dimension labels.');
+ const W=canvas.width,H=canvas.height,panel=Math.round(W*.37),left=W-panel;
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+ const scale=Math.min(left/source.width,H/source.height);
+ ctx.drawImage(source,(left-source.width*scale)/2,(H-source.height*scale)/2,source.width*scale,source.height*scale);
+ ctx.fillStyle='#f3f6f9';ctx.fillRect(left,0,panel,H);ctx.fillStyle='#17334f';
+ ctx.font='bold 30px Arial, sans-serif';ctx.fillText('Assembled dimensions',left+25,52,panel-50);
+ ctx.font='22px Arial, sans-serif';ctx.fillText('Exploded spacing is illustrative',left+25,84,panel-50);
+ const step=Math.min(56,(H-125)/spans.length);
+ for(const [index,span] of Array.from(spans.entries())){
+  const y=114+step*index;
+  if(index%2===0){ctx.fillStyle='#e2eaf1';ctx.fillRect(left+15,y,panel-30,step-3);}
+  ctx.fillStyle='#17334f';ctx.font='600 25px Arial, sans-serif';ctx.textBaseline='middle';ctx.fillText(span.label,left+25,y+step/2,panel-50);
+ }
+ return canvas.toDataURL('image/png');
+}

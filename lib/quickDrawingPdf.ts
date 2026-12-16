@@ -1,14 +1,14 @@
-import {printMaterialTotals,printUnitDetails} from './quickDrawPdfDetails';
+import {printMaterialTotals,printUnitDetails,printWorkshopBreakdown} from './quickDrawPdfDetails';
 import {drawingCutParts,elevationWidth,panelHoleAnnotations,templates,wallView,floorPlan,shelfMeasurements,shelfMm,unitDimensions,type ReferenceDesign} from './quickDrawings';
 import {assertMachiningReady,machiningPanels,featureDepth,featureSize,featureLabel,featureContour,featureMark,centreDimensions,type MachiningOperation} from './quickDrawMachining';
 import {hardwareReferencePositions} from './quickDrawHardwareDrilling';
 import type {ReportImage,ReportPlan} from './quickDrawReport';
 
-export type DrawingPdfOptions={images:ReportImage[];technical:boolean;scopeLabel:string;plan?:ReportPlan;printWindow?:Window};
+export type DrawingPdfOptions={images:ReportImage[];technical?:boolean;scopeLabel:string;plan?:ReportPlan;materialPlan?:ReportPlan;materialIndices?:number[];printWindow?:Window};
 
 export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable<ReturnType<typeof unitDimensions>>,showDoors:boolean,transparentWalls=false,workspaceImage?:{data:string;width:number;height:number},options?:DrawingPdfOptions){
  const {jsPDF}=await import('jspdf');
- if(!options||options.technical)assertMachiningReady(design,options?.plan);
+ if(!options)assertMachiningReady(design);
  const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
  const name=design.name.trim()||'Untitled drawing';
  const plan=options?.plan??floorPlan(design);
@@ -40,9 +40,17 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
    doc.setTextColor('#ffffff');doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('DELTA JOINERY | 3D DRAWING',14,14);
    doc.setTextColor('#183f32');doc.setFontSize(11);doc.text(doc.splitTextToSize(name+' | '+image.caption,269).slice(0,2),14,33);
    const scale=Math.min(269/image.width,150/image.height);
-   doc.addImage(image.data,'PNG',148.5-image.width*scale/2,44+(150-image.height*scale)/2,image.width*scale,image.height*scale);
+   doc.addImage(image.data,'PNG',148.5-image.width*scale/2,44+(150-image.height*scale)/2,image.width*scale,image.height*scale,undefined,'FAST');
   }
-  if(!options.technical){finish();return;}
+  const materialPlan=options.materialPlan??plan;
+  if(materialPlan){
+   const heading=(title:string,subtitle:string)=>{
+    doc.addPage();doc.setFillColor('#123d30');doc.rect(0,0,297,23,'F');doc.setTextColor('#ffffff');doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text('DELTA JOINERY | '+title,14,14);
+    doc.setTextColor('#183f32');doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(doc.splitTextToSize(subtitle,269).slice(0,2),14,33);
+   };
+   printWorkshopBreakdown(doc,heading,materialPlan,options.materialIndices??materialPlan.items.map(item=>item.index),options.scopeLabel);
+  }
+  finish();return;
  }else{
  const pic=wallView(design,'isometric',showDoors,transparentWalls)!;
  const scale=Math.min(257/pic.width,118/pic.height);
@@ -281,7 +289,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  const perPage=30;
  for(let start=0;start<Math.max(1,rows.length);start+=perPage){
   const batch=rows.slice(start,start+perPage);
-  pageHeading('COMPONENT SCHEDULE | '+(options?.scopeLabel??'FULL DRAWING'),units.length+' independent unit(s) | '+grand+' total components | Dimensions in mm');
+  pageHeading('COMPONENT SCHEDULE | '+'FULL DRAWING',units.length+' independent unit(s) | '+grand+' total components | Dimensions in mm');
   doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor('#183f32');
   doc.text('Gables: '+totals['Side panels / gables']+'    Tops: '+totals['Top panel']+'    Bottoms: '+totals['Bottom panel']+'    Backs: '+totals['Inset back']+'    Fixed shelves: '+totals['Fixed shelves']+'    Doors: '+totals['Doors'],14,47);
   doc.setFillColor('#e5eee8');doc.rect(14,52,269,8,'F');
@@ -308,8 +316,8 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  }
  if(plan){
   const fillers=plan.items.map(item=>plan.fillers.filter(filler=>filler.owner===item.index));
-  printMaterialTotals(doc,pageHeading,plan.items,fillers,options?.scopeLabel);
-  printUnitDetails(doc,pageHeading,plan.items,Boolean(options));
+  printMaterialTotals(doc,pageHeading,plan.items,fillers,undefined);
+  printUnitDetails(doc,pageHeading,plan.items,false);
  }
  finish();
 }

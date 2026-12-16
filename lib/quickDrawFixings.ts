@@ -26,6 +26,7 @@ export type FixingSettings=Partial<Record<FixingZone,string>> & Partial<Record<F
  shelfCounts?:Record<string,{left?:number;right?:number}>;
 };
 export const SCREW_HEAD_RECESS_MM=2;
+export const CABINET_CORNER_SCREW_INSET_MM=60;
 export type FixingPoint={zone:FixingZone;spec:FixingSpec;position:[number,number,number];direction:[number,number,number];thickness:number;edgeOffset?:number;panelEdge?:PanelFixingEdge;outerThickness?:number;requiredScrewLength?:number;opposingClash?:boolean};
 type JointPoint=FixingPoint&{nearestOuter?:number;nominalSpec?:FixingSpec};
 const joints:FixingZone[]=['carcass','shelves'];
@@ -76,6 +77,20 @@ export function shelfFixingCounts(unit:ReferenceDesign,key:string){
  return {left:edgeCount(override?.left,fixingCount(unit,'shelfLeftCount')),right:edgeCount(override?.right,fixingCount(unit,'shelfRightCount'))};
 }
 function evenly(length:number,count:number,margin:number){const inset=Math.min(margin,length/3);return count===1?[length/2]:Array.from({length:count},(_,i)=>inset+(length-2*inset)*i/(count-1));}
+/** Measure the 60 mm corner inset from the finished OUTSIDE edge of the
+ * cabinet, not from the inner edge of its inset back. A centre-only row
+ * stays centred. Very short edges retain a non-duplicated inset pattern.
+ */
+function cabinetCornerScrewRow(outside:number,count:number,diameter:number,member=0){
+ const clear=Math.max(0,outside-2*member);
+ if(count===1)return [outside/2];
+ if(count<1)return [];
+ const inset=CABINET_CORNER_SCREW_INSET_MM;
+ if(member<=inset&&outside-2*inset>=(count-1)*diameter*2){
+  return Array.from({length:count},(_,i)=>inset+(outside-2*inset)*i/(count-1));
+ }
+ return evenly(clear,count,Math.max(0,inset-member)).map(v=>member+v);
+}
 export function legCentres(unit:ReferenceDesign,size:UnitDimensions):[number,number][]{
  if(!size.legHeight||size.solid)return [];
  const {width:w,depth:d,thickness:t}=size;
@@ -317,11 +332,17 @@ export function fixingPoints(unit:ReferenceDesign,size:UnitDimensions,item?:Plan
   if(right)add(zone,w,y,z,[-1,0,0],t);
  };
  const insetFor=(zone:FixingZone)=>Math.max(37,(fixingSpec(unit,zone)?.kind==='lamello'?(fixingSpec(unit,zone)?.diameter??0)/2+5:0));
- for(const z of evenly(d,fixingCount(unit,'bottomCount'),insetFor('carcass')))horizontal('carcass',t/2,z);
- for(const z of evenly(d,fixingCount(unit,'topCount'),insetFor('carcass')))horizontal('carcass',h-t/2,z,size.leftHeight>=h-t/2,size.rightHeight>=h-t/2);
- // Four perimeter seams secure the inset back. Never assume a hanging system.
- for(const y of evenly(Math.max(0,h-2*t),fixingCount(unit,'backUprightCount'),37))horizontal('back',t+y,d-bt/2);
- for(const x of evenly(Math.max(0,w-2*t),fixingCount(unit,'backHorizontalCount'),37)){add('back',t+x,0,d-bt/2,[0,1,0]);add('back',t+x,h,d-bt/2,[0,-1,0]);}
+ const carcassSpec=fixingSpec(unit,'carcass'),backSpec=fixingSpec(unit,'back');
+ const carcassRow=(count:number)=>carcassSpec?.kind==='screw'?cabinetCornerScrewRow(d,count,carcassSpec.diameter):evenly(d,count,insetFor('carcass'));
+ for(const z of carcassRow(fixingCount(unit,'bottomCount')))horizontal('carcass',t/2,z);
+ for(const z of carcassRow(fixingCount(unit,'topCount')))horizontal('carcass',h-t/2,z,size.leftHeight>=h-t/2,size.rightHeight>=h-t/2);
+ // Back screws run from both the top and the bottom corners. The reference
+ // is the finished cabinet outline, including the surrounding board.
+ const backRow=(outside:number,count:number)=>backSpec?.kind==='screw'
+  ?cabinetCornerScrewRow(outside,count,backSpec.diameter,t)
+  :evenly(Math.max(0,outside-2*t),count,37).map(v=>t+v);
+ for(const y of backRow(h,fixingCount(unit,'backUprightCount')))horizontal('back',y,d-bt/2);
+ for(const x of backRow(w,fixingCount(unit,'backHorizontalCount'))){add('back',x,0,d-bt/2,[0,1,0]);add('back',x,h,d-bt/2,[0,-1,0]);}
  if(l>0){
   const delta=Math.min(10,w/16,d/16);
   const corners=([[-1,-1],[1,1],[-1,1],[1,-1]] as const).slice(0,legs);

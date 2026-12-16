@@ -97,22 +97,22 @@ function actualPanelDirection(unit:ReferenceDesign,size:UnitDimensions,p:FixingP
  const frame=panelFixingFrame(unit,size,p),[x,y,z]=p.direction,c=Math.cos(frame.rotation),s=Math.sin(frame.rotation);
  return frame.upright?[x*c-y*s,z,-x*s-y*c]:p.direction;
 }
-/** Find a flat, perpendicular outside panel touching the receiving edge.
- * Work in each neighbour's actual local frame, including elevation and rotation.
- * A gap, overlap or non-perpendicular panel is not assumed to be a joint.
+/** Follow the screw backwards from the receiving seam across the actual
+ * perpendicular boards. A laminated/double gable is one contiguous joint.
+ * Use its far surface, not the inner seam or a nominal board thickness.
  */
 function touchingOuterThickness(item:PlanUnit,p:FixingPoint,items:readonly PlanUnit[]){
  const {unit,size}=item,frame=panelFixingFrame(unit,size,p),d=actualPanelDirection(unit,size,p),q=frame.position;
  const wx=item.origin[0]+q[0]*item.u[0]+q[2]*item.v[0],wz=item.origin[1]+q[0]*item.u[1]+q[2]*item.v[1],wy=size.elevation+q[1];
  const dx=d[0]*item.u[0]+d[2]*item.v[0],dz=d[0]*item.u[1]+d[2]*item.v[1],dy=d[1];
- let best=0;
+ const tol=.5,segments:{near:number;far:number}[]=[];
  for(const other of items){
   if(other.index===item.index||!other.size.solid||other.unit.panelShape?.type==='bend')continue;
   const {size:o,unit:u}=other,rx=wx-other.origin[0],rz=wz-other.origin[1];
   const local=[rx*other.u[0]+rz*other.u[1],wy-o.elevation,rx*other.v[0]+rz*other.v[1]];
   const inward=[dx*other.u[0]+dz*other.u[1],dy,dx*other.v[0]+dz*other.v[1]];
-  const axis=u.type==='worktop'?1:2,t=o.thickness,extents=[o.width,o.height,o.depth],tol=.25;
-  if(Math.abs(inward[axis])<.999||Math.abs(local[axis]-(inward[axis]>0?t:0))>tol)continue;
+  const axis=u.type==='worktop'?1:2,t=o.thickness,extents=[o.width,o.height,o.depth];
+  if(Math.abs(inward[axis])<.999)continue;
   if(local.some((n,i)=>i!==axis&&(n<-tol||n>extents[i]+tol)))continue;
   const a=local[0],b=local[u.type==='worktop'?2:1],h=u.type==='worktop'?o.depth:o.height;
   if(u.panelShape?.type==='round'){
@@ -122,10 +122,54 @@ function touchingOuterThickness(item:PlanUnit,p:FixingPoint,items:readonly PlanU
    if(cut)continue;
   }
   if((u.panelHoles??[]).some(hole=>Math.hypot(a-hole.x,b-hole.y)<hole.diameter/2))continue;
-  // Include only the touching outer board; never bridge unsupported gaps.
-  best=Math.max(best,t);
+  // Distance along the outward ray to each of the board's actual faces.
+  const a0=local[axis]/inward[axis],a1=(local[axis]-t)/inward[axis];
+  const near=Math.min(a0,a1),far=Math.max(a0,a1);
+  // Exclude boards on the receiving side or materially overlapping it.
+  if(near>=-tol&&far>tol)segments.push({near,far});
  }
- return best;
+ let outer=0;
+ for(const {near,far} of segments.sort((a,b)=>a.near-b.near)){
+  if(near>outer+tol)break; // never cross a real unsupported gap
+  outer=Math.max(outer,far);
+ }
+ return outer;
+}
+export type PanelRowPreset='lower'|'middle'|'upper';
+/** Presets target the actual centre of an adjoining shelf/board where possible.
+ * Otherwise use the centre of a normal board at the ends, or the panel centre.
+ * The generated row is fully editable and uses the existing face-row format.
+ */
+export function panelFaceRowPreset(unit:ReferenceDesign,size:UnitDimensions,face:PanelFace,preset:PanelRowPreset,item?:PlanUnit,items:readonly PlanUnit[]=[]):Pick<PanelFaceRow,'at'|'start'|'end'>{
+ const floor=unit.type==='worktop',span=floor?size.depth:size.height,t=size.thickness,w=size.width;
+ const inset=Math.min(t/2,span/3),target=preset==='lower'?inset:preset==='upper'?span-inset:span/2;
+ const margin=Math.min(37,w/3);
+ const fallback={at:target,start:margin,end:w-margin};
+ if(!item||unit.panelShape)return fallback;
+ const candidates:{at:number;start:number;end:number}[]=[];
+ for(const other of items){
+  if(other.index===item.index||!other.size.solid||other.unit.panelShape||(other.unit.type==='worktop')===floor)continue;
+  const {size:o}=other;
+  const points=other.corners.map(([x,z])=>{const rx=x-item.origin[0],rz=z-item.origin[1];return [rx*item.u[0]+rz*item.u[1],rx*item.v[0]+rz*item.v[1]];});
+  const minX=Math.min(...points.map(p=>p[0])),maxX=Math.max(...points.map(p=>p[0]));
+  const minZ=Math.min(...points.map(p=>p[1])),maxZ=Math.max(...points.map(p=>p[1]));
+  const minY=o.elevation-size.elevation,maxY=minY+o.height;
+  const a=Math.max(0,minX),b=Math.min(w,maxX);
+  if(b-a<1)continue;
+  // The head is on the selected face; the joint must be on the opposite face.
+  const contact=floor?(face==='front'?Math.abs(maxY)<=.5:Math.abs(minY-t)<=.5):(face==='front'?Math.abs(minZ-t)<=.5:Math.abs(maxZ)<=.5);
+  if(!contact)continue;
+  const rowMin=floor?minZ:minY,rowMax=floor?maxZ:maxY;
+  if(Math.abs(rowMax-rowMin-o.thickness)>.5)continue;
+  const at=(rowMin+rowMax)/2;
+  if(at<0||at>span)continue;
+  const m=Math.min(37,(b-a)/3);
+  candidates.push({at,start:a+m,end:b-m});
+ }
+ if(!candidates.length)return fallback;
+ const lo=span/3,hi=2*span/3;
+ const region=candidates.filter(r=>preset==='lower'?r.at<=lo:preset==='upper'?r.at>=hi:r.at>lo&&r.at<hi);
+ return region.sort((a,b)=>Math.abs(a.at-target)-Math.abs(b.at-target))[0]??fallback;
 }
 /** Developed panel coordinates: X width, Y through thickness, Z face height/depth. */
 export function panelFixingPoints(unit:ReferenceDesign,size:UnitDimensions,item?:PlanUnit,items:readonly PlanUnit[]=[]):FixingPoint[]{
@@ -146,7 +190,12 @@ export function panelFixingPoints(unit:ReferenceDesign,size:UnitDimensions,item?
     if(end<start||!Number.isFinite(start)||!Number.isFinite(end))continue;
     for(let i=0;i<count;i++){
      const x=count===1?(start+end)/2:start+(end-start)*i/(count-1);
-     points.push({zone:'carcass',...screwForThickness(spec,t),position:[x,edge==='front'?t:0,row.at],direction:edge==='front'?[0,-1,0]:[0,1,0],thickness:t,panelEdge:edge,outerThickness:0});
+     const point:FixingPoint={zone:'carcass',spec,position:[x,edge==='front'?t:0,row.at],direction:edge==='front'?[0,-1,0]:[0,1,0],thickness:t,panelEdge:edge,outerThickness:0};
+     if(spec.kind==='screw'){
+      const outer=item?touchingOuterThickness(item,point,items):0;
+      Object.assign(point,screwForThickness(spec,t+outer),{outerThickness:outer});
+     }
+     points.push(point);
     }
    }
    continue;

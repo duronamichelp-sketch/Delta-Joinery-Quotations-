@@ -660,8 +660,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     const bodyMaterial=p.zone===events.current.fixingFocus?fixingHighlight:fixingMaterial;
     if(f.kind==='screw'){
      // Move the head to the outside of the adjoining board, not the inner seam.
-     // The cone head starts 0.15 mm below the finished surface (countersunk).
-     const head=origin.clone().addScaledVector(axis,.15-(p.outerThickness??0));
+     // The wide face of the countersunk cone sits exactly on the outside surface.
+     const head=origin.clone().addScaledVector(axis,-(p.outerThickness??0));
      const tip=Math.min(5,f.length*.2),r=f.diameter/2,headDepth=Math.min(2.4,f.length*.15);
      rod(head,axis,f.length-tip,r,bodyMaterial);
      mesh(fixingCone,head.clone().addScaledVector(axis,f.length-tip/2),new THREE.Vector3(r,tip,r),axis,bodyMaterial);

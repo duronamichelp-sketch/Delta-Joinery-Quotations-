@@ -36,7 +36,7 @@ function table(doc:jsPDF,heading:Heading,title:string,subtitle:string,columns:Co
  return y;
 }
 
-export function printMaterialTotals(doc:jsPDF,heading:Heading,items:PlanUnit[],fillers:Filler[][]){
+export function printMaterialTotals(doc:jsPDF,heading:Heading,items:PlanUnit[],fillers:Filler[][],scopeLabel?:string){
  const boards=new Map<string,{qty:number;area:number}>();
  const edging=new Map<string,number>();
  const totals=new Map<string,{quantity:number;unit:string}>();
@@ -74,13 +74,13 @@ export function printMaterialTotals(doc:jsPDF,heading:Heading,items:PlanUnit[],f
    count(mm(gw)+' x '+mm(gd)+' mm LED channel allowance',(size.width-2*size.thickness)/1000,'m');
   }
  }
- table(doc,heading,'MATERIAL TOTALS','Board blanks and edging for the full drawing | Net quantities before waste',[
+ table(doc,heading,'MATERIAL TOTALS','Board blanks and edging for '+(scopeLabel??'the full drawing')+' | Net quantities before waste',[
   {label:'Material / finish / thickness',x:17,width:165},{label:'Quantity',x:190,width:36},{label:'Net area / length',x:235,width:47},
  ],[
   ...Array.from(boards,([name,row])=>[name,String(row.qty)+' panels',row.area.toFixed(3)+' m²']),
   ...Array.from(edging,([name,length])=>[name,'-',length.toFixed(3)+' m']),
  ]);
- table(doc,heading,'FIXINGS & HARDWARE TOTALS','One total per specification across the job | Connector housings with bolts count as one assembly',[
+ table(doc,heading,'FIXINGS & HARDWARE TOTALS','One total per specification for '+(scopeLabel??'the job')+' | Connector housings with bolts count as one assembly',[
   {label:'Specification',x:17,width:197},{label:'Total',x:235,width:47},
  ],totals.size?Array.from(totals).sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).map(([label,row])=>[
   label,(row.unit==='m'?row.quantity.toFixed(3):String(row.quantity))+' '+row.unit,
@@ -297,11 +297,11 @@ function solidDetails(doc:jsPDF,heading:Heading,item:PlanUnit){
  doc.text('Thickness: '+mm(size.thickness)+' mm'+(developed?' | Bend radius: '+mm(unit.panelShape!.radius)+' mm':''),14,194);
 }
 
-export function printUnitDetails(doc:jsPDF,heading:Heading,items:PlanUnit[]){
+export function printUnitDetails(doc:jsPDF,heading:Heading,items:PlanUnit[],skipFlatExploded=false){
  for(const item of items){
   if(item.size.solid){solidDetails(doc,heading,item);continue;}
   const points=fixingPoints(item.unit,item.size);
-  exploded(doc,heading,item);
+  if(!skipFlatExploded)exploded(doc,heading,item);
   fixingReference(doc,heading,item,points);
   drillingReference(doc,heading,item,points);
   hingeReference(doc,heading,item);

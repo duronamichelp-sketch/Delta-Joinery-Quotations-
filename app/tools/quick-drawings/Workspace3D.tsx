@@ -27,6 +27,9 @@ import {buildMachinedBoard,boardPoint,mapGeometry,machiningReferences,createBoar
 
 type Plan=NonNullable<ReturnType<typeof floorPlan>>;
 export type WorkspaceImage={data:string;width:number;height:number};
+export type ReportAngle='current'|'front-left'|'front-right'|'rear'|'top'|'front';
+export type ReportCaptureOptions={indices?:number[];angle?:ReportAngle;exploded?:boolean;includeRoom?:boolean};
+export type WorkspaceCapture=(options?:ReportCaptureOptions)=>WorkspaceImage|null;
 type ResizeAxis='width'|'height'|'depth';
 type PieceMenu={index:number;corner:PanelCorner;x:number;y:number;touch?:boolean;motionPart?:string};
 const cornerNames:PanelCorner[]=['bottom-left','bottom-right','top-left','top-right'];
@@ -79,7 +82,7 @@ type Props={
  onEditMeasurement?:(span:MeasuredSpan,value:number)=>string|null;
  onResize:(index:number,axis:ResizeAxis,value:number)=>void;
  onRadius:(index:number,shape:PanelShape|undefined)=>boolean;
- captureRef?:React.MutableRefObject<(()=>WorkspaceImage|null)|null>;
+ captureRef?:React.MutableRefObject<WorkspaceCapture|null>;
 };
 type Runtime=ReturnType<typeof createWorkspace>;
 
@@ -353,31 +356,74 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   controls.update();
   render();
  }
- function capture():WorkspaceImage|null {
-  if(!groups.length||drag||staged||!canvas.width||!canvas.height)return null;
-  const view=camera.clone();
-  const centre=bounds.getCenter(new THREE.Vector3());
-  const direction=camera.position.clone().sub(controls.target).normalize();
-  view.position.copy(centre).addScaledVector(direction,fitDistance(view,bounds.getSize(new THREE.Vector3())));
-  view.lookAt(centre);
-  const background=scene.background;
-  const selection=activeLines.color.clone();
+ function capture(options:ReportCaptureOptions={}):WorkspaceImage|null {
+  if(!groups.length||drag||staged||resizeDrag||!canvas.width||!canvas.height)return null;
+  const {indices,angle='current',exploded=false,includeRoom=false}=options;
+  const selected=new Set(indices??groups.map((_,i)=>i));
+  if(!selected.size)return null;
+  const visibility=build.children.map(child=>({child,visible:child.visible}));
+  const moved=new Map<THREE.Object3D,THREE.Vector3>();
+  const move=(object:THREE.Object3D,delta:THREE.Vector3)=>{if(!moved.has(object))moved.set(object,object.position.clone());object.position.add(delta);};
+  const background=scene.background,selection=activeLines.color.clone();
+  const hadAxes=unitAxes.visible,hadGrid=grid?.visible,hadTools=resizeTools.visible;
   const restoreMeasure=measure.setVisible(false);
-  const hadTools=resizeTools.visible;resizeTools.visible=false;
+  const oldSize=renderer.getSize(new THREE.Vector2()),oldRatio=renderer.getPixelRatio();
   try{
-   scene.background=new THREE.Color('#ffffff');
-   unitAxes.visible=false;
-   if(grid)grid.visible=false;
-   activeLines.color.copy(lines.color);
-   renderer.render(scene,view);
+   unitAxes.visible=false;if(grid)grid.visible=false;resizeTools.visible=false;
+   scene.background=new THREE.Color('#ffffff');activeLines.color.copy(lines.color);
+   for(const {child,visible} of visibility){
+    const index=groups.indexOf(child as THREE.Group);
+    const filler=child.children.find(o=>typeof o.userData.measurePart==='string'&&o.userData.measurePart.startsWith('filler-'));
+    child.visible=visible&&(index>=0?selected.has(index):filler?selected.has(Number(filler.userData.measureUnit)):includeRoom&&!exploded&&indices===undefined);
+   }
+   build.updateMatrixWorld(true);
+   const scopedGroups=groups.filter((_,index)=>selected.has(index));
+   const groupBounds=new THREE.Box3();
+   scopedGroups.forEach(group=>groupBounds.union(new THREE.Box3().setFromObject(group)));
+   const centre=groupBounds.getCenter(new THREE.Vector3());
+   if(exploded){
+    const plan=events.current.plan;
+    for(const [index,group] of Array.from(groups.entries())){
+     if(!selected.has(index))continue;
+     const item=plan.items[index],size=item.size;
+     const distance=Math.max(100,Math.min(340,Math.max(size.width,size.height,size.depth)*.24));
+     if(scopedGroups.length>1){
+      const offset=new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3()).sub(centre);
+      if(offset.lengthSq()>1)move(group,offset.normalize().multiplyScalar(distance*.85));
+     }
+     if(size.solid)continue;
+     const movingIds=new Set(movingParts(item.unit,size).map(p=>p.id));
+     for(const child of group.children){
+      if(child instanceof THREE.Group&&movingIds.has(child.name)){move(child,new THREE.Vector3(0,0,-distance*1.55));continue;}
+      if(!(child instanceof THREE.Mesh)||typeof child.userData.measurePart!=='string')continue;
+      const part=child.userData.measurePart as string;
+      const dir=part==='left'?[-1,0,0]:part==='right'?[1,0,0]:part==='top'||part.startsWith('top-')?[0,1,0]:part==='base'||part.startsWith('leg-')||part.startsWith('foot-')?[0,-1,0]:part==='back'?[0,0,1]:[0,0,-1];
+      move(child,new THREE.Vector3(...dir as [number,number,number]).multiplyScalar(part.startsWith('shelf-')?distance*.8:distance));
+     }
+    }
+   }
+   build.updateMatrixWorld(true);
+   const reportBounds=new THREE.Box3();
+   for(const {child} of visibility)if(child.visible)reportBounds.union(new THREE.Box3().setFromObject(child));
+   if(reportBounds.isEmpty())return null;
+   // Export a clean, high-resolution image from the existing geometry and materials.
+   renderer.setPixelRatio(1);renderer.setSize(1800,1200,false);
+   const view=camera.clone();view.aspect=1.5;view.updateProjectionMatrix();
+   const directions:Record<Exclude<ReportAngle,'current'>,THREE.Vector3>={
+    'front-left':new THREE.Vector3(-.85,.65,-1),'front-right':new THREE.Vector3(.85,.65,-1),
+    rear:new THREE.Vector3(.8,.6,1),top:new THREE.Vector3(0,1,-.005),front:new THREE.Vector3(0,0,-1)
+   };
+   const direction=angle==='current'?camera.position.clone().sub(controls.target).normalize():directions[angle].normalize();
+   const focus=reportBounds.getCenter(new THREE.Vector3());
+   view.position.copy(focus).addScaledVector(direction,fitDistance(view,reportBounds.getSize(new THREE.Vector3())));
+   view.lookAt(focus);renderer.render(scene,view);
    return {data:canvas.toDataURL('image/png'),width:canvas.width,height:canvas.height};
   }finally{
-   scene.background=background;
-   unitAxes.visible=true;
-   if(grid)grid.visible=true;
-   activeLines.color.copy(selection);
-   restoreMeasure();
-   resizeTools.visible=hadTools;
+   for(const [object,position] of Array.from(moved.entries()))object.position.copy(position);
+   for(const {child,visible} of visibility)child.visible=visible;
+   scene.background=background;unitAxes.visible=hadAxes;if(grid)grid.visible=Boolean(hadGrid);
+   activeLines.color.copy(selection);restoreMeasure();resizeTools.visible=hadTools;
+   renderer.setPixelRatio(oldRatio);renderer.setSize(oldSize.x,oldSize.y,false);
    render();
   }
  }

@@ -37,6 +37,7 @@ export type ReferenceDesign = {
   id: string;
   name: string;
   componentName?: string;
+  sectionName?: string;
   type: UnitType;
   width: string;
   height: string;

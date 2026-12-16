@@ -164,8 +164,8 @@ export function panelMachiningIssues(panel:MachiningPanel){
  });
  return issues;
 }
-export function assertMachiningReady(design:ReferenceDesign){
- const plan=floorPlan(design);if(!plan)return;
+export function assertMachiningReady(design:ReferenceDesign,scope?:NonNullable<ReturnType<typeof floorPlan>>){
+ const plan=scope??floorPlan(design);if(!plan)return;
  for(const {unit,size,index} of plan.items){
   if(!unit.panelMachining)continue;
   const panels=machiningPanels(unit,size,plan.fillers.filter(f=>f.owner===index));

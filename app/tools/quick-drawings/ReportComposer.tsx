@@ -3,12 +3,13 @@
 import {useEffect,useMemo,useState,type MutableRefObject} from 'react';
 import {ALL_SECTIONS,sectionOptions,sectionIndices,sectionName,scopeReport,type ReportImage,type ReportPlan} from '../../../lib/quickDrawReport';
 import {unitDimensions,type ReferenceDesign} from '../../../lib/quickDrawings';
+import {reportDimensionChoices,reportObjectName,visibleReportIndices} from '../../../lib/quickDrawReportDimensions';
 import type {WorkspaceCapture,ReportAngle} from './Workspace3D';
 
-type Props={design:ReferenceDesign;plan:ReportPlan;activeUnit:number;captureRef:MutableRefObject<WorkspaceCapture|null>;showDoors:boolean;onShowDoors:(value:boolean)=>void;transparentWalls:boolean;onAssign:(indices:number[],name:string)=>void;onClose:()=>void};
-const angles:{value:ReportAngle;label:string}[]=[{value:'current',label:'Current 3D angle'},{value:'front-left',label:'Front left'},{value:'front-right',label:'Front right'},{value:'rear',label:'Rear'},{value:'front',label:'Front'},{value:'top',label:'Top'}];
+type Props={design:ReferenceDesign;plan:ReportPlan;activeUnit:number;hiddenIndices?:number[];captureRef:MutableRefObject<WorkspaceCapture|null>;showDoors:boolean;onShowDoors:(value:boolean)=>void;transparentWalls:boolean;onAssign:(indices:number[],name:string)=>void;onClose:()=>void};
+const angles:{value:ReportAngle;label:string}[]=[{value:'current',label:'Current 3D angle'},{value:'front-left',label:'Front left'},{value:'front-right',label:'Front right'},{value:'rear',label:'Rear'},{value:'front',label:'Front'},{value:'top',label:'Top'},{value:'side',label:'Side'},{value:'bottom',label:'Bottom'}];
 
-export default function ReportComposer({design,plan,activeUnit,captureRef,showDoors,onShowDoors,transparentWalls,onAssign,onClose}:Props){
+export default function ReportComposer({design,plan,activeUnit,hiddenIndices,captureRef,showDoors,onShowDoors,transparentWalls,onAssign,onClose}:Props){
  const units=useMemo(()=>plan.items.map(item=>item.unit),[plan]);
  const scopes=useMemo(()=>sectionOptions(units),[units]);
  const [selected,setSelected]=useState<number[]>(units[activeUnit]?[activeUnit]:[]);
@@ -24,33 +25,44 @@ export default function ReportComposer({design,plan,activeUnit,captureRef,showDo
  const [error,setError]=useState('');
  const [busy,setBusy]=useState(false);
  const [refresh,setRefresh]=useState(0);
+ const [hidden,setHidden]=useState<number[]>(()=>[...(hiddenIndices??[])]);
+ const [dimensionIds,setDimensionIds]=useState<string[]>([]);
+ const scopeIndices=useMemo(()=>sectionIndices(units,viewScope),[units,viewScope]);
+ const visibleIndices=useMemo(()=>visibleReportIndices(scopeIndices,hidden),[scopeIndices,hidden]);
+ const dimensionOptions=useMemo(()=>reportDimensionChoices(plan,visibleIndices,design.measurements??[],includeRoom&&viewScope===ALL_SECTIONS),[plan,visibleIndices,design.measurements,includeRoom,viewScope]);
+ const eligibleIds=useMemo(()=>new Set(dimensionOptions.map(d=>d.id)),[dimensionOptions]);
+ const selectedDimensions=useMemo(()=>exploded?[]:dimensionIds.filter(id=>eligibleIds.has(id)),[dimensionIds,eligibleIds,exploded]);
+ const dimensionGroups=useMemo(()=>Array.from(new Set(dimensionOptions.map(d=>d.group))),[dimensionOptions]);
+
  const viewLabel=scopes.find(scope=>scope.value===viewScope)?.label??'Full project';
  const reportLabel=scopes.find(scope=>scope.value===reportScope)?.label??'Full project';
- const caption=viewLabel+' · '+(exploded?'Exploded 3D':'Assembled 3D')+' · '+angles.find(a=>a.value===angle)?.label+(showDoors?'':' · Fronts hidden');
+ const caption=viewLabel+' · '+(exploded?'Exploded 3D':'Assembled 3D')+' · '+angles.find(a=>a.value===angle)?.label+(showDoors?'':' · Fronts hidden')+(visibleIndices.length<scopeIndices.length?' · '+visibleIndices.length+' of '+scopeIndices.length+' components':'')+(selectedDimensions.length?' · '+selectedDimensions.length+' dimensions':'');
+ const imageKey=JSON.stringify([viewScope,angle,exploded,includeRoom,showDoors,visibleIndices,selectedDimensions]);
  useEffect(()=>{
   let stopped=false;let attempt=0;let timer:ReturnType<typeof setTimeout>;
   setPreview(null);setError('');
+  if(!visibleIndices.length){setError('Show at least one unit or panel to create an image.');return;}
   const render=()=>{
    if(stopped)return;
    try{
-    const image=captureRef.current?.({indices:viewScope===ALL_SECTIONS?undefined:sectionIndices(units,viewScope),angle,exploded,includeRoom});
-    if(image){setPreview({...image,caption});return;}
+    const image=captureRef.current?.({indices:visibleIndices,angle,exploded,includeRoom:includeRoom&&viewScope===ALL_SECTIONS,dimensionIds:selectedDimensions});
+    if(image){setPreview({...image,caption,key:imageKey});return;}
     if(++attempt<25){timer=setTimeout(render,160);return;}
     setError('The 3D view is not available. Return to the workspace, finish any placement and try again.');
    }catch(e){setError(e instanceof Error?e.message:'Could not render the 3D preview.');}
   };
   timer=setTimeout(render,100);
   return ()=>{stopped=true;clearTimeout(timer);};
- },[captureRef,units,viewScope,angle,exploded,includeRoom,caption,refresh,showDoors]);
+ },[captureRef,viewScope,angle,exploded,includeRoom,caption,refresh,showDoors,visibleIndices,selectedDimensions,imageKey]);
  function assign(value:string){
   if(!selected.length)return;
   onAssign(selected,value);
-  setImages([]);setPreview(null);
+  setImages([]);setPreview(null);setHidden([]);setDimensionIds([]);
   if(value.trim()){const scope='section:'+value.trim();setReportScope(scope);setViewScope(scope);}
   else{setReportScope(ALL_SECTIONS);setViewScope(ALL_SECTIONS);}
   setName('');setSelected([]);
  }
- function changeReport(scope:string){setReportScope(scope);setViewScope(scope);setImages([]);}
+ function changeReport(scope:string){setReportScope(scope);setViewScope(scope);setHidden([]);setDimensionIds([]);setImages([]);}
  async function output(print:boolean){
   if(busy||(!images.length&&!preview))return;
   const printWindow=print?window.open('','_blank'):null;
@@ -83,16 +95,31 @@ export default function ReportComposer({design,plan,activeUnit,captureRef,showDo
   <div className="dj-report-preview">
    <h3>3. Choose 3D images</h3>
    <div className="dj-report-controls">
-    <label>Show<select value={viewScope} disabled={reportScope!==ALL_SECTIONS||busy} onChange={event=>setViewScope(event.target.value)}>{scopes.map(s=><option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
+    <label>Show<select value={viewScope} disabled={reportScope!==ALL_SECTIONS||busy} onChange={event=>{setViewScope(event.target.value);setHidden([]);setDimensionIds([]);}}>{scopes.map(s=><option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
     <label>Camera angle<select value={angle} onChange={event=>setAngle(event.target.value as ReportAngle)}>{angles.map(a=><option key={a.value} value={a.value}>{a.label}</option>)}</select></label>
     <label>Assembly<select value={exploded?'exploded':'assembled'} onChange={event=>setExploded(event.target.value==='exploded')}><option value="assembled">Assembled</option><option value="exploded">Exploded</option></select></label>
    </div>
    <label className="dj-reference-check"><input type="checkbox" checked={showDoors} onChange={event=>onShowDoors(event.target.checked)}/> Show doors / drawer fronts</label>
    <label className="dj-reference-check"><input type="checkbox" checked={includeRoom} disabled={exploded||viewScope!==ALL_SECTIONS} onChange={event=>setIncludeRoom(event.target.checked)}/> Include room in full-project view</label>
+   <details className="dj-report-option-box">
+    <summary>Show / hide individual components ({visibleIndices.length}/{scopeIndices.length})</summary>
+    <div className="dj-reference-actions"><button type="button" onClick={()=>setHidden([])}>Show all</button><button type="button" onClick={()=>setHidden(scopeIndices)}>Hide all</button></div>
+    <div className="dj-report-object-list">{scopeIndices.map(index=><label key={index} className="dj-report-object"><input type="checkbox" checked={!hidden.includes(index)} onChange={event=>setHidden(current=>event.target.checked?current.filter(i=>i!==index):Array.from(new Set([...current,index])))}/><span><strong>{reportObjectName(units[index],index)}</strong><small>{sectionName(units[index])||'Unassigned'} · {!hidden.includes(index)?'Visible':'Hidden'}</small></span><button type="button" onClick={event=>{event.preventDefault();setHidden(scopeIndices.filter(i=>i!==index));}}>Show only</button></label>)}</div>
+    <small>Visual only. Hidden components remain in the drawing and its selected technical report.</small>
+   </details>
+   <details className="dj-report-option-box">
+    <summary>Measurements on this image ({selectedDimensions.length})</summary>
+    {exploded?<p>Choose an assembled view to add accurate dimension lines. Exploded views deliberately separate the parts.</p>:<>
+     <div className="dj-reference-actions"><button type="button" onClick={()=>setDimensionIds(['overall:width','overall:height','overall:depth'])}>Overall dimensions</button><button type="button" onClick={()=>setDimensionIds([])}>Clear measurements</button></div>
+     <div className="dj-report-dimension-list">{dimensionGroups.map(group=><fieldset key={group}><legend>{group}</legend>{dimensionOptions.filter(d=>d.group===group).map(d=><label key={d.id} className="dj-reference-check"><input type="checkbox" checked={selectedDimensions.includes(d.id)} disabled={!selectedDimensions.includes(d.id)&&selectedDimensions.length>=20} onChange={event=>setDimensionIds(current=>event.target.checked?Array.from(new Set([...current.filter(id=>eligibleIds.has(id)),d.id])):current.filter(id=>id!==d.id))}/>{d.label}</label>)}</fieldset>)}</div>
+     <small>Select up to 20 measurements per image. Saved measurements are drawn only when both reference points are visible.</small>
+    </>}
+   </details>
    <div className="dj-report-image">{preview?<img src={preview.data} alt={preview.caption}/>:<p role="status">{error||'Rendering 3D preview…'}</p>}</div>
-   <div className="dj-reference-actions"><button type="button" onClick={()=>setRefresh(i=>i+1)}>Refresh image</button><button className="dj-reference-primary" type="button" disabled={!preview||busy||images.length>=30||images.some(i=>i.caption===preview.caption)} onClick={()=>preview&&setImages(current=>[...current,preview])}>Add image to PDF</button></div>
+   <div className="dj-reference-actions"><button type="button" onClick={()=>setRefresh(i=>i+1)}>Refresh image</button><button className="dj-reference-primary" type="button" disabled={!preview||busy||images.length>=30||images.some(i=>i.key===preview.key)} onClick={()=>preview&&setImages(current=>[...current,preview])}>Add image to PDF</button></div>
+   {Boolean(preview?.missingDimensions?.length)&&<p role="status" className="dj-report-help">{preview!.missingDimensions!.length} selected measurement(s) could not be resolved because their reference points are not visible.</p>}
    <h3>Selected images ({images.length})</h3>
-   {images.length?<ol className="dj-report-images">{images.map((image,index)=><li key={image.caption}><img src={image.data} alt=""/><span>{image.caption}</span><button type="button" aria-label={'Remove '+image.caption} onClick={()=>setImages(current=>current.filter((_,i)=>i!==index))}>Remove</button></li>)}</ol>:<p className="dj-report-help">If no images are added, the current preview will be used. Add multiple images to print different sections and angles.</p>}
+   {images.length?<ol className="dj-report-images">{images.map((image,index)=><li key={image.key??image.caption}><img src={image.data} alt=""/><span>{image.caption}</span><button type="button" aria-label={'Remove '+image.caption} onClick={()=>setImages(current=>current.filter((_,i)=>i!==index))}>Remove</button></li>)}</ol>:<p className="dj-report-help">If no images are added, the current preview will be used. Add multiple images to print different sections and angles.</p>}
    {error&&<p role="alert" className="dj-reference-error">{error}</p>}
    <div className="dj-reference-actions"><button type="button" className="dj-reference-primary" disabled={busy||(!images.length&&!preview)} onClick={()=>void output(false)}>{busy?'Preparing PDF…':'Download PDF'}</button><button type="button" disabled={busy||(!images.length&&!preview)} onClick={()=>void output(true)}>Open printable PDF</button><button type="button" onClick={onClose}>Done</button></div>
   </div>

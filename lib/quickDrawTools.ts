@@ -23,7 +23,7 @@ const native=[
 const project=[
  ['save','Save drawing','Project'],['saved','Saved projects','Project'],['undo','Undo','Project'],['redo','Redo','Project'],
  ['pdf','Workshop PDF','Production'],['dxf','Download DXF','Production'],['xml','XML Processor','Production'],['bpp','BPP Geometry','Production'],['cutting','Cutting List','Production'],['stickers','Stickers','Production'],
- ['top','Top view','Workspace'],['front','Front view','Workspace'],['side','Side view','Workspace'],
+ ['top','Top view','Workspace'],['front','Front view','Workspace'],['side','Side view','Workspace'],['bottom','Bottom view','Workspace'],
 ] as const;
 export const contextTools:ContextToolDefinition[]=[
  ...native.map(([id,label,group])=>({id,label,group})),

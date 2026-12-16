@@ -1,0 +1,31 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');const ts=require('typescript');
+require.extensions['.ts']=(module,filename)=>module._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText,filename);
+const {fromTemplate,floorPlan}=require('../lib/quickDrawings.ts');
+const {automaticReportSpans,reportDimensionChoices,visibleReportIndices}=require('../lib/quickDrawReportDimensions.ts');
+const unit=(name,x,angle=0,type='cabinet')=>({...fromTemplate(type),componentName:name,placement:{x,y:0,angle}});
+const design={...unit('left',0),adjacentUnits:[unit('panel',900,1,'panel'),unit('right',1600,1)]};
+const plan=floorPlan(design);
+assert.deepEqual(visibleReportIndices([0,1,2],[0,2]),[1]);
+const point=(unit,part)=>({unit,part});
+const saved=[{id:'one',from:point(1,'top'),to:point(1,'bottom')},{id:'two',from:point(1,'top'),to:point(0,'bottom')},{id:'room',from:point(-1,'wall'),to:point(1,'top')}];
+const choices=reportDimensionChoices(plan,[1],saved,false);
+assert.ok(choices.some(d=>d.id==='saved:one'));assert.ok(!choices.some(d=>d.id==='saved:two'||d.id==='saved:room'||d.id.startsWith('unit:0:')));
+assert.ok(reportDimensionChoices(plan,[1],saved,true).some(d=>d.id==='saved:room'));
+const ids=['overall:width','overall:height','overall:depth','unit:2:width','unit:2:height','unit:2:depth','unit:0:width'];
+const spans=automaticReportSpans(plan,[2],ids);
+assert.equal(spans.length,6);
+assert.ok(!spans.some(d=>d.id==='unit:0:width'));
+const item=plan.items[2];
+for(const [axis,value] of [['width',item.size.width],['depth',item.size.depth],['height',item.size.totalHeight-item.size.elevation]]){
+ const span=spans.find(d=>d.id==='unit:2:'+axis);
+ assert.ok(Math.abs(span.from.distanceTo(span.to)-value)<1e-6);
+}
+const width=spans.find(d=>d.id==='overall:width');
+assert.ok(Math.abs(width.from.distanceTo(width.to)-(Math.max(...item.corners.map(p=>p[0]))-Math.min(...item.corners.map(p=>p[0]))))<1e-6);
+assert.deepEqual(automaticReportSpans(plan,[],ids),[]);
+assert.deepEqual(automaticReportSpans(plan,[2],[]),[]);
+const source=fs.readFileSync('app/tools/quick-drawings/ReportComposer.tsx','utf8');
+assert.ok(source.includes('indices:visibleIndices'));assert.ok(source.includes('dimensionIds:selectedDimensions'));
+assert.ok(source.includes('Visual only. Hidden components remain'));
+console.log('Report dimension regression passed: visibility, rotated component spans, visible assembly bounds, saved measurement filtering.');

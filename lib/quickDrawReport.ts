@@ -1,7 +1,7 @@
 import {floorPlan,type ReferenceDesign} from './quickDrawings';
 
 export type ReportPlan=NonNullable<ReturnType<typeof floorPlan>>;
-export type ReportImage={data:string;width:number;height:number;caption:string};
+export type ReportImage={data:string;width:number;height:number;caption:string;key?:string;missingDimensions?:string[]};
 export type ReportScope={design:ReferenceDesign;plan:ReportPlan};
 export const ALL_SECTIONS='__all__';
 export const UNASSIGNED_SECTION='__unassigned__';

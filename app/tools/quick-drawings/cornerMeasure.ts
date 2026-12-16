@@ -228,7 +228,14 @@ export function createCornerMeasure(scene:THREE.Scene,camera:THREE.Camera,overla
    if(button.textContent!==value)button.textContent=value;
   }
  }
- return {refresh,clear,snap,pick,layout,setVisible(visible:boolean){
+ return {refresh,clear,snap,pick,layout,reportSpans(ids:string[]){
+  const selected=new Set(ids);
+  return Array.from(saved.entries()).flatMap(([id,item])=>{
+   if(!selected.has('saved:'+id)||!item.from||!item.to)return [];
+   const from=item.from.local.clone().applyMatrix4(item.from.mesh.matrixWorld),to=item.to.local.clone().applyMatrix4(item.to.mesh.matrixWorld);
+   return [{id:'saved:'+id,label:shelfMm(from.distanceTo(to))+' mm',from,to}];
+  });
+ },setVisible(visible:boolean){
   const previous=marks.visible;
   marks.visible=visible;
   return ()=>{marks.visible=previous;};

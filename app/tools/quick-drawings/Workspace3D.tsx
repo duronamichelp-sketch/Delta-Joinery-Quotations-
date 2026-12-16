@@ -26,9 +26,12 @@ import {machiningPanels,type MachiningPanel} from '../../../lib/quickDrawMachini
 import {buildMachinedBoard,boardPoint,mapGeometry,machiningReferences,createBoardCoreMaterial,applyCoreGroups,coreUV,type BoardFrame,type ReferenceLine} from './machining3D';
 
 type Plan=NonNullable<ReturnType<typeof floorPlan>>;
-export type WorkspaceImage={data:string;width:number;height:number};
-export type ReportAngle='current'|'front-left'|'front-right'|'rear'|'top'|'front';
-export type ReportCaptureOptions={indices?:number[];angle?:ReportAngle;exploded?:boolean;includeRoom?:boolean};
+export type WorkspaceImage={data:string;width:number;height:number;missingDimensions?:string[]};
+export type {ReportAngle} from '../../../lib/quickDrawCamera';
+import {fitCameraDistance,reportCameraDirection,workspaceCameraDirection,type ReportAngle,type WorkspaceCameraAngle} from '../../../lib/quickDrawCamera';
+import {automaticReportSpans} from '../../../lib/quickDrawReportDimensions';
+import {annotateReportImage} from './reportDimensionCanvas';
+export type ReportCaptureOptions={indices?:number[];angle?:ReportAngle;exploded?:boolean;includeRoom?:boolean;dimensionIds?:string[]};
 export type WorkspaceCapture=(options?:ReportCaptureOptions)=>WorkspaceImage|null;
 type ResizeAxis='width'|'height'|'depth';
 type PieceMenu={index:number;corner:PanelCorner;x:number;y:number;touch?:boolean;motionPart?:string};
@@ -65,6 +68,9 @@ type Props={
  onToggleUnitAxes:()=>void;
  editable:boolean;
  assemblyView?:AssemblyView;
+ cameraAngle?:WorkspaceCameraAngle;
+ cameraRequest?:number;
+ hiddenIndices?:number[];
  onSelect:(index:number)=>void;
  onMove:(index:number,delta:DrawingPoint)=>void;
  onRotate:(index:number,delta:number)=>void;
@@ -133,8 +139,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  const controls=new OrbitControls(camera,canvas);
  const touchDevice=window.matchMedia('(pointer: coarse)').matches;
  if(touchDevice){canvas.style.touchAction='none';canvas.style.setProperty('-webkit-touch-callout','none');}
- controls.maxPolarAngle=Math.PI/2-.16;
- controls.minPolarAngle=.08;
+ controls.maxPolarAngle=Math.PI-.004;
+ controls.minPolarAngle=.004;
  controls.minDistance=40;
  controls.maxDistance=200000;
  const build=new THREE.Group();
@@ -293,6 +299,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  let handles:Grab[]=[];
  let resizeDrag:{pointer:number;index:number;handle:Grab;plane:THREE.Plane;from:number;value:number}|undefined;
  let grid:THREE.GridHelper|undefined;
+ let roomFloorMesh:THREE.Mesh|undefined;
  let staged:THREE.Group|undefined;
  let drag:{pointer:number;index:number;group:THREE.Group;start:THREE.Vector3;origin:THREE.Vector3;clientX:number;clientY:number;vertical?:boolean;plane?:THREE.Plane}|undefined;
  let groups:THREE.Group[]=[];
@@ -304,6 +311,9 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  function render(){
   build.updateMatrixWorld(true);
   camera.updateMatrixWorld(true);
+  // Looking from underneath must not be obscured by the cosmetic room floor.
+  if(grid)grid.visible=camera.position.y>=grid.position.y;
+  if(roomFloorMesh)roomFloorMesh.visible=camera.position.y>=roomFloorMesh.position.y;
   inverseCamera.copy(camera.quaternion).invert();
   axisDirections.forEach(({direction},index)=>{
    compassDirection.copy(direction).applyQuaternion(inverseCamera);
@@ -343,29 +353,25 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   renderer.setSize(width,height);
   render();
  }
- function fitDistance(view:THREE.PerspectiveCamera,size:THREE.Vector3){
-  const halfField=THREE.MathUtils.degToRad(view.fov/2);
-  const limitingAngle=Math.min(halfField,Math.atan(Math.tan(halfField)*view.aspect));
-  return Math.max(500,size.length()*.58/Math.sin(limitingAngle));
- }
- function fit(){
+ function fit(angle=events.current.cameraAngle??'isometric'){
   const centre=bounds.getCenter(new THREE.Vector3());
-  const distance=fitDistance(camera,bounds.getSize(new THREE.Vector3()));
+  const direction=workspaceCameraDirection(angle);
+  const distance=fitCameraDistance(bounds.getSize(new THREE.Vector3()),direction,camera.fov,camera.aspect);
   controls.target.copy(centre);
-  camera.position.copy(centre).add(new THREE.Vector3(.82,.64,-1).normalize().multiplyScalar(distance));
+  camera.position.copy(centre).addScaledVector(direction,distance);
   controls.update();
   render();
  }
  function capture(options:ReportCaptureOptions={}):WorkspaceImage|null {
   if(!groups.length||drag||staged||resizeDrag||!canvas.width||!canvas.height)return null;
-  const {indices,angle='current',exploded=false,includeRoom=false}=options;
-  const selected=new Set(indices??groups.map((_,i)=>i));
+  const {indices,angle='current',exploded=false,includeRoom=false,dimensionIds=[]}=options;
+  const selected=new Set(indices??groups.flatMap((group,i)=>group.visible?[i]:[]));
   if(!selected.size)return null;
   const visibility=build.children.map(child=>({child,visible:child.visible}));
   const moved=new Map<THREE.Object3D,THREE.Vector3>();
   const move=(object:THREE.Object3D,delta:THREE.Vector3)=>{if(!moved.has(object))moved.set(object,object.position.clone());object.position.add(delta);};
   const background=scene.background,selection=activeLines.color.clone();
-  const hadAxes=unitAxes.visible,hadGrid=grid?.visible,hadTools=resizeTools.visible;
+  const hadAxes=unitAxes.visible,hadGrid=grid?.visible,hadTools=resizeTools.visible,hadFloor=roomFloorMesh?.visible;
   const restoreMeasure=measure.setVisible(false);
   const oldSize=renderer.getSize(new THREE.Vector2()),oldRatio=renderer.getPixelRatio();
   try{
@@ -374,7 +380,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    for(const {child,visible} of visibility){
     const index=groups.indexOf(child as THREE.Group);
     const filler=child.children.find(o=>typeof o.userData.measurePart==='string'&&o.userData.measurePart.startsWith('filler-'));
-    child.visible=visible&&(index>=0?selected.has(index):filler?selected.has(Number(filler.userData.measureUnit)):includeRoom&&!exploded&&indices===undefined);
+    child.visible=index>=0?selected.has(index):filler?selected.has(Number(filler.userData.measureUnit)):visible&&includeRoom&&!exploded;
    }
    build.updateMatrixWorld(true);
    const scopedGroups=groups.filter((_,index)=>selected.has(index));
@@ -409,21 +415,26 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    // Export a clean, high-resolution image from the existing geometry and materials.
    renderer.setPixelRatio(1);renderer.setSize(1800,1200,false);
    const view=camera.clone();view.aspect=1.5;view.updateProjectionMatrix();
-   const directions:Record<Exclude<ReportAngle,'current'>,THREE.Vector3>={
-    'front-left':new THREE.Vector3(-.85,.65,-1),'front-right':new THREE.Vector3(.85,.65,-1),
-    rear:new THREE.Vector3(.8,.6,1),top:new THREE.Vector3(0,1,-.005),front:new THREE.Vector3(0,0,-1)
-   };
-   const direction=angle==='current'?camera.position.clone().sub(controls.target).normalize():directions[angle].normalize();
+   const direction=angle==='current'?camera.position.clone().sub(controls.target).normalize():reportCameraDirection(angle);
    const focus=reportBounds.getCenter(new THREE.Vector3());
-   view.position.copy(focus).addScaledVector(direction,fitDistance(view,reportBounds.getSize(new THREE.Vector3())));
-   view.lookAt(focus);renderer.render(scene,view);
-   return {data:canvas.toDataURL('image/png'),width:canvas.width,height:canvas.height};
+   view.position.copy(focus).addScaledVector(direction,fitCameraDistance(reportBounds.getSize(new THREE.Vector3()),direction,view.fov,view.aspect));
+   if(roomFloorMesh)roomFloorMesh.visible=view.position.y>=roomFloorMesh.position.y;
+   view.lookAt(focus);view.updateMatrixWorld(true);renderer.render(scene,view);
+   let data:string;let missingDimensions:string[]|undefined;
+   if(!exploded&&dimensionIds.length){
+    measure.refresh(build,events.current.measurements);
+    const spans=[...automaticReportSpans(events.current.plan,Array.from(selected),dimensionIds),...measure.reportSpans(dimensionIds)];
+    missingDimensions=dimensionIds.filter(id=>!spans.some(span=>span.id===id));
+    data=annotateReportImage(canvas,view,spans);
+   }else data=canvas.toDataURL('image/png');
+   return {data,width:canvas.width,height:canvas.height,missingDimensions};
   }finally{
    for(const [object,position] of Array.from(moved.entries()))object.position.copy(position);
    for(const {child,visible} of visibility)child.visible=visible;
-   scene.background=background;unitAxes.visible=hadAxes;if(grid)grid.visible=Boolean(hadGrid);
+   scene.background=background;unitAxes.visible=hadAxes;if(grid)grid.visible=Boolean(hadGrid);if(roomFloorMesh)roomFloorMesh.visible=Boolean(hadFloor);
    activeLines.color.copy(selection);restoreMeasure();resizeTools.visible=hadTools;
    renderer.setPixelRatio(oldRatio);renderer.setSize(oldSize.x,oldSize.y,false);
+   if(dimensionIds.length&&!exploded)measure.refresh(build,events.current.measurements);
    render();
   }
  }
@@ -921,7 +932,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   return Array.from(new Set([...Object.keys(a),...Object.keys(b)])).every(key=>ignore.has(key)||a[key as keyof ReferenceDesign]===b[key as keyof ReferenceDesign]);
  };
  function refreshFinishes(previous:Props,current:Props){
-  if(previous.plan===current.plan||previous.draft!==current.draft||current.draft||previous.activeUnit!==current.activeUnit||previous.showDoors!==current.showDoors||previous.transparentWalls!==current.transparentWalls||previous.showUnitAxes!==current.showUnitAxes||previous.room!==current.room||previous.roomSelection!==current.roomSelection||previous.showFixings||current.showFixings||previous.fixingFocus!==current.fixingFocus||previous.fixingsAllUnits!==current.fixingsAllUnits||previous.assemblyView||current.assemblyView||JSON.stringify(previous.measurements)!==JSON.stringify(current.measurements))return false;
+  if(previous.plan===current.plan||previous.draft!==current.draft||current.draft||previous.activeUnit!==current.activeUnit||previous.showDoors!==current.showDoors||previous.transparentWalls!==current.transparentWalls||previous.showUnitAxes!==current.showUnitAxes||previous.room!==current.room||previous.roomSelection!==current.roomSelection||previous.showFixings||current.showFixings||previous.fixingFocus!==current.fixingFocus||previous.fixingsAllUnits!==current.fixingsAllUnits||previous.hiddenIndices!==current.hiddenIndices||previous.assemblyView||current.assemblyView||JSON.stringify(previous.measurements)!==JSON.stringify(current.measurements))return false;
   const old=previous.plan.items,now=current.plan.items;
   if(old.length!==now.length||JSON.stringify(previous.plan.fillers)!==JSON.stringify(current.plan.fillers))return false;
   const changed=new Set<number>();
@@ -957,6 +968,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   assemblyController?.dispose();assemblyController=undefined;
   disposeImageGeometry(build);
   build.clear();
+  roomFloorMesh=undefined;
   targets=[];
   const {plan,activeUnit,room,draft}=events.current;
   pruneImageSurfaces([...plan.items.map(item=>item.unit),...(draft?[draft]:[])]);
@@ -1055,6 +1067,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     const mesh=new THREE.Mesh(box,material('#454b50'));
     const thickness=floorThickness(f);
     mesh.userData={measureUnit:-1,measurePart:'room-floor'};
+    roomFloorMesh=mesh;
     mesh.scale.set(f.width,thickness,f.depth);
     mesh.position.set(f.x+f.width/2,(f.elevation??0)-thickness/2,f.z+f.depth/2);
     mesh.add(new THREE.LineSegments(edges,events.current.roomSelection==='floor'?activeLines:lines));
@@ -1170,6 +1183,18 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    assemblyController=createAssemblyView(parts,build);assemblyController.setView('exploded');
    build.updateMatrixWorld(true);bounds.union(new THREE.Box3().setFromObject(build));
   }
+  const hidden=new Set(events.current.hiddenIndices??[]);
+  if(hidden.size){
+   groups.forEach((group,index)=>{group.visible=!hidden.has(index);});
+   for(const child of build.children){
+    const filler=child.children.find(o=>typeof o.userData.measurePart==='string'&&o.userData.measurePart.startsWith('filler-'));
+    if(filler)child.visible=!hidden.has(Number(filler.userData.measureUnit));
+   }
+   targets=targets.filter(mesh=>!hidden.has(Number(mesh.userData.index)));
+   if(hidden.has(activeUnit))resizeTools.clear();
+   bounds=new THREE.Box3();
+   for(const child of build.children)if(child.visible)bounds.union(new THREE.Box3().setFromObject(child));
+  }
   if(bounds.isEmpty())bounds.set(new THREE.Vector3(0,0,0),new THREE.Vector3(1000,200,1000));
   const sceneSize=bounds.getSize(new THREE.Vector3()),sceneCentre=bounds.getCenter(new THREE.Vector3());
   const span=Math.max(sceneSize.x,sceneSize.z);
@@ -1257,15 +1282,16 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   if(!events.current.editable||startResize(event))return;
   const hit=ray.intersectObjects(targets,false)[0];
   if(hit)dragPlane.constant=-hit.point.y;
-  const point=hit&&ray.ray.intersectPlane(dragPlane,new THREE.Vector3());
-  if(!hit||!point)return;
+  if(!hit)return;
+  const point=hit.point.clone();
   event.preventDefault();
   event.stopImmediatePropagation();
   const index=Number(hit.object.userData.index),group=groups[index];
    if(events.current.plan.items[index]?.unit.locked){events.current.onSelect(index);return;}
   const vertical=event.shiftKey&&Boolean(events.current.plan.items[index]);
-  const normal=camera.getWorldDirection(new THREE.Vector3());normal.y=0;normal.normalize();
-  const plane=vertical?new THREE.Plane().setFromNormalAndCoplanarPoint(normal,hit.point):undefined;
+  const normal=camera.getWorldDirection(new THREE.Vector3());
+  const levelView=Math.abs(normal.y)<.04;normal.y=0;normal.normalize();
+  const plane=(vertical||levelView)&&normal.lengthSq()>0?new THREE.Plane().setFromNormalAndCoplanarPoint(normal,hit.point):undefined;
   const startPoint=plane?ray.ray.intersectPlane(plane,new THREE.Vector3())??point:point;
   drag={pointer:event.pointerId,index,group,start:startPoint,origin:group.position.clone(),clientX:event.clientX,clientY:event.clientY,vertical,plane};
   canvas.setPointerCapture(event.pointerId);
@@ -1295,7 +1321,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const point=ray.ray.intersectPlane(drag.plane??dragPlane,new THREE.Vector3());
   if(!point)return;
   if(drag.vertical)drag.group.position.y=Math.max(0,drag.origin.y+point.y-drag.start.y);
-  else drag.group.position.copy(point.sub(drag.start).add(drag.origin));
+  else{const delta=point.sub(drag.start);delta.y=0;drag.group.position.copy(delta.add(drag.origin));}
   render();
  }
  function finish(event:globalThis.PointerEvent){
@@ -1335,7 +1361,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  }
  function contextHit(){
    const surfaces:THREE.Mesh[]=[];
-   build.traverse(object=>{if(object instanceof THREE.Mesh&&typeof object.userData.measureUnit==='number'&&object.userData.measureUnit>=0&&object.userData.measurePart!==undefined)surfaces.push(object);});
+   build.traverse(object=>{if(object instanceof THREE.Mesh&&typeof object.userData.measureUnit==='number'&&object.userData.measureUnit>=0&&object.userData.measurePart!==undefined&&!events.current.hiddenIndices?.includes(object.userData.measureUnit))surfaces.push(object);});
    return ray.intersectObjects(surfaces,false)[0]??ray.intersectObjects(targets,false)[0];
   }
   let contextStart:{x:number;y:number}|undefined;
@@ -1628,8 +1654,9 @@ export default function Workspace3D(props:Props){
    runtime.current=null;
   };
  },[captureRef]);
- useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.transparentWalls,props.showUnitAxes,props.measurements,props.room,props.roomSelection,props.showFixings,props.fixingFocus,props.fixingsAllUnits,props.assemblyView]);
+ useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.transparentWalls,props.showUnitAxes,props.measurements,props.room,props.roomSelection,props.showFixings,props.fixingFocus,props.fixingsAllUnits,props.assemblyView,props.hiddenIndices]);
  useEffect(()=>{if(props.assemblyView)runtime.current?.fit();},[props.assemblyView]);
+ useEffect(()=>{if(props.cameraAngle)runtime.current?.fit(props.cameraAngle);},[props.cameraAngle,props.cameraRequest]);
  const hasVisibleRoom=Boolean(props.room?.visible&&roomHasGeometry(props.room));
  useEffect(()=>{if(hasVisibleRoom)runtime.current?.fit();},[hasVisibleRoom]);
  function toggleResize(){
@@ -1663,7 +1690,7 @@ export default function Workspace3D(props:Props){
    </button>
    <button type="button" disabled={!size||!props.editable} onClick={onPlaceBeside}>Place beside layout</button>
   </div>}
-  {unavailable?<><p>Interactive 3D isn’t available on this device. Use Top view to move units.</p>{(plan.items.length>0?props.fallback:null)}</>:<div className="dj-reference-3d-frame">
+  {unavailable?<><p>Interactive 3D isn’t available on this device. Enable WebGL to use the 3D camera views.</p>{(plan.items.length>0?props.fallback:null)}</>:<div className="dj-reference-3d-frame">
    {props.toolbarHost&&createPortal(<div className="dj-reference-actions dj-reference-3d-tools" role="group" aria-label="Precision tools">
     <QuickDrawTool icon="fit" label="Fit" onClick={()=>runtime.current?.fit()}/>
     <QuickDrawTool icon="measure" label="Measure" aria-label="Measure any two points" disabled={!plan.items.length&&!props.room?.visible} aria-pressed={measuring} onClick={toggleMeasure}/>

@@ -1113,3 +1113,13 @@ body main.dj-reference.dj-quick-workspace .dj-quick-project-dialog:has(.dj-repor
 .dj-report-images li span{overflow-wrap:anywhere;font-size:13px}
 .dj-report-help{font-size:13px}
 @media(max-width:700px){.dj-report-composer{grid-template-columns:1fr;gap:16px}.dj-report-sections{border-right:0;border-bottom:1px solid #71818b50;padding:0 0 16px}.dj-report-controls{grid-template-columns:1fr 1fr}body main.dj-reference.dj-quick-workspace .dj-quick-project-dialog:has(.dj-report-composer){max-width:94vw}.dj-report-object-list{max-height:180px}}
+.dj-report-option-box{border:1px solid #71818b50;border-radius:6px;padding:8px;display:grid;gap:8px}
+.dj-report-option-box summary{cursor:pointer;font-weight:600}
+.dj-report-option-box[open]>*:not(summary){margin-top:8px}
+.dj-report-option-box .dj-report-object{grid-template-columns:auto minmax(0,1fr) auto}
+.dj-report-option-box .dj-report-object span{flex:1}
+.dj-report-dimension-list{max-height:240px;overflow:auto;display:grid;gap:8px}
+.dj-report-dimension-list fieldset{margin:0;padding:8px;min-width:0;border:1px solid #71818b50;border-radius:5px;display:grid;gap:6px}
+.dj-report-dimension-list legend{font-weight:600;font-size:13px}
+.dj-hidden-objects-status{position:absolute;z-index:8;bottom:16px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:7px 10px;background:#202632;color:#fff;border:1px solid #64748b;border-radius:6px}
+.dj-hidden-objects-status button{background:#374151;color:white;border:1px solid #64748b;border-radius:4px;padding:5px 9px}

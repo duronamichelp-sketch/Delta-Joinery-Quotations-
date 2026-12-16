@@ -40,3 +40,15 @@ export const contextPresets=[
  {name:'Workshop',ids:['duplicate','dissect','dimensions','build:holes','round','bend','build:position','measure','build:edging','build:finishes','project:stickers','project:pdf','project:cutting','lock','delete']},
  {name:'Design',ids:['duplicate','dimensions','move','build:position','rotate-left','rotate-right','resize','build:doors','build:drawers','build:shelves','build:finishes','build:handles','build:room','part-motion','measure','fit','lock','delete']},
 ] as const;
+
+// Existing construction controls stay in the top ribbon when there is room.
+// Secondary and newly registered groups default to the vertical left toolbar.
+export function ribbonGroupOnLeft(title:string,workspaceWidth:number):boolean{
+ switch(title){
+  case 'Construct':return workspaceWidth<760;
+  case 'Finishes':return workspaceWidth<980;
+  case 'Project':return workspaceWidth<1220;
+  case 'Rotations & position':case 'Machining':return workspaceWidth<1480;
+  default:return true;
+ }
+}

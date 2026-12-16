@@ -485,3 +485,24 @@ console.log('Duplicate regression defined: unique objects, independent machining
  assert.equal(calculatorNumpadKey('Enter','Enter',0),undefined);
  console.log('Calculator interaction regression passed: viewport clamping, numeric keypad digits, arithmetic operators and Enter, normal keys unaffected.');
 }
+
+ 
+// The secondary rail is a stable default for new tools, and compact widths
+// move complete groups to the left instead of hiding individual actions.
+{
+ const {buildToolGroups,ribbonGroupOnLeft}=require('../lib/quickDrawTools.ts');
+ for(const name of ['Workspace','Production','Precision','Personalise','Future tool group']){
+  assert.equal(ribbonGroupOnLeft(name,1920),true);assert.equal(ribbonGroupOnLeft(name,350),true);
+ }
+ for(const name of ['Construct','Finishes','Rotations & position','Machining','Project'])assert.equal(ribbonGroupOnLeft(name,1650),false);
+ assert.equal(ribbonGroupOnLeft('Construct',800),false);
+ assert.equal(ribbonGroupOnLeft('Finishes',800),true);
+ assert.equal(ribbonGroupOnLeft('Project',800),true);
+ for(const group of buildToolGroups)assert.equal(ribbonGroupOnLeft(group.title,360),true);
+ const original=buildToolGroups.flatMap(g=>g.tools.map(t=>t[0])).sort();
+ for(const width of [360,760,980,1220,1480,1650,1920]){
+  const top=buildToolGroups.filter(g=>!ribbonGroupOnLeft(g.title,width)),left=buildToolGroups.filter(g=>ribbonGroupOnLeft(g.title,width));
+  assert.deepEqual([...top,...left].flatMap(g=>g.tools.map(t=>t[0])).sort(),original);
+ }
+ console.log('Toolbar regression passed: responsive left-rail grouping, new secondary groups default left, every existing tool retained.');
+}

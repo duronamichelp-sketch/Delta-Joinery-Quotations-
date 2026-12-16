@@ -214,7 +214,10 @@ export function cncManufacturingPacket(parts:CncXmlPart[],options:CncXmlOptions,
 
 // Machine-neutral intent, deliberately separate from the bCAD compatibility XML.
 // These are requested finished geometries, NOT cutter-centre paths or executable instructions.
-export function createMachiningIntentXml(packet:Pick<ReturnType<typeof cncManufacturingPacket>,'records'|'operationRecords'>,project:string):string{
+type IntentBoundary={start:Point;segments:{kind:'line'|'arc';end:Point;centre?:Point}[]};
+type IntentPanel={id:string;name:string;material:CncMaterialMapping;length:number;width:number;thickness:number;grainAxis:string|null;datum:string;faceA:string;faceB:string;xmlIncluded:boolean;issues:string[];requestedContour:IntentBoundary|null};
+type IntentFeature={panelId:string;operationId:string;purpose:string;kind:string;face:string;faceDescription:string;depth:number;through:boolean;edged:boolean;x:number;y:number;diameter:number|null;width:number|null;height:number|null;angle:number;radius:number|null;roundStart:boolean;roundEnd:boolean;profile:IntentBoundary|null;xmlStatus:string};
+export function createMachiningIntentXml(packet:{records:IntentPanel[];operationRecords:IntentFeature[]},project:string):string{
  const point2=(tag:string,p:Point)=>node(tag,val('X',p[0])+val('Y',p[1]));
  const segmentXml=(s:{kind:'line'|'arc';end:Point;centre?:Point},start:Point)=>node('SEGMENT',val('KIND',s.kind)+point2('START',start)+point2('END',s.end)+(s.centre?point2('CENTRE',s.centre)+val('SWEEP','CLOCKWISE_IN_DRAWING_DATUM'):''));
  const pathXml=(start:Point,segments:{kind:'line'|'arc';end:Point;centre?:Point}[])=>node('FINISHED_BOUNDARY',point2('REQUESTED_START',start)+segments.map((s,i)=>segmentXml(s,i?segments[i-1].end:start)).join('')+point2('END',segments.length?segments[segments.length-1].end:start));

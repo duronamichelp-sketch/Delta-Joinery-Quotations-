@@ -25,7 +25,9 @@ export type FixingSettings=Partial<Record<FixingZone,string>> & Partial<Record<F
  legCount?:number;
  shelfCounts?:Record<string,{left?:number;right?:number}>;
 };
-export type FixingPoint={zone:FixingZone;spec:FixingSpec;position:[number,number,number];direction:[number,number,number];thickness:number;edgeOffset?:number;panelEdge?:PanelFixingEdge;outerThickness?:number;requiredScrewLength?:number};
+export const SCREW_HEAD_RECESS_MM=2;
+export type FixingPoint={zone:FixingZone;spec:FixingSpec;position:[number,number,number];direction:[number,number,number];thickness:number;edgeOffset?:number;panelEdge?:PanelFixingEdge;outerThickness?:number;requiredScrewLength?:number;opposingClash?:boolean};
+type JointPoint=FixingPoint&{nearestOuter?:number;nominalSpec?:FixingSpec};
 const joints:FixingZone[]=['carcass','shelves'];
 const all:FixingZone[]=['carcass','back','legs','shelves'];
 const screwLengths=[16,20,25,30,35,40,45,50,60,70,80,100];
@@ -128,12 +130,13 @@ function touchingOuterThickness(item:PlanUnit,p:FixingPoint,items:readonly PlanU
   // Exclude boards on the receiving side or materially overlapping it.
   if(near>=-tol&&far>tol)segments.push({near,far});
  }
- let outer=0;
- for(const {near,far} of segments.sort((a,b)=>a.near-b.near)){
+ let outer=0,nearest=0;
+ for(const {near,far} of segments.sort((a,b)=>a.near-b.near||a.far-b.far)){
   if(near>outer+tol)break; // never cross a real unsupported gap
+  if(!nearest)nearest=far;
   outer=Math.max(outer,far);
  }
- return outer;
+ return {outer,nearest};
 }
 export type PanelRowPreset='lower'|'middle'|'upper';
 /** Presets target the actual centre of an adjoining shelf/board where possible.
@@ -172,10 +175,10 @@ export function panelFaceRowPreset(unit:ReferenceDesign,size:UnitDimensions,face
  return region.sort((a,b)=>Math.abs(a.at-target)-Math.abs(b.at-target))[0]??fallback;
 }
 /** Developed panel coordinates: X width, Y through thickness, Z face height/depth. */
-export function panelFixingPoints(unit:ReferenceDesign,size:UnitDimensions,item?:PlanUnit,items:readonly PlanUnit[]=[]):FixingPoint[]{
+function rawPanelFixingPoints(unit:ReferenceDesign,size:UnitDimensions,item?:PlanUnit,items:readonly PlanUnit[]=[]):JointPoint[]{
  if(!size.solid)return [];
  const w=size.width,t=size.thickness,b=unit.type==='worktop'?size.depth:size.height;
- const points:FixingPoint[]=[];
+ const points:JointPoint[]=[];
  const shape=unit.panelShape?.type==='round'?unit.panelShape:undefined;
  const rounded=shape?(shape.corners?.length?shape.corners:[shape.corner]):[];
  for(const edge of panelFixingEdges){
@@ -190,10 +193,10 @@ export function panelFixingPoints(unit:ReferenceDesign,size:UnitDimensions,item?
     if(end<start||!Number.isFinite(start)||!Number.isFinite(end))continue;
     for(let i=0;i<count;i++){
      const x=count===1?(start+end)/2:start+(end-start)*i/(count-1);
-     const point:FixingPoint={zone:'carcass',spec,position:[x,edge==='front'?t:0,row.at],direction:edge==='front'?[0,-1,0]:[0,1,0],thickness:t,panelEdge:edge,outerThickness:0};
+     const point:JointPoint={zone:'carcass',spec,position:[x,edge==='front'?t:0,row.at],direction:edge==='front'?[0,-1,0]:[0,1,0],thickness:t,panelEdge:edge,outerThickness:0};
      if(spec.kind==='screw'){
-      const outer=item?touchingOuterThickness(item,point,items):0;
-      Object.assign(point,screwForThickness(spec,t+outer),{outerThickness:outer});
+      const {outer}=item?touchingOuterThickness(item,point,items):{outer:0};
+      Object.assign(point,screwForThickness(spec,t+outer),{outerThickness:outer,nearestOuter:0,nominalSpec:spec});
      }
      points.push(point);
     }
@@ -216,10 +219,10 @@ export function panelFixingPoints(unit:ReferenceDesign,size:UnitDimensions,item?
    const k=count===1?(start+end)/2:start+(end-start)*i/(count-1);
    const position:FixingPoint['position']=edge==='left'?[0,t/2,k]:edge==='right'?[w,t/2,k]:edge==='bottom'?[k,t/2,0]:[k,t/2,b];
    const direction:FixingPoint['direction']=edge==='left'?[1,0,0]:edge==='right'?[-1,0,0]:edge==='bottom'?[0,0,1]:[0,0,-1];
-   const p:FixingPoint={zone:'carcass',spec,position,direction,thickness:t,panelEdge:edge};
+   const p:JointPoint={zone:'carcass',spec,position,direction,thickness:t,panelEdge:edge};
    if(spec.kind==='screw'){
-    const outer=item?touchingOuterThickness(item,p,items):0;
-    Object.assign(p,screwForThickness(spec,outer),{outerThickness:outer});
+    const {outer,nearest}=item?touchingOuterThickness(item,p,items):{outer:0,nearest:0};
+    Object.assign(p,screwForThickness(spec,outer),{outerThickness:outer,nearestOuter:nearest,nominalSpec:spec});
    }
    points.push(p);
   }
@@ -236,6 +239,65 @@ export function panelFixingFrame(unit:ReferenceDesign,size:UnitDimensions,p:Fixi
   return {position:[(shape.radius-dir*o)*Math.sin(a),z,t/2+dir*shape.radius*(1-Math.cos(a))+o*Math.cos(a)] as FixingPoint['position'],rotation:-dir*a,upright:true};
  }
  return {position:[x,z,t-y] as FixingPoint['position'],rotation:0,upright:true};
+}
+/** The datum remains the actual material face; the head is recessed into it.
+ * The same 2 mm rule drives cabinet, panel and worktop visual geometry. */
+export function screwHeadPosition(p:FixingPoint,outer=0):FixingPoint['position']{
+ return p.position.map((v,i)=>v+(p.spec.kind==='screw'?SCREW_HEAD_RECESS_MM-outer:0)*p.direction[i]) as FixingPoint['position'];
+}
+type ScrewLine={head:number[];axis:number[];length:number;diameter:number};
+function screwLine(item:PlanUnit,p:FixingPoint,outer=p.outerThickness??0):ScrewLine{
+ const frame=panelFixingFrame(item.unit,item.size,p),d=actualPanelDirection(item.unit,item.size,p);
+ const q=frame.position.map((v,i)=>v+(SCREW_HEAD_RECESS_MM-outer)*d[i]);
+ return {head:[item.origin[0]+q[0]*item.u[0]+q[2]*item.v[0],item.size.elevation+q[1],item.origin[1]+q[0]*item.u[1]+q[2]*item.v[1]],axis:[d[0]*item.u[0]+d[2]*item.v[0],d[1],d[0]*item.u[1]+d[2]*item.v[1]],length:p.spec.length,diameter:p.spec.diameter};
+}
+function opposingClash(a:ScrewLine,b:ScrewLine){
+ const alignment=a.axis.reduce((sum,n,i)=>sum+n*b.axis[i],0);
+ if(alignment>-.999)return false;
+ const delta=b.head.map((n,i)=>n-a.head[i]),along=delta.reduce((sum,n,i)=>sum+n*a.axis[i],0);
+ const transverse=Math.hypot(...delta.map((n,i)=>n-along*a.axis[i]));
+ if(transverse>=(a.diameter+b.diameter)/2-.001)return false;
+ return Math.min(a.length,along)-Math.max(0,along-b.length)>.001;
+}
+const panelJointCache=new WeakMap<readonly PlanUnit[],Map<number,JointPoint[]>>();
+function resolvedPanelJoints(items:readonly PlanUnit[]){
+ const cached=panelJointCache.get(items);if(cached)return cached;
+ const map=new Map<number,JointPoint[]>(),screws:{item:PlanUnit;point:JointPoint;line:ScrewLine}[]=[];
+ for(const item of items){
+  if(!item.size.solid)continue;
+  const points=rawPanelFixingPoints(item.unit,item.size,item,items);map.set(item.index,points);
+  for(const point of points)if(point.spec.kind==='screw')screws.push({item,point,line:screwLine(item,point)});
+ }
+ // Two independently assembled gables may be screwed from their touching
+ // faces. Only shorten a through-stack run where an actually opposing screw
+ // exists AND both nearest-board placements have non-overlapping screws.
+ // Keep the original axis, height, count and exact 2 mm recess.
+ const nearest=(entry:typeof screws[number])=>{
+  const {point:p}=entry,outer=p.nearestOuter??p.outerThickness??0;
+  const ownFace=p.panelEdge==='front'||p.panelEdge==='back';
+  return {...p,...screwForThickness(p.nominalSpec??p.spec,outer+(ownFace?p.thickness:0)),outerThickness:outer};
+ };
+ for(let i=0;i<screws.length;i++)for(let j=i+1;j<screws.length;j++){
+  const a=screws[i],b=screws[j];
+  if(a.item.index===b.item.index)continue;
+  if(!opposingClash(a.line,b.line))continue;
+  const pa=nearest(a),pb=nearest(b);
+  if(pa.outerThickness===a.point.outerThickness&&pb.outerThickness===b.point.outerThickness)continue;
+  const la=screwLine(a.item,pa),lb=screwLine(b.item,pb);
+  if(opposingClash(la,lb))continue;
+  Object.assign(a.point,pa);Object.assign(b.point,pb);a.line=la;b.line=lb;
+ }
+ // A shared board cannot be made collision-free by a 2 mm recess alone.
+ // Never stagger or hide the collision. Keep the two screws and flag it.
+ for(let i=0;i<screws.length;i++)for(let j=i+1;j<screws.length;j++){
+  const a=screws[i],b=screws[j];
+  if(opposingClash(a.line,b.line)){a.point.opposingClash=true;b.point.opposingClash=true;}
+ }
+ panelJointCache.set(items,map);return map;
+}
+export function panelFixingPoints(unit:ReferenceDesign,size:UnitDimensions,item?:PlanUnit,items:readonly PlanUnit[]=[]):FixingPoint[]{
+ if(item&&items.length&&item.unit===unit)return resolvedPanelJoints(items).get(item.index)??[];
+ return rawPanelFixingPoints(unit,size,item,items);
 }
 export function fixingPoints(unit:ReferenceDesign,size:UnitDimensions,item?:PlanUnit,items:readonly PlanUnit[]=[]):FixingPoint[]{
  if(size.solid)return panelFixingPoints(unit,size,item,items).map(p=>{
@@ -289,6 +351,7 @@ export function fixingWarnings(unit:ReferenceDesign,size:UnitDimensions,item?:Pl
  const warnings:string[]=[];
  for(const p of fixingPoints(unit,size,item,items))if(p.requiredScrewLength&&p.spec.length+.01<p.requiredScrewLength){const message='No matching stocked '+p.spec.diameter+' mm screw is long enough for this joint (needs at least '+p.requiredScrewLength+' mm); verify before manufacture.';if(!warnings.includes(message))warnings.push(message);}
  if(size.solid){
+  if(panelFixingPoints(unit,size,item,items).some(p=>p.opposingClash))warnings.push('Opposing screws still intersect in a shared panel after the 2 mm recess. Review the joint before manufacture; screw positions have not been staggered.');
   for(const p of panelFixingPoints(unit,size,item,items))if(p.spec.depth&&p.spec.depth>size.thickness){const message=p.spec.label+' exceeds the panel thickness; verify the fixing before manufacture.';if(!warnings.includes(message))warnings.push(message);}
   return warnings;
  }

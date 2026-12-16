@@ -19,7 +19,7 @@ import {QuickDrawTool} from './QuickDrawTool';
 import {contextTools,defaultContextTools,normalizeContextTools} from '../../../lib/quickDrawTools';
 import {useStaffTranslation} from '../../staffLanguage';
 import {floorThickness,roomHasGeometry,roomObjectPose,roomWallBlocks} from '../../../lib/quickDrawRoom';
-import {fixingPoints,panelFixingPoints,panelFixingFrame,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
+import {fixingPoints,panelFixingPoints,panelFixingFrame,screwHeadPosition,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
 import {movingParts,doorMotion,drawerMotion,hingeCupOffset,doorPivotOffset} from '../../../lib/quickDrawMotion';
 import {blumHingeCad,blumRunnerPair,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,runnerCadFits,blumHingePreviewGeometry} from '../../../lib/blumHardware';
 import {machiningPanels,type MachiningPanel} from '../../../lib/quickDrawMachining';
@@ -659,9 +659,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     const origin=new THREE.Vector3(...p.position),axis=new THREE.Vector3(...p.direction),f=p.spec;
     const bodyMaterial=p.zone===events.current.fixingFocus?fixingHighlight:fixingMaterial;
     if(f.kind==='screw'){
-     // Move the head to the outside of the adjoining board, not the inner seam.
-     // The wide face of the countersunk cone sits exactly on the outside surface.
-     const head=origin.clone().addScaledVector(axis,-(p.outerThickness??0));
+     // The wide face of every screw head is recessed 2 mm into its entry board.
+     const head=new THREE.Vector3(...screwHeadPosition(p,p.outerThickness??0));
      const tip=Math.min(5,f.length*.2),r=f.diameter/2,headDepth=Math.min(2.4,f.length*.15);
      rod(head,axis,f.length-tip,r,bodyMaterial);
      mesh(fixingCone,head.clone().addScaledVector(axis,f.length-tip/2),new THREE.Vector3(r,tip,r),axis,bodyMaterial);

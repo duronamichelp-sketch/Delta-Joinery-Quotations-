@@ -390,3 +390,25 @@ console.log('Duplicate regression defined: unique objects, independent machining
  assert.equal(appendCalculatorHistory(Array.from({length:calculatorHistoryLimit},()=>row),row).length,calculatorHistoryLimit);
  console.log('Precision calculator regression passed: workshop arithmetic, safe expression parsing, history round-trip and retention.');
 }
+
+// Standalone panel fixings: visual layout only, no automatic drilling.
+{
+ const {fixingPoints,fixingSchedule,fixingWarnings}=require('../lib/quickDrawFixings.ts');
+ const size={solid:true,width:600,height:400,depth:18.5,thickness:18.5};
+ assert.equal(fixingPoints({type:'panel'},size).length,0);
+ const panel={type:'panel',fixings:{panelRows:{left:{id:'screw-60',count:3,inset:50},top:{id:'minifix-15',count:2,inset:50}}}};
+ const rows=fixingPoints(panel,size);
+ assert.equal(rows.length,5);
+ assert.deepEqual(rows.slice(0,3).map(v=>v.position),[[0,50,9.25],[0,200,9.25],[0,350,9.25]]);
+ assert.deepEqual(rows[0].direction,[1,0,0]);
+ assert.deepEqual(rows[3].position,[50,400,9.25]);
+ assert.deepEqual(rows[3].direction,[0,-1,0]);
+ assert.equal(fixingSchedule(panel,size).reduce((a,r)=>a+r.quantity,0),5);
+ const top={type:'worktop',fixings:{panelRows:{bottom:{id:'screw-60',count:2,inset:50,mode:'face-a',offset:25}}}};
+ assert.deepEqual(fixingPoints(top,{...size,height:18.5,depth:400}).map(v=>v.position),[[50,18.5,25],[550,18.5,25]]);
+ assert.deepEqual(fixingPoints(top,{...size,height:18.5,depth:400})[0].direction,[0,-1,0]);
+ assert.equal(fixingPoints({...panel,panelShape:{type:'round',corners:['bottom-left'],radius:80}},size)[0].position[1],82.25);
+ assert.ok(fixingWarnings(panel,{...size,height:60}).length);
+ assert.equal(fixingPoints({...panel,panelShape:{type:'bend'}},size).length,0);
+ console.log('Standalone panel fixing placement regression passed.');
+}

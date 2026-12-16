@@ -342,7 +342,8 @@ console.log('Duplicate regression defined: unique objects, independent machining
  assert.equal(drivingMeasurement(floorPlan(cabinet),span(anchor('left',0),anchor('right',6),[1500,900,0]),1000).ok,false);
  const turned={...cabinet,placement:{x:120,y:20,angle:1}};
  assert.ok(drivingMeasurement(floorPlan(turned),span(anchor('left',0),anchor('right',4),[0,0,1500]),1000).ok);
- assert.equal(drivingMeasurement(floorPlan({...cabinet,locked:true}),outer,1000).ok,false);
+ const lockedResize=drivingMeasurement(floorPlan({...cabinet,locked:true}),outer,1000);
+ assert.ok(lockedResize.ok,JSON.stringify(lockedResize));assert.equal(lockedResize.unit.locked,true);
  assert.equal(drivingMeasurement(floorPlan(cabinet),{...outer,to:anchor('right',4,1)},1000).ok,false);
  assert.equal(drivingMeasurement(floorPlan({...cabinet,width:'1490'}),outer,1000).ok,false);
  const manual={...cabinet,shelfHeights:['650','300']};
@@ -424,7 +425,9 @@ console.log('Duplicate regression defined: unique objects, independent machining
   const tooSmall=applyDrivingMeasurement(assembly,span,25);
   assert.equal(tooSmall.ok,false);
   const locked={...assembly,adjacentUnits:[{...assembly.adjacentUnits[0],locked:true},...assembly.adjacentUnits.slice(1)]};
-  assert.equal(applyDrivingMeasurement(locked,span,1000).ok,false);
+  const lockedResult=applyDrivingMeasurement(locked,span,1000);
+  assert.ok(lockedResult.ok,JSON.stringify(lockedResult));assert.equal(lockedResult.design.adjacentUnits[0].locked,true);
+  approx(floorPlan(lockedResult.design).items[1].origin[0],1000);
   const cab={...fromTemplate('cabinet'),id:'cab1',width:'750',height:'900',depth:'600',thickness:'18.5',shelves:'2'};
   const ca={unit:0,part:'left',vertex:0},cb={unit:1,part:'right',vertex:4},cm={id:'run-width',from:ca,to:cb};
   const run={...cab,adjacentUnits:[{...cab,id:'cab2'}],measurements:[cm]};
@@ -432,8 +435,37 @@ console.log('Duplicate regression defined: unique objects, independent machining
   assert.ok(cr.ok,JSON.stringify(cr));const cp=floorPlan(cr.design).items;
   approx(cp[0].size.width,500);approx(cp[1].size.width,500);approx(cp[1].origin[0],500);
   approx(cp[0].size.thickness,18.5);approx(cp[1].size.thickness,18.5);
-  console.log('Assembly dimension regression passed: cross-object widths and heights, fixed 18.5/25 mm boards, exact internal span, rotated gables, cabinet runs, protected machining/locks and unrelated objects.');
+  // Match a measured 1428 mm section next to an unmeasured connected section.
+  const secondTop={...top,id:'second-top',width:'1428',thickness:'18.5',placement:{x:1500,y:0,angle:0}};
+  const thirdGable=panel('third',2928);
+  const secondShelf={...shelf,id:'second-shelf',width:'1391',placement:{x:1500+18.5,y:0,angle:0}};
+  const {machiningPanels,assertMachiningReady}=require('../lib/quickDrawMachining.ts');
+  const machinedBase={...secondTop,locked:true};
+  const record=machiningPanels(machinedBase,unitDimensions(machinedBase))[0];
+  const op={id:'hole',kind:'circle',face:'A',purpose:'Cable hole',x:200,y:250,diameter:20,width:20,height:20,through:false,depth:9};
+  const machinedTop={...machinedBase,panelMachining:{[record.key]:{signature:record.signature,label:record.label,operations:[op]}}};
+  const a2={unit:5,part:'solid',vertex:0},b2={unit:5,part:'solid',vertex:4},mm={id:'1428-mm',from:a2,to:b2};
+  const actual={...assembly,adjacentUnits:[...assembly.adjacentUnits,machinedTop,thirdGable,secondShelf],measurements:[mm]};
+  const mr=applyDrivingMeasurement(actual,{...mm,delta:[1428,0,0],distance:1428,rectangular:true},1000);
+  assert.ok(mr.ok,JSON.stringify(mr));
+  const mp=floorPlan(mr.design).items;
+  approx(mp[3].size.width,1500);approx(mp[5].size.width,1000);approx(mp[5].size.thickness,18.5);
+  assert.equal(mp[5].unit.locked,true);
+  assert.deepEqual(mp[5].unit.panelMachining[record.key],machinedTop.panelMachining[record.key]);
+  assert.throws(()=>assertMachiningReady(mr.design),/Review the features before export/);
+  // A free-picked point stored on an old absolute-coordinate machining mesh
+  // is converted to a normalized anchor, so it follows subsequent resizes.
+  const oldFrom={unit:0,part:'solid',vertex:-1,local:[0,0,0]},oldTo={unit:0,part:'solid',vertex:-1,local:[1428,0,0]};
+  const oldMeasure={id:'old-absolute',from:oldFrom,to:oldTo};
+  const oldBoard={...machinedTop,placement:{x:0,y:0,angle:0},measurements:[oldMeasure]};
+  const oldEdit=applyDrivingMeasurement(oldBoard,{...oldMeasure,delta:[1428,0,0],distance:1428,rectangular:true},1000);
+  assert.ok(oldEdit.ok,JSON.stringify(oldEdit));
+  assert.equal(oldEdit.design.width,'1000');assert.equal(oldEdit.design.measurements[0].to.boxLocal,true);
+  assert.deepEqual(oldEdit.design.measurements[0].to.local,[.5,-.5,-.5]);
+  assert.throws(()=>assertMachiningReady(oldEdit.design),/Review the features before export/);
+  console.log('Assembly dimension regression passed: cross-object widths/heights, exact 1428 mm locked/machined span, fixed thickness, adjacent sections unchanged, normalized machining anchors and stale CNC guard.');
  }
+
 
 
 // Calculator floating bounds and physical keyboard keypad mappings.

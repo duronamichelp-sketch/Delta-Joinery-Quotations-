@@ -501,7 +501,10 @@ export default function QuickDrawings(){
   if(busy||emptyLayout)return 'Drawing is not available for resizing.';
   const result=applyDrivingMeasurement(design,span,value);
   if(!result.ok)return result.message;
-  setDesign(result.design);setActiveUnit(span.from.unit);setRoomSelection(null);setDirty(true);setNotice('Dimension updated. Board thicknesses retained.');
+  setDesign(result.design);setActiveUnit(span.from.unit);setRoomSelection(null);setDirty(true);
+  let notice='Dimension updated. Board thicknesses retained.';
+  try{assertMachiningReady(result.design);}catch{notice+=' Machining details retained. Review changed panels in Dissect before CNC export.';}
+  setNotice(notice);
   return null;
  }
  function resizeUnit(index:number,axis:'width'|'height'|'depth',value:number){
@@ -1010,9 +1013,9 @@ export default function QuickDrawings(){
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='objects'}>
      <div className="dj-reference-unit-list" style={{display:'grid',gap:6}}>
-      {units.map((unit,i)=><div key={unit.id||i} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',alignItems:'center',gap:8}}>
-       <button type="button" aria-pressed={i===activeUnit} onClick={()=>setActiveUnit(i)} style={{textAlign:'left'}}>{unit.componentName?.trim()||((unit.type==='panel'?'Panel':unit.type==='worktop'?'Worktop':'Unit')+' '+(i+1))} · {unit.width} mm{unit.locked?' · Locked':''}</button>
-       <div className="dj-reference-actions"><button type="button" onClick={()=>toggleLock(i)}>{unit.locked?'Unlock':'Lock'}</button><button type="button" onClick={()=>openDissect(i)}>Dissect</button><button type="button" disabled={busy||!units[i]} onClick={()=>duplicateObject(i)}>{tr("Duplicate")}</button><button type="button" onClick={()=>removeObject(i)}>{tr("Delete")}</button></div>
+      {units.map((unit,i)=><div key={unit.id||i} className="dj-object-list-row">
+       <button type="button" className="dj-object-list-title" aria-pressed={i===activeUnit} onClick={()=>setActiveUnit(i)}><strong>{unit.componentName?.trim()||((unit.type==='panel'?'Panel':unit.type==='worktop'?'Worktop':'Unit')+' '+(i+1))}</strong><small>{unit.width} mm{unit.locked?' · Locked':''}</small></button>
+       <div className="dj-reference-actions dj-object-list-actions"><button type="button" onClick={()=>toggleLock(i)}>{unit.locked?'Unlock':'Lock'}</button><button type="button" onClick={()=>openDissect(i)}>Dissect</button><button type="button" disabled={busy||!units[i]} onClick={()=>duplicateObject(i)}>{tr("Duplicate")}</button><button type="button" onClick={()=>removeObject(i)}>{tr("Delete")}</button></div>
       </div>)}
       {units.length===0&&<small>Add a unit, panel or worktop to start.</small>}
       {!editingDraft&&units.length>0&&elevationField()}

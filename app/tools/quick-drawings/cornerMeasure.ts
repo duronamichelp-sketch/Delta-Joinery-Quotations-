@@ -80,6 +80,8 @@ export function createCornerMeasure(scene:THREE.Scene,camera:THREE.Camera,overla
     const object=meshByKey.get(meshKey(anchor));
     if(!object||anchor.local.length!==3||!anchor.local.every(Number.isFinite))return;
     const local=new THREE.Vector3(...anchor.local);
+    const dimensions=object.userData.measureBoxSize as [number,number,number]|undefined;
+    if(anchor.boxLocal&&dimensions)local.addScalar(.5).multiply(new THREE.Vector3(...dimensions));
     return {anchor,mesh:object,local,point:local.clone().applyMatrix4(object.matrixWorld)};
    }
    return found.get(key(anchor))??(anchor.mesh===undefined?corners.find(c=>c.anchor.unit===anchor.unit&&c.anchor.part===anchor.part&&c.anchor.vertex===anchor.vertex):undefined);
@@ -109,7 +111,7 @@ export function createCornerMeasure(scene:THREE.Scene,camera:THREE.Camera,overla
       const a=current.from,b=current.to;
       const pa=a.local.clone().applyMatrix4(a.mesh.matrixWorld),pb=b.local.clone().applyMatrix4(b.mesh.matrixWorld);
       const delta=pb.sub(pa);
-      const rectangular=[a,b].every(v=>!v.mesh.userData.measureVertices&&!v.mesh.userData.measureSurfaceOnly);
+      const rectangular=[a,b].every(v=>(!v.mesh.userData.measureVertices||v.mesh.userData.measureBoxSize)&&!v.mesh.userData.measureSurfaceOnly);
       if(events.edit({id:entry.id,from:a.anchor,to:b.anchor,delta:delta.toArray() as [number,number,number],distance:delta.length(),rectangular})){
        remove.hidden=true;return;
       }
@@ -139,7 +141,9 @@ export function createCornerMeasure(scene:THREE.Scene,camera:THREE.Camera,overla
  function pointAt(mesh:THREE.Mesh,world:THREE.Vector3):Corner|undefined{
   const base=meshAnchors.get(mesh);if(!base)return;
   const local=mesh.worldToLocal(world.clone());
-  const anchor={...base,local:local.toArray() as [number,number,number]};
+  const dimensions=mesh.userData.measureBoxSize as [number,number,number]|undefined;
+  const normalized=dimensions?local.clone().divide(new THREE.Vector3(...dimensions)).subScalar(.5):local;
+  const anchor={...base,local:normalized.toArray() as [number,number,number],...(dimensions?{boxLocal:true}:{})};
   return {anchor,mesh,local,point:world.clone()};
  }
  function snap(cursor:THREE.Vector2,width:number,height:number,radius:number,mode:MeasureMode='smart'){

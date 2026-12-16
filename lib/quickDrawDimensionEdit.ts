@@ -21,9 +21,10 @@ function interiorTransform(oldSize:number,newSize:number,t:number,strips:[number
 }
 export function resizeParametricUnit(unit:ReferenceDesign,axis:DrivingAxis,value:number):ReferenceDesign|null{
  const size=unitDimensions(unit);
- if(!size||unit.locked||!Number.isFinite(value)||value<1||value>10000)return null;
+ if(!size||!Number.isFinite(value)||value<1||value>10000)return null;
  if((unit.type==='panel'&&axis==='depth')||(unit.type==='worktop'&&axis==='height'))return null; // these are the actual board thicknesses
- if(unit.panelShape||unit.panelHoles?.length||Object.values(unit.panelMachining??{}).some(r=>r.operations.length))return null;
+ // Explicit dimension edits preserve saved lock state and CNC feature records.
+ // Changed machining signatures deliberately remain stale until Dissect review.
  const next={...unit,[axis]:String(value)};
  if(!size.solid&&axis==='height'){
   const t=size.thickness,n=size.shelves,free=size.height-(n+2)*t,newFree=value-(n+2)*t;
@@ -50,9 +51,28 @@ export function resizeParametricUnit(unit:ReferenceDesign,axis:DrivingAxis,value
 // Model the same local box coordinates as Workspace3D.cabinet. We never
 // interpret a door in motion, corner filler, handle or curved board as a
 // driving dimension, nor silently turn a thickness measurement into a resize.
+// Older straight machined solids stored free-picked points in absolute local
+// millimetres. Normalize those anchors before resizing so measurements follow
+// the new board dimensions rather than sticking at the old coordinate.
+function normalizedSolidAnchor(unit:ReferenceDesign,s:UnitDimensions,anchor:CornerAnchor):CornerAnchor{
+ if(!s.solid||unit.panelShape||anchor.part!=='solid'||!anchor.local||anchor.boxLocal)return anchor;
+ if(!unit.panelHoles?.length&&!unit.panelMachining?.['solid:1']?.operations.length)return anchor;
+ const dims=[s.width,s.height,s.depth];
+ const q=anchor.local.map((v,i)=>v/dims[i]-.5) as Vec;
+ return {...anchor,local:q,boxLocal:true};
+}
+function normalizedMeasurements(design:ReferenceDesign,plan:Layout){
+ return design.measurements?.map(m=>{
+  const normalize=(anchor:CornerAnchor)=>{
+   const item=plan.items[anchor.unit];return item?normalizedSolidAnchor(item.unit,item.size,anchor):anchor;
+  };
+  return {...m,from:normalize(m.from),to:normalize(m.to)};
+ });
+}
 function rectangularAnchor(unit:ReferenceDesign,s:UnitDimensions,anchor:CornerAnchor):Vec|undefined{
  if((anchor.mesh??0)!==0)return;
- const q=anchor.local?anchor.local:anchor.vertex>=0&&anchor.vertex<=7?[(anchor.vertex&4)?.5:-.5,(anchor.vertex&2)?.5:-.5,(anchor.vertex&1)?.5:-.5]:undefined;
+ const normalized=normalizedSolidAnchor(unit,s,anchor);
+ const q=normalized.local?normalized.local:anchor.vertex>=0&&anchor.vertex<=7?[(anchor.vertex&4)?.5:-.5,(anchor.vertex&2)?.5:-.5,(anchor.vertex&1)?.5:-.5]:undefined;
  if(!q||q.length!==3||!q.every(v=>Number.isFinite(v)&&Math.abs(v)<=.5001))return;
  const {width:w,height:h,depth:d,thickness:t,backThickness:bt,shelfDepth:sd}=s;
  let start:Vec,length:Vec;
@@ -126,12 +146,14 @@ function fixedStrips(item:PlanUnit,k:number):[number,number][]{
  }
  return intervals;
 }
-function makeTransform(items:PlanUnit[],k:number,anchor:number,ratio:number){
+function makeTransform(items:PlanUnit[],k:number,anchor:number,ratio:number,end:number){
  const strips=items.flatMap(item=>fixedStrips(item,k)).sort((a,b)=>a[0]-b[0]),merged:[number,number][]=[];
  for(const [a,b] of strips){const last=merged[merged.length-1];if(last&&a<=last[1]+1e-8)last[1]=Math.max(last[1],b);else merged.push([a,b]);}
  return (x:number)=>{
-  const lo=Math.min(anchor,x),hi=Math.max(anchor,x),fixed=merged.reduce((n,[a,b])=>n+Math.max(0,Math.min(hi,b)-Math.max(lo,a)),0);
-  return x+(ratio-1)*Math.sign(x-anchor)*Math.max(0,hi-lo-fixed);
+  // Deform the measured span only. Translate connected boards beyond
+  // the far endpoint, without changing their unmeasured lengths.
+  const lo=anchor,hi=Math.min(end,Math.max(anchor,x)),fixed=merged.reduce((n,[a,b])=>n+Math.max(0,Math.min(hi,b)-Math.max(lo,a)),0);
+  return x+(ratio-1)*Math.max(0,hi-lo-fixed);
  };
 }
 function deformItem(item:PlanUnit,k:number,transform:(v:number)=>number):ReferenceDesign|null{
@@ -141,11 +163,13 @@ function deformItem(item:PlanUnit,k:number,transform:(v:number)=>number):Referen
  const value=local(s[axis]);
  if(!Number.isFinite(value)||value<1-1e-7||value>10000+1e-7)return null;
  const changed=Math.abs(value-s[axis])>1e-6;
- const moved=Math.abs(mappedOrigin-origin)>1e-6;
- if(u.locked&&(changed||moved))return null;
+ // Lock position protects drag/rotate. Applying an explicit dimension is
+ // intentional parametric editing, not a drag. Retain the lock flag.
  const thicknessAxis=s.solid&&(u.type==='panel'?axis==='depth':axis==='height');
  if(thicknessAxis&&changed)return null;
- if(changed&&(u.panelShape||u.panelHoles?.length||Object.values(u.panelMachining??{}).some(r=>r.operations.length)))return null;
+ // Keep original radii and CNC operations. The model validates shape/legacy
+ // holes; signature checks prevent unreviewed machining from being exported.
+ if(changed&&u.panelShape?.type==='bend'&&axis==='width')return null;
  const placement={x:item.origin[0],y:item.origin[1],angle:item.angle};
  const next:ReferenceDesign={...u,placement};
  if(k===1)next.elevation=String(clean(Math.max(0,transform(s.elevation))));
@@ -195,7 +219,7 @@ function assemblyDriving(plan:Layout,span:MeasuredSpan,target:number):Result|und
  // origins. This also handles measurements picked in the middle of a board.
  const evaluate=(ratio:number,align=true)=>{
   if(!Number.isFinite(ratio)||ratio<=0)return null;
-  let transform=makeTransform(items,k,anchor,ratio);
+  let transform=makeTransform(items,k,anchor,ratio,anchor+old);
   let entries=items.map(item=>({index:item.index,unit:deformItem(item,k,transform)}));
   if(entries.some(row=>!row.unit))return null;
   const endpoint=(ref:CornerAnchor)=>{
@@ -220,26 +244,31 @@ function assemblyDriving(plan:Layout,span:MeasuredSpan,target:number):Result|und
  // All the mapped coordinates are affine in the free-space ratio. Evaluate
  // a small perturbation and verify the actual anchors before committing.
  const baseline=evaluate(1);
- if(!baseline)return fail('This assembly cannot resize without moving a locked piece or changing its geometry.');
+ if(!baseline)return fail('The existing panel geometry could not be resolved. Check the measured edges.');
  let step=1.001,sample=evaluate(step);
  if(!sample){step=.999;sample=evaluate(step);}
- if(!sample)return fail('A locked, curved or machined piece prevents this assembly resize. Its manufacturing details have been preserved.');
+ if(!sample)return fail('The panel radius, existing legacy hole clearance or minimum dimensions do not allow this span to change.');
  const slope=(sample.length-baseline.length)/(step-1);
  if(!Number.isFinite(slope)||slope<=1e-7)return fail('This measurement is fixed board thickness. The thickness will not be changed.');
  const ratio=1+(target-old)/slope;
  const result=evaluate(ratio);
- if(!result||!near(result.length,target))return fail('That size cannot fit the assembly while preserving every board thickness, locked piece and machining detail.');
+ if(!result||!near(result.length,target))return fail('That size would violate a board thickness, minimum clear opening, curved profile or existing through-hole clearance. Enter a size that fits.');
  const main=result.entries.find(row=>row.index===first.index)!.unit;
  return {ok:true,axis,index:first.index,outer:result.length,span:result.length,unit:main,assembly:{indices:items.map(item=>item.index),units:result.entries}};
 }
 
 export function drivingMeasurement(plan:NonNullable<ReturnType<typeof floorPlan>>,span:MeasuredSpan,target:number):Result{
  if(!Number.isFinite(target)||target<1||target>10000)return fail('Enter a dimension from 1 to 10000 mm.');
+ // Normalize old absolute-coordinate picks against the original geometry
+ // once, before evaluating any proposed new size.
+ const normalize=(anchor:CornerAnchor)=>{
+  const item=plan.items[anchor.unit];return item?normalizedSolidAnchor(item.unit,item.size,anchor):anchor;
+ };
+ span={...span,from:normalize(span.from),to:normalize(span.to)};
  const group=assemblyDriving(plan,span,target);if(group)return group;
  const item:PlanUnit|undefined=plan.items[span.from.unit];
  if(span.from.unit!==span.to.unit||!item||span.from.unit<0)return fail('Select a straight furniture measurement.');
- if(item.unit.locked)return fail('Unlock the selected piece before resizing it.');
- if(!span.rectangular||item.unit.panelShape||item.unit.panelHoles?.length||Object.values(item.unit.panelMachining??{}).some(r=>r.operations.length))return fail('This shaped or machined piece needs its dimensions reviewed separately; machining locations are never scaled.');
+ if(!span.rectangular||item.unit.panelShape)return fail('Select a straight board edge to drive a size. Curved surface measurements are reference-only.');
  if(!Number.isFinite(target)||target<1||target>10000)return fail('Enter a dimension from 1 to 10000 mm.');
  const delta=relativeDelta(item.unit,span.from,span.to);
  if(!delta)return fail('This is a reference measurement. Select a straight carcass, shelf or panel dimension to resize.');
@@ -263,11 +292,11 @@ export function applyDrivingMeasurement(design:ReferenceDesign,span:MeasuredSpan
  const plan=floorPlan(design);
  if(!plan)return {ok:false,message:'Check the current drawing dimensions first.'};
  const saved=design.measurements?.find(m=>m.id===span.id);
- const same=(a:CornerAnchor,b:CornerAnchor)=>a.unit===b.unit&&a.part===b.part&&a.vertex===b.vertex&&(a.mesh??0)===(b.mesh??0)&&JSON.stringify(a.local)===JSON.stringify(b.local);
+ const same=(a:CornerAnchor,b:CornerAnchor)=>a.unit===b.unit&&a.part===b.part&&a.vertex===b.vertex&&(a.mesh??0)===(b.mesh??0)&&Boolean(a.boxLocal)===Boolean(b.boxLocal)&&JSON.stringify(a.local)===JSON.stringify(b.local);
  if(!saved||!same(saved.from,span.from)||!same(saved.to,span.to))return {ok:false,message:'Select the current dimension again.'};
  const resolved=drivingMeasurement(plan,span,target);
  if(!resolved.ok)return resolved;
- const fixed=placeUnit(design,plan,-1,{x:0,y:0},undefined,false);
+ const fixed={...placeUnit(design,plan,-1,{x:0,y:0},undefined,false),measurements:normalizedMeasurements(design,plan)};
  if(resolved.assembly){
   const changed=new Map(resolved.assembly.units.map(row=>[row.index,row.unit]));
   const root=changed.get(0)??fixed;

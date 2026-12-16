@@ -584,7 +584,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     const faceMaterial=textured?imageSurface(bodyImage,unit.finishes?.body):surface('#ffffff',unit.finishes?.body);
     const mesh=new THREE.Mesh(geometry,[faceMaterial,manual.core==='same'?faceMaterial:coreSurface(manual.core)]);
     const profile=panelProfile(unit,size);const vertices=profile?[0,profile.thickness].flatMap(level=>profile.corners.map(i=>{const [x,y]=profile.points[i];return profile.plane==='floor'?new THREE.Vector3(x,level,y):new THREE.Vector3(x,y,level);})): [0,w].flatMap(x=>[0,h].flatMap(y=>[0,d].map(z=>new THREE.Vector3(x,y,z))));
-    mesh.userData={measureUnit:index,measurePart:unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:vertices};
+    mesh.userData={measureUnit:index,measurePart:unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:vertices,...(!unit.panelShape?{measureBoxSize:[w,h,d]}:{})};
     mesh.add(machiningEdges(geometry,outline));addMachiningReferences(mesh,made.references,project);group.add(mesh);return group;
    }
    const holes=unit.panelHoles??[];
@@ -630,7 +630,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     return [x,profile.plane==='floor'?z:y];
    }):shape.geometry;
    const mesh=new THREE.Mesh(geometry,textured?imageSurface(bodyImage,unit.finishes?.body):surface('#ffffff',unit.finishes?.body));
-   mesh.userData={measureUnit:index,measurePart:unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:shape.vertices};
+   mesh.userData={measureUnit:index,measurePart:unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:shape.vertices,...(!unit.panelShape?{measureBoxSize:[w,h,d]}:{})};
    mesh.add(new THREE.LineSegments(shape.outline,outline));
    group.add(mesh);
    return group;
@@ -1700,14 +1700,14 @@ export default function Workspace3D(props:Props){
      if(error)setDrivingError(error);else setDriving(null);
     }}>
      <div className="dj-driving-heading"><strong>Edit dimension</strong><small>{shelfMm(driving.span.distance)} mm</small></div>
-     {originalConstraint?.ok?<><small>{originalConstraint.assembly?originalConstraint.assembly.indices.length+' connected pieces':plan.items[originalConstraint.index]?.unit.componentName||'Piece '+(originalConstraint.index+1)} · {originalConstraint.axis}</small>
+     <small>{originalConstraint?.ok?(originalConstraint.assembly?originalConstraint.assembly.indices.length+' connected pieces':plan.items[originalConstraint.index]?.unit.componentName||'Piece '+(originalConstraint.index+1))+' · '+originalConstraint.axis:'Enter the required measurement below.'}</small>
      <label>New measured span (mm)<input type="number" autoFocus min="1" max="10000" step=".01" inputMode="decimal" required value={driving.value} onFocus={event=>event.currentTarget.select()} onChange={event=>{setDriving({...driving,value:event.currentTarget.value});setDrivingError('');}}/></label>
      {constraint?.ok&&<div className="dj-driving-readout"><span>{constraint.assembly?'Measured span':'Overall '+constraint.axis}</span><b>{shelfMm(constraint.outer)} mm</b><span>Board thickness</span><b>{constraint.assembly?'All retained':shelfMm(plan.items[constraint.index].size.thickness)+' mm · unchanged'}</b></div>}
-     <p>{originalConstraint.assembly?'Connected shelves, gables and units resize together. Every board keeps its thickness; unrelated objects stay in place.':'Shelves, panels and clearances recalculate from the unit geometry. Board thickness stays unchanged.'}</p>
+     <p>Connected pieces adjust automatically. Board thickness stays fixed. Explicit edits can move locked pieces; their locks remain enabled.</p>
+     {constraint?.ok&&((constraint.assembly?.units??[{index:constraint.index,unit:constraint.unit}]).some(({unit})=>Object.values(unit.panelMachining??{}).some(record=>record.operations.length)))&&<p>Machining is retained; review changed drilling and cutouts in Dissect before CNC export.</p>}
      {constraint&&!constraint.ok&&<p role="status">{constraint.message}</p>}
      {drivingError&&<p role="alert">{drivingError}</p>}
      <button type="submit" disabled={!constraint?.ok||!props.editable}>Apply size</button>
-     </>:<><p>{originalConstraint&&!originalConstraint.ok?originalConstraint.message:'This measurement cannot drive a dimension.'}</p>{driving.span.from.unit===driving.span.to.unit&&plan.items[driving.span.from.unit]&&!plan.items[driving.span.from.unit].unit.locked&&<button type="button" onClick={()=>openDimensions(driving.span.from.unit)}>Edit piece dimensions instead</button>}</>}
      <div className="dj-reference-actions"><button type="button" onClick={()=>{props.onDeleteMeasurement(driving.span.id);setDriving(null);}}>Delete measurement</button><button type="button" onClick={()=>setDriving(null)}>Close</button></div>
     </form>}
     {dimensions&&plan.items[dimensions.index]&&<form className="dj-reference-radius-editor" onSubmit={event=>{

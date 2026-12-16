@@ -8,10 +8,11 @@ export const UNASSIGNED_SECTION='__unassigned__';
 export function sectionName(unit:ReferenceDesign){return unit.sectionName?.trim()||'';}
 export function sectionOptions(units:ReferenceDesign[]){
  const names=Array.from(new Set(units.map(sectionName).filter(Boolean)));
- return [{value:ALL_SECTIONS,label:'Full project'},...names.map(name=>({value:'section:'+name,label:name})),...(units.some(u=>!sectionName(u))?[{value:UNASSIGNED_SECTION,label:'Unassigned components'}]:[])];
+ const groups=Array.from(new Map(units.flatMap(u=>u.assemblyGroup?[[u.assemblyGroup.id,u.assemblyGroup.name] as const]:[])).entries());
+ return [{value:ALL_SECTIONS,label:'Full project'},...names.map(name=>({value:'section:'+name,label:name})),...groups.map(([id,name])=>({value:'group:'+id,label:name+' (assembly)'})),...(units.some(u=>!sectionName(u))?[{value:UNASSIGNED_SECTION,label:'Unassigned components'}]:[])];
 }
 export function sectionIndices(units:ReferenceDesign[],scope:string){
- return units.flatMap((unit,i)=>scope===ALL_SECTIONS||scope===UNASSIGNED_SECTION&&!sectionName(unit)||scope==='section:'+sectionName(unit)?[i]:[]);
+ return units.flatMap((unit,i)=>scope===ALL_SECTIONS||scope===UNASSIGNED_SECTION&&!sectionName(unit)||scope==='section:'+sectionName(unit)||Boolean(unit.assemblyGroup&&scope==='group:'+unit.assemblyGroup.id)?[i]:[]);
 }
 export function assignSection(design:ReferenceDesign,indices:number[],name:string):ReferenceDesign {
  const selected=new Set(indices);

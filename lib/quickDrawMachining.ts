@@ -49,7 +49,7 @@ export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers
   const hardwareSignature=JSON.stringify([signature,doors,unit.fixings??null]);
   const record=unit.panelMachining?.[key];
   const front=['Doors','Drawer front','Plinth','Cornice','Corner filler'].includes(part.name);
-  return {core:boardCore(unit.material,front?unit.finishes?.front??unit.finishes?.body:unit.finishes?.body),key,label,rowIndex,copy,part,signature,hardwareSignature,faceA,faceB,datum,outline,record,operations:record?.operations??[],roundShape,legacyHoles:size.solid?(unit.panelHoles??[]):[]};
+  return {core:boardCore(unit.material,front?unit.finishes?.front??unit.finishes?.body:unit.finishes?.body),key,label,rowIndex,copy,part:{...part,edgingSizes:unit.panelEdging?.[key]??part.edgingSizes},signature,hardwareSignature,faceA,faceB,datum,outline,record,operations:record?.operations??[],roundShape,legacyHoles:size.solid?(unit.panelHoles??[]):[]};
  }));
 }
 const fmt=(n:number)=>String(Math.round(n*1e6)/1e6);

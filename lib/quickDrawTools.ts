@@ -6,7 +6,7 @@ export const buildToolGroups=[
  {title:'Finishes',tools:[['finishes','finish','Materials'],['handles','finish','Handles'],['edging','edging','Edging']]},
  {title:'Rotations & position',tools:[['position','position','Height & position']]},
  {title:'Machining',tools:[['holes','hole','Panel holes']]},
- {title:'Workspace',tools:[['objects','objects','Objects'],['room','room','Room'],['view','view','View options']]},
+ {title:'Workspace',tools:[['objects','objects','Objects'],['group','objects','Group'],['room','room','Room'],['view','view','View options']]},
  {title:'Production',tools:[['production','file','Material take-off'],['details','file','Details']]},
 ] as const;
 export type BuildTool=(typeof buildToolGroups)[number]['tools'][number][0];
@@ -30,7 +30,7 @@ export const contextTools:ContextToolDefinition[]=[
  ...buildToolGroups.flatMap(g=>g.tools.map(([id,,label])=>({id:'build:'+id,label,group:g.title}))),
  ...project.map(([id,label,group])=>({id:'project:'+id,label,group})),
 ];
-export const defaultContextTools=['part-motion','part-edit','lock','duplicate','delete','move','dissect','dimensions','legs','resize','rotate-left','rotate-right','round','bend','lay-flat','place-top','upside-down','flip-shape','flip-handles','build:position'];
+export const defaultContextTools=['part-motion','part-edit','lock','duplicate','delete','move','dissect','dimensions','legs','resize','rotate-left','rotate-right','round','bend','lay-flat','place-top','upside-down','flip-shape','flip-handles','build:position','build:group'];
 const allowed=new Set(contextTools.map(t=>t.id));
 export function normalizeContextTools(value:unknown):string[]{
  if(!Array.isArray(value))return [...defaultContextTools];

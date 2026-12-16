@@ -42,13 +42,14 @@ export const contextPresets=[
 ] as const;
 
 // Use rendered group widths (CSS pixels), not categories or guessed
-// viewport breakpoints. Reserve the complete Precision group first when it
-// fits beside the fixed navigation controls. Keep the existing visual order
-// on both toolbars, and use any remaining top-row space for other groups.
+// viewport breakpoints. Reserve Precision and Project before optional tools.
+// Precision remains available whenever it fits; Project stays beside it
+// whenever both fit. Display order is still the original group order.
 export function ribbonOverflowGroups(groups:readonly {id:string;width:number}[],availableWidth:number,gap:number):string[]{
  let remaining=Math.max(0,availableWidth);
  const fitted=new Set<string>();
- const priority=[...groups.filter(group=>group.id==='Precision'),...groups.filter(group=>group.id!=='Precision')];
+ const primaryIds=['Precision','Project'];
+ const priority=[...primaryIds.flatMap(id=>groups.filter(group=>group.id===id)),...groups.filter(group=>!primaryIds.includes(group.id))];
  for(const group of priority){
   const cost=Math.ceil(group.width)+Math.max(0,gap);
   if(!Number.isFinite(cost)||cost>remaining)continue;

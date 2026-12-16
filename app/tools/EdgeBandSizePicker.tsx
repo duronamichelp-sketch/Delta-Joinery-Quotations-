@@ -10,7 +10,7 @@ export default function EdgeBandSizePicker({label,size,emptyLabel,onChange}:{lab
 
  function apply(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
-  const next={thickness:Number(thickness),width:Number(width)};
+  const next={thickness:Number(thickness),width:Number(width),name:size?.name};
   if(![next.thickness,next.width].every(value=>Number.isFinite(value)&&value>0))return;
   onChange(next);
   setCustom(false);
@@ -26,13 +26,14 @@ export default function EdgeBandSizePicker({label,size,emptyLabel,onChange}:{lab
     return;
    }
    setCustom(false);
-   if(value!=='current')onChange(edgeBandPresets.find(item=>edgeBandLabel(item)===value));
+   if(value!=='current'){const next=edgeBandPresets.find(item=>edgeBandLabel(item)===value);onChange(next?{...next,name:size?.name}:undefined);}
   }}>
    <option value="">{emptyLabel}</option>
    {edgeBandPresets.map(item=><option key={edgeBandLabel(item)} value={edgeBandLabel(item)}>{edgeBandLabel(item)}</option>)}
    {size&&!preset&&<option value="current">{edgeBandLabel(size)}</option>}
    <option value="custom">Custom size</option>
   </select></label>
+  {size&&!custom&&<label>Edging name<input type="text" value={size.name??''} placeholder="e.g. Oak, white ABS" onChange={event=>onChange({...size,name:event.currentTarget.value})}/></label>}
   {custom&&<form onSubmit={apply}>
    <label>Thickness (mm)<input type="number" inputMode="decimal" step="any" min=".01" required value={thickness} onChange={event=>setThickness(event.currentTarget.value)}/></label>
    <label>Width (mm)<input type="number" inputMode="decimal" step="any" min=".01" required value={width} onChange={event=>setWidth(event.currentTarget.value)}/></label>

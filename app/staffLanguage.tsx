@@ -3,6 +3,10 @@ import {createContext,useContext} from 'react';
 export type StaffLanguage='en'|'ro'|'ru';
 export const StaffLanguageContext=createContext<StaffLanguage>('en');
 const dictionary:Record<string,[string,string]>={
+  "Drag calculator to move it": ["Trageți calculatorul pentru a-l muta","Перетащите калькулятор, чтобы переместить его"],
+  "Move calculator with arrow keys or drag": ["Mutați calculatorul cu săgețile sau prin glisare","Перемещайте калькулятор стрелками или перетаскиванием"],
+  "Reset calculator position": ["Resetează poziția calculatorului","Сбросить положение калькулятора"],
+  "Reset position": ["Resetează poziția","Сбросить позицию"],
   "Calculator": ["Calculator","Калькулятор"],
   "History": ["Istoric","История"],
   "Close calculator": ["Închide calculatorul","Закрыть калькулятор"],

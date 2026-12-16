@@ -434,3 +434,22 @@ console.log('Duplicate regression defined: unique objects, independent machining
   approx(cp[0].size.thickness,18.5);approx(cp[1].size.thickness,18.5);
   console.log('Assembly dimension regression passed: cross-object widths and heights, fixed 18.5/25 mm boards, exact internal span, rotated gables, cabinet runs, protected machining/locks and unrelated objects.');
  }
+
+
+// Calculator floating bounds and physical keyboard keypad mappings.
+{
+ const {clampCalculatorPosition,calculatorNumpadKey}=require('../lib/quickDrawCalculator.ts');
+ const workspace={width:1000,height:700},panel={width:292,height:400};
+ assert.deepEqual(clampCalculatorPosition({x:100,y:150},workspace,panel),{x:100,y:150});
+ assert.deepEqual(clampCalculatorPosition({x:-500,y:-100},workspace,panel),{x:6,y:6});
+ assert.deepEqual(clampCalculatorPosition({x:9000,y:9000},workspace,panel),{x:702,y:294});
+ assert.deepEqual(clampCalculatorPosition({x:300,y:400},{width:290,height:300},panel),{x:0,y:0});
+ assert.deepEqual(clampCalculatorPosition({x:NaN,y:Infinity},workspace,panel),{x:6,y:6});
+ for(let i=0;i<10;i++)assert.equal(calculatorNumpadKey('Numpad'+i,String(i),3),String(i));
+ for(const [code,key] of [['NumpadAdd','+'],['NumpadSubtract','−'],['NumpadMultiply','×'],['NumpadDivide','÷'],['NumpadDecimal','.'],['NumpadComma','.'],['NumpadEnter','='],['NumpadEqual','='],['NumpadBackspace','⌫'],['NumpadClear','AC']])assert.equal(calculatorNumpadKey(code,'Unidentified',3),key);
+ assert.equal(calculatorNumpadKey('Numpad7','Home',3),'7');
+ assert.equal(calculatorNumpadKey('','Enter',3),'=');
+ assert.equal(calculatorNumpadKey('Digit7','7',0),undefined);
+ assert.equal(calculatorNumpadKey('Enter','Enter',0),undefined);
+ console.log('Calculator interaction regression passed: viewport clamping, numeric keypad digits, arithmetic operators and Enter, normal keys unaffected.');
+}

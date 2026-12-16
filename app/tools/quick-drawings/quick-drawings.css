@@ -992,3 +992,18 @@ body main.dj-reference.dj-quick-workspace .dj-precision-history li button{displa
  body main.dj-reference.dj-quick-workspace .dj-precision-keypad button{min-height:30px!important}
  .dj-precision-history ol{max-height:160px}
 }
+
+/* Move the calculator without dragging the model or the keypad itself.
+   Keep the grip and reset action accessible when the keypad/history scrolls. */
+body main.dj-reference.dj-quick-workspace .dj-precision-calculator .dj-precision-calculator-header{
+ position:sticky;top:0;z-index:1;flex-shrink:0;background:#1b2634;
+}
+body main.dj-reference.dj-quick-workspace .dj-precision-calculator button.dj-precision-drag-grip{
+ display:flex;align-items:center;justify-content:flex-start;gap:6px;flex:1;min-width:0;
+ background:transparent!important;border-color:transparent!important;padding:4px 2px!important;
+ cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
+}
+.dj-precision-drag-grip svg{flex-shrink:0}
+.dj-precision-drag-grip strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body main.dj-reference.dj-quick-workspace .dj-precision-calculator[data-dragging=true] .dj-precision-drag-grip{cursor:grabbing}
+body main.dj-reference.dj-quick-workspace .dj-precision-calculator button.dj-precision-reset-position{flex-shrink:0;font-size:10px!important;white-space:nowrap}

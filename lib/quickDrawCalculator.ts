@@ -51,3 +51,27 @@ export function readCalculatorHistory(raw:string|null):CalculatorHistoryEntry[]{
 export function appendCalculatorHistory(history:CalculatorHistoryEntry[],entry:CalculatorHistoryEntry){
  return [entry,...history].slice(0,calculatorHistoryLimit);
 }
+
+
+// Floating calculator coordinates are local to the Quick Drawing workspace.
+export type CalculatorPosition={x:number;y:number};
+export function clampCalculatorPosition(position:CalculatorPosition,workspace:{width:number;height:number},panel:{width:number;height:number},margin=6):CalculatorPosition{
+ const clamp=(value:number,available:number,size:number)=>{
+  const slack=Math.max(0,available-size);
+  const inset=Math.min(Math.max(0,margin),slack/2);
+  return Math.max(inset,Math.min(slack-inset,Number.isFinite(value)?value:inset));
+ };
+ return {x:clamp(position.x,workspace.width,panel.width),y:clamp(position.y,workspace.height,panel.height)};
+}
+// Physical keypad codes work on full-sized keyboards and with Num Lock off.
+// The location fallback supports browsers that report a key but not its code.
+export function calculatorNumpadKey(code:string,key:string,location:number):string|undefined{
+ const digit=/^Numpad([0-9])$/.exec(code);
+ if(digit)return digit[1];
+ const byCode:Record<string,string>={NumpadAdd:'+',NumpadSubtract:'−',NumpadMultiply:'×',NumpadDivide:'÷',NumpadDecimal:'.',NumpadComma:'.',NumpadEnter:'=',NumpadEqual:'=',NumpadBackspace:'⌫',NumpadClear:'AC',NumpadClearEntry:'AC',NumpadParenLeft:'(',NumpadParenRight:')'};
+ if(Object.prototype.hasOwnProperty.call(byCode,code))return byCode[code];
+ if(location!==3)return undefined;
+ if(/^[0-9.+%()]$/.test(key))return key;
+ const byKey:Record<string,string>={'-':'−','*':'×','/':'÷',',':'.',Enter:'=','=':'=',Backspace:'⌫',Delete:'⌫',Clear:'AC'};
+ return Object.prototype.hasOwnProperty.call(byKey,key)?byKey[key]:undefined;
+}

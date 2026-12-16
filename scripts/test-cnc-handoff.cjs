@@ -390,3 +390,47 @@ console.log('Duplicate regression defined: unique objects, independent machining
  assert.equal(appendCalculatorHistory(Array.from({length:calculatorHistoryLimit},()=>row),row).length,calculatorHistoryLimit);
  console.log('Precision calculator regression passed: workshop arithmetic, safe expression parsing, history round-trip and retention.');
 }
+
+ // Multi-object driving dimensions: separate gables, shelves and worktops.
+ {
+  const {drivingMeasurement,applyDrivingMeasurement}=require('../lib/quickDrawDimensionEdit.ts');
+  const {floorPlan,unitDimensions}=require('../lib/quickDrawings.ts');
+  const panel=(id,x)=>({...fromTemplate('panel'),id,width:'500',height:'900',thickness:'18.5',placement:{x,y:0,angle:1}});
+  const shelf={...fromTemplate('worktop'),id:'shelf',width:'1463',depth:'500',thickness:'18.5',elevation:'300',placement:{x:18.5,y:0,angle:0}};
+  const top={...shelf,id:'top',width:'1500',thickness:'25',elevation:'900',placement:{x:0,y:0,angle:0}};
+  const far={...shelf,id:'unrelated',width:'300',placement:{x:2500,y:1000,angle:0}};
+  const a={unit:0,part:'solid',vertex:1},b={unit:1,part:'solid',vertex:0};
+  const m={id:'assembly-width',from:a,to:b};
+  const assembly={...panel('left',18.5),adjacentUnits:[panel('right',1500),shelf,top,far],measurements:[m]};
+  const span={...m,delta:[1500,0,0],distance:1500,rectangular:true};
+  const result=applyDrivingMeasurement(assembly,span,1000);
+  assert.ok(result.ok,JSON.stringify(result));
+  const parts=floorPlan(result.design).items;
+  approx(parts[0].size.thickness,18.5);approx(parts[1].size.thickness,18.5);
+  approx(parts[0].origin[0],18.5);approx(parts[1].origin[0],1000);
+  approx(parts[2].size.width,963);approx(parts[2].size.thickness,18.5);
+  approx(parts[3].size.width,1000);approx(parts[3].size.thickness,25);
+  assert.deepEqual(parts[4].unit,far);
+  const inner={id:'inner',from:{...a,vertex:0},to:{...b,vertex:1}};
+  const ir=applyDrivingMeasurement({...assembly,measurements:[inner]},{...inner,delta:[1463,0,0],distance:1463,rectangular:true},1000);
+  assert.ok(ir.ok,JSON.stringify(ir));approx(floorPlan(ir.design).items[2].size.width,1000);
+  const h={id:'assembly-height',from:a,to:{unit:3,part:'solid',vertex:2}};
+  const hr=applyDrivingMeasurement({...assembly,measurements:[h]},{...h,delta:[0,925,0],distance:925,rectangular:true},800);
+  assert.ok(hr.ok,JSON.stringify(hr));
+  const hp=floorPlan(hr.design).items;
+  approx(hp[0].size.height,775);approx(hp[1].size.height,775);
+  approx(hp[2].size.thickness,18.5);approx(hp[3].size.thickness,25);
+  approx(hp[3].size.totalHeight,800);
+  const tooSmall=applyDrivingMeasurement(assembly,span,25);
+  assert.equal(tooSmall.ok,false);
+  const locked={...assembly,adjacentUnits:[{...assembly.adjacentUnits[0],locked:true},...assembly.adjacentUnits.slice(1)]};
+  assert.equal(applyDrivingMeasurement(locked,span,1000).ok,false);
+  const cab={...fromTemplate('cabinet'),id:'cab1',width:'750',height:'900',depth:'600',thickness:'18.5',shelves:'2'};
+  const ca={unit:0,part:'left',vertex:0},cb={unit:1,part:'right',vertex:4},cm={id:'run-width',from:ca,to:cb};
+  const run={...cab,adjacentUnits:[{...cab,id:'cab2'}],measurements:[cm]};
+  const cr=applyDrivingMeasurement(run,{...cm,delta:[1500,0,0],distance:1500,rectangular:true},1000);
+  assert.ok(cr.ok,JSON.stringify(cr));const cp=floorPlan(cr.design).items;
+  approx(cp[0].size.width,500);approx(cp[1].size.width,500);approx(cp[1].origin[0],500);
+  approx(cp[0].size.thickness,18.5);approx(cp[1].size.thickness,18.5);
+  console.log('Assembly dimension regression passed: cross-object widths and heights, fixed 18.5/25 mm boards, exact internal span, rotated gables, cabinet runs, protected machining/locks and unrelated objects.');
+ }

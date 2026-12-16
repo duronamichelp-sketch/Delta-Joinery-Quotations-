@@ -1700,10 +1700,10 @@ export default function Workspace3D(props:Props){
      if(error)setDrivingError(error);else setDriving(null);
     }}>
      <div className="dj-driving-heading"><strong>Edit dimension</strong><small>{shelfMm(driving.span.distance)} mm</small></div>
-     {originalConstraint?.ok?<><small>{plan.items[originalConstraint.index]?.unit.componentName||'Piece '+(originalConstraint.index+1)} · {originalConstraint.axis}</small>
+     {originalConstraint?.ok?<><small>{originalConstraint.assembly?originalConstraint.assembly.indices.length+' connected pieces':plan.items[originalConstraint.index]?.unit.componentName||'Piece '+(originalConstraint.index+1)} · {originalConstraint.axis}</small>
      <label>New measured span (mm)<input type="number" autoFocus min="1" max="10000" step=".01" inputMode="decimal" required value={driving.value} onFocus={event=>event.currentTarget.select()} onChange={event=>{setDriving({...driving,value:event.currentTarget.value});setDrivingError('');}}/></label>
-     {constraint?.ok&&<div className="dj-driving-readout"><span>Overall {constraint.axis}</span><b>{shelfMm(constraint.outer)} mm</b><span>Board thickness</span><b>{shelfMm(plan.items[constraint.index].size.thickness)} mm · unchanged</b></div>}
-     <p>Shelves, panels and clearances recalculate from the unit geometry. Other units stay in position.</p>
+     {constraint?.ok&&<div className="dj-driving-readout"><span>{constraint.assembly?'Measured span':'Overall '+constraint.axis}</span><b>{shelfMm(constraint.outer)} mm</b><span>Board thickness</span><b>{constraint.assembly?'All retained':shelfMm(plan.items[constraint.index].size.thickness)+' mm · unchanged'}</b></div>}
+     <p>{originalConstraint.assembly?'Connected shelves, gables and units resize together. Every board keeps its thickness; unrelated objects stay in place.':'Shelves, panels and clearances recalculate from the unit geometry. Board thickness stays unchanged.'}</p>
      {constraint&&!constraint.ok&&<p role="status">{constraint.message}</p>}
      {drivingError&&<p role="alert">{drivingError}</p>}
      <button type="submit" disabled={!constraint?.ok||!props.editable}>Apply size</button>

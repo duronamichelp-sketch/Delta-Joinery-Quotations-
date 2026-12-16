@@ -29,6 +29,14 @@ assert.ok(xml.includes('<NOTCH><QTY>1</QTY>'),'Through hole must be included as 
 assert.throws(()=>createCncPanelXml(d,options,unit.name),/face B/i,'Do not silently remove reverse-face hinge drilling');
 const packet=cncManufacturingPacket(parts,options,unit.name);
 assert.equal(packet.operationRecords.length,5);
+const intent=packet.files.find(f=>f.name==='MACHINING-INTENT-REVIEW.xml').data;
+assert.ok(intent.includes('<STATUS>REVIEW_ONLY_NOT_EXECUTABLE</STATUS>'));
+assert.ok(intent.includes('<INTENT>THROUGH_FEATURE</INTENT>'));
+assert.ok(intent.includes('<ID>hinge-1</ID><PURPOSE>Hinge cup</PURPOSE><INTENT>BLIND_ROUND_FEATURE</INTENT><FACE>B</FACE>'));
+assert.ok(intent.includes('<DEPTH_FROM_FACE>12.5</DEPTH_FROM_FACE>'));
+assert.ok(intent.includes('<REQUESTED_START>')&&intent.includes('<FINISHED_BOUNDARY>'));
+assert.equal((intent.match(/<FEATURE>/g)||[]).length,5);
+assert.ok(intent.includes('<PROCESSOR_MAPPING>REVIEW REQUIRED</PROCESSOR_MAPPING>'));
 const hinge=packet.operationRecords.find(o=>o.operationId==='hinge-1');
 assert.deepEqual([hinge.face,hinge.x,hinge.y,hinge.diameter,hinge.depth,hinge.xmlStatus],['B',22,100,35,12.5,'REVIEW REQUIRED']);
 assert.ok(packet.files.find(f=>f.name==='MACHINING-SCHEDULE.csv').data.includes('Hinge cup'));

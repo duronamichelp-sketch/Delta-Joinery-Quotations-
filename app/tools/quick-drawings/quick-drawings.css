@@ -1228,3 +1228,12 @@ body main.dj-reference.dj-quick-workspace .dj-quick-project-dialog:has(.dj-repor
 
 .dj-report-stage .dj-report-interactive.is-panning{cursor:move}
 .dj-report-stage .dj-report-interactive.is-orbiting{cursor:grabbing}
+
+/* Desktop ribbon: remove redundant horizontal padding before moving groups
+   to the rail. Keep the existing labels, heights and mobile touch targets. */
+@media (min-width:768px) and (pointer:fine){
+ body main.dj-reference.dj-quick-workspace .dj-quick-toolbar{gap:4px}
+ body main.dj-reference.dj-quick-workspace .dj-quick-toolbar .dj-ribbon-group{padding-inline:3px}
+ body main.dj-reference.dj-quick-workspace .dj-quick-toolbar :is(.dj-ribbon-buttons,.dj-ribbon-transform,.dj-reference-3d-tools){gap:2px}
+ body main.dj-reference.dj-quick-workspace .dj-quick-toolbar button.dj-quick-icon{min-width:40px;padding-inline:4px!important}
+}

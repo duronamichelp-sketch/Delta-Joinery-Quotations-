@@ -1017,11 +1017,15 @@ body main.dj-reference.dj-quick-workspace .dj-precision-calculator button.dj-pre
 body main.dj-reference.dj-quick-workspace .dj-precision-calculator[data-dragging=true] .dj-precision-drag-grip{cursor:grabbing}
 body main.dj-reference.dj-quick-workspace .dj-precision-calculator button.dj-precision-reset-position{flex-shrink:0;font-size:10px!important;white-space:nowrap}
 
-/* Two-sided CAD ribbon. The top has no horizontal scrolling; overflow groups
-   and all future secondary groups belong to a vertically scrolling left rail. */
+/* Adaptive CAD ribbon: use the entire top row before overflowing complete
+   groups to the left. Both toolbars float over the same full-width drawing. */
 body main.dj-reference.dj-quick-workspace .dj-quick-shell{
  --quick-rail-width:132px;
- --quick-canvas-left:calc(var(--quick-left) + var(--quick-rail-width) + 8px);
+ --quick-overlay-left:var(--quick-left);
+ background:#10151d;
+}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-has-left=true]{
+ --quick-overlay-left:calc(var(--quick-left) + var(--quick-rail-width) + 8px);
 }
 body main.dj-reference.dj-quick-workspace .dj-quick-toolbar{
  display:flex;flex-flow:row wrap;align-items:center;justify-content:flex-start;
@@ -1064,8 +1068,16 @@ body main.dj-reference.dj-quick-workspace .dj-quick-side-toolbar button.dj-quick
 }
 .dj-quick-side-toolbar .dj-quick-select{grid-column:1/-1;min-width:0;white-space:normal}
 body main.dj-reference.dj-quick-workspace .dj-quick-side-toolbar .dj-quick-select select{width:100%;min-width:0;max-width:100%;font-size:11px!important}
-body main.dj-reference.dj-quick-workspace .dj-quick-body>.dj-quick-drawing{left:var(--quick-canvas-left)}
-body main.dj-reference.dj-quick-workspace .dj-quick-notice{left:var(--quick-canvas-left);max-width:calc(100% - var(--quick-canvas-left) - 85px)}
+/* No black backing strip or reserved canvas column. The canvas extends
+   behind the rail, exactly as it does behind the top ribbon. */
+body main.dj-reference.dj-quick-workspace .dj-quick-body>.dj-quick-drawing{left:0}
+body main.dj-reference.dj-quick-workspace .dj-quick-drawing .dj-reference-3d-surface{background:#10151d}
+.dj-quick-side-toolbar{background:transparent;border:0;box-shadow:none}
+.dj-quick-side-toolbar[hidden]{display:none}
+body main.dj-reference.dj-quick-workspace .dj-quick-notice{left:var(--quick-overlay-left);max-width:calc(100% - var(--quick-overlay-left) - 85px)}
+body main.dj-reference.dj-quick-workspace .dj-quick-drawing :is(.dj-reference-measure-readout,.dj-quick-resize-hint,.dj-reference-stage){left:var(--quick-overlay-left);max-width:calc(100% - var(--quick-overlay-left) - var(--quick-right))}
+body main.dj-reference.dj-quick-workspace .dj-ribbon-measure-probe{flex-wrap:nowrap;pointer-events:none;visibility:hidden}
+.dj-ribbon-measure-probe .dj-glass-view-cube{margin-left:0!important}
 /* Preserve a useful drawing area and vertical-only scrolling on small screens. */
 @media (pointer:coarse),(max-width:767px){
  body main.dj-reference.dj-quick-workspace .dj-quick-shell{--quick-rail-width:116px}

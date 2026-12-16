@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import {usePathname,useRouter} from 'next/navigation';
 import {isTeamRoute,teamHref} from '../../../lib/workspaceRoutes';
 import {edgingSizesKey,partEdges,type EdgeBanding,type Part} from '../../../lib/cuttingList';
-import {useEffect,useMemo,useRef,useState,type PointerEvent,type ReactNode} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState,type PointerEvent,type ReactNode} from 'react';
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import {drawingsKey,cuttingHandoffKey, type JoineryDrawing} from '../../../lib/joineryDrawings';
@@ -13,7 +13,7 @@ import {drawingCutParts,panelHoleAnnotations,panelProfile,duplicateDrawingUnit,r
 import {QuickDrawTool,type QuickIcon} from './QuickDrawTool';
 import PrecisionCalculator from './PrecisionCalculator';
 import {applyDrivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
-import {buildToolGroups,defaultContextTools,normalizeContextTools,ribbonGroupOnLeft,type BuildTool} from '../../../lib/quickDrawTools';
+import {buildToolGroups,defaultContextTools,normalizeContextTools,ribbonOverflowGroups,type BuildTool} from '../../../lib/quickDrawTools';
 import ContextOptions from './ContextOptions';
 import PanelHoles from './PanelHoles';
 import DissectUnit from './DissectUnit';
@@ -362,21 +362,62 @@ export default function QuickDrawings(){
  },[workspacePanel,buildTool]);
  const workspace=useRef<HTMLElement>(null);
  const ribbonRef=useRef<HTMLElement>(null);
- const [ribbonWidth,setRibbonWidth]=useState(0);
- useEffect(()=>{
-  const root=workspace.current,header=ribbonRef.current,shell=header?.parentElement;
-  if(!root||!header||!shell)return;
-  // Measure the actual workspace, not screen.width: the mobile landscape
-  // fallback rotates the shell. Its clientWidth remains the layout width.
-  const sync=()=>{
-   setRibbonWidth(root.clientWidth);
+ const railRef=useRef<HTMLElement>(null);
+ const [leftRibbonGroups,setLeftRibbonGroups]=useState<string[]>([]);
+ useLayoutEffect(()=>{
+  const root=workspace.current,header=ribbonRef.current,rail=railRef.current,shell=header?.parentElement;
+  if(!root||!header||!rail||!shell)return;
+  let frame=0,stopped=false;
+  const ids=[...buildToolGroups.map(g=>g.title),'Project','Precision','Personalise'];
+  const measure=()=>{
+   if(stopped||!header.clientWidth)return;
+   // Measure each real group's intrinsic top-ribbon width, including its
+   // translated labels and any live Three.js controls. Temporary inert DOM
+   // clones are laid out under the existing top-ribbon styles. There are no
+   // duplicate React controls or persistent measurement elements.
+   const byId=new Map<string,HTMLElement>();
+   for(const container of [header,rail])container.querySelectorAll<HTMLElement>('[data-ribbon-group]').forEach(node=>{
+    if(node.dataset.ribbonGroup)byId.set(node.dataset.ribbonGroup,node);
+   });
+   const back=header.querySelector<HTMLElement>('.dj-quick-title');
+   const navigation=header.querySelector<HTMLElement>('.dj-glass-view-cube');
+   if(!back||!navigation||ids.some(id=>!byId.has(id)))return;
+   const probe=document.createElement('header');
+   probe.className='dj-quick-toolbar dj-ribbon-measure-probe';
+   probe.setAttribute('aria-hidden','true');probe.setAttribute('inert','');
+   probe.style.cssText='position:absolute;left:0;right:auto;top:0;width:max-content;max-width:none;flex-flow:row nowrap;visibility:hidden;pointer-events:none;overflow:visible;';
+   function clone(element:HTMLElement){
+    const copy=element.cloneNode(true) as HTMLElement;
+    copy.removeAttribute('id');copy.querySelectorAll('[id]').forEach(node=>node.removeAttribute('id'));
+    probe.appendChild(copy);return copy;
+   }
+   const backProbe=clone(back);
+   const widths=ids.map(id=>({id,element:clone(byId.get(id)!)}));
+   const navigationProbe=clone(navigation);
+   shell.appendChild(probe);
+   try{
+    const style=getComputedStyle(header);
+    const number=(value:string)=>parseFloat(value)||0;
+    const gap=number(style.columnGap);
+    // Reserve the Back button and view selector. One gap connects the
+    // fixed controls; each fitted group consumes one further gap.
+    const available=header.clientWidth-number(style.paddingLeft)-number(style.paddingRight)-backProbe.offsetWidth-navigationProbe.offsetWidth-gap-2;
+    const next=ribbonOverflowGroups(widths.map(g=>({id:g.id,width:g.element.offsetWidth})),available,gap);
+    setLeftRibbonGroups(current=>current.length===next.length&&current.every((id,i)=>id===next[i])?current:next);
+   }finally{probe.remove();}
    shell.style.setProperty('--quick-panel-top',Math.ceil(header.offsetTop+header.offsetHeight+8)+'px');
   };
-  sync();
-  const observer=typeof ResizeObserver==='undefined'?undefined:new ResizeObserver(sync);
-  observer?.observe(root);observer?.observe(header);
-  window.addEventListener('resize',sync);
-  return()=>{observer?.disconnect();window.removeEventListener('resize',sync);shell.style.removeProperty('--quick-panel-top');};
+  const schedule=()=>{if(!stopped&&!frame)frame=requestAnimationFrame(()=>{frame=0;measure();});};
+  // Resizing, translations and portals entering/leaving a group all trigger
+  // a fresh measurement. Only update React state when placement changes.
+  const observer=typeof ResizeObserver==='undefined'?undefined:new ResizeObserver(schedule);
+  observer?.observe(root);observer?.observe(header);observer?.observe(rail);
+  const mutations=new MutationObserver(schedule);
+  for(const node of [header,rail])mutations.observe(node,{childList:true,subtree:true,characterData:true});
+  window.addEventListener('resize',schedule);
+  document.fonts?.ready.then(schedule);
+  measure();
+  return()=>{stopped=true;if(frame)cancelAnimationFrame(frame);observer?.disconnect();mutations.disconnect();window.removeEventListener('resize',schedule);shell.style.removeProperty('--quick-panel-top');};
  },[]);
  const [expanded,setExpanded]=useState(false);
  useEffect(()=>{
@@ -955,11 +996,11 @@ export default function QuickDrawings(){
    disabled={busy} aria-expanded={workspacePanel==='build'&&buildTool===tool}
    aria-pressed={tool==='fixings'?showFixings:undefined} aria-controls="quick-draw-build" onClick={()=>openDrawingTool(tool)}/>);
  }
- function ribbonGroup(group:(typeof buildToolGroups)[number]){return <div key={group.title} className="dj-quick-dock dj-ribbon-group" role="group" aria-label={group.title}><span className="dj-ribbon-title">{tr(group.title)}</span><div className="dj-ribbon-buttons">{drawingTools(group.tools)}{group.title==='Construct'&&<QuickDrawTool icon="copy" label="Duplicate" title="Duplicate selected object (Ctrl+D)" disabled={busy||emptyLayout||!units[activeUnit]||!!roomSelection} onClick={()=>duplicateObject(activeUnit)}/>} {group.title==='Machining'&&<QuickDrawTool icon="hole" label="Dissect" disabled={busy||emptyLayout||!!draft||!units[activeUnit]} onClick={()=>openDissect(activeUnit)}/>} {group.title==='Rotations & position'&&<div className="dj-ribbon-transform" ref={setTransformHost}/>}</div></div>;}
- const topGroups=buildToolGroups.filter(g=>!ribbonGroupOnLeft(g.title,ribbonWidth));
- const leftGroups=buildToolGroups.filter(g=>ribbonGroupOnLeft(g.title,ribbonWidth));
- const projectOnLeft=ribbonGroupOnLeft('Project',ribbonWidth);
- const projectControls=<div className="dj-quick-dock dj-quick-file-dock dj-ribbon-group" role="group" aria-label="Workspace controls"><span className="dj-ribbon-title">{tr("Project")}</span><div className="dj-ribbon-buttons">
+ function ribbonGroup(group:(typeof buildToolGroups)[number]){return <div key={group.title} className="dj-quick-dock dj-ribbon-group" data-ribbon-group={group.title} role="group" aria-label={group.title}><span className="dj-ribbon-title">{tr(group.title)}</span><div className="dj-ribbon-buttons">{drawingTools(group.tools)}{group.title==='Construct'&&<QuickDrawTool icon="copy" label="Duplicate" title="Duplicate selected object (Ctrl+D)" disabled={busy||emptyLayout||!units[activeUnit]||!!roomSelection} onClick={()=>duplicateObject(activeUnit)}/>} {group.title==='Machining'&&<QuickDrawTool icon="hole" label="Dissect" disabled={busy||emptyLayout||!!draft||!units[activeUnit]} onClick={()=>openDissect(activeUnit)}/>} {group.title==='Rotations & position'&&<div className="dj-ribbon-transform" ref={setTransformHost}/>}</div></div>;}
+ const topGroups=buildToolGroups.filter(g=>!leftRibbonGroups.includes(g.title));
+ const leftGroups=buildToolGroups.filter(g=>leftRibbonGroups.includes(g.title));
+ const projectOnLeft=leftRibbonGroups.includes('Project');
+ const projectControls=<div className="dj-quick-dock dj-quick-file-dock dj-ribbon-group" data-ribbon-group="Project" role="group" aria-label="Workspace controls"><span className="dj-ribbon-title">{tr("Project")}</span><div className="dj-ribbon-buttons">
      <button type="button" className="dj-quick-icon" disabled={busy||emptyLayout||!!draft||!history.past.length} onClick={undo} aria-label="Undo">↶<span>{tr("Undo")}</span></button>
      <button type="button" className="dj-quick-icon" disabled={busy||emptyLayout||!!draft||!history.future.length} onClick={redo} aria-label="Redo">↷<span>{tr("Redo")}</span></button>
      <QuickDrawTool icon="save" label="Save" disabled={busy||(emptyLayout&&!hasRoom)||!size||!validWall||invalidPiece||!account} onClick={save}/>
@@ -967,8 +1008,10 @@ export default function QuickDrawings(){
      <QuickDrawTool icon="file" label="File" aria-expanded={workspacePanel==='file'} onClick={()=>setWorkspacePanel(current=>current==='file'?null:'file')}/>
      <QuickDrawTool icon="full" label={expanded?'Exit':'Full screen'} aria-pressed={expanded} onClick={toggleFullscreen}/>
     </div></div>;
+ const precisionControls=<div className="dj-quick-dock dj-ribbon-group" data-ribbon-group="Precision" role="group" aria-label="Precision"><span className="dj-ribbon-title">{tr("Precision")}</span><div className="dj-ribbon-buttons"><div className="dj-ribbon-buttons dj-precision-3d-host" ref={setToolbarHost}/><QuickDrawTool id="quick-draw-calculator-button" icon="calculator" label="Calculator" aria-expanded={calculatorOpen} aria-controls="quick-draw-calculator" onClick={()=>setCalculatorOpen(value=>!value)}/></div></div>;
+ const personaliseControls=<div className="dj-quick-dock dj-ribbon-group" data-ribbon-group="Personalise" role="group" aria-label="Personalise"><span className="dj-ribbon-title">{tr("Personalise")}</span><div className="dj-ribbon-buttons"><QuickDrawTool icon="objects" label="Edit options" onClick={()=>setWorkspacePanel('context-options')}/></div></div>;
  return <main ref={workspace} className={'dj-reference dj-quick-workspace'+(expanded?' is-expanded':'')}>
-  <div className="dj-reference-content dj-quick-shell" data-view={view}>
+  <div className="dj-reference-content dj-quick-shell" data-view={view} data-has-left={leftRibbonGroups.length>0}>
    <header ref={ribbonRef} className="dj-quick-toolbar">
     <div className="dj-quick-title">
      <QuickDrawTool icon="back" label="Tools" aria-label="Back to Tools" onClick={()=>{
@@ -979,6 +1022,8 @@ export default function QuickDrawings(){
     </div>
     {topGroups.map(ribbonGroup)}
     {!projectOnLeft&&projectControls}
+    {!leftRibbonGroups.includes('Precision')&&precisionControls}
+    {!leftRibbonGroups.includes('Personalise')&&personaliseControls}
     <div className="dj-glass-view-cube" role="group" aria-label="View navigation">
     <button type="button" className="dj-cube-top" aria-pressed={view==='top'} disabled={emptyLayout&&!hasRoom} onClick={()=>setView('top')}>{tr("TOP")}</button>
     <button type="button" className="dj-cube-front" aria-pressed={view==='front'} disabled={emptyLayout} onClick={()=>setView('front')}>{tr("FRONT")}</button>
@@ -986,11 +1031,11 @@ export default function QuickDrawings(){
     <button type="button" className="dj-cube-perspective" aria-pressed={view==='isometric'} onClick={()=>setView('isometric')}>3D</button>
    </div>
    </header>
-   <aside className="dj-quick-side-toolbar" aria-label={tr('Additional tools')}>
+   <aside ref={railRef} className="dj-quick-side-toolbar" aria-label={tr('Additional tools')} hidden={!leftRibbonGroups.length}>
     {leftGroups.map(ribbonGroup)}
     {projectOnLeft&&projectControls}
-    <div className="dj-quick-dock dj-ribbon-group" role="group" aria-label="Precision"><span className="dj-ribbon-title">{tr("Precision")}</span><div className="dj-ribbon-buttons"><div className="dj-ribbon-buttons dj-precision-3d-host" ref={setToolbarHost}/><QuickDrawTool id="quick-draw-calculator-button" icon="calculator" label="Calculator" aria-expanded={calculatorOpen} aria-controls="quick-draw-calculator" onClick={()=>setCalculatorOpen(value=>!value)}/></div></div>
-    <div className="dj-quick-dock dj-ribbon-group" role="group" aria-label="Personalise"><span className="dj-ribbon-title">{tr("Personalise")}</span><div className="dj-ribbon-buttons"><QuickDrawTool icon="objects" label="Edit options" onClick={()=>setWorkspacePanel('context-options')}/></div></div>
+    {leftRibbonGroups.includes('Precision')&&precisionControls}
+    {leftRibbonGroups.includes('Personalise')&&personaliseControls}
    </aside>
    <div className="dj-quick-body">
     <PrecisionCalculator key={calculatorStorageKey} open={calculatorOpen} onClose={closeCalculator} storageKey={calculatorStorageKey} project={design.name}/>

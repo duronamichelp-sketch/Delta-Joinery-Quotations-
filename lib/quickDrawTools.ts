@@ -41,14 +41,16 @@ export const contextPresets=[
  {name:'Design',ids:['duplicate','dimensions','move','build:position','rotate-left','rotate-right','resize','build:doors','build:drawers','build:shelves','build:finishes','build:handles','build:room','part-motion','measure','fit','lock','delete']},
 ] as const;
 
-// Existing construction controls stay in the top ribbon when there is room.
-// Secondary and newly registered groups default to the vertical left toolbar.
-export function ribbonGroupOnLeft(title:string,workspaceWidth:number):boolean{
- switch(title){
-  case 'Construct':return workspaceWidth<760;
-  case 'Finishes':return workspaceWidth<980;
-  case 'Project':return workspaceWidth<1220;
-  case 'Rotations & position':case 'Machining':return workspaceWidth<1480;
-  default:return true;
+// Use rendered group widths (CSS pixels), not categories or guessed
+// viewport breakpoints. Keep the order within each toolbar and try every
+// remaining group so a smaller group can still fill spare top-row space.
+export function ribbonOverflowGroups(groups:readonly {id:string;width:number}[],availableWidth:number,gap:number):string[]{
+ let remaining=Math.max(0,availableWidth);
+ const overflow:string[]=[];
+ for(const group of groups){
+  const cost=Math.ceil(group.width)+Math.max(0,gap);
+  if(!Number.isFinite(cost)||cost>remaining)overflow.push(group.id);
+  else remaining-=cost;
  }
+ return overflow;
 }

@@ -487,22 +487,25 @@ console.log('Duplicate regression defined: unique objects, independent machining
 }
 
  
-// The secondary rail is a stable default for new tools, and compact widths
-// move complete groups to the left instead of hiding individual actions.
+// Fit measured group widths into the top row, preserving all controls and
+// allowing any remaining small group to use the available space.
 {
- const {buildToolGroups,ribbonGroupOnLeft}=require('../lib/quickDrawTools.ts');
- for(const name of ['Workspace','Production','Precision','Personalise','Future tool group']){
-  assert.equal(ribbonGroupOnLeft(name,1920),true);assert.equal(ribbonGroupOnLeft(name,350),true);
+ const {buildToolGroups,ribbonOverflowGroups}=require('../lib/quickDrawTools.ts');
+ const groups=[...buildToolGroups.map((g,i)=>({id:g.title,width:[520,176,298,132,205,158][i]})),{id:'Project',width:288},{id:'Precision',width:233},{id:'Personalise',width:85}];
+ const gap=6;
+ const total=groups.reduce((sum,g)=>sum+g.width+gap,0);
+ assert.deepEqual(ribbonOverflowGroups(groups,total,gap),[]);
+ assert.deepEqual(ribbonOverflowGroups(groups,total-1,gap),['Personalise']);
+ const medium=ribbonOverflowGroups(groups,1780,gap);
+ assert.ok(!medium.includes('Workspace'),'Workspace stays on top whenever it fits');
+ assert.ok(!medium.includes('Production'),'Production stays on top whenever it fits');
+ assert.deepEqual(ribbonOverflowGroups([{id:'A',width:80},{id:'B',width:180},{id:'C',width:40}],140,6),['B']);
+ assert.deepEqual(ribbonOverflowGroups(groups,0,gap),groups.map(g=>g.id));
+ for(const available of [0,100,360,760,980,1220,1480,1650,1920,3000]){
+  const overflow=ribbonOverflowGroups(groups,available,gap);
+  const used=groups.filter(g=>!overflow.includes(g.id)).reduce((sum,g)=>sum+Math.ceil(g.width)+gap,0);
+  assert.ok(used<=available);
+  assert.ok(groups.filter(g=>overflow.includes(g.id)).every(g=>Math.ceil(g.width)+gap>available-used));
  }
- for(const name of ['Construct','Finishes','Rotations & position','Machining','Project'])assert.equal(ribbonGroupOnLeft(name,1650),false);
- assert.equal(ribbonGroupOnLeft('Construct',800),false);
- assert.equal(ribbonGroupOnLeft('Finishes',800),true);
- assert.equal(ribbonGroupOnLeft('Project',800),true);
- for(const group of buildToolGroups)assert.equal(ribbonGroupOnLeft(group.title,360),true);
- const original=buildToolGroups.flatMap(g=>g.tools.map(t=>t[0])).sort();
- for(const width of [360,760,980,1220,1480,1650,1920]){
-  const top=buildToolGroups.filter(g=>!ribbonGroupOnLeft(g.title,width)),left=buildToolGroups.filter(g=>ribbonGroupOnLeft(g.title,width));
-  assert.deepEqual([...top,...left].flatMap(g=>g.tools.map(t=>t[0])).sort(),original);
- }
- console.log('Toolbar regression passed: responsive left-rail grouping, new secondary groups default left, every existing tool retained.');
+ console.log('Toolbar regression passed: actual-width top-first packing, smaller groups fill free space, overflow only when necessary.');
 }

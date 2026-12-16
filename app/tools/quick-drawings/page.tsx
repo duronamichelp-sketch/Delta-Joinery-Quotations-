@@ -368,7 +368,7 @@ export default function QuickDrawings(){
   const root=workspace.current,header=ribbonRef.current,rail=railRef.current,shell=header?.parentElement;
   if(!root||!header||!rail||!shell)return;
   let frame=0,stopped=false;
-  const ids=[...buildToolGroups.map(g=>g.title),'Project','Precision','Personalise'];
+  const ids=[...buildToolGroups.map(g=>g.title),'Project','Precision'];
   const measure=()=>{
    if(stopped||!header.clientWidth)return;
    // Measure each real group's intrinsic top-ribbon width, including its
@@ -1009,7 +1009,6 @@ export default function QuickDrawings(){
      <QuickDrawTool icon="full" label={expanded?'Exit':'Full screen'} aria-pressed={expanded} onClick={toggleFullscreen}/>
     </div></div>;
  const precisionControls=<div className="dj-quick-dock dj-ribbon-group" data-ribbon-group="Precision" role="group" aria-label="Precision"><span className="dj-ribbon-title">{tr("Precision")}</span><div className="dj-ribbon-buttons"><div className="dj-ribbon-buttons dj-precision-3d-host" ref={setToolbarHost}/><QuickDrawTool id="quick-draw-calculator-button" icon="calculator" label="Calculator" aria-expanded={calculatorOpen} aria-controls="quick-draw-calculator" onClick={()=>setCalculatorOpen(value=>!value)}/></div></div>;
- const personaliseControls=<div className="dj-quick-dock dj-ribbon-group" data-ribbon-group="Personalise" role="group" aria-label="Personalise"><span className="dj-ribbon-title">{tr("Personalise")}</span><div className="dj-ribbon-buttons"><QuickDrawTool icon="objects" label="Edit options" onClick={()=>setWorkspacePanel('context-options')}/></div></div>;
  return <main ref={workspace} className={'dj-reference dj-quick-workspace'+(expanded?' is-expanded':'')}>
   <div className="dj-reference-content dj-quick-shell" data-view={view} data-has-left={leftRibbonGroups.length>0}>
    <header ref={ribbonRef} className="dj-quick-toolbar">
@@ -1023,7 +1022,6 @@ export default function QuickDrawings(){
     {topGroups.map(ribbonGroup)}
     {!projectOnLeft&&projectControls}
     {!leftRibbonGroups.includes('Precision')&&precisionControls}
-    {!leftRibbonGroups.includes('Personalise')&&personaliseControls}
     <div className="dj-glass-view-cube" role="group" aria-label="View navigation">
     <button type="button" className="dj-cube-top" aria-pressed={view==='top'} disabled={emptyLayout&&!hasRoom} onClick={()=>setView('top')}>{tr("TOP")}</button>
     <button type="button" className="dj-cube-front" aria-pressed={view==='front'} disabled={emptyLayout} onClick={()=>setView('front')}>{tr("FRONT")}</button>
@@ -1035,7 +1033,6 @@ export default function QuickDrawings(){
     {leftGroups.map(ribbonGroup)}
     {projectOnLeft&&projectControls}
     {leftRibbonGroups.includes('Precision')&&precisionControls}
-    {leftRibbonGroups.includes('Personalise')&&personaliseControls}
    </aside>
    <div className="dj-quick-body">
     <PrecisionCalculator key={calculatorStorageKey} open={calculatorOpen} onClose={closeCalculator} storageKey={calculatorStorageKey} project={design.name}/>

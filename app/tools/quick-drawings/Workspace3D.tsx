@@ -26,12 +26,12 @@ import {machiningPanels,type MachiningPanel} from '../../../lib/quickDrawMachini
 import {buildMachinedBoard,boardPoint,mapGeometry,machiningReferences,createBoardCoreMaterial,applyCoreGroups,coreUV,type BoardFrame,type ReferenceLine} from './machining3D';
 
 type Plan=NonNullable<ReturnType<typeof floorPlan>>;
-export type WorkspaceImage={data:string;width:number;height:number;missingDimensions?:string[]};
+export type WorkspaceImage={data:string;width:number;height:number;missingDimensions?:string[];picked?:{anchor:CornerAnchor;point:[number,number,number]}};
 export type {ReportAngle} from '../../../lib/quickDrawCamera';
-import {fitCameraDistance,reportCameraDirection,workspaceCameraDirection,type ReportAngle,type WorkspaceCameraAngle} from '../../../lib/quickDrawCamera';
+import {fitCameraDistance,reportCameraDirection,workspaceCameraDirection,orbitReportDirection,defaultReportOrbit,type ReportOrbit,type ReportAngle,type WorkspaceCameraAngle} from '../../../lib/quickDrawCamera';
 import {automaticReportSpans} from '../../../lib/quickDrawReportDimensions';
 import {annotateReportImage,annotateExplodedReportImage} from './reportDimensionCanvas';
-export type ReportCaptureOptions={indices?:number[];angle?:ReportAngle;exploded?:boolean;includeRoom?:boolean;dimensionIds?:string[]};
+export type ReportCaptureOptions={indices?:number[];angle?:ReportAngle;exploded?:boolean;includeRoom?:boolean;dimensionIds?:string[];orbit?:ReportOrbit;manualMeasurements?:DrawingMeasure[];pendingAnchor?:CornerAnchor;pick?:{u:number;v:number;width:number;height:number;mode:MeasureMode};previewSize?:boolean};
 export type WorkspaceCapture=(options?:ReportCaptureOptions)=>WorkspaceImage|null;
 type ResizeAxis='width'|'height'|'depth';
 type PieceMenu={index:number;corner:PanelCorner;x:number;y:number;touch?:boolean;motionPart?:string};
@@ -364,7 +364,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  }
  function capture(options:ReportCaptureOptions={}):WorkspaceImage|null {
   if(!groups.length||drag||staged||resizeDrag||!canvas.width||!canvas.height)return null;
-  const {indices,angle='current',exploded=false,includeRoom=false,dimensionIds=[]}=options;
+  const {indices,angle='current',exploded=false,includeRoom=false,dimensionIds=[],orbit=defaultReportOrbit,manualMeasurements=[],pendingAnchor,pick,previewSize=false}=options;
+  const reportMeasurements=[...events.current.measurements,...manualMeasurements];
   const selected=new Set(indices??groups.flatMap((group,i)=>group.visible?[i]:[]));
   if(!selected.size)return null;
   const visibility=build.children.map(child=>({child,visible:child.visible}));
@@ -385,7 +386,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    build.updateMatrixWorld(true);
    // Resolve actual assembled measurements before separating geometry.
    const assembledSpans=exploded&&dimensionIds.length?(()=>{
-    measure.refresh(build,events.current.measurements);
+    measure.refresh(build,reportMeasurements);
     return [...automaticReportSpans(events.current.plan,Array.from(selected),dimensionIds),...measure.reportSpans(dimensionIds)];
    })():[];
    const scopedGroups=groups.filter((_,index)=>selected.has(index));
@@ -418,31 +419,33 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    for(const {child} of visibility)if(child.visible)reportBounds.union(new THREE.Box3().setFromObject(child));
    if(reportBounds.isEmpty())return null;
    // Export a clean, high-resolution image from the existing geometry and materials.
-   renderer.setPixelRatio(1);renderer.setSize(1800,1200,false);
+   renderer.setPixelRatio(1);renderer.setSize(previewSize?900:1800,previewSize?600:1200,false);
    const view=camera.clone();view.aspect=1.5;view.updateProjectionMatrix();
-   const direction=angle==='current'?camera.position.clone().sub(controls.target).normalize():reportCameraDirection(angle);
+   const initialDirection=angle==='current'?camera.position.clone().sub(controls.target).normalize():reportCameraDirection(angle);
+   const direction=orbitReportDirection(initialDirection,orbit);
    const focus=reportBounds.getCenter(new THREE.Vector3());
-   view.position.copy(focus).addScaledVector(direction,fitCameraDistance(reportBounds.getSize(new THREE.Vector3()),direction,view.fov,view.aspect));
+   view.position.copy(focus).addScaledVector(direction,fitCameraDistance(reportBounds.getSize(new THREE.Vector3()),direction,view.fov,view.aspect)/THREE.MathUtils.clamp(orbit.zoom,.45,3));
    if(roomFloorMesh)roomFloorMesh.visible=view.position.y>=roomFloorMesh.position.y;
    view.lookAt(focus);view.updateMatrixWorld(true);renderer.render(scene,view);
-   let data:string;let missingDimensions:string[]|undefined;
-   if(!exploded&&dimensionIds.length){
-    measure.refresh(build,events.current.measurements);
+   let data:string;let missingDimensions:string[]|undefined;let picked:WorkspaceImage['picked'];
+   if(!exploded&&(dimensionIds.length||pick||pendingAnchor)){
+    measure.refresh(build,reportMeasurements);
+    if(pick){const hit=measure.snap(new THREE.Vector2(pick.u*2-1,1-pick.v*2),pick.width,pick.height,16,pick.mode,view);if(hit)picked={anchor:hit.anchor,point:hit.point.toArray() as [number,number,number]};}
     const spans=[...automaticReportSpans(events.current.plan,Array.from(selected),dimensionIds),...measure.reportSpans(dimensionIds)];
     missingDimensions=dimensionIds.filter(id=>!spans.some(span=>span.id===id));
-    data=annotateReportImage(canvas,view,spans);
+    data=annotateReportImage(canvas,view,spans,pendingAnchor?measure.reportAnchor(pendingAnchor):undefined);
    }else if(exploded&&dimensionIds.length){
     missingDimensions=dimensionIds.filter(id=>!assembledSpans.some(span=>span.id===id));
     data=annotateExplodedReportImage(canvas,assembledSpans);
    }else data=canvas.toDataURL('image/png');
-   return {data,width:canvas.width,height:canvas.height,missingDimensions};
+   return {data,width:canvas.width,height:canvas.height,missingDimensions,picked};
   }finally{
    for(const [object,position] of Array.from(moved.entries()))object.position.copy(position);
    for(const {child,visible} of visibility)child.visible=visible;
    scene.background=background;unitAxes.visible=hadAxes;if(grid)grid.visible=Boolean(hadGrid);if(roomFloorMesh)roomFloorMesh.visible=Boolean(hadFloor);
    activeLines.color.copy(selection);restoreMeasure();resizeTools.visible=hadTools;
    renderer.setPixelRatio(oldRatio);renderer.setSize(oldSize.x,oldSize.y,false);
-   if(dimensionIds.length)measure.refresh(build,events.current.measurements);
+   if(dimensionIds.length||pick||pendingAnchor||manualMeasurements.length)measure.refresh(build,events.current.measurements);
    render();
   }
  }
@@ -1843,4 +1846,5 @@ export default function Workspace3D(props:Props){
   </div>}
  </>;
 }
+
 

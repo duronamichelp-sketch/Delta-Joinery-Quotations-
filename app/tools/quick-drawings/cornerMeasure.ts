@@ -146,23 +146,23 @@ export function createCornerMeasure(scene:THREE.Scene,camera:THREE.Camera,overla
   const anchor={...base,local:normalized.toArray() as [number,number,number],...(dimensions?{boxLocal:true}:{})};
   return {anchor,mesh,local,point:world.clone()};
  }
- function snap(cursor:THREE.Vector2,width:number,height:number,radius:number,mode:MeasureMode='smart'){
+ function snap(cursor:THREE.Vector2,width:number,height:number,radius:number,mode:MeasureMode='smart',viewCamera:THREE.Camera=camera){
   const nearby:{corner:Corner;x:number;y:number;distance:number}[]=[];
   if(mode!=='free')for(const corner of corners){
    corner.point.copy(corner.local).applyMatrix4(corner.mesh.matrixWorld);
-   projected.copy(corner.point).project(camera);
+   projected.copy(corner.point).project(viewCamera);
    if(projected.z < -1||projected.z > 1)continue;
    const distance=Math.hypot((projected.x-cursor.x)*width/2,(projected.y-cursor.y)*height/2);
    if(distance<=radius)nearby.push({corner,x:projected.x,y:projected.y,distance});
   }
   nearby.sort((a,b)=>a.distance-b.distance);
   for(const {corner,x,y} of nearby){
-   ray.setFromCamera(ndc.set(x,y),camera);
+   ray.setFromCamera(ndc.set(x,y),viewCamera);
    const closest=ray.intersectObjects(meshes,false)[0];
    if(!closest||closest.distance>=ray.ray.origin.distanceTo(corner.point)-.01)return corner;
   }
   if(mode==='corners')return;
-  ray.setFromCamera(cursor,camera);
+  ray.setFromCamera(cursor,viewCamera);
   const hit=ray.intersectObjects(meshes,false)[0];
   if(!hit||!(hit.object instanceof THREE.Mesh))return;
   const mesh=hit.object;
@@ -177,22 +177,32 @@ export function createCornerMeasure(scene:THREE.Scene,camera:THREE.Camera,overla
     for(let i=0;i+1<position.count;i+=2){
      a.fromBufferAttribute(position,i).applyMatrix4(child.matrixWorld);b.fromBufferAttribute(position,i+1).applyMatrix4(child.matrixWorld);
      ray.ray.distanceSqToSegment(a,b,undefined,candidate);
-     projected.copy(candidate).project(camera);
+     projected.copy(candidate).project(viewCamera);
      if(projected.z< -1||projected.z>1)continue;
      const distance=Math.hypot((projected.x-cursor.x)*width/2,(projected.y-cursor.y)*height/2);
      if(distance>=best)continue;
      // Keep the edge candidate near the hit surface; reject hidden rear edges.
-     if(Math.abs(candidate.distanceTo(ray.ray.origin)-hit.distance)>Math.max(1,camera.position.distanceTo(hit.point)*.02))continue;
+     if(Math.abs(candidate.distanceTo(ray.ray.origin)-hit.distance)>Math.max(1,viewCamera.position.distanceTo(hit.point)*.02))continue;
      best=distance;bestPoint=candidate.clone();
     }
    }
    if(bestPoint){
-    projected.copy(bestPoint).project(camera);ray.setFromCamera(ndc.set(projected.x,projected.y),camera);
+    projected.copy(bestPoint).project(viewCamera);ray.setFromCamera(ndc.set(projected.x,projected.y),viewCamera);
     const closest=ray.intersectObjects(meshes,false)[0];
     if(!closest||closest.distance>=ray.ray.origin.distanceTo(bestPoint)-.05)return pointAt(mesh,bestPoint);
    }
   }
   return pointAt(mesh,hit.point);
+ }
+ function reportAnchor(anchor:CornerAnchor):THREE.Vector3|undefined{
+  if(anchor.local){
+   const object=meshByKey.get(meshKey(anchor));if(!object||anchor.local.length!==3||!anchor.local.every(Number.isFinite))return;
+   const local=new THREE.Vector3(...anchor.local),dimensions=object.userData.measureBoxSize as [number,number,number]|undefined;
+   if(anchor.boxLocal&&dimensions)local.addScalar(.5).multiply(new THREE.Vector3(...dimensions));
+   return local.applyMatrix4(object.matrixWorld);
+  }
+  const corner=corners.find(c=>key(c.anchor)===key(anchor))??(anchor.mesh===undefined?corners.find(c=>c.anchor.unit===anchor.unit&&c.anchor.part===anchor.part&&c.anchor.vertex===anchor.vertex):undefined);
+  return corner?.local.clone().applyMatrix4(corner.mesh.matrixWorld);
  }
  function pick(corner:Corner){
   hover=undefined;
@@ -228,7 +238,7 @@ export function createCornerMeasure(scene:THREE.Scene,camera:THREE.Camera,overla
    if(button.textContent!==value)button.textContent=value;
   }
  }
- return {refresh,clear,snap,pick,layout,reportSpans(ids:string[]){
+ return {refresh,clear,snap,pick,layout,reportAnchor,reportSpans(ids:string[]){
   const selected=new Set(ids);
   return Array.from(saved.entries()).flatMap(([id,item])=>{
    if(!selected.has('saved:'+id)||!item.from||!item.to)return [];
@@ -251,3 +261,4 @@ export function createCornerMeasure(scene:THREE.Scene,camera:THREE.Camera,overla
   lineMaterial.dispose();pointMaterial.dispose();
  }};
 }
+

@@ -1212,3 +1212,15 @@ body main.dj-reference.dj-quick-workspace .dj-quick-project-dialog:has(.dj-repor
  .dj-report-footer{position:sticky;bottom:0;background:#1a2532;z-index:2;padding:6px}
  .dj-report-footer label{width:100%;max-width:none}
 }
+
+/* Report camera and point-picking interaction stays inside the drawing frame. */
+.dj-report-stage .dj-report-interactive{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.dj-report-stage .dj-report-interactive img{pointer-events:none;user-select:none;-webkit-user-drag:none}
+.dj-report-stage .dj-report-interactive.is-measuring{cursor:crosshair}
+.dj-report-stage .dj-report-interactive.is-orbiting{cursor:grabbing}
+.dj-report-manual-options{display:grid;gap:5px;border:1px solid #53677d;border-radius:4px;padding:7px;background:#222e3d}
+.dj-report-manual-options small{font-size:11px!important;line-height:1.35}
+.dj-report-manual-options button{min-height:28px!important;padding:3px 6px!important;font-size:11px!important}
+.dj-report-measure-choice{display:flex;align-items:center;gap:4px}
+.dj-report-measure-choice .dj-report-dimension-row{flex:1;min-width:0}
+.dj-report-measure-choice>button{min-height:28px!important;padding:2px 6px!important}

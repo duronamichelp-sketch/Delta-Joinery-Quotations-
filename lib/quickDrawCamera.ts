@@ -38,3 +38,23 @@ export function fitCameraDistance(size:Vector3,direction:Vector3,fov:number,aspe
  }
  return distance;
 }
+
+
+export type ReportOrbit={yaw:number;pitch:number;zoom:number};
+export const defaultReportOrbit:ReportOrbit={yaw:0,pitch:0,zoom:1};
+/** Camera-relative orbit in radians. Guard the poles and keep finite bounds. */
+export function orbitReportDirection(base:Vector3,orbit:ReportOrbit):Vector3{
+ const direction=base.clone().normalize();
+ const theta=Math.atan2(direction.x,direction.z)+(Number.isFinite(orbit.yaw)?orbit.yaw:0);
+ const phi=MathUtils.clamp(Math.acos(MathUtils.clamp(direction.y,-1,1))+(Number.isFinite(orbit.pitch)?orbit.pitch:0),.005,Math.PI-.005);
+ return new Vector3(Math.sin(phi)*Math.sin(theta),Math.cos(phi),Math.sin(phi)*Math.cos(theta)).normalize();
+}
+/** Convert a pointer in an object-fit:contain image to normalized image UV.
+ * Reject the letterbox margins rather than selecting geometry outside the view. */
+export function reportImagePoint(x:number,y:number,width:number,height:number,imageWidth:number,imageHeight:number){
+ if(Math.min(width,height,imageWidth,imageHeight)<=0)return null;
+ const scale=Math.min(width/imageWidth,height/imageHeight);
+ const w=imageWidth*scale,h=imageHeight*scale,left=(width-w)/2,top=(height-h)/2;
+ const u=(x-left)/w,v=(y-top)/h;
+ return u>=0&&u<=1&&v>=0&&v<=1?{u,v,width:w,height:h}:null;
+}

@@ -1237,3 +1237,60 @@ body main.dj-reference.dj-quick-workspace .dj-quick-project-dialog:has(.dj-repor
  body main.dj-reference.dj-quick-workspace .dj-quick-toolbar :is(.dj-ribbon-buttons,.dj-ribbon-transform,.dj-reference-3d-tools){gap:2px}
  body main.dj-reference.dj-quick-workspace .dj-quick-toolbar button.dj-quick-icon{min-width:40px;padding-inline:4px!important}
 }
+
+/* Integrated drawing cutting list: separate schedule and sheet canvas, no route change. */
+body main.dj-reference.dj-quick-workspace .dj-quick-project-dialog:has(.dj-drawing-cutting){
+ width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;padding:10px!important;
+ display:grid;grid-template-rows:auto minmax(0,1fr);gap:8px;overflow:hidden;box-sizing:border-box;background:#141e29;
+}
+.dj-drawing-cutting{display:flex;flex-direction:column;min-width:0;min-height:0;gap:8px;height:100%}
+.dj-drawing-cut-top,.dj-drawing-cut-controls,.dj-drawing-cut-calibration,.dj-drawing-cut-footer{display:flex;gap:9px;justify-content:space-between;align-items:center;flex-wrap:wrap;min-width:0}
+.dj-drawing-cut-top,.dj-drawing-cut-controls,.dj-drawing-cut-calibration{border:1px solid #405265;border-radius:5px;background:#1a2532;padding:8px 10px}
+.dj-drawing-cut-summary{display:flex;align-items:center;gap:18px;flex-wrap:wrap;min-width:0}
+.dj-drawing-cut-summary>div{display:grid;gap:3px;min-width:50px}
+.dj-drawing-cut-summary>div:first-child{max-width:250px;overflow-wrap:anywhere}
+.dj-drawing-cutting small{color:#aabed0;font-size:11px;line-height:1.35}
+.dj-drawing-cut-summary strong{font-size:17px;font-variant-numeric:tabular-nums}
+.dj-drawing-cut-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dj-drawing-cutting button,.dj-drawing-cutting select,.dj-drawing-cutting input{min-height:32px!important;border-radius:4px!important;font-size:12px!important}
+.dj-drawing-cutting label{font-size:11px!important;display:grid;gap:4px!important;min-width:0}
+.dj-drawing-cut-controls{justify-content:flex-start;align-items:flex-end;flex:0 0 auto}
+.dj-drawing-cut-controls>label{flex:0 1 105px}
+.dj-drawing-cut-controls>label:has(select){flex:0 1 160px}
+.dj-drawing-cut-controls>.dj-drawing-cut-material{flex:1 1 230px!important;max-width:420px}
+.dj-drawing-cut-calibration{justify-content:flex-start}
+.dj-drawing-cut-calibration>label{flex:1 1 75px;max-width:115px}
+.dj-drawing-cut-main{display:grid;grid-template-columns:minmax(310px,.83fr) minmax(0,1.35fr);gap:8px;flex:1 1 0;min-height:0;min-width:0}
+.dj-drawing-cut-schedule,.dj-drawing-cut-stage{border:1px solid #405265;border-radius:5px;background:#192430;display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+.dj-drawing-cut-section-head{padding:9px 10px;border-bottom:1px solid #405265;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex:0 0 auto}
+.dj-drawing-cut-section-head>div:first-child{display:grid;gap:3px;min-width:0}
+.dj-drawing-cut-section-head>input{width:150px!important;max-width:100%}
+.dj-drawing-cut-table-scroll{overflow:auto;min-height:0;flex:1}
+.dj-drawing-cut-table-scroll table{border-collapse:collapse;width:100%;font-size:12px;text-align:left;table-layout:fixed;color:#edf2f7}
+.dj-drawing-cut-table-scroll th{position:sticky;top:0;background:#243446;z-index:1;color:#c5d6e5;font-size:11px}
+.dj-drawing-cut-table-scroll :is(td,th){padding:8px 6px;border-bottom:1px solid #4052656b;vertical-align:top}
+.dj-drawing-cut-table-scroll :is(td,th):first-child{width:58px}
+.dj-drawing-cut-table-scroll :is(td,th):nth-child(3),.dj-drawing-cut-table-scroll :is(td,th):nth-child(4){width:72px;text-align:right;font-variant-numeric:tabular-nums}
+.dj-drawing-cut-table-scroll tbody tr.is-selected{background:#294f6c}
+.dj-drawing-cut-table-scroll td small{display:block;overflow-wrap:anywhere;margin-top:3px}
+.dj-drawing-cut-table-scroll td button{max-width:100%;overflow-wrap:anywhere}
+body main.dj-reference.dj-quick-workspace .dj-drawing-cut-table-scroll .dj-drawing-cut-name{padding:0!important;min-height:0!important;display:block;background:transparent!important;border:0!important;color:inherit!important;text-align:left;font-weight:600;white-space:normal}
+.dj-drawing-cut-foot{padding:8px 10px;border-top:1px solid #405265;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.dj-drawing-cut-board{min-width:0;min-height:0;flex:1;display:grid;place-items:center;overflow:hidden;background:#101922;padding:8px}
+.dj-drawing-cut-board svg{margin:0!important;width:100%;height:100%;max-height:100%;min-height:0}
+.dj-drawing-cut-empty{color:#aebdc9;padding:20px;text-align:center}
+.dj-drawing-cut-stage-status{display:grid;gap:3px;padding:8px 10px;overflow-wrap:anywhere;border-top:1px solid #405265;min-height:39px}
+.dj-drawing-cut-alert{display:grid;gap:3px;padding:8px 10px;background:#482f26;color:#ffd6b0;border:1px solid #a36943;border-radius:4px;max-height:110px;overflow:auto}
+.dj-drawing-cut-alert small{color:#ffd6b0}
+.dj-drawing-cut-footer{padding:0 3px;flex:0 0 auto}
+.dj-drawing-cut-footer [role=status]{font-size:12px;color:#c9e8ff}
+@media(max-width:850px),(max-height:540px){
+ body main.dj-reference.dj-quick-workspace .dj-quick-project-dialog:has(.dj-drawing-cutting){display:flex;flex-direction:column;overflow:auto}
+ .dj-drawing-cutting{height:auto;min-height:0}
+ .dj-drawing-cut-main{grid-template-columns:minmax(0,1fr);flex:none}
+ .dj-drawing-cut-stage{grid-row:1}
+ .dj-drawing-cut-board{height:clamp(240px,45dvh,520px);flex:none}
+ .dj-drawing-cut-schedule{max-height:58dvh;min-height:250px}
+ .dj-drawing-cut-summary{gap:12px}
+ .dj-drawing-cut-controls>.dj-drawing-cut-material{max-width:none;flex-basis:100%!important}
+}

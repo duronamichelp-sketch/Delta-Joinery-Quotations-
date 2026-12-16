@@ -1,6 +1,8 @@
 'use client';
 import {useRef,useState,type ReactNode} from 'react';
 
+import EdgeBandSizePicker from '../EdgeBandSizePicker';
+import {partEdges,partEdgeLabels,type EdgeBandSize,type PartEdge} from '../../../lib/cuttingList';
 import MachiningPresets from './MachiningPresets';
 import HardwareDrilling from './HardwareDrilling';
 import DissectPanel3D from './DissectPanel3D';
@@ -190,7 +192,7 @@ function PanelEditor({panel,references,hardwareSettings,onChange,canUndo,canRedo
   </div>
  </div>;
 }
-export default function DissectUnit({unit,size,fillers,onChange}:{unit:ReferenceDesign;size:UnitDimensions;fillers:{height:number;width:number;thickness:number}[];onChange:(map:PanelMachiningMap)=>void}){
+export default function DissectUnit({unit,size,fillers,onChange,onEdgingChange}:{unit:ReferenceDesign;size:UnitDimensions;fillers:{height:number;width:number;thickness:number}[];onChange:(map:PanelMachiningMap)=>void;onEdgingChange:(key:string,edge:PartEdge,size?:EdgeBandSize)=>void}){
  const panels=machiningPanels(unit,size,fillers),hardware=hardwareReferencePositions(unit,size,panels);
  const [selection,setSelection]=useState(panels.find(p=>p.part.name==='Doors'&&(p.operations.length||hardware[p.key]?.length))?.key??panels.find(p=>p.operations.length||hardware[p.key]?.length)?.key??panels[0]?.key??'');
  const selected=panels.find(p=>p.key===selection)??panels[0];
@@ -204,6 +206,7 @@ export default function DissectUnit({unit,size,fillers,onChange}:{unit:Reference
  const change=(operations:MachiningOperation[],signature:string)=>{const map={...unit.panelMachining};if(operations.length)map[selected.key]={operations,signature,label:selected.label};else delete map[selected.key];commit(map);};
  return <div className="dj-quick-fields dj-dissect dj-tech-workspace">
   <div className="dj-tech-topline"><label>Panel<select value={selected.key} onChange={e=>setSelection(e.target.value)}>{panels.map(p=><option key={p.key} value={p.key}>{p.label} · {fmt(p.part.length)} × {fmt(p.part.width)} × {fmt(p.part.thickness)} mm</option>)}</select></label><small>TECHNICAL MACHINING · mm</small></div>
+  <details className="dj-dissect-details"><summary>Edging · {partEdges.filter(edge=>selected.part.edgingSizes?.[edge]).length}/4 sides</summary><small>Cut orientation: top and bottom run along the displayed cutting length; left and right run along the cutting width. Each change applies only to this physical panel.</small><div className="dj-reference-dimensions" style={{marginTop:8}}>{partEdges.map(edge=><EdgeBandSizePicker key={selected.key+edge} label={partEdgeLabels[edge]+(edge==='top'||edge==='bottom'?' (length)':' (width)')} emptyLabel="No edging" size={selected.part.edgingSizes?.[edge]} onChange={value=>onEdgingChange(selected.key,edge,value)}/>)}</div></details>
   {orphaned.length>0&&<details className="dj-dissect-details"><summary>Removed panels ({orphaned.length}) — review before export</summary><div className="dj-quick-fields">{orphaned.map(([key,r])=><div key={key}><small>{r.label}: {r.operations.length} saved operations</small><button type="button" onClick={()=>{if(!window.confirm('Delete machining saved for this removed panel?'))return;const map={...unit.panelMachining};delete map[key];commit(map);}}>Delete records</button></div>)}</div></details>}
   <PanelEditor key={selected.key+':'+revision} panel={selected} references={hardware[selected.key]??[]} hardwareSettings={<HardwareDrilling unit={unit} size={size} fillers={fillers} onApply={(map,key)=>{commit(map);setSelection(key);}}/>} onChange={change} canUndo={history.current.past.length>0} canRedo={history.current.future.length>0} undo={undo} redo={redo}/>
  </div>;

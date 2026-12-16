@@ -23,6 +23,7 @@ import {fixingPoints,panelFixingPoints,panelFixingFrame,screwHeadPosition,legCen
 import {movingParts,doorMotion,drawerMotion,hingeCupOffset,doorPivotOffset} from '../../../lib/quickDrawMotion';
 import {blumHingeCad,blumRunnerPair,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,runnerCadFits,blumHingePreviewGeometry} from '../../../lib/blumHardware';
 import {machiningPanels,type MachiningPanel} from '../../../lib/quickDrawMachining';
+import {assemblyMembers} from '../../../lib/quickDrawGroups';
 import {buildMachinedBoard,boardPoint,mapGeometry,machiningReferences,createBoardCoreMaterial,applyCoreGroups,coreUV,type BoardFrame,type ReferenceLine} from './machining3D';
 
 type Plan=NonNullable<ReturnType<typeof floorPlan>>;
@@ -301,7 +302,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  let grid:THREE.GridHelper|undefined;
  let roomFloorMesh:THREE.Mesh|undefined;
  let staged:THREE.Group|undefined;
- let drag:{pointer:number;index:number;group:THREE.Group;start:THREE.Vector3;origin:THREE.Vector3;clientX:number;clientY:number;vertical?:boolean;plane?:THREE.Plane}|undefined;
+ let drag:{pointer:number;index:number;group:THREE.Group;start:THREE.Vector3;origin:THREE.Vector3;members:{group:THREE.Group;origin:THREE.Vector3}[];clientX:number;clientY:number;vertical?:boolean;plane?:THREE.Plane}|undefined;
  let groups:THREE.Group[]=[];
  let targets:THREE.Mesh[]=[];
  let bounds=new THREE.Box3();
@@ -986,9 +987,10 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   targets=[];
   const {plan,activeUnit,room,draft}=events.current;
   pruneImageSurfaces([...plan.items.map(item=>item.unit),...(draft?[draft]:[])]);
+  const highlighted=new Set(assemblyMembers(plan.items.map(item=>item.unit),activeUnit));
   groups=plan.items.map(item=>{
    const {size,unit,index,angle,origin}=item;
-   const group=cabinet(unit,size,angle,!events.current.assemblyView&&index===activeUnit,index);
+   const group=cabinet(unit,size,angle,!events.current.assemblyView&&highlighted.has(index),index);
    group.position.set(origin[0],size.elevation,origin[1]);
    const shaped=(unit.panelShape||unit.panelHoles?.length||size.solid&&Object.keys(unit.panelMachining??{}).length>0)&&group.children[0] instanceof THREE.Mesh;
    if(shaped){
@@ -1301,13 +1303,14 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   event.preventDefault();
   event.stopImmediatePropagation();
   const index=Number(hit.object.userData.index),group=groups[index];
-   if(events.current.plan.items[index]?.unit.locked){events.current.onSelect(index);return;}
+   const memberIndices=assemblyMembers(events.current.plan.items.map(item=>item.unit),index);
+   if(memberIndices.some(i=>events.current.plan.items[i].unit.locked)){events.current.onSelect(index);return;}
   const vertical=event.shiftKey&&Boolean(events.current.plan.items[index]);
   const normal=camera.getWorldDirection(new THREE.Vector3());
   const levelView=Math.abs(normal.y)<.04;normal.y=0;normal.normalize();
   const plane=(vertical||levelView)&&normal.lengthSq()>0?new THREE.Plane().setFromNormalAndCoplanarPoint(normal,hit.point):undefined;
   const startPoint=plane?ray.ray.intersectPlane(plane,new THREE.Vector3())??point:point;
-  drag={pointer:event.pointerId,index,group,start:startPoint,origin:group.position.clone(),clientX:event.clientX,clientY:event.clientY,vertical,plane};
+  drag={pointer:event.pointerId,index,group,start:startPoint,origin:group.position.clone(),members:memberIndices.map(i=>({group:groups[i],origin:groups[i].position.clone()})),clientX:event.clientX,clientY:event.clientY,vertical,plane};
   canvas.setPointerCapture(event.pointerId);
   canvas.style.cursor='grabbing';
   events.current.onSelect(index);
@@ -1334,8 +1337,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   aim(event.clientX,event.clientY);
   const point=ray.ray.intersectPlane(drag.plane??dragPlane,new THREE.Vector3());
   if(!point)return;
-  if(drag.vertical)drag.group.position.y=Math.max(0,drag.origin.y+point.y-drag.start.y);
-  else{const delta=point.sub(drag.start);delta.y=0;drag.group.position.copy(delta.add(drag.origin));}
+  if(drag.vertical){const dy=Math.max(-Math.min(...drag.members.map(m=>m.origin.y)),point.y-drag.start.y);for(const member of drag.members)member.group.position.y=member.origin.y+dy;}
+  else{const delta=point.sub(drag.start);delta.y=0;for(const member of drag.members)member.group.position.copy(member.origin).add(delta);}
   render();
  }
  function finish(event:globalThis.PointerEvent){
@@ -1360,7 +1363,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const point=inside&&ray.ray.intersectPlane(current.plane??dragPlane,new THREE.Vector3());
   drag=undefined;
   canvas.style.cursor='';
-  current.group.position.copy(current.origin);
+  for(const member of current.members)member.group.position.copy(member.origin);
   if(event.type==='pointerup'&&point&&Math.hypot(event.clientX-current.clientX,event.clientY-current.clientY)>=4){
    const x=Math.round(point.x-current.start.x),y=Math.round(point.z-current.start.z);
    if(current.vertical)events.current.onElevate(current.index,Math.max(0,Math.round(current.origin.y+point.y-current.start.y)),true);
@@ -1446,7 +1449,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const p=localTouch(e);
   if(e.type==='pointerdown'){
    fingers.set(e.pointerId,p);canvas.setPointerCapture(e.pointerId);
-   if(fingers.size>1){multiTouch=true;clearHold();if(drag){drag.group.position.copy(drag.origin);drag=undefined;canvas.style.cursor='';refresh();}if(resizeDrag){resizeDrag=undefined;refresh();}return;}
+   if(fingers.size>1){multiTouch=true;clearHold();if(drag){for(const member of drag.members)member.group.position.copy(member.origin);drag=undefined;canvas.style.cursor='';refresh();}if(resizeDrag){resizeDrag=undefined;refresh();}return;}
    touchStart=p.clone();touchMoved=false;multiTouch=false;held=false;touchHit=undefined;
    if(!measurement.enabled()&&measurement.resize()&&events.current.editable&&aim(e.clientX,e.clientY)&&startResize(e))return;
    if(aim(e.clientX,e.clientY)&&events.current.editable&&!measurement.enabled()){

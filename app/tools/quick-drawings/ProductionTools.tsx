@@ -2,13 +2,14 @@
 import {useStaffTranslation} from '../../staffLanguage';
 import {useState} from 'react';
 import {fixingSchedule,fixingWarnings} from '../../../lib/quickDrawFixings';
-import {drawingCutParts,floorPlan,type ReferenceDesign} from '../../../lib/quickDrawings';
+import {floorPlan,type ReferenceDesign} from '../../../lib/quickDrawings';
+import {assemblyPieces} from '../../../lib/quickDrawGroups';
 export default function ProductionTools({design,empty}:{design:ReferenceDesign;empty:boolean}){
  const tr=useStaffTranslation();
 
  const [waste,setWaste]=useState('0');
  const plan=empty?null:floorPlan(design);
- const rows=(plan?.items??[]).flatMap(item=>drawingCutParts(item.unit,item.size,plan?.fillers.filter(f=>f.owner===item.index)).flatMap((p,i)=>Array.from({length:p.quantity},(_,j)=>({...p,unitIndex:item.index,id:'U'+(item.index+1)+'-P'+(i+1)+'-'+(j+1)}))));
+ const rows=plan?assemblyPieces(plan).map(({item,panel,assemblyRef})=>({...panel.part,quantity:1,unitIndex:item.index,id:assemblyRef})):[];
  const area=rows.reduce((sum,p)=>sum+p.length*p.width/1e6,0);
  const edgeLength=rows.reduce((sum,p)=>{const e=p.edgingSizes;return sum+(e?((e.left?p.width:0)+(e.right?p.width:0)+(e.top?p.length:0)+(e.bottom?p.length:0))/1000:0);},0);
  const overlaps:string[]=[];

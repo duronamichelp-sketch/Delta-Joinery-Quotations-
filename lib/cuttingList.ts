@@ -15,7 +15,7 @@ export function edgingSizesKey(sizes?:EdgeBanding){
  return JSON.stringify(partEdges.map(edge=>sizes?.[edge]?[sizes[edge]!.thickness,sizes[edge]!.width,sizes[edge]!.name?.trim()||'']:null));
 }
 
-export type Part={id:string;name:string;length:string;width:string;qty:string;grain:boolean;grainAxis?:'width';rotate:boolean;edging?:boolean;edgingSides?:PartEdge[];edgingSizes?:EdgeBanding;stickerFinish?:string};
+export type Part={id:string;name:string;length:string;width:string;qty:string;grain:boolean;grainAxis?:'width';rotate:boolean;edging?:boolean;edgingSides?:PartEdge[];edgingSizes?:EdgeBanding;stickerFinish?:string;assemblyRef?:string};
 export const startCorners={
  'top-left':'Top left',
  'top-right':'Top right',
@@ -26,7 +26,7 @@ export type StartCorner=keyof typeof startCorners;
 export type Settings={project:string;material:string;length:string;width:string;kerf:string;trim:string;grainEnabled?:boolean;startCorner?:StartCorner};
 export type Position={x:number;y:number};
 export type PlacementEdit=Position&{turned?:boolean;quarterTurns?:number};
-export type Placement=Position&{id:string;name:string;w:number;h:number;sheet:number;grain:boolean;quarterTurns:number;edgingSides:PartEdge[];edgingSizes?:EdgeBanding;stickerFinish?:string};
+export type Placement=Position&{id:string;name:string;w:number;h:number;sheet:number;grain:boolean;quarterTurns:number;edgingSides:PartEdge[];edgingSizes?:EdgeBanding;stickerFinish?:string;assemblyRef?:string};
 function edgeOnSheet(edge:PartEdge,quarterTurns:number):PartEdge{
  return partEdges[(partEdges.indexOf(edge)+quarterTurns)%4];
 }
@@ -61,7 +61,7 @@ export function optimize(settings:Settings,parts:Part[]){
   const acrossPartLength=grain&&p.grainAxis==='width';
   const w=acrossPartLength?width:length,h=acrossPartLength?length:width;
   const edgingSides=partEdges.filter(edge=>p.edgingSides?.includes(edge));
-  for(let i=0;i<quantity;i++)expanded.push({id:p.id+':'+i,name:p.name||'Unnamed',w,h,rotate:p.rotate&&!grain,grain,quarterTurns:acrossPartLength?1:0,edgingSides,edgingSizes:p.edgingSizes,stickerFinish:p.stickerFinish});
+  for(let i=0;i<quantity;i++)expanded.push({id:p.id+':'+i,name:p.name||'Unnamed',w,h,rotate:p.rotate&&!grain,grain,quarterTurns:acrossPartLength?1:0,edgingSides,edgingSizes:p.edgingSizes,stickerFinish:p.stickerFinish,assemblyRef:i===0?p.assemblyRef:undefined});
  }
  type Rect={x:number;y:number;w:number;h:number};
  type Item=typeof expanded[number];

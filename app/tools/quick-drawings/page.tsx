@@ -4,12 +4,12 @@ import {useStaffTranslation} from '../../staffLanguage';
 import dynamic from 'next/dynamic';
 import {usePathname,useRouter} from 'next/navigation';
 import {isTeamRoute,teamHref} from '../../../lib/workspaceRoutes';
-import {edgingSizesKey,partEdges,type EdgeBanding,type Part} from '../../../lib/cuttingList';
+import {partEdges,type EdgeBandSize,type PartEdge,type Part} from '../../../lib/cuttingList';
 import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState,type PointerEvent,type ReactNode} from 'react';
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import {drawingsKey,cuttingHandoffKey, type JoineryDrawing} from '../../../lib/joineryDrawings';
-import {drawingCutParts,panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
+import {panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import {QuickDrawTool,type QuickIcon} from './QuickDrawTool';
 import PrecisionCalculator from './PrecisionCalculator';
 import {applyDrivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
@@ -17,7 +17,7 @@ import {buildToolGroups,defaultContextTools,normalizeContextTools,ribbonOverflow
 import ContextOptions from './ContextOptions';
 import PanelHoles from './PanelHoles';
 import DissectUnit from './DissectUnit';
-import {assertMachiningReady,type PanelMachiningMap} from '../../../lib/quickDrawMachining';
+import {assertMachiningReady,machiningPanels,type PanelMachiningMap} from '../../../lib/quickDrawMachining';
 import FinishPicker from './FinishPicker';
 import EdgingPicker from './EdgingPicker';
 import RoomBuilder from './RoomBuilder';
@@ -36,6 +36,7 @@ import type {WorkspaceCapture} from './Workspace3D';
 import type {WorkspaceCameraAngle} from '../../../lib/quickDrawCamera';
 import ReportComposer from './ReportComposer';
 import {assignSection} from '../../../lib/quickDrawReport';
+import {assemblyMembers,assemblyPieces,assignAssembly,moveAssembly,elevateAssembly} from '../../../lib/quickDrawGroups';
 import './quick-drawings.css';
 
 type SavedDrawing = JoineryDrawing & {reference?:ReferenceDesign; updatedAt?:string; display?:{showDoors:boolean;transparentWalls:boolean;showUnitAxes?:boolean;roomOnly?:boolean}};
@@ -460,6 +461,8 @@ export default function QuickDrawings(){
  const [tool,setTool]=useState<PieceType|null>(null);
  const [selected,setSelected]=useState('');
  const [activeUnit,setActiveUnit]=useState(0);
+ const [groupSelection,setGroupSelection]=useState<number[]>([]);
+ const [groupName,setGroupName]=useState('');
  const [draft,setDraft]=useState<ReferenceDesign|null>(null);
  const [emptyLayout,setEmptyLayout]=useState(false);
  async function toggleFullscreen(){
@@ -548,7 +551,7 @@ export default function QuickDrawings(){
  function moveUnit(index:number,delta:DrawingPoint,angle?:number,snap=magnetic){
   setDesign(current=>{
    const layout=floorPlan(current);
-   return layout?.items[index]&&!layout.items[index].unit.locked?placeUnit(current,layout,index,delta,angle,snap):current;
+   return layout?.items[index]?moveAssembly(current,layout,index,delta,angle,snap):current;
   });
   setDirty(true);
  }
@@ -611,6 +614,7 @@ export default function QuickDrawings(){
   setDesign(current=>{
    const layout=floorPlan(current),item=layout?.items[index];
    if(!layout||!item||item.unit.locked)return current;
+   if(assemblyMembers(layout.items.map(p=>p.unit),index).length>1)return elevateAssembly(current,layout,index,value);
    let elevation=Math.max(0,value);
    if(snap){
     const xs=item.corners.map(p=>p[0]),zs=item.corners.map(p=>p[1]);
@@ -685,6 +689,15 @@ export default function QuickDrawings(){
   previewMotion();setDirty(true);
  }
  function openDissect(index:number){if(busy||!plan?.items[index])return;setActiveUnit(index);setDissectIndex(index);setWorkspacePanel('dissect');}
+ function changeDissectEdging(key:string,edge:PartEdge,size?:EdgeBandSize){
+  setDesign(current=>{
+   const layout=floorPlan(current),item=layout?.items[dissectIndex];if(!layout||!item)return current;
+   const panel=machiningPanels(item.unit,item.size,layout.fillers.filter(f=>f.owner===dissectIndex)).find(p=>p.key===key);if(!panel)return current;
+   const edging={...panel.part.edgingSizes};if(size)edging[edge]=size;else delete edging[edge];
+   const patch={panelEdging:{...item.unit.panelEdging,[key]:edging}};
+   return dissectIndex===0?{...current,...patch}:{...current,adjacentUnits:(current.adjacentUnits??[]).map((u,i)=>i===dissectIndex-1?{...u,...patch}:u)};
+  });setDirty(true);
+ }
  function changeDissect(map:PanelMachiningMap){setDesign(current=>dissectIndex===0?{...current,panelMachining:map}:{...current,adjacentUnits:(current.adjacentUnits??[]).map((u,i)=>i===dissectIndex-1?{...u,panelMachining:map}:u)});setDirty(true);}
  function editActive(update:(unit:ReferenceDesign)=>ReferenceDesign){
   if(editingDraft){setDraft(current=>current?update(current):current);return;}
@@ -750,7 +763,7 @@ export default function QuickDrawings(){
  }
  function toggleLock(index:number){
   if(busy||!units[index])return;
-  setDesign(current=>{const layout=floorPlan(current);if(!layout?.items[index])return current;const anchored=placeUnit(current,layout,-1,{x:0,y:0},undefined,false);const locked=!layout.items[index].unit.locked;return index===0?{...anchored,locked}:{...anchored,adjacentUnits:anchored.adjacentUnits?.map((row,i)=>i===index-1?{...row,locked}:row)};});
+  setDesign(current=>{const layout=floorPlan(current);if(!layout?.items[index])return current;const anchored=placeUnit(current,layout,-1,{x:0,y:0},undefined,false);const members=assemblyMembers(layout.items.map(row=>row.unit),index),locked=!members.every(i=>layout.items[i].unit.locked),selected=new Set(members);return {...anchored,...(selected.has(0)?{locked}:{}),adjacentUnits:anchored.adjacentUnits?.map((row,i)=>selected.has(i+1)?{...row,locked}:row)};});
   setDirty(true);
  }
  function duplicateObject(index:number){
@@ -903,37 +916,24 @@ export default function QuickDrawings(){
   if(!image&&finishId&&/^paint(?:ed)?-/i.test(finishId))return 'PAINTED';
   return image?.name||drawingFinish(finishId)?.name;
  }
+ function assemblyPanelName(piece:ReturnType<typeof assemblyPieces>[number]){
+  const {item,panel,assemblyName}=piece,{unit,size,index}=item;
+  const component=unit.componentName?.trim()||((unit.type==='panel'?'Panel':unit.type==='worktop'?'Worktop':'Unit')+' '+(index+1));
+  const panelName=size.solid?component:component+' — '+panel.label.replace(/\b(gable|panel|door|shelf|front|back)\b/g,s=>s[0].toUpperCase()+s.slice(1));
+  return assemblyName?assemblyName+' — '+panelName:panelName;
+ }
  function printStickers(){
   if(busy||emptyLayout||!plan||!validWall||invalidPiece)return;
   try{
    if(draft&&!window.confirm('Print stickers for placed units only? The unplaced draft will not be included.'))return;
-   const stickers:WorkshopSticker[]=[];
-   for(const {unit,size:u,index} of plan.items){
-    if(unit.custom&&(unit.pieces??[]).some(p=>!pieceFits(p,u)))throw new Error('Check custom pieces in unit '+(index+1));
-    const parts=drawingCutParts(unit,u,plan.fillers.filter(f=>f.owner===index));
-    const totals=new Map<string,number>(),counts=new Map<string,number>();
-    for(const part of parts)totals.set(part.name,(totals.get(part.name)??0)+part.quantity);
-    for(const [partIndex,part] of Array.from(parts.entries()))for(let k=0;k<part.quantity;k++){
-     const n=(counts.get(part.name)??0)+1;counts.set(part.name,n);
-     let name=part.name;
-     if(u.solid)name=unit.componentName?.trim()||(unit.type==='worktop'?'Worktop ':'Panel ')+(index+1);
-     else{
-      if(part.name==='Side panels / gables')name=part.note==='Left gable'?'Left Gable':part.note==='Right gable'?'Right Gable':n===1?'Left Gable':'Right Gable';
-      else if(part.name==='Fixed shelves')name='Shelf '+n;
-      else if(part.name==='Doors')name='Door '+n;
-      else if(part.name==='Inset back')name='Back Panel';
-      else if(part.name==='Drawer front')name='Drawer Front '+n;
-      else if(part.name==='Corner filler')name=(part.note.startsWith('Automatic')?'Gap Filler ':'Corner Filler ')+n;
-      else if((totals.get(part.name)??0)>1)name+=' '+n;
-      const prefix=unit.componentName?.trim()||(plan.items.length>1?'Unit '+(index+1):'');
-      if(prefix)name=prefix+' — '+name;
-     }
-     stickers.push({name,length:part.length,width:part.width,project:design.name.trim()||'Quick drawing',
-      reference:'U'+(index+1)+'-P'+(partIndex+1)+'-'+(k+1),
+   for(const {unit,size,index} of plan.items)if(unit.custom&&(unit.pieces??[]).some(p=>!pieceFits(p,size)))throw new Error('Check custom pieces in unit '+(index+1));
+   const stickers:WorkshopSticker[]=assemblyPieces(plan).map(piece=>{
+    const {item,panel,assemblyRef}=piece,{unit,index}=item,part=panel.part;
+    return {name:assemblyPanelName(piece),length:part.length,width:part.width,project:design.name.trim()||'Quick drawing',
+      reference:'U'+(index+1)+'-P'+(panel.rowIndex+1)+'-'+(panel.copy+1),assemblyRef,
       ...stickerStock(part.thickness+' mm '+(unit.material?.trim()||'board'),panelStickerFinish(unit,part.name)),
-      edging:stickerEdging(partEdges.filter(side=>Boolean(part.edgingSizes?.[side])),part.edgingSizes)});
-    }
-   }
+      edging:stickerEdging(partEdges.filter(side=>Boolean(part.edgingSizes?.[side])),part.edgingSizes)};
+   });
    printDrawingStickers(stickers);
    setNotice('Sticker print preview opened.');
   }catch(e){setNotice(e instanceof Error?e.message:'Could not print stickers.');}
@@ -942,34 +942,23 @@ export default function QuickDrawings(){
   if(busy)return;
   if(!account?.email){setNotice('Sign in before transferring a drawing.');return;}
   if(emptyLayout){setNotice('Place at least one unit in the workspace first.');return;}
-  // Cutting sizes depend on individual units, not their positions or an unplaced draft.
+  // Use the identical physical panel schedule and assembly references for both stickers and nesting.
+  if(!plan){setNotice('Check drawing dimensions before transferring.');return;}
   const groups=new Map<string,Part[]>();
-  for(let i=0;i<units.length;i++){
-   const unit=units[i];
-   const u=unitDimensions(unit);
-   if(!u){setNotice('Check dimensions of unit '+(i+1));return;}
-   if(unit.custom&&(unit.pieces??[]).some(p=>!pieceFits(p,u))){setNotice('Check custom pieces in unit '+(i+1));return;}
-   const add=(name:string,qty:number,length:number,width:number,thickness:number,edgingSizes?:EdgeBanding,grain?:'length'|'width',stickerFinish?:string)=>{
-    if(!qty)return;
-    if(length<=0||width<=0)throw new Error('Invalid panel dimensions');
-    const groupKey=thickness+' mm '+(unit.material?.trim()||'board');
-    const parts=groups.get(groupKey)??[];
-    const l=shelfMm(length),w=shelfMm(width);
-    const edgingSides=partEdges.filter(edge=>edgingSizes?.[edge]);
-    const edgingKey=edgingSizesKey(edgingSizes);
-    const grainAxis=grain==='width'?'width':undefined;
-    const existing=parts.find(p=>p.name===name&&p.length===l&&p.width===w&&p.grain===Boolean(grain)&&p.grainAxis===grainAxis&&p.stickerFinish===stickerFinish&&edgingSizesKey(p.edgingSizes)===edgingKey);
-    if(existing)existing.qty=String(Number(existing.qty)+qty);
-    else parts.push({id:crypto.randomUUID(),name,length:l,width:w,qty:String(qty),grain:Boolean(grain),grainAxis,rotate:true,stickerFinish,...(edgingSides.length?{edging:true,edgingSides,edgingSizes}: {})});
+  try{
+   for(const {unit,size,index} of plan.items)if(unit.custom&&(unit.pieces??[]).some(p=>!pieceFits(p,size)))throw new Error('Check custom pieces in unit '+(index+1));
+   for(const piece of assemblyPieces(plan)){
+    const {item,panel,assemblyRef}=piece,{unit}=item,part=panel.part;
+    if(part.length<=0||part.width<=0)throw new Error('Invalid panel dimensions.');
+    const groupKey=part.thickness+' mm '+(unit.material?.trim()||'board'),parts=groups.get(groupKey)??[];
+    const edgingSides=partEdges.filter(edge=>part.edgingSizes?.[edge]);
+    // Each imported row retains its own physical-panel identifier and edging, including identical gables.
+    parts.push({id:crypto.randomUUID(),name:assemblyPanelName(piece),length:shelfMm(part.length),width:shelfMm(part.width),qty:'1',
+     grain:Boolean(part.grainAxis),grainAxis:part.grainAxis==='width'?'width':undefined,rotate:true,stickerFinish:panelStickerFinish(unit,part.name),assemblyRef,
+     ...(edgingSides.length?{edging:true,edgingSides,edgingSizes:part.edgingSizes}:{})});
     groups.set(groupKey,parts);
-   };
-   try{
-    for(const part of drawingCutParts(unit,u,plan?.fillers.filter(f=>f.owner===i))){
-     const name=u.solid&&(unit.panelShape||unit.panelHoles?.length)?part.name+' · '+part.note:part.name;
-     add(name,part.quantity,part.length,part.width,part.thickness,part.edgingSizes,part.grainAxis,panelStickerFinish(unit,part.name));
-    }
-   }catch{setNotice('Invalid component size in unit '+(i+1));return;}
-  }
+   }
+  }catch(e){setNotice(e instanceof Error?e.message:'Invalid component size.');return;}
   if(!groups.size){setNotice('No valid panels to transfer.');return;}
   if(draft&&!window.confirm('Transfer placed units only? The unplaced draft will not be included.'))return;
   const project=design.name.trim()||'Quick drawing';
@@ -987,6 +976,22 @@ export default function QuickDrawings(){
  function assignReportSection(indices:number[],name:string){
   setDesign(current=>assignSection(current,indices,name));setDirty(true);
  }
+ function openGroup(index:number){
+  if(busy||emptyLayout||draft||!units[index])return;
+  setGroupSelection(assemblyMembers(units,index));setGroupName(units[index].assemblyGroup?.name??'');
+  setBuildTool('group');setWorkspacePanel('build');
+ }
+ function saveAssemblyGroup(){
+  const indices=groupSelection.filter(i=>units[i]);const name=groupName.trim();if(indices.length<2||!name)return;
+  const old=units[indices[0]].assemblyGroup,existing=old&&indices.every(i=>units[i].assemblyGroup?.id===old.id)?old.id:undefined;
+  // Renaming an existing group updates all members that retain its ID.
+  const id=existing??crypto.randomUUID(),members=existing?Array.from(new Set([...indices,...assemblyMembers(units,indices[0])])):indices;
+  setDesign(current=>assignAssembly(current,members,{id,name}));setActiveUnit(indices[0]);setDirty(true);setWorkspacePanel(null);setNotice('Grouped '+members.length+' objects as '+name+'.');
+ }
+ function ungroupSelected(){
+  const members=Array.from(new Set(groupSelection.flatMap(i=>assemblyMembers(units,i))));if(!members.length)return;
+  setDesign(current=>assignAssembly(current,members));setDirty(true);setGroupName('');setWorkspacePanel(null);setNotice('Selected assembly ungrouped.');
+ }
  function openDrawingTool(tool:BuildTool){
   if(busy)return;
   if(tool==='fixings'&&showFixings){
@@ -996,6 +1001,7 @@ export default function QuickDrawings(){
   }
   if(tool==='fixings'&&workspacePanel==='build'&&buildTool==='fixings'){previewFixings('all');return;}
   if(workspacePanel==='build'&&buildTool===tool){setWorkspacePanel(null);return;}
+  if(tool==='group'){openGroup(activeUnit);return;}
   if((tool==='panel'||tool==='worktop')&&active.type!==tool)buildSolid(tool);
   if(tool==='dimensions'&&(active.type==='panel'||active.type==='worktop')){const cabinet=units.findIndex(unit=>unit.type!=='panel'&&unit.type!=='worktop');if(cabinet>=0)setActiveUnit(cabinet);else buildUnit();}
   if(tool==='finishes'||tool==='handles')setView('isometric');
@@ -1015,6 +1021,7 @@ export default function QuickDrawings(){
    const tool=id.slice(6) as BuildTool;
    if(!buildTools.some(([key])=>key===tool))return;
    const unit=units[index];
+   if(tool==='group'){openGroup(index);return;}
    if(tool==='panel'||tool==='worktop'){if(unit.type!==tool)buildSolid(tool);}
    else if(tool==='dimensions'&&(unit.type==='panel'||unit.type==='worktop'))buildUnit();
    if(tool==='finishes'||tool==='handles')setView('isometric');
@@ -1093,7 +1100,7 @@ export default function QuickDrawings(){
      <QuickDrawTool icon="cut" label="Cutting List" disabled={busy} onClick={sendToCuttingList} aria-label="Send to Cutting List"/>
      <QuickDrawTool icon="file" label="Stickers" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={printStickers} aria-label="Print panel stickers"/>
     </section>
-   {workspacePanel==='report'&&plan?<ProjectDialog key="report" title="Sections & 3D workshop PDF" onClose={()=>setWorkspacePanel(null)}><ReportComposer design={design} plan={plan} activeUnit={activeUnit} hiddenIndices={hiddenIndices} captureRef={captureRef} showDoors={showDoors} onShowDoors={setShowDoors} transparentWalls={transparentWalls} onAssign={assignReportSection} onClose={()=>setWorkspacePanel(null)}/></ProjectDialog>:workspacePanel==='context-options'?<ProjectDialog key="context-options" title="Edit right-click options" onClose={()=>setWorkspacePanel(null)}><ContextOptions items={contextItems} onCancel={()=>setWorkspacePanel(null)} onSave={ids=>{setContextItems(ids);try{localStorage.setItem(menuStorageKey,JSON.stringify(ids));}catch{setNotice('Menu updated for this session; browser storage is unavailable.');}setWorkspacePanel(null);}}/></ProjectDialog>:workspacePanel==='dissect'&&plan?.items[dissectIndex]?<ProjectDialog key={'dissect-'+dissectIndex} title={'Dissect — Unit '+(dissectIndex+1)} onClose={()=>{setWorkspacePanel(null);setView('isometric');}}><DissectUnit unit={plan.items[dissectIndex].unit} size={plan.items[dissectIndex].size} fillers={plan.fillers.filter(f=>f.owner===dissectIndex)} onChange={changeDissect}/></ProjectDialog>:workspacePanel==='cnc-xml'?<ProjectDialog key="cnc-xml" title="CNC XML — Processor" onClose={()=>setWorkspacePanel('file')}><CncXmlExport design={design}/></ProjectDialog>:workspacePanel==='bpp'?<ProjectDialog key="bpp" title="Biesse BPP export" onClose={()=>setWorkspacePanel('file')}><BppExport design={design}/></ProjectDialog>:workspacePanel==='saved'?<ProjectDialog key="saved" title={shareProject?'Share assembly':'Saved projects'} onClose={()=>{setShareProject(null);setWorkspacePanel(null);}}>
+   {workspacePanel==='report'&&plan?<ProjectDialog key="report" title="Sections & 3D workshop PDF" onClose={()=>setWorkspacePanel(null)}><ReportComposer design={design} plan={plan} activeUnit={activeUnit} hiddenIndices={hiddenIndices} captureRef={captureRef} showDoors={showDoors} onShowDoors={setShowDoors} transparentWalls={transparentWalls} onAssign={assignReportSection} onClose={()=>setWorkspacePanel(null)}/></ProjectDialog>:workspacePanel==='context-options'?<ProjectDialog key="context-options" title="Edit right-click options" onClose={()=>setWorkspacePanel(null)}><ContextOptions items={contextItems} onCancel={()=>setWorkspacePanel(null)} onSave={ids=>{setContextItems(ids);try{localStorage.setItem(menuStorageKey,JSON.stringify(ids));}catch{setNotice('Menu updated for this session; browser storage is unavailable.');}setWorkspacePanel(null);}}/></ProjectDialog>:workspacePanel==='dissect'&&plan?.items[dissectIndex]?<ProjectDialog key={'dissect-'+dissectIndex} title={'Dissect — Unit '+(dissectIndex+1)} onClose={()=>{setWorkspacePanel(null);setView('isometric');}}><DissectUnit unit={plan.items[dissectIndex].unit} size={plan.items[dissectIndex].size} fillers={plan.fillers.filter(f=>f.owner===dissectIndex)} onChange={changeDissect} onEdgingChange={changeDissectEdging}/></ProjectDialog>:workspacePanel==='cnc-xml'?<ProjectDialog key="cnc-xml" title="CNC XML — Processor" onClose={()=>setWorkspacePanel('file')}><CncXmlExport design={design}/></ProjectDialog>:workspacePanel==='bpp'?<ProjectDialog key="bpp" title="Biesse BPP export" onClose={()=>setWorkspacePanel('file')}><BppExport design={design}/></ProjectDialog>:workspacePanel==='saved'?<ProjectDialog key="saved" title={shareProject?'Share assembly':'Saved projects'} onClose={()=>{setShareProject(null);setWorkspacePanel(null);}}>
     {shareProject?.reference?<AssemblyShare project={{id:shareProject.id,name:shareProject.name,reference:shareProject.reference,roomOnly:Boolean(shareProject.display?.roomOnly)}} onBack={()=>setShareProject(null)}/>:<><label>{tr("Search projects")}<input value={savedSearch} onChange={event=>setSavedSearch(event.target.value)} placeholder="Project name"/></label>
     {savedProjects.length?<ul className="dj-quick-project-list">{savedProjects.map(item=><li key={item.id}>
      <QuickDrawTool icon="files" label={item.name} title={item.name} disabled={busy} onClick={()=>open({...item.reference!,name:item.name},false,item.display)}/>
@@ -1126,13 +1133,22 @@ export default function QuickDrawings(){
      <section className="dj-quick-fields" hidden={buildTool!=='room'}>
       {buildTool==='room'&&<RoomBuilder room={room} selection={roomSelection} onSelect={setRoomSelection} onChange={editRoom} onView={openRoomView}/>}
      </section>
+     <section className="dj-quick-fields" hidden={buildTool!=='group'}>
+      <label>Group name<input value={groupName} maxLength={70} onChange={event=>setGroupName(event.target.value)} placeholder="e.g. Shelf units"/></label>
+      <small>Select the panels, worktops or units that belong to one assembly.</small>
+      <div className="dj-reference-unit-list" style={{display:'grid',gap:6,maxHeight:'40vh',overflowY:'auto'}}>
+       {units.map((unit,i)=><label className="dj-reference-check" key={i}><input type="checkbox" checked={groupSelection.includes(i)} onChange={event=>{const checked=event.currentTarget.checked;setGroupSelection(current=>checked?Array.from(new Set([...current,i])):current.filter(n=>n!==i));}}/>{unit.componentName?.trim()||((unit.type==='panel'?'Panel':unit.type==='worktop'?'Worktop':'Unit')+' '+(i+1))}{unit.assemblyGroup?' · '+unit.assemblyGroup.name:''}</label>)}
+      </div>
+      <div className="dj-reference-actions"><button type="button" className="dj-reference-primary" disabled={groupSelection.length<2||!groupName.trim()} onClick={saveAssemblyGroup}>Group {groupSelection.length} objects</button><button type="button" disabled={!groupSelection.some(i=>units[i]?.assemblyGroup)} onClick={ungroupSelected}>Ungroup</button></div>
+      <small>Grouped objects move, rotate and share one assembly letter. Select individual panels for machining or edging.</small>
+     </section>
      <section className="dj-quick-fields" hidden={buildTool!=='objects'}>
      <div className="dj-reference-unit-list" style={{display:'grid',gap:6}}>
       <button type="button" disabled={busy||emptyLayout||!validWall||invalidPiece} onClick={download}>Sections &amp; 3D PDF</button>
       {hiddenIndices.length>0&&<button type="button" onClick={()=>{setHiddenIndices([]);chooseView(view);}}>Show all objects ({hiddenIndices.length} hidden)</button>}
       {units.map((unit,i)=><div key={unit.id||i} className="dj-object-list-row">
-       <button type="button" className="dj-object-list-title" aria-pressed={i===activeUnit} onClick={()=>setActiveUnit(i)}><strong>{unit.componentName?.trim()||((unit.type==='panel'?'Panel':unit.type==='worktop'?'Worktop':'Unit')+' '+(i+1))}</strong><small>{unit.width} mm{unit.sectionName?' · '+unit.sectionName:''}{hiddenIndices.includes(i)?' · Hidden':''}{unit.locked?' · Locked':''}</small></button>
-       <div className="dj-reference-actions dj-object-list-actions"><button type="button" onClick={()=>{setHiddenIndices(current=>current.includes(i)?current.filter(n=>n!==i):[...current,i]);if(roomPlan)setView('isometric');}}>{hiddenIndices.includes(i)?'Show':'Hide'}</button><button type="button" onClick={()=>{setHiddenIndices(units.map((_,n)=>n).filter(n=>n!==i));setActiveUnit(i);chooseView(roomPlan?'isometric':view);}}>Show only</button><button type="button" onClick={()=>toggleLock(i)}>{unit.locked?'Unlock':'Lock'}</button><button type="button" onClick={()=>openDissect(i)}>Dissect</button><button type="button" disabled={busy||!units[i]} onClick={()=>duplicateObject(i)}>{tr("Duplicate")}</button><button type="button" onClick={()=>removeObject(i)}>{tr("Delete")}</button></div>
+       <button type="button" className="dj-object-list-title" aria-pressed={i===activeUnit} onClick={()=>setActiveUnit(i)}><strong>{unit.componentName?.trim()||((unit.type==='panel'?'Panel':unit.type==='worktop'?'Worktop':'Unit')+' '+(i+1))}</strong><small>{unit.width} mm{unit.assemblyGroup?' · Group: '+unit.assemblyGroup.name:unit.sectionName?' · '+unit.sectionName:''}{hiddenIndices.includes(i)?' · Hidden':''}{unit.locked?' · Locked':''}</small></button>
+       <div className="dj-reference-actions dj-object-list-actions"><button type="button" onClick={()=>{setHiddenIndices(current=>current.includes(i)?current.filter(n=>n!==i):[...current,i]);if(roomPlan)setView('isometric');}}>{hiddenIndices.includes(i)?'Show':'Hide'}</button><button type="button" onClick={()=>{setHiddenIndices(units.map((_,n)=>n).filter(n=>n!==i));setActiveUnit(i);chooseView(roomPlan?'isometric':view);}}>Show only</button><button type="button" onClick={()=>toggleLock(i)}>{unit.locked?'Unlock':'Lock'}</button><button type="button" onClick={()=>openDissect(i)}>Dissect</button><button type="button" onClick={()=>openGroup(i)}>Group</button><button type="button" disabled={busy||!units[i]} onClick={()=>duplicateObject(i)}>{tr("Duplicate")}</button><button type="button" onClick={()=>removeObject(i)}>{tr("Delete")}</button></div>
       </div>)}
       {units.length===0&&<small>Add a unit, panel or worktop to start.</small>}
       {!editingDraft&&units.length>0&&elevationField()}

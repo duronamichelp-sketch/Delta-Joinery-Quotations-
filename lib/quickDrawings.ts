@@ -38,6 +38,9 @@ export type ReferenceDesign = {
   name: string;
   componentName?: string;
   sectionName?: string;
+  assemblyGroup?: {id:string;name:string};
+  // Per-physical-panel overrides keyed by the same identifiers used in Dissect.
+  panelEdging?: Record<string,EdgeBanding>;
   type: UnitType;
   width: string;
   height: string;
@@ -826,7 +829,7 @@ export function duplicateDrawingUnit(design:ReferenceDesign,index:number,id:stri
  if(!plan||!source||!id||plan.items.some(p=>p.unit.id===id))return null;
  const anchored=placeUnit(design,plan,-1,{x:0,y:0},undefined,false);
  // Never duplicate project-level state (room, measurements or other units).
- const {adjacentUnits,room,measurements,placement,turn,cornerClearance,...component}=source.unit;
+ const {adjacentUnits,room,measurements,placement,turn,cornerClearance,assemblyGroup,...component}=source.unit;
  const copy=JSON.parse(JSON.stringify(component)) as ReferenceDesign;
  const base=source.unit.componentName?.trim()||((copy.type==='panel'?'Panel':copy.type==='worktop'?'Worktop':'Unit')+' '+(index+1));
  const names=new Set(plan.items.map(p=>p.unit.componentName?.trim()).filter(Boolean));

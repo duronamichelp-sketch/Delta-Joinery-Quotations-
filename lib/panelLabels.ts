@@ -9,7 +9,7 @@ export function validateLabelLayout(l:LabelLayout){
  return l.left+l.columns*l.width+(l.columns-1)*l.gapX<=210.0001&&l.top+l.rows*l.height+(l.rows-1)*l.gapY<=297.0001;
 }
 export type StickerEdging=Partial<Record<PartEdge,string>>;
-export type WorkshopSticker={name:string;length:number;width:number;project:string;reference:string;material:string;finish?:string;edging?:StickerEdging};
+export type WorkshopSticker={name:string;length:number;width:number;project:string;reference:string;material:string;finish?:string;assemblyRef?:string;edging?:StickerEdging};
 // Keep the label in the panel's original length/width orientation, not its rotated nesting orientation.
 export function stickerEdging(sides:readonly PartEdge[],sizes?:EdgeBanding):StickerEdging{
  const edges:StickerEdging={};
@@ -27,12 +27,13 @@ export function stickerStock(material:string,finish?:string){
 }
 export function panelLabels(settings:Settings,sheets:Placement[][]):WorkshopSticker[]{
  const counts=new Map<string,number>();
+ let loose=0;const imported=sheets.some(sheet=>sheet.some(p=>p.assemblyRef));
  const totals=new Map<string,number>();
  for(const p of sheets.flat())totals.set(p.name,(totals.get(p.name)??0)+1);
  return sheets.flatMap((sheet,i)=>[...sheet].sort((a,b)=>a.y-b.y||a.x-b.x).map((p,j)=>{
   const n=(counts.get(p.name)??0)+1;counts.set(p.name,n);
   const turned=p.quarterTurns%2!==0;
-  return {project:settings.project,reference:'S'+(i+1)+'-P'+(j+1),...stickerStock(settings.material,p.stickerFinish),name:p.name+(totals.get(p.name)!>1?' '+n:''),
+  return {project:settings.project,reference:'S'+(i+1)+'-P'+(j+1),assemblyRef:p.assemblyRef||(imported?'M':'A')+(++loose),...stickerStock(settings.material,p.stickerFinish),name:p.name+(totals.get(p.name)!>1?' '+n:''),
    length:Number(fmt(turned?p.h:p.w)),width:Number(fmt(turned?p.w:p.h)),edging:stickerEdging(p.edgingSides,p.edgingSizes)};
  }));
 }
@@ -80,8 +81,8 @@ export function renderWorkshopSticker(d:Document,label:WorkshopSticker){
  const box=d.createElementNS(svgNS,'rect');
  for(const [key,value] of Object.entries({x:292,y:124,width:29,height:29,fill:'none',stroke:'#000','stroke-width':1.5}))box.setAttribute(key,String(value));
  svg.append(box);
- // Each printed label is for exactly one physical panel, including repeated parts.
- text('1',306.5,145,20,20,true);
+ // Assembly letter plus physical panel number; keep the individual machining reference above.
+ text(label.assemblyRef||'A1',306.5,145,20,25,true);
  return {svg,fitText(){
   // Measure the actual print font, shrinking only long text as needed without clipping.
   for(const {el,max,size} of textNodes){

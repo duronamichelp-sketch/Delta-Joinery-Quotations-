@@ -385,6 +385,7 @@ export default function CuttingList(){
             }else return;
             if(target){event.preventDefault();target.focus();}
            }} onChange={event=>changePart(part.id,key,event.target.value)}/>
+          {key==='name'&&part.assemblyRef&&<small style={{display:'block',fontWeight:600,marginTop:3}}>Assembly {part.assemblyRef}</small>}
          </td>)}
          <td className="dj-cut-grain-field">
           <span className="dj-cut-field-label">{tr("Part grain")}</span>

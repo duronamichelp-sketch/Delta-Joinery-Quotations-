@@ -517,3 +517,40 @@ console.log('Duplicate regression defined: unique objects, independent machining
  }
  console.log('Toolbar regression passed: actual-width top-first packing, smaller groups fill free space, overflow only when necessary.');
 }
+
+ // Assembly sticker identity and per-panel Dissect edging are independent of nesting.
+ {
+  const {floorPlan}=require('../lib/quickDrawings.ts');
+  const {assignAssembly,assemblyPieces,assemblyLetter,moveAssembly,elevateAssembly,assemblyMembers}=require('../lib/quickDrawGroups.ts');
+  const {sectionOptions,sectionIndices}=require('../lib/quickDrawReport.ts');
+  const {optimize}=require('../lib/cuttingList.ts');
+  const {panelLabels}=require('../lib/panelLabels.ts');
+  const cabinet=(id,x)=>({...fromTemplate('cabinet'),id,shelves:'0',doors:'1',placement:{x,y:0,angle:0}});
+  const plank=(id,x,elevation='0')=>({...fromTemplate('panel'),id,elevation,placement:{x,y:0,angle:0}});
+  const leftEdge={thickness:2,width:22,name:'Oak ABS'},rightEdge={thickness:1,width:22,name:'White ABS'};
+  const root={...cabinet('first',0),edging:{'Side panels / gables':{top:leftEdge}},panelEdging:{'gable:1':{left:rightEdge},'gable:2':{}},adjacentUnits:[cabinet('second',2000),plank('s1',4000),plank('separate',5000),plank('s2',4200,'100')]};
+  const grouped=assignAssembly(root,[2,4],{id:'shelves',name:'Shelf units'}),plan=floorPlan(grouped);
+  assert.ok(plan);
+  const pieces=assemblyPieces(plan);
+  assert.deepEqual(pieces.slice(0,6).map(p=>p.assemblyRef),['A1','A2','A3','A4','A5','A6']);
+  assert.deepEqual(pieces.slice(6,12).map(p=>p.assemblyRef),['B1','B2','B3','B4','B5','B6']);
+  assert.deepEqual(pieces.slice(12).map(p=>p.assemblyRef),['C1','C2','D1']);
+  assert.equal(pieces[12].assemblyName,'Shelf units');assert.equal(pieces[13].item.index,4);
+  assert.deepEqual(pieces[0].panel.part.edgingSizes,{left:rightEdge});
+  assert.deepEqual(pieces[1].panel.part.edgingSizes,{});
+  assert.equal(assemblyLetter(25),'Z');assert.equal(assemblyLetter(26),'AA');
+  assert.deepEqual(assemblyMembers(plan.items.map(p=>p.unit),4),[2,4]);
+  const moved=floorPlan(moveAssembly(grouped,plan,2,{x:150,y:250},undefined,false));
+  assert.deepEqual(moved.items[2].origin,[4150,250]);assert.deepEqual(moved.items[4].origin,[4350,250]);assert.deepEqual(moved.items[3].origin,plan.items[3].origin);
+  const rotated=floorPlan(moveAssembly(grouped,plan,2,{x:0,y:0},1,false));
+  assert.equal(rotated.items[2].angle,1);assert.equal(rotated.items[4].angle,1);assert.equal(rotated.items[4].origin[1]-rotated.items[2].origin[1],200);
+  const raised=floorPlan(elevateAssembly(grouped,plan,2,200));assert.equal(raised.items[2].size.elevation,200);assert.equal(raised.items[4].size.elevation,300);
+  const units=plan.items.map(p=>p.unit);assert.ok(sectionOptions(units).some(s=>s.value==='group:shelves'));assert.deepEqual(sectionIndices(units,'group:shelves'),[2,4]);
+  const settings={project:'Fixture',material:'18.5 mm MFC',length:'2440',width:'1220',trim:'5',kerf:'3.2'};
+  const source=pieces.slice(0,3).map(({panel,assemblyRef},i)=>({id:'cut'+i,name:panel.label,length:String(panel.part.length),width:String(panel.part.width),qty:'1',grain:false,rotate:true,assemblyRef,edgingSides:Object.keys(panel.part.edgingSizes??{}),edgingSizes:panel.part.edgingSizes}));
+  const nested=optimize(settings,source);assert.equal(nested.missing.length,0);
+  const stickers=panelLabels(settings,nested.sheets);assert.deepEqual(stickers.map(p=>p.assemblyRef).sort(),['A1','A2','A3']);assert.equal(stickers.find(p=>p.assemblyRef==='A1').edging.left,'White ABS 1 mm');
+  assert.deepEqual(stickers.find(p=>p.assemblyRef==='A2').edging,{});
+  const restored=assignAssembly(grouped,[2,4]);assert.deepEqual(assemblyMembers([restored,...restored.adjacentUnits],4),[4]);
+  console.log('Assembly regression passed: A/B/C numbering, grouped movement/rotation/elevation, independent Dissect edges and preserved nesting stickers.');
+ }

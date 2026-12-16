@@ -1,7 +1,7 @@
 'use client';
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {useStaffTranslation} from '../../staffLanguage';
-import {edgesOnSheet,edgingDescription,edgingSizesOnSheet,fmt,snapPosition,startCorners,ticks,type PartEdge,type Placement,type Position} from '../../../lib/cuttingList';
+import {edgesOnSheet,edgingDescription,edgingSizesOnSheet,fmt,snapPosition,startCorners,ticks,type PartEdge,type Placement,type Position,type Settings} from '../../../lib/cuttingList';
 import './cutting-list.css';
 
 const edgingColor='#702da3';

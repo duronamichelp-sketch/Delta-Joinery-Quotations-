@@ -2,7 +2,7 @@
 
 import {useEffect,useMemo,useState,type MutableRefObject} from 'react';
 import {ALL_SECTIONS,sectionOptions,sectionIndices,sectionName,scopeReport,type ReportImage,type ReportPlan} from '../../../lib/quickDrawReport';
-import {unitDimensions,type ReferenceDesign} from '../../../lib/quickDrawings';
+import {shelfMm,unitDimensions,type ReferenceDesign} from '../../../lib/quickDrawings';
 import {reportDimensionChoices,reportObjectName,visibleReportIndices} from '../../../lib/quickDrawReportDimensions';
 import type {WorkspaceCapture,ReportAngle} from './Workspace3D';
 
@@ -26,6 +26,11 @@ export default function ReportComposer({design,plan,activeUnit,hiddenIndices,cap
  const [refresh,setRefresh]=useState(0);
  const [hidden,setHidden]=useState<number[]>(()=>[...(hiddenIndices??[])]);
  const [dimensionIds,setDimensionIds]=useState<string[]>([]);
+ const [inspector,setInspector]=useState<'visibility'|'dimensions'|'groups'>('dimensions');
+ const [dimensionGroup,setDimensionGroup]=useState('Visible assembly');
+ const [objectQuery,setObjectQuery]=useState('');
+ const [queueOpen,setQueueOpen]=useState(true);
+ const [inspectorOpen,setInspectorOpen]=useState(true);
  useEffect(()=>{if(!scopes.some(s=>s.value===reportScope))setReportScope(ALL_SECTIONS);if(!scopes.some(s=>s.value===viewScope))setViewScope(ALL_SECTIONS);},[scopes,reportScope,viewScope]);
  const scopeIndices=useMemo(()=>sectionIndices(units,viewScope),[units,viewScope]);
  const visibleIndices=useMemo(()=>visibleReportIndices(scopeIndices,hidden),[scopeIndices,hidden]);
@@ -33,6 +38,11 @@ export default function ReportComposer({design,plan,activeUnit,hiddenIndices,cap
  const eligibleIds=useMemo(()=>new Set(dimensionOptions.map(d=>d.id)),[dimensionOptions]);
  const selectedDimensions=useMemo(()=>dimensionIds.filter(id=>eligibleIds.has(id)),[dimensionIds,eligibleIds]);
  const dimensionGroups=useMemo(()=>Array.from(new Set(dimensionOptions.map(d=>d.group))),[dimensionOptions]);
+ const activeDimensionGroup=dimensionGroup==='__selected__'||dimensionGroups.includes(dimensionGroup)?dimensionGroup:'Visible assembly';
+ const shownDimensions=dimensionOptions.filter(d=>activeDimensionGroup==='__selected__'?selectedDimensions.includes(d.id):d.group===activeDimensionGroup);
+ const matches=(index:number)=>{const unit=units[index];return (reportObjectName(unit,index)+' '+sectionName(unit)).toLowerCase().includes(objectQuery.trim().toLowerCase());};
+ const toggleDimension=(id:string)=>setDimensionIds(current=>current.includes(id)?current.filter(v=>v!==id):current.filter(v=>eligibleIds.has(v)).length<20?[...current.filter(v=>eligibleIds.has(v)),id]:current);
+ const switchInspector=(tab:'visibility'|'dimensions'|'groups')=>{setInspector(tab);setObjectQuery('');setInspectorOpen(true);};
 
  const viewLabel=scopes.find(scope=>scope.value===viewScope)?.label??'Full project';
  const reportLabel=scopes.find(scope=>scope.value===reportScope)?.label??'Full project';
@@ -78,56 +88,52 @@ export default function ReportComposer({design,plan,activeUnit,hiddenIndices,cap
   }catch(e){printWindow?.close();setError(e instanceof Error?e.message:'Could not produce the PDF.');}
   finally{setBusy(false);}
  }
- return <div className="dj-report-composer">
-  <div className="dj-report-sections">
-   <h3>Group components</h3>
-   <p>Select the placed panels, units and worktops that belong together.</p>
-   <div className="dj-reference-actions"><button type="button" onClick={()=>setSelected(units.map((_,i)=>i))}>Select all</button><button type="button" onClick={()=>setSelected([])}>Clear selection</button></div>
-   <div className="dj-report-object-list">{units.map((unit,i)=><label key={i} className="dj-report-object"><input type="checkbox" checked={selected.includes(i)} onChange={event=>setSelected(current=>event.target.checked?[...current,i]:current.filter(n=>n!==i))}/><span><strong>{unit.componentName?.trim()||((unit.type==='panel'?'Panel':unit.type==='worktop'?'Worktop':'Unit')+' '+(i+1))}</strong><small>{unit.width} × {unit.height} × {unit.depth} mm · {sectionName(unit)||'Unassigned'}</small></span></label>)}</div>
-   <label>Section name<input maxLength={70} value={name} onChange={event=>setName(event.target.value)} placeholder="e.g. Shelving unit 1" list="report-sections"/><datalist id="report-sections">{scopes.filter(s=>s.value.startsWith('section:')).map(s=><option key={s.value} value={s.label}/>)}</datalist></label>
-   <div className="dj-reference-actions"><button type="button" className="dj-reference-primary" disabled={!selected.length||!name.trim()||busy} onClick={()=>assign(name)}>Assign {selected.length||''} to section</button><button type="button" disabled={!selected.length||busy} onClick={()=>assign('')}>Remove from section</button></div>
-   <small>Section names are saved with the drawing when you save the project. To rename a section, select its components and assign the new name.</small>
-   <h3>Material &amp; fixings</h3>
-   <label>Breakdown for<select value={reportScope} disabled={busy} onChange={event=>changeReport(event.target.value)}>{scopes.map(s=><option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
-
-   <small>{sectionIndices(units,reportScope).length} placed component(s) in the material and fixing lists.</small>
-  </div>
-  <div className="dj-report-preview">
-   <h3>Image preview</h3>
-   <div className="dj-report-controls">
-    <label>Show<select value={viewScope} disabled={busy} onChange={event=>{setViewScope(event.target.value);setHidden([]);setDimensionIds([]);}}>{scopes.map(s=><option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
-    <label>Camera angle<select value={angle} onChange={event=>setAngle(event.target.value as ReportAngle)}>{angles.map(a=><option key={a.value} value={a.value}>{a.label}</option>)}</select></label>
+ return <div className={'dj-report-composer dj-report-technical'+(!inspectorOpen?' dj-report-inspector-closed':'')}>
+  <div className="dj-report-toolbar">
+   <div className="dj-report-tool-fields">
+    <button type="button" className="dj-report-inspector-toggle" aria-pressed={inspectorOpen} onClick={()=>setInspectorOpen(v=>!v)}>{inspectorOpen?'Hide tools':'Show tools'}</button>
+    <label>View<select value={viewScope} disabled={busy} onChange={event=>{setViewScope(event.target.value);setHidden([]);setDimensionIds([]);setDimensionGroup('Visible assembly');}}>{scopes.map(s=><option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
+    <label>Angle<select value={angle} onChange={event=>setAngle(event.target.value as ReportAngle)}>{angles.map(a=><option key={a.value} value={a.value}>{a.label}</option>)}</select></label>
     <label>Assembly<select value={exploded?'exploded':'assembled'} onChange={event=>setExploded(event.target.value==='exploded')}><option value="assembled">Assembled</option><option value="exploded">Exploded</option></select></label>
+    <label className="dj-report-inline-check"><input type="checkbox" checked={showDoors} onChange={event=>onShowDoors(event.target.checked)}/> Fronts</label>
+    <label className="dj-report-inline-check"><input type="checkbox" checked={includeRoom} disabled={exploded||viewScope!==ALL_SECTIONS} onChange={event=>setIncludeRoom(event.target.checked)}/> Room</label>
    </div>
-   <label className="dj-reference-check"><input type="checkbox" checked={showDoors} onChange={event=>onShowDoors(event.target.checked)}/> Show doors / drawer fronts</label>
-   <label className="dj-reference-check"><input type="checkbox" checked={includeRoom} disabled={exploded||viewScope!==ALL_SECTIONS} onChange={event=>setIncludeRoom(event.target.checked)}/> Include room in full-project view</label>
-   <div className="dj-report-image">{preview?<img src={preview.data} alt={preview.caption}/>:<p role="status">{error||'Rendering 3D preview…'}</p>}</div>
-   <div className="dj-reference-actions"><button type="button" onClick={()=>setRefresh(i=>i+1)}>Refresh image</button><button className="dj-reference-primary" type="button" disabled={!preview||preview.key!==imageKey||busy||images.length>=30||images.some(i=>i.key===preview.key)} onClick={()=>preview&&setImages(current=>[...current,preview])}>Add image to PDF</button></div>
-   <details className="dj-report-option-box">
-    <summary>Show / hide individual components ({visibleIndices.length}/{scopeIndices.length})</summary>
-    <div className="dj-reference-actions"><button type="button" onClick={()=>setHidden([])}>Show all</button><button type="button" onClick={()=>setHidden(scopeIndices)}>Hide all</button></div>
-    <div className="dj-report-object-list">{scopeIndices.map(index=><label key={index} className="dj-report-object"><input type="checkbox" checked={!hidden.includes(index)} onChange={event=>setHidden(current=>event.target.checked?current.filter(i=>i!==index):Array.from(new Set([...current,index])))}/><span><strong>{reportObjectName(units[index],index)}</strong><small>{sectionName(units[index])||'Unassigned'} · {!hidden.includes(index)?'Visible':'Hidden'}</small></span><button type="button" onClick={event=>{event.preventDefault();setHidden(scopeIndices.filter(i=>i!==index));}}>Show only</button></label>)}</div>
-    <small>Visual only. Hidden components remain in the drawing and its selected material breakdown.</small>
-   </details>
-   <details className="dj-report-option-box">
-    <summary>Measurements on this image ({selectedDimensions.length})</summary>
-    {exploded&&<p>Exploded images list the original assembled dimensions, not the artificial gaps between parts.</p>}<>
-     <div className="dj-reference-actions"><button type="button" onClick={()=>setDimensionIds(['overall:width','overall:height','overall:depth'])}>Overall dimensions</button><button type="button" onClick={()=>setDimensionIds([])}>Clear measurements</button></div>
-     <div className="dj-report-dimension-list">{dimensionGroups.map(group=><fieldset key={group}><legend>{group}</legend>{dimensionOptions.filter(d=>d.group===group).map(d=><label key={d.id} className="dj-reference-check"><input type="checkbox" checked={selectedDimensions.includes(d.id)} disabled={!selectedDimensions.includes(d.id)&&selectedDimensions.length>=20} onChange={event=>setDimensionIds(current=>event.target.checked?Array.from(new Set([...current.filter(id=>eligibleIds.has(id)),d.id])):current.filter(id=>id!==d.id))}/>{d.label}</label>)}</fieldset>)}</div>
-     <small>Select up to 20 measurements per image. Saved measurements are drawn only when both reference points are visible.</small>
-    </>
-   </details>
-
-
-   {Boolean(preview?.missingDimensions?.length)&&<p role="status" className="dj-report-help">{preview!.missingDimensions!.length} selected measurement(s) could not be resolved because their reference points are not visible.</p>}
+   <div className="dj-report-toolbar-actions"><button type="button" onClick={()=>setRefresh(i=>i+1)} title="Refresh image" aria-label="Refresh image">↻</button><button className="dj-reference-primary" type="button" disabled={!preview||preview.key!==imageKey||busy||images.length>=30||images.some(i=>i.key===preview.key)} onClick={()=>{if(preview){setImages(current=>[...current,preview]);setQueueOpen(true);}}}>+ Add image</button></div>
   </div>
-  <div className="dj-report-selection">
-   <h3>Print queue ({images.length})</h3>
-   {images.length?<ol className="dj-report-images">{images.map((image,index)=><li key={image.key??image.caption}><img src={image.data} alt=""/><span>{image.caption}</span><div className="dj-report-queue-actions"><button type="button" aria-label="Move image up" disabled={index===0||busy} onClick={()=>setImages(current=>{const next=[...current];[next[index-1],next[index]]=[next[index],next[index-1]];return next;})}>↑</button><button type="button" aria-label="Move image down" disabled={index===images.length-1||busy} onClick={()=>setImages(current=>{const next=[...current];[next[index+1],next[index]]=[next[index],next[index+1]];return next;})}>↓</button><button type="button" aria-label={'Remove '+image.caption} onClick={()=>setImages(current=>current.filter((_,i)=>i!==index))}>Remove</button></div></li>)}</ol>:<p className="dj-report-help">Add the images you want to print. Only these images appear in the PDF, followed by the material and fixing breakdown.</p>}
+  {inspectorOpen&&<aside className="dj-report-inspector">
+   <div className="dj-report-tabs" role="group" aria-label="Drawing tools">
+    <button type="button" aria-pressed={inspector==='dimensions'} onClick={()=>switchInspector('dimensions')}>Dimensions {selectedDimensions.length?('('+selectedDimensions.length+')'):''}</button>
+    <button type="button" aria-pressed={inspector==='visibility'} onClick={()=>switchInspector('visibility')}>Objects</button>
+    <button type="button" aria-pressed={inspector==='groups'} onClick={()=>switchInspector('groups')}>Groups</button>
+   </div>
+   {inspector==='dimensions'?<>
+    <div className="dj-report-inspector-head"><label>Measure<select value={activeDimensionGroup} onChange={e=>setDimensionGroup(e.target.value)}>{dimensionGroups.map(group=><option key={group} value={group}>{group}</option>)}<option value="__selected__">Selected measurements ({selectedDimensions.length})</option></select></label>
+     <div className="dj-report-compact-actions"><button type="button" onClick={()=>setDimensionIds(['overall:width','overall:height','overall:depth'])}>Overall W/H/D</button><button type="button" onClick={()=>setDimensionIds([])}>Clear</button></div>
+    </div>
+    <div className="dj-report-inspector-list">{shownDimensions.length?shownDimensions.map(d=><label key={d.id} className="dj-report-dimension-row"><input type="checkbox" checked={selectedDimensions.includes(d.id)} disabled={!selectedDimensions.includes(d.id)&&selectedDimensions.length>=20} onChange={()=>toggleDimension(d.id)}/><span>{d.label}</span></label>):<small>No measurements selected.</small>}</div>
+    <small className="dj-report-inspector-note">{exploded?'Exploded views show the actual assembled measurements.':selectedDimensions.length+' / 20 selected · mm'}</small>
+   </>:<>
+    <div className="dj-report-inspector-head">
+     <input type="search" aria-label="Find component" placeholder="Find component…" value={objectQuery} onChange={e=>setObjectQuery(e.target.value)}/>
+     <div className="dj-report-compact-actions">{inspector==='visibility'?<><button type="button" onClick={()=>setHidden([])}>Show all</button><button type="button" onClick={()=>setHidden(scopeIndices)}>Hide all</button><small>{visibleIndices.length}/{scopeIndices.length}</small></>:<><button type="button" onClick={()=>setSelected(units.map((_,i)=>i))}>Select all</button><button type="button" onClick={()=>setSelected([])}>Clear</button><small>{selected.length} selected</small></>}</div>
+    </div>
+    <div className="dj-report-inspector-list">{(inspector==='visibility'?scopeIndices:units.map((_,i)=>i)).filter(matches).map(index=>{const unit=units[index];return <div key={index} className="dj-report-compact-object"><label><input type="checkbox" checked={inspector==='visibility'?!hidden.includes(index):selected.includes(index)} onChange={event=>{if(inspector==='visibility')setHidden(current=>event.target.checked?current.filter(i=>i!==index):Array.from(new Set([...current,index])));else setSelected(current=>event.target.checked?Array.from(new Set([...current,index])):current.filter(i=>i!==index));}}/><span><strong>{reportObjectName(unit,index)}</strong><small>{inspector==='visibility'?sectionName(unit)||'Unassigned':[unit.width,unit.height,unit.depth].map(v=>shelfMm(Number(v))).join(' × ')+' mm · '+(sectionName(unit)||'Unassigned')}</small></span></label>{inspector==='visibility'&&<button type="button" onClick={()=>setHidden(scopeIndices.filter(i=>i!==index))} title="Show only this component">Only</button>}</div>;})}</div>
+    {inspector==='groups'?<div className="dj-report-inspector-head"><label>Section name<input maxLength={70} value={name} onChange={event=>setName(event.target.value)} placeholder="e.g. Shelving unit" list="report-sections"/><datalist id="report-sections">{scopes.filter(s=>s.value.startsWith('section:')).map(s=><option key={s.value} value={s.label}/>)}</datalist></label><div className="dj-report-compact-actions"><button type="button" className="dj-reference-primary" disabled={!selected.length||!name.trim()||busy} onClick={()=>assign(name)}>Assign section</button><button type="button" disabled={!selected.length||busy} onClick={()=>assign('')}>Ungroup</button></div><small>Save the drawing to retain section names.</small></div>:<small className="dj-report-inspector-note">Visual only. Hidden components remain in the material breakdown.</small>}
+   </>}
+  </aside>}
+  <section className="dj-report-stage" aria-label="Drawing preview">
+   <div className="dj-report-stage-info"><strong>{viewLabel}</strong><span>{angles.find(a=>a.value===angle)?.label} · {exploded?'Exploded':'Assembled'} · {visibleIndices.length} objects</span></div>
+   <div className="dj-report-image">{preview?<img src={preview.data} alt={preview.caption}/>:<p role="status">{error||'Rendering 3D preview…'}</p>}</div>
+   <div className="dj-report-stage-status"><span>Dimensions in mm</span>{Boolean(preview?.missingDimensions?.length)&&<span role="status">{preview!.missingDimensions!.length} measurement(s) unavailable in this view</span>}</div>
+  </section>
+  <div className="dj-report-filmstrip">
+   <div className="dj-report-filmstrip-header"><button type="button" aria-expanded={queueOpen} onClick={()=>setQueueOpen(v=>!v)}>{queueOpen?'▾':'▸'} Print queue ({images.length})</button>{!images.length&&<small>Add views to include them in the PDF.</small>}</div>
+   {queueOpen&&images.length>0&&<ol className="dj-report-shot-list">{images.map((image,index)=><li key={image.key??image.caption}><div className="dj-report-shot-image"><img src={image.data} alt={image.caption}/><span>{index+1}</span></div><small title={image.caption}>{image.caption}</small><div className="dj-report-queue-actions"><button type="button" aria-label="Move image earlier" disabled={index===0||busy} onClick={()=>setImages(current=>{const next=[...current];[next[index-1],next[index]]=[next[index],next[index-1]];return next;})}>←</button><button type="button" aria-label="Move image later" disabled={index===images.length-1||busy} onClick={()=>setImages(current=>{const next=[...current];[next[index+1],next[index]]=[next[index],next[index+1]];return next;})}>→</button><button type="button" aria-label={'Remove '+image.caption} onClick={()=>setImages(current=>current.filter((_,i)=>i!==index))}>×</button></div></li>)}</ol>}
   </div>
   <div className="dj-report-footer">
+   <label>Material &amp; fixings<select value={reportScope} disabled={busy} onChange={event=>changeReport(event.target.value)}>{scopes.map(s=><option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
    {error&&<p role="alert" className="dj-reference-error">{error}</p>}
-   <div className="dj-reference-actions"><button type="button" className="dj-reference-primary" disabled={busy||!images.length} onClick={()=>void output(false)}>{busy?'Preparing PDF…':'Download PDF'}</button><button type="button" disabled={busy||!images.length} onClick={()=>void output(true)}>Open printable PDF</button><button type="button" onClick={onClose}>Done</button></div>
+   <div className="dj-reference-actions"><button type="button" className="dj-reference-primary" disabled={busy||!images.length} onClick={()=>void output(false)}>{busy?'Preparing PDF…':'Download PDF'}</button><button type="button" disabled={busy||!images.length} onClick={()=>void output(true)}>Print PDF</button><button type="button" onClick={onClose}>Done</button></div>
   </div>
  </div>;
 }

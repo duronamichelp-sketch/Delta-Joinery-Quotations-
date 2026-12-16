@@ -43,7 +43,8 @@ export function printMaterialTotals(doc:jsPDF,heading:Heading,items:PlanUnit[],f
  const count=(label:string,quantity:number,unit='pcs')=>{
   if(quantity)totals.set(label,{quantity:(totals.get(label)?.quantity??0)+quantity,unit});
  };
- for(const {unit,size,index} of items){
+ for(const item of items){
+  const {unit,size,index}=item;
   for(const part of drawingCutParts(unit,size,fillers[index])){
    const finish=finishName(unit,part);
    const name=[unit.material?.trim()||'Board',finish,mm(part.thickness)+' mm'].filter(Boolean).join(' / ');
@@ -57,7 +58,7 @@ export function printMaterialTotals(doc:jsPDF,heading:Heading,items:PlanUnit[],f
     edging.set(label,(edging.get(label)??0)+length*part.quantity/1000);
    }
   }
-  for(const {spec} of fixingPoints(unit,size)){
+  for(const {spec} of fixingPoints(unit,size,item,items)){
    count(spec.kind==='screw'?mm(spec.diameter)+' x '+mm(spec.length)+' mm '+(spec.family==='Confirmat screws'?'Confirmat screw':'wood screw'):spec.label,1);
   }
   for(const row of movingHardwareSchedule(unit,size)){
@@ -300,7 +301,7 @@ function solidDetails(doc:jsPDF,heading:Heading,item:PlanUnit){
 export function printUnitDetails(doc:jsPDF,heading:Heading,items:PlanUnit[],skipFlatExploded=false){
  for(const item of items){
   if(item.size.solid){solidDetails(doc,heading,item);continue;}
-  const points=fixingPoints(item.unit,item.size);
+  const points=fixingPoints(item.unit,item.size,item,items);
   if(!skipFlatExploded)exploded(doc,heading,item);
   fixingReference(doc,heading,item,points);
   drillingReference(doc,heading,item,points);

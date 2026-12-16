@@ -645,15 +645,19 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     return mesh(fixingCylinder,origin.clone().addScaledVector(axis,length/2),new THREE.Vector3(radius,length,radius),axis,mat);
    };
    const up=new THREE.Vector3(0,1,0);
-   for(const p of size.solid?panelFixingPoints(unit,size):fixingPoints(unit,size)){
+   const sceneItems=events.current.plan.items,item=sceneItems.find(i=>i.index===index);
+   for(const p of size.solid?panelFixingPoints(unit,size,item,sceneItems):fixingPoints(unit,size)){
     assembly=size.solid?new THREE.Group():hardware;
     const origin=new THREE.Vector3(...p.position),axis=new THREE.Vector3(...p.direction),f=p.spec;
     const bodyMaterial=p.zone===events.current.fixingFocus?fixingHighlight:fixingMaterial;
     if(f.kind==='screw'){
-     const tip=Math.min(5,f.length*.2),r=f.diameter/2;
-     rod(origin,axis,f.length-tip,r,bodyMaterial);
-     mesh(fixingCone,origin.clone().addScaledVector(axis,f.length-tip/2),new THREE.Vector3(r,tip,r),axis,bodyMaterial);
-     rod(origin.clone().addScaledVector(axis,-1.2),axis,2.4,r*1.9,fixingDark);
+     // Move the head to the outside of the adjoining board, not the inner seam.
+     // The cone head starts 0.15 mm below the finished surface (countersunk).
+     const head=origin.clone().addScaledVector(axis,.15-(p.outerThickness??0));
+     const tip=Math.min(5,f.length*.2),r=f.diameter/2,headDepth=Math.min(2.4,f.length*.15);
+     rod(head,axis,f.length-tip,r,bodyMaterial);
+     mesh(fixingCone,head.clone().addScaledVector(axis,f.length-tip/2),new THREE.Vector3(r,tip,r),axis,bodyMaterial);
+     mesh(fixingCone,head.clone().addScaledVector(axis,headDepth/2),new THREE.Vector3(r*1.9,headDepth,r*1.9),axis,fixingDark);
     }else if(f.kind==='cam'||f.kind==='rafix'){
      const centre=origin.clone().addScaledVector(axis,(p.edgeOffset??0)+f.length);
      const depth=Math.min(f.depth??12,p.thickness);

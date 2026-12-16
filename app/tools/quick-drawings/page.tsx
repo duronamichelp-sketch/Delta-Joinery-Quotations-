@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import {usePathname,useRouter} from 'next/navigation';
 import {isTeamRoute,teamHref} from '../../../lib/workspaceRoutes';
 import {edgingSizesKey,partEdges,type EdgeBanding,type Part} from '../../../lib/cuttingList';
-import {useEffect,useLayoutEffect,useMemo,useRef,useState,type PointerEvent,type ReactNode} from 'react';
+import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState,type PointerEvent,type ReactNode} from 'react';
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import {drawingsKey,cuttingHandoffKey, type JoineryDrawing} from '../../../lib/joineryDrawings';
@@ -30,7 +30,7 @@ import BppExport from './BppExport';
 import CncXmlExport from './CncXmlExport';
 import {movingParts,doorMotion,drawerMotion,updateMotion} from '../../../lib/quickDrawMotion';
 import {blumHingeCad,blumRunnerPair,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,runnerCadFits} from '../../../lib/blumHardware';
-import {fixingCatalog,fixingCount,fixingCountFields,fixingId,fixingSchedule,fixingWarnings,fixingZones,panelFixingEdges,panelFixingChoices,type PanelFixingEdge,type PanelFixingSetting,type FixingSettings,type FixingZone} from '../../../lib/quickDrawFixings';
+import {fixingCatalog,fixingCount,fixingCountFields,fixingId,fixingSchedule,fixingWarnings,fixingZones,panelFixingEdges,panelFixingChoices,type PanelFixingEdge,type PanelFixingSetting,type PanelFace,type PanelFaceRow,type FixingSettings,type FixingZone} from '../../../lib/quickDrawFixings';
 import type {WorkspaceCapture} from './Workspace3D';
 import type {WorkspaceCameraAngle} from '../../../lib/quickDrawCamera';
 import ReportComposer from './ReportComposer';
@@ -55,7 +55,18 @@ function ProjectDialog({title,onClose,children}:{title:string;onClose?:()=>void;
  </dialog>;
 }
 const manualDrawingEnabled = false;
-const Workspace3D=dynamic(()=>import('./Workspace3D'),{ssr:false,loading:()=> <p role="status">Opening 3D workspace…</p>});
+const Workspace3D=dynamic(()=>import('./Workspace3D'),{ssr:false,loading:()=> <div className="dj-workspace-loading" role="status"><span className="dj-workspace-loading-spinner" aria-hidden="true"/><span>Opening 3D workspace…</span></div>});
+function QuantityStepper({label,value,onChange,min=0,max=16,disabled=false}:{label:string;value:number;onChange:(value:number)=>void;min?:number;max?:number;disabled?:boolean}){
+ const tr=useStaffTranslation(),id=useId(),current=Number.isFinite(value)?value:min;
+ return <div className="dj-quantity-field">
+  <label htmlFor={id}>{label}</label>
+  <div className="dj-quantity-stepper">
+   <button type="button" aria-label={tr("Decrease")+" "+label} disabled={disabled||current<=min} onClick={()=>onChange(Math.max(min,current-1))}>−</button>
+   <select id={id} disabled={disabled} value={current} onChange={event=>onChange(Number(event.target.value))}>{Array.from({length:max-min+1},(_,i)=>min+i).map(count=><option key={count} value={count}>{count}</option>)}</select>
+   <button type="button" aria-label={tr("Increase")+" "+label} disabled={disabled||current>=max} onClick={()=>onChange(Math.min(max,current+1))}>+</button>
+  </div>
+ </div>;
+}
 const views = { front:'Front', side:'Side', top:'Top', isometric:'3D' } as const;
 
 function FrontOperation({unit,size,kind,onChange,onPreview}:{unit:ReferenceDesign;size:UnitDimensions;kind:'door'|'drawer';onChange:(update:(unit:ReferenceDesign)=>ReferenceDesign)=>void;onPreview:()=>void}){
@@ -689,6 +700,14 @@ export default function QuickDrawings(){
   editActive(unit=>({...unit,fixings:{...unit.fixings,...settings}}));
   previewFixings(focus);
  }
+ function panelFaceRows(face:PanelFace):PanelFaceRow[]{
+  const saved=active.fixings?.panelFaceRows?.[face],legacy=active.fixings?.panelEdges?.[face];
+  return saved??(legacy&&legacy.id!=='none'?[{...legacy,key:'legacy',at:(active.type==='worktop'?activeSize?.depth??0:activeSize?.height??0)/2}]:[]);
+ }
+ function setPanelFaceRows(face:PanelFace,rows:PanelFaceRow[]){
+  editActive(unit=>({...unit,fixings:{...unit.fixings,panelFaceRows:{...unit.fixings?.panelFaceRows,[face]:rows}}}));
+  previewFixings('all');
+ }
  function changePanelFixings(edge:PanelFixingEdge,patch:Partial<PanelFixingSetting>){
   editActive(unit=>({...unit,fixings:{...unit.fixings,panelEdges:{...unit.fixings?.panelEdges,[edge]:{id:'none',count:2,...unit.fixings?.panelEdges?.[edge],...patch}}}}));
   previewFixings('all');
@@ -1081,8 +1100,8 @@ export default function QuickDrawings(){
      <div className="dj-quick-panel-header"><h2>{buildTool==='holes'?'Panel holes':buildTools.find(([tool])=>tool===buildTool)?.[2]}</h2><button type="button" onClick={()=>setWorkspacePanel(null)}>{tr("Close")}</button></div>
      <section hidden={buildTool!=='production'}>{buildTool==='production'&&<ProductionTools design={design} empty={emptyLayout}/>}</section>
      <section hidden={buildTool!=='view'}>
-      <label className="dj-reference-check"><input type="checkbox" checked={transparentWalls} onChange={event=>setTransparentWalls(event.target.checked)}/> {tr("Transparent walls")}</label>
-      {hasDoors&&<label className="dj-reference-check"><input type="checkbox" checked={showDoors} onChange={event=>setShowDoors(event.target.checked)}/> {tr("Show doors / drawers")}</label>}
+      <label className="dj-reference-check dj-animated-switch"><input type="checkbox" role="switch" checked={transparentWalls} onChange={event=>setTransparentWalls(event.target.checked)}/> {tr("Transparent walls")}</label>
+      {hasDoors&&<label className="dj-reference-check dj-animated-switch"><input type="checkbox" role="switch" checked={showDoors} onChange={event=>setShowDoors(event.target.checked)}/> {tr("Show doors / drawers")}</label>}
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='room'}>
       {buildTool==='room'&&<RoomBuilder room={room} selection={roomSelection} onSelect={setRoomSelection} onChange={editRoom} onView={openRoomView}/>}
@@ -1113,7 +1132,7 @@ export default function QuickDrawings(){
      {collision&&<p role="alert" className="dj-reference-error">{plan?.collisions.join('. ')}. Adjust the layout before saving or printing.</p>}
 
       {!editingDraft&&activeUnit>0&&active.type!=='panel'&&active.type!=='worktop'&&<details open={Boolean(plan?.fillers.some(f=>f.owner===activeUnit))}><summary>Corner fillers</summary><div className="dj-reference-dimensions"><label>Filler width (mm)<input type="number" min="0" max="300" value={active.fillerWidth??'50'} onChange={event=>editActive(unit=>({...unit,fillerWidth:event.target.value}))}/></label><label>Return width (mm)<input type="number" min="0" max="300" value={active.fillerReturn??'50'} onChange={event=>editActive(unit=>({...unit,fillerReturn:event.target.value}))}/></label><small>Set either width to zero to disable the corner filler.</small></div></details>}
-      {!editingDraft&&plan?.items[activeUnit]&&<details><summary>Position (mm)</summary><label className="dj-reference-check"><input type="checkbox" checked={magnetic} onChange={event=>setMagnetic(event.target.checked)}/> Magnetic snapping</label><div className="dj-reference-dimensions">{(['x','y'] as const).map((axis,i)=><label key={axis}>{i?'Forward / back':'Left / right'}<input type="number" step="1" value={plan.items[activeUnit].origin[i]} onChange={event=>{const value=Number(event.target.value);if(Number.isFinite(value))moveUnit(activeUnit,{x:i?0:value-plan.items[activeUnit].origin[0],y:i?value-plan.items[activeUnit].origin[1]:0},undefined,false);}}/></label>)}</div></details>}
+      {!editingDraft&&plan?.items[activeUnit]&&<details><summary>Position (mm)</summary><label className="dj-reference-check dj-animated-switch"><input type="checkbox" role="switch" checked={magnetic} onChange={event=>setMagnetic(event.target.checked)}/> Magnetic snapping</label><div className="dj-reference-dimensions">{(['x','y'] as const).map((axis,i)=><label key={axis}>{i?'Forward / back':'Left / right'}<input type="number" step="1" value={plan.items[activeUnit].origin[i]} onChange={event=>{const value=Number(event.target.value);if(Number.isFinite(value))moveUnit(activeUnit,{x:i?0:value-plan.items[activeUnit].origin[0],y:i?value-plan.items[activeUnit].origin[1]:0},undefined,false);}}/></label>)}</div></details>}
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='dimensions'&&buildTool!=='panel'&&buildTool!=='worktop'}>
       {buildTool==='dimensions'&&!editingDraft&&<button type="button" onClick={buildUnit}>{tr("Add unit")}</button>}
@@ -1175,8 +1194,8 @@ export default function QuickDrawings(){
       }}/>}
      </section>}
      {buildTool==='fixings'&&<section className="dj-quick-fields" aria-label="Component fixings">
-      <label className="dj-reference-check"><input type="checkbox" checked={showFixings} onChange={event=>{setShowFixings(event.target.checked);if(event.target.checked)setView('isometric');}}/> Show orange fixings (X-ray)</label>
-      <label className="dj-reference-check"><input type="checkbox" checked={fixingsAllUnits} onChange={event=>{setFixingsAllUnits(event.target.checked);if(event.target.checked)previewFixings(fixingFocus);}}/> Show all units and panels</label>
+      <label className="dj-reference-check dj-animated-switch"><input type="checkbox" role="switch" checked={showFixings} onChange={event=>{setShowFixings(event.target.checked);if(event.target.checked)setView('isometric');}}/> Show orange fixings (X-ray)</label>
+      <label className="dj-reference-check dj-animated-switch"><input type="checkbox" role="switch" checked={fixingsAllUnits} onChange={event=>{setFixingsAllUnits(event.target.checked);if(event.target.checked)previewFixings(fixingFocus);}}/> Show all units and panels</label>
       <label>Highlight<select value={fixingFocus} onChange={event=>previewFixings(event.target.value as 'all'|FixingZone)}>
        <option value="all">All fixings equally</option>
        {fixingZones.map(zone=><option key={zone.id} value={zone.id}>{zone.label}</option>)}
@@ -1187,10 +1206,11 @@ export default function QuickDrawings(){
        {draft&&<option value={units.length}>New {draft.type==='panel'?'panel':draft.type==='worktop'?'worktop':'cabinet'}</option>}
       </select></label>
       {(!emptyLayout||editingDraft)&&!hardwareCabinet?<>
-       <small>Choose the fixing and quantity independently for each edge or face of this component. Fixings are evenly spaced in millimetres, using the cabinet inset rules. No other component is changed.</small>
-       {panelFixingEdges.map(edge=>{const setting=active.fixings?.panelEdges?.[edge],choices=panelFixingChoices(edge),families=Array.from(new Set(choices.map(f=>f.family)));return <fieldset key={edge} className="dj-reference-dimensions"><legend>{edge==='front'?(active.type==='worktop'?'Top face':'Front face'):edge==='back'?(active.type==='worktop'?'Bottom face':'Back face'):edge==='top'?(active.type==='worktop'?'Rear edge':'Top edge'):edge==='bottom'?(active.type==='worktop'?'Front edge':'Bottom edge'):edge==='left'?'Left edge':'Right edge'}</legend><label>Fixing<select value={setting?.id??'none'} onChange={event=>changePanelFixings(edge,{id:event.target.value})}><option value="none">No fixings</option>{families.map(family=><optgroup key={family} label={family}>{choices.filter(f=>f.family===family).map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</optgroup>)}</select></label><label>Quantity<select disabled={!setting?.id||setting.id==='none'} value={setting?.count??2} onChange={event=>changePanelFixings(edge,{count:Number(event.target.value)})}>{countOptions.map(count=><option key={count}>{count}</option>)}</select></label></fieldset>;})}
+       <small>Choose the fixing and quantity independently for each edge or face of this component. Fixings are evenly spaced in millimetres. Screws start at the outer surface of a touching panel and automatically increase to the next suitable stock length for thicker boards. No other component is changed.</small>
+       {panelFixingEdges.filter(edge=>edge!=='front'&&edge!=='back').map(edge=>{const setting=active.fixings?.panelEdges?.[edge],choices=panelFixingChoices(edge),families=Array.from(new Set(choices.map(f=>f.family)));return <fieldset key={edge} className="dj-reference-dimensions"><legend>{edge==='top'?(active.type==='worktop'?'Rear edge':'Top edge'):edge==='bottom'?(active.type==='worktop'?'Front edge':'Bottom edge'):edge==='left'?'Left edge':'Right edge'}</legend><label>Fixing<select value={setting?.id??'none'} onChange={event=>changePanelFixings(edge,{id:event.target.value})}><option value="none">No fixings</option>{families.map(family=><optgroup key={family} label={family}>{choices.filter(f=>f.family===family).map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</optgroup>)}</select></label><QuantityStepper label={tr("Quantity")} disabled={!setting?.id||setting.id==='none'} value={setting?.count??2} onChange={count=>changePanelFixings(edge,{count})}/></fieldset>;})}
+       {(['front','back'] as const).map(face=>{const rows=panelFaceRows(face),choices=panelFixingChoices(face),families=Array.from(new Set(choices.map(f=>f.family))),span=active.type==='worktop'?activeSize?.depth??0:activeSize?.height??0,w=activeSize?.width??0;return <fieldset key={face} className="dj-quick-fields"><legend>{face==='front'?(active.type==='worktop'?'Top face':'Front face'):(active.type==='worktop'?'Bottom face':'Back face')}</legend><small>Use one screw row for each shelf or panel joint. Enter the centre height and horizontal positions in mm from the bottom and left edges of this panel.</small>{rows.map((row,index)=>{const change=(patch:Partial<PanelFaceRow>)=>setPanelFaceRows(face,rows.map((r,i)=>i===index?{...r,...patch}:r));return <fieldset key={row.key} className="dj-reference-dimensions"><legend>Joint row {index+1}</legend><label>Fixing<select value={row.id} onChange={event=>change({id:event.target.value})}><option value="none">No fixings</option>{families.map(family=><optgroup key={family} label={family}>{choices.filter(f=>f.family===family).map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</optgroup>)}</select></label><QuantityStepper label={tr("Quantity")} value={row.count} onChange={count=>change({count})}/><label>{active.type==='worktop'?'Depth from front (mm)':'Height from bottom (mm)'}<input type="number" step=".05" min="0" max={span} value={row.at} onChange={event=>change({at:Math.max(0,Math.min(span,Number(event.target.value)))})}/></label><label>Row start from left (mm)<input type="number" step=".05" min="0" max={w} value={row.start??Math.min(37,w/3)} onChange={event=>change({start:Math.max(0,Math.min(w,Number(event.target.value)))})}/></label><label>Row end from left (mm)<input type="number" step=".05" min="0" max={w} value={row.end??w-Math.min(37,w/3)} onChange={event=>change({end:Math.max(0,Math.min(w,Number(event.target.value)))})}/></label><button type="button" onClick={()=>setPanelFaceRows(face,rows.filter((_,i)=>i!==index))}>Remove row</button></fieldset>;})}<button type="button" onClick={()=>setPanelFaceRows(face,[...rows,{key:Date.now().toString(36)+':'+rows.length,id:'screw-60',count:2,at:span/2}])}>Add joint row</button></fieldset>;})}
        {editingDraft&&<small>Place the component to see its fixings in 3D.</small>}
-       {activeSize&&<><strong>Fixing quantities</strong>{fixingSchedule(active,activeSize).map(row=><div key={row.panelEdge+':'+row.id} style={{display:'flex',justifyContent:'space-between',gap:8}}><small>{row.panelEdge} · {row.label}</small><strong>{row.quantity}</strong></div>)}{fixingWarnings(active,activeSize).map(warning=><small key={warning} role="status">{warning}</small>)}</>}
+       {activeSize&&<><strong>Fixing quantities</strong>{fixingSchedule(active,activeSize,plan?.items[activeUnit],plan?.items).map(row=><div key={row.panelEdge+':'+row.id} style={{display:'flex',justifyContent:'space-between',gap:8}}><small>{row.panelEdge} · {row.label}</small><strong>{row.quantity}</strong></div>)}{fixingWarnings(active,activeSize,plan?.items[activeUnit],plan?.items).map(warning=><small key={warning} role="status">{warning}</small>)}</>}
       </>:hardwareCabinet?<>
        {fixingZones.map(zone=>{
         const entries=fixingCatalog.filter(fixing=>fixing.zones.includes(zone.id));
@@ -1201,8 +1221,8 @@ export default function QuickDrawings(){
         </select></label>;
        })}
        <div className="dj-reference-dimensions">
-        {fixingCountFields.map(field=><label key={field.id}>{field.label}<select value={fixingCount(active,field.id)} onChange={event=>changeFixings({[field.id]:Number(event.target.value)},field.zone)}>{countOptions.map(count=><option key={count}>{count}</option>)}</select></label>)}
-        <label>Screws per leg<select value={active.fixings?.legCount??4} onChange={event=>changeFixings({legCount:Number(event.target.value)},'legs')}>{[1,2,3,4].map(count=><option key={count}>{count}</option>)}</select></label>
+        {fixingCountFields.map(field=><QuantityStepper key={field.id} label={field.label} value={fixingCount(active,field.id)} onChange={count=>changeFixings({[field.id]:count},field.zone)}/>)}
+        <QuantityStepper label={tr("Screws per leg")} min={1} max={4} value={active.fixings?.legCount??4} onChange={count=>changeFixings({legCount:count},'legs')}/>
        </div>
        {shelfKeys.length>0&&<details><summary>Adjust an individual shelf</summary>
         {shelfKeys.map((key,index)=><fieldset className="dj-reference-dimensions" key={key}>
@@ -1215,7 +1235,7 @@ export default function QuickDrawings(){
        </details>}
        <button type="button" disabled={editingDraft||!units.length} onClick={applyFixingsToAll}>Apply cabinet defaults to all cabinets</button>
        {editingDraft&&<small>Place the new cabinet to see its fixings in 3D.</small>}
-       {activeSize&&<><strong>Fixing quantities</strong>{fixingSchedule(active,activeSize).map(row=><div key={row.zone+row.id} style={{display:'flex',justifyContent:'space-between',gap:8}}><small>{fixingZones.find(zone=>zone.id===row.zone)?.label} · {row.label}</small><strong>{row.quantity}</strong></div>)}{fixingWarnings(active,activeSize).map(warning=><small key={warning} role="status">{warning}</small>)}</>}
+       {activeSize&&<><strong>Fixing quantities</strong>{fixingSchedule(active,activeSize,plan?.items[activeUnit],plan?.items).map(row=><div key={row.zone+row.id} style={{display:'flex',justifyContent:'space-between',gap:8}}><small>{fixingZones.find(zone=>zone.id===row.zone)?.label} · {row.label}</small><strong>{row.quantity}</strong></div>)}{fixingWarnings(active,activeSize,plan?.items[activeUnit],plan?.items).map(warning=><small key={warning} role="status">{warning}</small>)}</>}
       </>:<p>Add or select a unit, panel or worktop to configure its fixings.</p>}
      </section>}
      <section hidden={buildTool!=='holes'}>
@@ -1230,7 +1250,7 @@ export default function QuickDrawings(){
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='drawers'}>
       {!hardwareCabinet&&<p>Select a cabinet to add drawers.</p>}
-     {hardwareCabinet&&!active.custom&&<div className="dj-reference-dimensions"><label>{tr("Drawers")}<select value={active.drawers??'0'} onChange={event=>editActive(unit=>({...unit,drawers:event.target.value,drawerMode:unit.drawerMode??'internal'}))}>{Array.from({length:13},(_,i)=><option key={i} value={i}>{i||'None'}</option>)}</select></label>{Number(active.drawers)>0&&<><label>Drawer gap (mm)<input type="number" min="0" step="0.5" value={active.drawerGap??'2'} onChange={event=>editActive(unit=>({...unit,drawerGap:event.target.value}))}/></label><label>Drawer type<select value={active.drawerMode??'external'} onChange={event=>editActive(unit=>({...unit,drawerMode:event.target.value as 'internal'|'external',doors:event.target.value==='external'?'0':unit.doors}))}><option value="internal">Internal — behind doors</option><option value="external">{tr("External")}</option></select></label><label>Drawer section height (mm)<input type="number" min="1" value={active.drawerZone??''} placeholder="Auto" onChange={event=>editActive(unit=>({...unit,drawerZone:event.target.value}))}/></label><label>Height above carcass base (mm)<input type="number" min="0" value={active.drawerOffset??'0'} onChange={event=>editActive(unit=>({...unit,drawerOffset:event.target.value}))}/></label>{activeSize&&<label>Drawer section base from ground (mm)<input type="number" inputMode="decimal" min={drawerBase} max={drawerBase+drawerMaxOffset} step=".05" key={'drawer-ground:'+activeUnit+':'+drawerGround+':'+drawerMaxOffset} defaultValue={shelfMm(drawerGround)} onFocus={event=>event.currentTarget.select()} onBlur={event=>{const value=Number(event.target.value),offset=value-drawerBase;if(!event.target.value.trim()||!Number.isFinite(offset)||offset<-.001||offset>drawerMaxOffset+.001){event.target.value=String(shelfMm(drawerGround));setNotice('Adjust the drawer section height to fit within the cabinet.');return;}editActive(unit=>({...unit,drawerOffset:String(shelfMm(Math.max(0,Math.min(drawerMaxOffset,offset))))}));setNotice('');}} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>}<small>Drawers divide the selected section evenly. Reduce the drawer section height to raise it within the cabinet.</small></>}</div>}
+     {hardwareCabinet&&!active.custom&&<div className="dj-reference-dimensions"><QuantityStepper label={tr("Drawers")} max={12} value={Number(active.drawers??0)} onChange={count=>editActive(unit=>({...unit,drawers:String(count),drawerMode:unit.drawerMode??'internal'}))}/>{Number(active.drawers)>0&&<><label>Drawer gap (mm)<input type="number" min="0" step="0.5" value={active.drawerGap??'2'} onChange={event=>editActive(unit=>({...unit,drawerGap:event.target.value}))}/></label><label>Drawer type<select value={active.drawerMode??'external'} onChange={event=>editActive(unit=>({...unit,drawerMode:event.target.value as 'internal'|'external',doors:event.target.value==='external'?'0':unit.doors}))}><option value="internal">Internal — behind doors</option><option value="external">{tr("External")}</option></select></label><label>Drawer section height (mm)<input type="number" min="1" value={active.drawerZone??''} placeholder="Auto" onChange={event=>editActive(unit=>({...unit,drawerZone:event.target.value}))}/></label><label>Height above carcass base (mm)<input type="number" min="0" value={active.drawerOffset??'0'} onChange={event=>editActive(unit=>({...unit,drawerOffset:event.target.value}))}/></label>{activeSize&&<label>Drawer section base from ground (mm)<input type="number" inputMode="decimal" min={drawerBase} max={drawerBase+drawerMaxOffset} step=".05" key={'drawer-ground:'+activeUnit+':'+drawerGround+':'+drawerMaxOffset} defaultValue={shelfMm(drawerGround)} onFocus={event=>event.currentTarget.select()} onBlur={event=>{const value=Number(event.target.value),offset=value-drawerBase;if(!event.target.value.trim()||!Number.isFinite(offset)||offset<-.001||offset>drawerMaxOffset+.001){event.target.value=String(shelfMm(drawerGround));setNotice('Adjust the drawer section height to fit within the cabinet.');return;}editActive(unit=>({...unit,drawerOffset:String(shelfMm(Math.max(0,Math.min(drawerMaxOffset,offset))))}));setNotice('');}} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>}<small>Drawers divide the selected section evenly. Reduce the drawer section height to raise it within the cabinet.</small></>}</div>}
      {buildTool==='drawers'&&hardwareCabinet&&activeSize&&<FrontOperation unit={active} size={activeSize} kind="drawer" onChange={editActive} onPreview={previewMotion}/>}
       </section>
      <section className="dj-quick-fields" hidden={buildTool!=='doors'}>
@@ -1360,3 +1380,4 @@ export default function QuickDrawings(){
   </div>
  </main>;
 }
+

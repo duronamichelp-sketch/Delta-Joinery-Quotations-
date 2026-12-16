@@ -14,7 +14,7 @@ export default function ProductionTools({design,empty}:{design:ReferenceDesign;e
  const overlaps:string[]=[];
  const items=plan?.items??[];
  const fixings=new Map<string,{label:string;quantity:number}>();
- for(const item of items)for(const f of fixingSchedule(item.unit,item.size)){const prev=fixings.get(f.id);fixings.set(f.id,{label:f.label,quantity:(prev?.quantity??0)+f.quantity});}
+ for(const item of items)for(const f of fixingSchedule(item.unit,item.size,item,items)){const prev=fixings.get(f.id);fixings.set(f.id,{label:f.label,quantity:(prev?.quantity??0)+f.quantity});}
  const boards=new Map<number,number>();for(const p of rows)boards.set(p.thickness,(boards.get(p.thickness)??0)+p.length*p.width/1e6);
  const edges=new Map<string,number>();for(const p of rows)for(const edge of ['top','right','bottom','left'] as const){const value=p.edgingSizes?.[edge];if(value){const key=String(value);edges.set(key,(edges.get(key)??0)+(edge==='top'||edge==='bottom'?p.length:p.width)/1000);}}
  for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
@@ -40,7 +40,7 @@ export default function ProductionTools({design,empty}:{design:ReferenceDesign;e
   {Array.from(edges).map(([edge,m])=><small key={edge}>{edge} · {m.toFixed(2)} m</small>)}
   <strong>Screws and fixing assemblies (estimated)</strong>
   {Array.from(fixings).map(([id,f])=><small key={id}>{f.label} × {f.quantity}</small>)}
-  {items.flatMap(i=>fixingWarnings(i.unit,i.size).map((w,j)=><small key={i.index+'-'+j}>Unit {i.index+1}: {w}</small>))}
+  {items.flatMap(i=>fixingWarnings(i.unit,i.size,i,items).map((w,j)=><small key={i.index+'-'+j}>Unit {i.index+1}: {w}</small>))}
   <small>Quantities use cabinet joint defaults and saved fixing settings; verify actual hardware before ordering. Sheet nesting is calculated separately in Cutting List.</small>
   <strong>LED channel schedule</strong>
   {items.filter(i=>!i.size.solid&&i.unit.trim?.led).map(i=>{const g=i.unit.trim!,gw=Number(g.grooveWidth??12),gd=Number(g.grooveDepth??6),go=Number(g.grooveOffset??35);const valid=gw>0&&gd>0&&gd<i.size.thickness&&go>=0&&go+gw<i.size.depth;return <small key={i.index}>U{i.index+1}: {valid?((i.size.width-2*i.size.thickness)/1000).toFixed(3)+' m LED strip and channel; groove '+gw+' × '+gd+' mm; offset '+go+' mm from front; underside':'Invalid groove dimensions — correct before machining'}</small>;})}

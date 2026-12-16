@@ -1123,3 +1123,21 @@ body main.dj-reference.dj-quick-workspace .dj-quick-project-dialog:has(.dj-repor
 .dj-report-dimension-list legend{font-weight:600;font-size:13px}
 .dj-hidden-objects-status{position:absolute;z-index:8;bottom:16px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:7px 10px;background:#202632;color:#fff;border:1px solid #64748b;border-radius:6px}
 .dj-hidden-objects-status button{background:#374151;color:white;border:1px solid #64748b;border-radius:4px;padding:5px 9px}
+
+/* Compact, tactile controls and motion for existing workshop tools. */
+.dj-quantity-field{display:grid;min-width:0;gap:5px}
+.dj-quantity-stepper{display:grid;grid-template-columns:34px minmax(0,1fr) 34px;gap:3px;align-items:stretch}
+body main.dj-reference.dj-quick-workspace .dj-reference-content .dj-quantity-stepper button{min-width:0;min-height:36px;padding:0!important;font-size:19px!important;line-height:1;border-radius:6px;transition:transform .12s,background .15s}
+body main.dj-reference.dj-quick-workspace .dj-reference-content .dj-quantity-stepper button:not(:disabled):active{transform:scale(.91)}
+body main.dj-reference.dj-quick-workspace .dj-reference-content .dj-quantity-stepper button:disabled{opacity:.42}
+body main.dj-reference.dj-quick-workspace .dj-reference-content .dj-quantity-stepper select{min-width:0;min-height:36px;text-align:center;padding:3px!important;font-variant-numeric:tabular-nums}
+body main.dj-reference.dj-quick-workspace .dj-reference-content .dj-animated-switch input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;flex:0 0 42px;width:42px;height:24px;margin:0 8px 0 0;border:1px solid #6b8196;border-radius:20px;background:#1a2939;cursor:pointer;transition:background .18s,border-color .18s}
+.dj-animated-switch input[type=checkbox]::before{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#c9d6e1;box-shadow:0 1px 3px #0005;transition:transform .22s cubic-bezier(.2,.8,.25,1.3),background .18s}
+body main.dj-reference.dj-quick-workspace .dj-reference-content .dj-animated-switch input[type=checkbox]:checked{background:#356e99;border-color:#76bce7}
+.dj-animated-switch input[type=checkbox]:checked::before{transform:translateX(18px);background:#fff}
+.dj-animated-switch input[type=checkbox]:disabled{opacity:.45;cursor:default}
+.dj-workspace-loading{display:grid;place-content:center;justify-items:center;gap:14px;min-height:240px;height:100%;width:100%;color:#dae5f0;font-size:13px;background:#121923}
+.dj-workspace-loading-spinner{width:46px;height:46px;border-radius:50%;border:2px solid #3c5269;border-top-color:#a9d8fa;border-right-color:#6a9ec6;animation:dj-workspace-spin .85s linear infinite}
+@keyframes dj-workspace-spin{to{transform:rotate(360deg)}}
+@media(max-width:767px){.dj-quantity-stepper{grid-template-columns:40px minmax(0,1fr) 40px}body main.dj-reference.dj-quick-workspace .dj-reference-content .dj-quantity-stepper :is(button,select){min-height:44px}}
+@media(prefers-reduced-motion:reduce){.dj-workspace-loading-spinner{animation:none}.dj-animated-switch input[type=checkbox],.dj-animated-switch input[type=checkbox]::before,.dj-quantity-stepper button{transition:none!important}}

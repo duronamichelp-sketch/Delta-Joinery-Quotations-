@@ -1,4 +1,4 @@
-import type {ReferenceDesign,UnitDimensions} from './quickDrawings';
+import type {ReferenceDesign,UnitDimensions,PlanUnit} from './quickDrawings';
 
 export type FixingZone='carcass'|'back'|'legs'|'shelves';
 export type FixingKind='screw'|'cam'|'rafix'|'lamello'|'biscuit'|'dowel'|'pin'|'bracket'|'bolt';
@@ -15,14 +15,17 @@ type FixingCountField=typeof fixingCountFields[number]['id'];
 export const panelFixingEdges=['left','right','bottom','top','front','back'] as const;
 export type PanelFixingEdge=typeof panelFixingEdges[number];
 export type PanelFixingSetting={id:string;count:number};
+export type PanelFaceRow=PanelFixingSetting&{key:string;at:number;start?:number;end?:number};
+export type PanelFace='front'|'back';
 export function panelFixingChoices(edge:PanelFixingEdge){return fixingCatalog.filter(f=>edge==='front'||edge==='back'?['screw','bolt','dowel','pin'].includes(f.kind):true);}
 export type FixingSettings=Partial<Record<FixingZone,string>> & Partial<Record<FixingCountField,number>> & {
  panelEdges?:Partial<Record<PanelFixingEdge,PanelFixingSetting>>;
+ panelFaceRows?:Partial<Record<PanelFace,PanelFaceRow[]>>;
  edgeCount?:number;
  legCount?:number;
  shelfCounts?:Record<string,{left?:number;right?:number}>;
 };
-export type FixingPoint={zone:FixingZone;spec:FixingSpec;position:[number,number,number];direction:[number,number,number];thickness:number;edgeOffset?:number;panelEdge?:PanelFixingEdge};
+export type FixingPoint={zone:FixingZone;spec:FixingSpec;position:[number,number,number];direction:[number,number,number];thickness:number;edgeOffset?:number;panelEdge?:PanelFixingEdge;outerThickness?:number;requiredScrewLength?:number};
 const joints:FixingZone[]=['carcass','shelves'];
 const all:FixingZone[]=['carcass','back','legs','shelves'];
 const screwLengths=[16,20,25,30,35,40,45,50,60,70,80,100];
@@ -81,8 +84,51 @@ export function legCentres(unit:ReferenceDesign,size:UnitDimensions):[number,num
  const rows=Array.from(new Set([front,Math.max(front,d-inset)]));
  return [inset,w-inset].flatMap(x=>rows.map((z):[number,number]=>[x,z]));
 }
+// Screw sizes are selected for the normal 18.5 mm outer board. Keep the
+// intended penetration when a thicker outer panel is used, rounding UP to a
+// stocked length of the same screw family and diameter.
+function screwForThickness(spec:FixingSpec,outerThickness:number){
+ if(spec.kind!=='screw')return {spec,requiredScrewLength:undefined};
+ const requiredScrewLength=spec.length+Math.max(0,outerThickness-18.5);
+ const sizes=fixingCatalog.filter(f=>f.kind==='screw'&&f.family===spec.family&&f.diameter===spec.diameter).sort((a,b)=>a.length-b.length);
+ return {spec:sizes.find(f=>f.length+1e-6>=requiredScrewLength)??sizes[sizes.length-1]??spec,requiredScrewLength};
+}
+function actualPanelDirection(unit:ReferenceDesign,size:UnitDimensions,p:FixingPoint):FixingPoint['direction']{
+ const frame=panelFixingFrame(unit,size,p),[x,y,z]=p.direction,c=Math.cos(frame.rotation),s=Math.sin(frame.rotation);
+ return frame.upright?[x*c-y*s,z,-x*s-y*c]:p.direction;
+}
+/** Find a flat, perpendicular outside panel touching the receiving edge.
+ * Work in each neighbour's actual local frame, including elevation and rotation.
+ * A gap, overlap or non-perpendicular panel is not assumed to be a joint.
+ */
+function touchingOuterThickness(item:PlanUnit,p:FixingPoint,items:readonly PlanUnit[]){
+ const {unit,size}=item,frame=panelFixingFrame(unit,size,p),d=actualPanelDirection(unit,size,p),q=frame.position;
+ const wx=item.origin[0]+q[0]*item.u[0]+q[2]*item.v[0],wz=item.origin[1]+q[0]*item.u[1]+q[2]*item.v[1],wy=size.elevation+q[1];
+ const dx=d[0]*item.u[0]+d[2]*item.v[0],dz=d[0]*item.u[1]+d[2]*item.v[1],dy=d[1];
+ let best=0;
+ for(const other of items){
+  if(other.index===item.index||!other.size.solid||other.unit.panelShape?.type==='bend')continue;
+  const {size:o,unit:u}=other,rx=wx-other.origin[0],rz=wz-other.origin[1];
+  const local=[rx*other.u[0]+rz*other.u[1],wy-o.elevation,rx*other.v[0]+rz*other.v[1]];
+  const inward=[dx*other.u[0]+dz*other.u[1],dy,dx*other.v[0]+dz*other.v[1]];
+  const axis=u.type==='worktop'?1:2,t=o.thickness,extents=[o.width,o.height,o.depth],tol=.25;
+  if(Math.abs(inward[axis])<.999||Math.abs(local[axis]-(inward[axis]>0?t:0))>tol)continue;
+  if(local.some((n,i)=>i!==axis&&(n<-tol||n>extents[i]+tol)))continue;
+  const a=local[0],b=local[u.type==='worktop'?2:1],h=u.type==='worktop'?o.depth:o.height;
+  if(u.panelShape?.type==='round'){
+   const r=u.panelShape.radius,selected=u.panelShape.corners?.length?u.panelShape.corners:[u.panelShape.corner];
+   const cut=selected.some(c=>{const x=c.endsWith('left')?r:o.width-r,y=c.startsWith('bottom')?r:h-r;
+    return (c.endsWith('left')?a<x:a>x)&&(c.startsWith('bottom')?b<y:b>y)&&Math.hypot(a-x,b-y)>r;});
+   if(cut)continue;
+  }
+  if((u.panelHoles??[]).some(hole=>Math.hypot(a-hole.x,b-hole.y)<hole.diameter/2))continue;
+  // Include only the touching outer board; never bridge unsupported gaps.
+  best=Math.max(best,t);
+ }
+ return best;
+}
 /** Developed panel coordinates: X width, Y through thickness, Z face height/depth. */
-export function panelFixingPoints(unit:ReferenceDesign,size:UnitDimensions):FixingPoint[]{
+export function panelFixingPoints(unit:ReferenceDesign,size:UnitDimensions,item?:PlanUnit,items:readonly PlanUnit[]=[]):FixingPoint[]{
  if(!size.solid)return [];
  const w=size.width,t=size.thickness,b=unit.type==='worktop'?size.depth:size.height;
  const points:FixingPoint[]=[];
@@ -90,23 +136,43 @@ export function panelFixingPoints(unit:ReferenceDesign,size:UnitDimensions):Fixi
  const rounded=shape?(shape.corners?.length?shape.corners:[shape.corner]):[];
  for(const edge of panelFixingEdges){
   const setting=unit.fixings?.panelEdges?.[edge];
+  if(edge==='front'||edge==='back'){
+   const rows=unit.fixings?.panelFaceRows?.[edge]??(setting?[{...setting,key:'legacy',at:b/2}]:[]);
+   for(const row of rows){
+    const spec=panelFixingChoices(edge).find(f=>f.id===row.id);
+    if(!spec||!Number.isFinite(row.at)||row.at<0||row.at>b)continue;
+    const count=edgeCount(row.count,0),margin=Math.min(37,w/3);
+    const start=Math.max(0,Math.min(w,row.start??margin)),end=Math.max(0,Math.min(w,row.end??w-margin));
+    if(end<start||!Number.isFinite(start)||!Number.isFinite(end))continue;
+    for(let i=0;i<count;i++){
+     const x=count===1?(start+end)/2:start+(end-start)*i/(count-1);
+     points.push({zone:'carcass',...screwForThickness(spec,t),position:[x,edge==='front'?t:0,row.at],direction:edge==='front'?[0,-1,0]:[0,1,0],thickness:t,panelEdge:edge,outerThickness:0});
+    }
+   }
+   continue;
+  }
   if(!setting)continue;
   const spec=panelFixingChoices(edge).find(f=>f.id===setting.id);
   if(!spec)continue;
   const count=edgeCount(setting.count,0);
-  const side=edge==='left'||edge==='right',face=edge==='front'||edge==='back';
+  const side=edge==='left'||edge==='right';
   const span=side?b:w;
   const first=side?edge==='left'?'bottom-left':'bottom-right':edge==='top'?'top-left':'bottom-left';
   const last=side?edge==='left'?'top-left':'top-right':edge==='top'?'top-right':'bottom-right';
   const margin=Math.max(37,spec.kind==='lamello'?spec.diameter/2+5:0);
-  const start=Math.max(Math.min(margin,span/3),!face&&rounded.includes(first)?shape!.radius:0);
-  const end=span-Math.max(Math.min(margin,span/3),!face&&rounded.includes(last)?shape!.radius:0);
+  const start=Math.max(Math.min(margin,span/3),rounded.includes(first)?shape!.radius:0);
+  const end=span-Math.max(Math.min(margin,span/3),rounded.includes(last)?shape!.radius:0);
   if(end<start)continue;
   for(let i=0;i<count;i++){
    const k=count===1?(start+end)/2:start+(end-start)*i/(count-1);
-   const position:FixingPoint['position']=edge==='left'?[0,t/2,k]:edge==='right'?[w,t/2,k]:edge==='bottom'?[k,t/2,0]:edge==='top'?[k,t/2,b]:[k,edge==='front'?t:0,b/2];
-   const direction:FixingPoint['direction']=edge==='left'?[1,0,0]:edge==='right'?[-1,0,0]:edge==='bottom'?[0,0,1]:edge==='top'?[0,0,-1]:edge==='front'?[0,-1,0]:[0,1,0];
-   points.push({zone:'carcass',spec,position,direction,thickness:t,panelEdge:edge});
+   const position:FixingPoint['position']=edge==='left'?[0,t/2,k]:edge==='right'?[w,t/2,k]:edge==='bottom'?[k,t/2,0]:[k,t/2,b];
+   const direction:FixingPoint['direction']=edge==='left'?[1,0,0]:edge==='right'?[-1,0,0]:edge==='bottom'?[0,0,1]:[0,0,-1];
+   const p:FixingPoint={zone:'carcass',spec,position,direction,thickness:t,panelEdge:edge};
+   if(spec.kind==='screw'){
+    const outer=item?touchingOuterThickness(item,p,items):0;
+    Object.assign(p,screwForThickness(spec,outer),{outerThickness:outer});
+   }
+   points.push(p);
   }
  }
  return points;
@@ -122,17 +188,17 @@ export function panelFixingFrame(unit:ReferenceDesign,size:UnitDimensions,p:Fixi
  }
  return {position:[x,z,t-y] as FixingPoint['position'],rotation:0,upright:true};
 }
-export function fixingPoints(unit:ReferenceDesign,size:UnitDimensions):FixingPoint[]{
- if(size.solid)return panelFixingPoints(unit,size).map(p=>{
-  const frame=panelFixingFrame(unit,size,p),[x,y,z]=p.direction,c=Math.cos(frame.rotation),s=Math.sin(frame.rotation);
-  return {...p,position:frame.position,direction:frame.upright?[x*c-y*s,z,-x*s-y*c]:p.direction};
+export function fixingPoints(unit:ReferenceDesign,size:UnitDimensions,item?:PlanUnit,items:readonly PlanUnit[]=[]):FixingPoint[]{
+ if(size.solid)return panelFixingPoints(unit,size,item,items).map(p=>{
+  const frame=panelFixingFrame(unit,size,p),direction=actualPanelDirection(unit,size,p),outer=p.outerThickness??0;
+  return {...p,position:frame.position.map((v,i)=>v-outer*direction[i]) as FixingPoint['position'],direction};
  });
  const {width:w,height:h,depth:d,thickness:t,backThickness:bt,shelfDepth:sd,legHeight:l}=size;
  const points:FixingPoint[]=[];
  const legs=Math.max(1,Math.min(4,Math.round(Number(unit.fixings?.legCount)||4)));
  function add(zone:FixingZone,x:number,y:number,z:number,dir:FixingPoint['direction'],edgeOffset?:number){
   const spec=fixingSpec(unit,zone);if(!spec)return;
-  points.push({zone,spec,position:[x,y+l,z],direction:dir,thickness:t,edgeOffset});
+  points.push({zone,...(zone==='legs'?{spec}:screwForThickness(spec,t)),position:[x,y+l,z],direction:dir,thickness:t,edgeOffset});
  }
  // Positions use cabinet-local millimetres. Each end is a single fixing assembly.
  const horizontal=(zone:FixingZone,y:number,z:number,left=true,right=true)=>{
@@ -161,19 +227,20 @@ export function fixingPoints(unit:ReferenceDesign,size:UnitDimensions):FixingPoi
  }
  return points;
 }
-export function fixingSchedule(unit:ReferenceDesign,size:UnitDimensions){
+export function fixingSchedule(unit:ReferenceDesign,size:UnitDimensions,item?:PlanUnit,items:readonly PlanUnit[]=[]){
  const rows=new Map<string,{zone:FixingZone;label:string;id:string;quantity:number;panelEdge?:PanelFixingEdge}>();
- for(const point of fixingPoints(unit,size)){
+ for(const point of fixingPoints(unit,size,item,items)){
   const key=(point.panelEdge??point.zone)+':'+point.spec.id,prev=rows.get(key);
   if(prev)prev.quantity++;
   else rows.set(key,{zone:point.zone,label:point.spec.label,id:point.spec.id,quantity:1,panelEdge:point.panelEdge});
  }
  return Array.from(rows.values());
 }
-export function fixingWarnings(unit:ReferenceDesign,size:UnitDimensions){
+export function fixingWarnings(unit:ReferenceDesign,size:UnitDimensions,item?:PlanUnit,items:readonly PlanUnit[]=[]){
  const warnings:string[]=[];
+ for(const p of fixingPoints(unit,size,item,items))if(p.requiredScrewLength&&p.spec.length+.01<p.requiredScrewLength){const message='No matching stocked '+p.spec.diameter+' mm screw is long enough for this joint (needs at least '+p.requiredScrewLength+' mm); verify before manufacture.';if(!warnings.includes(message))warnings.push(message);}
  if(size.solid){
-  for(const p of panelFixingPoints(unit,size))if(p.spec.depth&&p.spec.depth>size.thickness){const message=p.spec.label+' exceeds the panel thickness; verify the fixing before manufacture.';if(!warnings.includes(message))warnings.push(message);}
+  for(const p of panelFixingPoints(unit,size,item,items))if(p.spec.depth&&p.spec.depth>size.thickness){const message=p.spec.label+' exceeds the panel thickness; verify the fixing before manufacture.';if(!warnings.includes(message))warnings.push(message);}
   return warnings;
  }
  const leg=fixingSpec(unit,'legs');

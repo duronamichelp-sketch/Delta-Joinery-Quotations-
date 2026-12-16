@@ -22,7 +22,8 @@ import FinishPicker from './FinishPicker';
 import EdgingPicker from './EdgingPicker';
 import RoomBuilder from './RoomBuilder';
 import AssemblyShare from './AssemblyShare';
-import {printDrawingStickers,type WorkshopSticker} from '../../../lib/panelLabels';
+import {printDrawingStickers,stickerEdging,stickerStock,type WorkshopSticker} from '../../../lib/panelLabels';
+import {drawingFinish} from '../../../lib/quickDrawFinishes';
 import {emptyRoom,moveRoomPart,roomHasGeometry,scaledRoomPlan,roundRoomMm,wallEnd} from '../../../lib/quickDrawRoom';
 import ProductionTools from './ProductionTools';
 import {downloadDxf} from '../../../lib/quickDrawDxf';
@@ -894,6 +895,14 @@ export default function QuickDrawings(){
    setSavedNotice('Could not delete the drawing. '+(error instanceof Error?error.message:'Please try again.'));
   }finally{setBusy(false);}
  }
+ function panelStickerFinish(unit:ReferenceDesign,partName:string){
+  const front=['Doors','Drawer front','Plinth','Cornice'].includes(partName);
+  const explicitFront=front&&Boolean(unit.finishes?.front);
+  const finishId=explicitFront?unit.finishes?.front:unit.finishes?.body;
+  const image=front?(unit.finishImages?.front??(explicitFront?undefined:unit.finishImages?.body)):unit.finishImages?.body;
+  if(!image&&finishId&&/^paint(?:ed)?-/i.test(finishId))return 'PAINTED';
+  return image?.name||drawingFinish(finishId)?.name;
+ }
  function printStickers(){
   if(busy||emptyLayout||!plan||!validWall||invalidPiece)return;
   try{
@@ -904,7 +913,7 @@ export default function QuickDrawings(){
     const parts=drawingCutParts(unit,u,plan.fillers.filter(f=>f.owner===index));
     const totals=new Map<string,number>(),counts=new Map<string,number>();
     for(const part of parts)totals.set(part.name,(totals.get(part.name)??0)+part.quantity);
-    for(const part of parts)for(let k=0;k<part.quantity;k++){
+    for(const [partIndex,part] of Array.from(parts.entries()))for(let k=0;k<part.quantity;k++){
      const n=(counts.get(part.name)??0)+1;counts.set(part.name,n);
      let name=part.name;
      if(u.solid)name=unit.componentName?.trim()||(unit.type==='worktop'?'Worktop ':'Panel ')+(index+1);
@@ -919,7 +928,10 @@ export default function QuickDrawings(){
       const prefix=unit.componentName?.trim()||(plan.items.length>1?'Unit '+(index+1):'');
       if(prefix)name=prefix+' — '+name;
      }
-     stickers.push({name,length:part.length,width:part.width});
+     stickers.push({name,length:part.length,width:part.width,project:design.name.trim()||'Quick drawing',
+      reference:'U'+(index+1)+'-P'+(partIndex+1)+'-'+(k+1),
+      ...stickerStock(part.thickness+' mm '+(unit.material?.trim()||'board'),panelStickerFinish(unit,part.name)),
+      edging:stickerEdging(partEdges.filter(side=>Boolean(part.edgingSizes?.[side])),part.edgingSizes)});
     }
    }
    printDrawingStickers(stickers);
@@ -937,7 +949,7 @@ export default function QuickDrawings(){
    const u=unitDimensions(unit);
    if(!u){setNotice('Check dimensions of unit '+(i+1));return;}
    if(unit.custom&&(unit.pieces??[]).some(p=>!pieceFits(p,u))){setNotice('Check custom pieces in unit '+(i+1));return;}
-   const add=(name:string,qty:number,length:number,width:number,thickness:number,edgingSizes?:EdgeBanding,grain?:'length'|'width')=>{
+   const add=(name:string,qty:number,length:number,width:number,thickness:number,edgingSizes?:EdgeBanding,grain?:'length'|'width',stickerFinish?:string)=>{
     if(!qty)return;
     if(length<=0||width<=0)throw new Error('Invalid panel dimensions');
     const groupKey=thickness+' mm '+(unit.material?.trim()||'board');
@@ -946,15 +958,15 @@ export default function QuickDrawings(){
     const edgingSides=partEdges.filter(edge=>edgingSizes?.[edge]);
     const edgingKey=edgingSizesKey(edgingSizes);
     const grainAxis=grain==='width'?'width':undefined;
-    const existing=parts.find(p=>p.name===name&&p.length===l&&p.width===w&&p.grain===Boolean(grain)&&p.grainAxis===grainAxis&&edgingSizesKey(p.edgingSizes)===edgingKey);
+    const existing=parts.find(p=>p.name===name&&p.length===l&&p.width===w&&p.grain===Boolean(grain)&&p.grainAxis===grainAxis&&p.stickerFinish===stickerFinish&&edgingSizesKey(p.edgingSizes)===edgingKey);
     if(existing)existing.qty=String(Number(existing.qty)+qty);
-    else parts.push({id:crypto.randomUUID(),name,length:l,width:w,qty:String(qty),grain:Boolean(grain),grainAxis,rotate:true,...(edgingSides.length?{edging:true,edgingSides,edgingSizes}: {})});
+    else parts.push({id:crypto.randomUUID(),name,length:l,width:w,qty:String(qty),grain:Boolean(grain),grainAxis,rotate:true,stickerFinish,...(edgingSides.length?{edging:true,edgingSides,edgingSizes}: {})});
     groups.set(groupKey,parts);
    };
    try{
     for(const part of drawingCutParts(unit,u,plan?.fillers.filter(f=>f.owner===i))){
      const name=u.solid&&(unit.panelShape||unit.panelHoles?.length)?part.name+' · '+part.note:part.name;
-     add(name,part.quantity,part.length,part.width,part.thickness,part.edgingSizes,part.grainAxis);
+     add(name,part.quantity,part.length,part.width,part.thickness,part.edgingSizes,part.grainAxis,panelStickerFinish(unit,part.name));
     }
    }catch{setNotice('Invalid component size in unit '+(i+1));return;}
   }

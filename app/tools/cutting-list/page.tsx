@@ -324,7 +324,7 @@ export default function CuttingList(){
    </header>
    {showLabels&&<section className="dj-cut-panel" aria-label={tr("Label layout")}>
     <h2>{tr("A4 panel labels")}</h2>
-    <p>{tr("Workshop sticker template: thickness, dimensions and material, centred as in your Excel layout. Confirm alignment on plain paper before using adhesive labels. Print at actual size, 100%, with headers and footers disabled.")}</p>
+    <p>{tr("Workshop sticker template: panel reference, name, cutting dimensions, material, project and assigned edging. Confirm alignment on plain paper before using adhesive labels. Print at actual size, 100%, with headers and footers disabled.")}</p>
     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(125px,1fr))',gap:8}}>
     {([['columns','Columns'],['rows','Rows'],['width','Label width'],['height','Label height'],['left','Left margin'],['top','Top margin'],['gapX','Horizontal gap'],['gapY','Vertical gap'],['start','First label position']] as const).map(([key,label])=><label key={key} className="dj-cut-field">{tr(label)}<input type="number" step={key==='columns'||key==='rows'||key==='start'?1:.05} value={Number.isFinite(labelLayout[key])?labelLayout[key]:''} onChange={e=>{const n=e.target.value===''?NaN:Number(e.target.value);setLabelLayout(l=>({...l,[key]:n}));}}/></label>)}
     </div>

@@ -523,7 +523,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const group=new THREE.Group();
   const {width:w,depth:d,height:h,thickness:t,backThickness:bt,shelfDepth:sd}=size;
   const outline=selected?activeLines:lines;
-  const xray=index>=0&&events.current.showFixings&&!size.solid&&(events.current.fixingsAllUnits||selected);
+  const xray=index>=0&&events.current.showFixings;
   group.rotation.y=-angle*Math.PI/2;
   const bodyImage=unit.finishImages?.body;
   const frontImage=unit.finishImages?.front??(unit.finishes?.front?undefined:bodyImage);
@@ -573,23 +573,68 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    if(machining)addMachiningReferences(body,machining.references,project);
    parent.add(body);
   };
+  function addFixingAssemblies(){
+   if(!xray)return;
+   const hardware=new THREE.Group();
+   hardware.name='Orange fixing assemblies';
+   const mesh=(geometry:THREE.BufferGeometry,position:THREE.Vector3,scale:THREE.Vector3,direction:THREE.Vector3,mat=fixingMaterial)=>{
+    const part=new THREE.Mesh(geometry,mat);
+    part.position.copy(position);part.scale.copy(scale);part.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction);
+    part.renderOrder=mat===fixingHighlight?102:100;hardware.add(part);return part;
+   };
+   const rod=(origin:THREE.Vector3,axis:THREE.Vector3,length:number,radius:number,mat=fixingMaterial)=>{
+    if(length<=0||radius<=0)return;
+    return mesh(fixingCylinder,origin.clone().addScaledVector(axis,length/2),new THREE.Vector3(radius,length,radius),axis,mat);
+   };
+   for(const p of fixingPoints(unit,size)){
+    const up=new THREE.Vector3(...(p.normal??[0,1,0]));
+    const origin=new THREE.Vector3(...p.position),axis=new THREE.Vector3(...p.direction),f=p.spec;
+    const bodyMaterial=p.zone===events.current.fixingFocus?fixingHighlight:fixingMaterial;
+    if(f.kind==='screw'){
+     const tip=Math.min(5,f.length*.2),r=f.diameter/2;
+     rod(origin,axis,f.length-tip,r,bodyMaterial);
+     mesh(fixingCone,origin.clone().addScaledVector(axis,f.length-tip/2),new THREE.Vector3(r,tip,r),axis,bodyMaterial);
+     rod(origin.clone().addScaledVector(axis,-1.2),axis,2.4,r*1.9,fixingDark);
+    }else if(f.kind==='cam'||f.kind==='rafix'){
+     const centre=origin.clone().addScaledVector(axis,(p.edgeOffset??0)+f.length);
+     const depth=Math.min(f.depth??12,p.thickness);
+     rod(centre.clone().addScaledVector(up,-p.thickness/2),up,depth,f.diameter/2,bodyMaterial);
+     rod(origin,axis,(p.edgeOffset??0)+f.length,2.7,fixingDark);
+     rod(centre.clone().addScaledVector(up,-p.thickness/2-.15),up,.8,f.diameter*.23,fixingDark);
+    }else if(f.kind==='lamello'||f.kind==='biscuit'){
+     const centre=origin.clone().addScaledVector(axis,p.edgeOffset??0);
+     const body=mesh(fixingSphere,centre,new THREE.Vector3(f.diameter/2,Math.min(f.depth??7,p.thickness)/2,f.length/2),up,bodyMaterial);
+     if(p.normal){const side=new THREE.Vector3().crossVectors(up,axis).normalize();body.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side,up,axis));}else if(Math.abs(axis.x)>.5)body.rotation.y=Math.PI/2;
+    }else if(f.kind==='bracket'){
+     const centre=origin.clone().addScaledVector(axis,p.edgeOffset??0);
+     const rotation=Math.abs(axis.x)>.5?0:Math.PI/2;
+     const plate=mesh(box,centre.clone().addScaledVector(axis,8).addScaledVector(up,-p.thickness/2),new THREE.Vector3(18,2,18),up,bodyMaterial);
+     if(!p.normal)plate.rotation.y=rotation;
+     const side=mesh(box,centre.clone().addScaledVector(up,-p.thickness/2-9),new THREE.Vector3(2,18,18),up,bodyMaterial);if(!p.normal)side.rotation.y=rotation;
+    }else{
+     const start=origin.clone().addScaledVector(axis,Math.max(0,(p.edgeOffset??0)-f.length/2));
+     rod(start,axis,f.length,f.diameter/2,bodyMaterial);
+    }
+   }
+   group.add(hardware);
+  }
   if(size.solid){
    const manual=machiningMap.get('solid:1');
    if(manual){
     const made=buildMachinedBoard(manual,false),bend=unit.panelShape?.type==='bend'?unit.panelShape:undefined,floor=unit.type==='worktop';
     const project=([x,y,z]:[number,number,number]):[number,number,number]=>{if(floor)return [x,t-z,y];if(bend){const dir=bend.reverse?-1:1,a=x/bend.radius,o=z-t/2;return [(bend.radius-dir*o)*Math.sin(a),y,t/2+dir*bend.radius*(1-Math.cos(a))+o*Math.cos(a)];}return [x,y,z];};
     let geometry=bend?mapGeometry(bendBlank(made.geometry,w,t,bend.radius,Boolean(bend.reverse)),p=>p):mapGeometry(made.geometry,project);
-    const textured=isFinishImage(bodyImage);
+    const textured=!xray&&isFinishImage(bodyImage);
     if(textured){const source=geometry;geometry=imageGeometry(source,bodyImage,(p,_,i)=>{const x=p.getX(i),y=p.getY(i),z=p.getZ(i);if(bend){const dir=bend.reverse?-1:1;return [bend.radius*Math.atan2(x,dir*(t/2+dir*bend.radius-z)),y];}return [x,floor?z:y];});source.dispose();}
-    const faceMaterial=textured?imageSurface(bodyImage,unit.finishes?.body):surface('#ffffff',unit.finishes?.body);
-    const mesh=new THREE.Mesh(geometry,[faceMaterial,manual.core==='same'?faceMaterial:coreSurface(manual.core)]);
+    const faceMaterial=xray?xrayMaterial:textured?imageSurface(bodyImage,unit.finishes?.body):surface('#ffffff',unit.finishes?.body);
+    const mesh=new THREE.Mesh(geometry,[faceMaterial,xray||manual.core==='same'?faceMaterial:coreSurface(manual.core)]);
     const profile=panelProfile(unit,size);const vertices=profile?[0,profile.thickness].flatMap(level=>profile.corners.map(i=>{const [x,y]=profile.points[i];return profile.plane==='floor'?new THREE.Vector3(x,level,y):new THREE.Vector3(x,y,level);})): [0,w].flatMap(x=>[0,h].flatMap(y=>[0,d].map(z=>new THREE.Vector3(x,y,z))));
     mesh.userData={measureUnit:index,measurePart:unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:vertices};
-    mesh.add(machiningEdges(geometry,outline));addMachiningReferences(mesh,made.references,project);group.add(mesh);return group;
+    mesh.add(machiningEdges(geometry,outline));addMachiningReferences(mesh,made.references,project);group.add(mesh);addFixingAssemblies();return group;
    }
    const holes=unit.panelHoles??[];
    const profile=panelProfile(unit,size)??(holes.length?{plane:unit.type==='worktop'?'floor' as const:'front' as const,points:[[0,0],[w,0],[w,unit.type==='worktop'?d:h],[0,unit.type==='worktop'?d:h]] as [number,number][],corners:[0,1,2,3],thickness:t}:null);
-   if(!profile){panel(0,0,0,w,h,d,'#ffffff','solid');return group;}
+   if(!profile){panel(0,0,0,w,h,d,'#ffffff','solid');addFixingAssemblies();return group;}
    const key=JSON.stringify([unit.type,unit.panelShape,holes,w,h,d,t]);
    let shape=shapes.get(key);
    if(!shape){
@@ -629,11 +674,11 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     }
     return [x,profile.plane==='floor'?z:y];
    }):shape.geometry;
-   const mesh=new THREE.Mesh(geometry,textured?imageSurface(bodyImage,unit.finishes?.body):surface('#ffffff',unit.finishes?.body));
+   const mesh=new THREE.Mesh(geometry,xray?xrayMaterial:textured?imageSurface(bodyImage,unit.finishes?.body):surface('#ffffff',unit.finishes?.body));
    mesh.userData={measureUnit:index,measurePart:unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:shape.vertices};
    mesh.add(new THREE.LineSegments(shape.outline,outline));
    group.add(mesh);
-   return group;
+   addFixingAssemblies();return group;
   }
   const plinthT=Math.max(1,Math.min(d,Number(unit.trim?.plinthThickness??t)));
   const plinthZ=Math.max(0,Math.min(d-plinthT-60,Number(unit.trim?.setback??50)));
@@ -690,8 +735,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     parent.add(mesh);
    };
    for(const p of movingParts(unit,size)){
-    if(!events.current.showDoors&&p.kind==='door')continue;
-    if(!events.current.showDoors&&p.kind==='drawer'&&unit.drawerMode!=='internal')continue;
+    if(!xray&&!events.current.showDoors&&p.kind==='door')continue;
+    if(!xray&&!events.current.showDoors&&p.kind==='drawer'&&unit.drawerMode!=='internal')continue;
     if(p.kind==='door'){
      const m=doorMotion(unit,p),right=p.hingeSide==='right',pivotX=right?p.x+p.width:p.x;
      const leaf=new THREE.Group();leaf.name=p.id;leaf.position.set(pivotX+doorPivotOffset(pivotX,w,t,right,m.angle),p.y,p.frontZ+t);leaf.rotation.y=(right?-1:1)*m.angle*Math.PI/180;
@@ -811,50 +856,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    group.add(outlineBox);
   }
   if(size.legHeight)for(const child of group.children)child.position.y+=size.legHeight;
-  if(xray){
-   const hardware=new THREE.Group();
-   hardware.name='Orange fixing assemblies';
-   const mesh=(geometry:THREE.BufferGeometry,position:THREE.Vector3,scale:THREE.Vector3,direction:THREE.Vector3,mat=fixingMaterial)=>{
-    const part=new THREE.Mesh(geometry,mat);
-    part.position.copy(position);part.scale.copy(scale);part.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction);
-    part.renderOrder=mat===fixingHighlight?102:100;hardware.add(part);return part;
-   };
-   const rod=(origin:THREE.Vector3,axis:THREE.Vector3,length:number,radius:number,mat=fixingMaterial)=>{
-    if(length<=0||radius<=0)return;
-    return mesh(fixingCylinder,origin.clone().addScaledVector(axis,length/2),new THREE.Vector3(radius,length,radius),axis,mat);
-   };
-   const up=new THREE.Vector3(0,1,0);
-   for(const p of fixingPoints(unit,size)){
-    const origin=new THREE.Vector3(...p.position),axis=new THREE.Vector3(...p.direction),f=p.spec;
-    const bodyMaterial=p.zone===events.current.fixingFocus?fixingHighlight:fixingMaterial;
-    if(f.kind==='screw'){
-     const tip=Math.min(5,f.length*.2),r=f.diameter/2;
-     rod(origin,axis,f.length-tip,r,bodyMaterial);
-     mesh(fixingCone,origin.clone().addScaledVector(axis,f.length-tip/2),new THREE.Vector3(r,tip,r),axis,bodyMaterial);
-     rod(origin.clone().addScaledVector(axis,-1.2),axis,2.4,r*1.9,fixingDark);
-    }else if(f.kind==='cam'||f.kind==='rafix'){
-     const centre=origin.clone().addScaledVector(axis,(p.edgeOffset??0)+f.length);
-     const depth=Math.min(f.depth??12,p.thickness);
-     rod(centre.clone().addScaledVector(up,-p.thickness/2),up,depth,f.diameter/2,bodyMaterial);
-     rod(origin,axis,(p.edgeOffset??0)+f.length,2.7,fixingDark);
-     rod(centre.clone().addScaledVector(up,-p.thickness/2-.15),up,.8,f.diameter*.23,fixingDark);
-    }else if(f.kind==='lamello'||f.kind==='biscuit'){
-     const centre=origin.clone().addScaledVector(axis,p.edgeOffset??0);
-     const body=mesh(fixingSphere,centre,new THREE.Vector3(f.diameter/2,Math.min(f.depth??7,p.thickness)/2,f.length/2),up,bodyMaterial);
-     if(Math.abs(axis.x)>.5)body.rotation.y=Math.PI/2;
-    }else if(f.kind==='bracket'){
-     const centre=origin.clone().addScaledVector(axis,p.edgeOffset??0);
-     const rotation=Math.abs(axis.x)>.5?0:Math.PI/2;
-     const plate=mesh(box,centre.clone().addScaledVector(axis,8).addScaledVector(up,-p.thickness/2),new THREE.Vector3(18,2,18),up,bodyMaterial);
-     plate.rotation.y=rotation;
-     const side=mesh(box,centre.clone().addScaledVector(up,-p.thickness/2-9),new THREE.Vector3(2,18,18),up,bodyMaterial);side.rotation.y=rotation;
-    }else{
-     const start=origin.clone().addScaledVector(axis,Math.max(0,(p.edgeOffset??0)-f.length/2));
-     rod(start,axis,f.length,f.diameter/2,bodyMaterial);
-    }
-   }
-   group.add(hardware);
-  }
+  addFixingAssemblies();
   return group;
  }
  let lastSceneProps:Props|undefined;
@@ -936,7 +938,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const owner=plan.items[f.owner]?.unit;
    const finish=owner?.finishes?.front??owner?.finishes?.body;
    const image=owner?.finishImages?.front??(owner?.finishes?.front?undefined:owner?.finishImages?.body);
-   const textured=isFinishImage(image);
+   const xray=events.current.showFixings;
+   const textured=!xray&&isFinishImage(image);
    const part=fillers.get(f.owner)??0;
    fillers.set(f.owner,part+1);
    const ownerItem=plan.items[f.owner];
@@ -945,7 +948,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const project=(p:[number,number,number]):[number,number,number]=>{const [x,y,z]=boardPoint('back',...p,f.thickness);return [x/f.width-.5,y/f.height-.5,z/f.thickness-.5];};
    const made=manual?buildMachinedBoard(manual,true):undefined;
    if(made){if(geometry.userData.finishUV)geometry.dispose();geometry=mapGeometry(made.geometry,project);if(textured){const source=geometry;geometry=imageGeometry(source,image,(pos,n,i)=>{const x=(pos.getX(i)+.5)*f.width,y=(pos.getY(i)+.5)*f.height,z=(pos.getZ(i)+.5)*f.thickness;return Math.abs(n.getX(i))>.5?[z,y]:Math.abs(n.getY(i))>.5?[x,z]:[x,y];});source.dispose();}}
-   const faceMaterial=textured?imageSurface(image,finish):surface('#ffffff',finish);
+   const faceMaterial=xray?xrayMaterial:textured?imageSurface(image,finish):surface('#ffffff',finish);
    const mesh=new THREE.Mesh(geometry,made&&manual?[faceMaterial,manual.core==='same'?faceMaterial:coreSurface(manual.core)]:faceMaterial);
    mesh.userData={measureUnit:f.owner,measurePart:'filler-'+part,finishRole:'front',finishColor:'#ffffff',grainAcross:false};
    mesh.scale.set(f.width,f.height,f.thickness);

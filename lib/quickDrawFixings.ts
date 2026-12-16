@@ -1,6 +1,6 @@
 import type {ReferenceDesign,UnitDimensions} from './quickDrawings';
 
-export type FixingZone='carcass'|'back'|'legs'|'shelves';
+export type FixingZone='carcass'|'back'|'legs'|'shelves'|'panel';
 export type FixingKind='screw'|'cam'|'rafix'|'lamello'|'biscuit'|'dowel'|'pin'|'bracket'|'bolt';
 export type FixingSpec={id:string;label:string;family:string;kind:FixingKind;diameter:number;length:number;depth?:number;zones:FixingZone[]};
 export const fixingCountFields=[
@@ -12,12 +12,16 @@ export const fixingCountFields=[
  {id:'shelfRightCount',label:'Each shelf · right side',zone:'shelves'},
 ] as const;
 type FixingCountField=typeof fixingCountFields[number]['id'];
+export const panelFixingEdges=['left','right','bottom','top'] as const;
+export type PanelFixingEdge=typeof panelFixingEdges[number];
+export type PanelFixingRow={id:string;count:number;mode?:'edge'|'face-a'|'face-b';inset?:number;offset?:number};
 export type FixingSettings=Partial<Record<FixingZone,string>> & Partial<Record<FixingCountField,number>> & {
+ panelRows?:Partial<Record<PanelFixingEdge,PanelFixingRow>>;
  edgeCount?:number;
  legCount?:number;
  shelfCounts?:Record<string,{left?:number;right?:number}>;
 };
-export type FixingPoint={zone:FixingZone;spec:FixingSpec;position:[number,number,number];direction:[number,number,number];thickness:number;edgeOffset?:number};
+export type FixingPoint={zone:FixingZone;spec:FixingSpec;position:[number,number,number];direction:[number,number,number];thickness:number;edgeOffset?:number;normal?:[number,number,number]};
 const joints:FixingZone[]=['carcass','shelves'];
 const all:FixingZone[]=['carcass','back','legs','shelves'];
 const screwLengths=[16,20,25,30,35,40,45,50,60,70,80,100];
@@ -52,8 +56,12 @@ export const fixingCatalog:FixingSpec[]=[
  connector('angle-bracket','Cabinet angle bracket','Brackets','bracket',25,25,2,['carcass','shelves']),
  ...[30,40,50].map(length=>connector('connector-m6-'+length,'M6 x '+length+' mm furniture bolt','Furniture bolts','bolt',6,length,undefined,['carcass','shelves'])),
 ];
+export const panelFixingCatalog=fixingCatalog.filter(f=>f.zones.includes('carcass')||f.zones.includes('shelves'));
+export function panelFixingRow(unit:ReferenceDesign,edge:PanelFixingEdge):PanelFixingRow{
+ return {id:'none',count:2,mode:'edge',inset:37,offset:20,...unit.fixings?.panelRows?.[edge]};
+}
 export const fixingZones: {id:FixingZone;label:string}[]=[{id:'carcass',label:'Carcass — top and bottom'},{id:'back',label:'Inset back'},{id:'legs',label:'Leg mounting'},{id:'shelves',label:'Shelves'}];
-export const defaultFixings:Record<FixingZone,string>={carcass:'screw-60',back:'screw-60',legs:'screw-20',shelves:'minifix-15'};
+export const defaultFixings:Record<FixingZone,string>={carcass:'screw-60',back:'screw-60',legs:'screw-20',shelves:'minifix-15',panel:'none'};
 export function fixingId(unit:ReferenceDesign,zone:FixingZone){return unit.fixings?.[zone]??defaultFixings[zone];}
 export function fixingSpec(unit:ReferenceDesign,zone:FixingZone){return fixingCatalog.find(f=>f.id===fixingId(unit,zone)&&f.zones.includes(zone));}
 const edgeCount=(value:number|undefined,fallback:number)=>value===undefined||!Number.isFinite(value)?fallback:Math.max(0,Math.min(16,Math.round(value)));
@@ -76,8 +84,49 @@ export function legCentres(unit:ReferenceDesign,size:UnitDimensions):[number,num
  const rows=Array.from(new Set([front,Math.max(front,d-inset)]));
  return [inset,w-inset].flatMap(x=>rows.map((z):[number,number]=>[x,z]));
 }
+// Standalone panel coordinates are based on the drawing's visible face, not a CNC datum.
+export function panelFixingPoints(unit:ReferenceDesign,size:UnitDimensions):FixingPoint[]{
+ if(!size.solid||unit.panelShape?.type==='bend')return [];
+ const floor=unit.type==='worktop',w=size.width,h=floor?size.depth:size.height,t=size.thickness;
+ const normal:FixingPoint['direction']=floor?[0,1,0]:[0,0,-1];
+ const point=(x:number,y:number,z:number):FixingPoint['position']=>floor?[x,t-z,y]:[x,y,z];
+ const vector=(x:number,y:number,z:number):FixingPoint['direction']=>floor?[x,-z,y]:[x,y,z];
+ const points:FixingPoint[]=[];
+ for(const edge of panelFixingEdges){
+  const row=panelFixingRow(unit,edge),spec=panelFixingCatalog.find(f=>f.id===row.id);
+  if(!spec)continue;
+  const count=edgeCount(row.count,2);if(!count)continue;
+  const vertical=edge==='left'||edge==='right',length=vertical?h:w,across=vertical?w:h;
+  const corners=unit.panelShape?.type==='round'?(unit.panelShape.corners?.length?unit.panelShape.corners:[unit.panelShape.corner]):[];
+  const round=unit.panelShape?.type==='round'?unit.panelShape.radius:0;
+  const a=edge==='left'||edge==='bottom'?'bottom-left':edge==='right'?'bottom-right':'top-left';
+  const b=edge==='left'?'top-left':edge==='bottom'?'bottom-right':'top-right';
+  const margin=Number.isFinite(row.inset)?Math.max(0,row.inset!):37;
+  const half=Math.max(2,spec.diameter/2);
+  const start=Math.max(margin,half,(corners.includes(a)?round:0)+half);
+  const end=length-Math.max(margin,half,(corners.includes(b)?round:0)+half);
+  if(start>end||(count>1&&(end-start)/(count-1)<spec.diameter))continue;
+  const faceMode=(row.mode==='face-a'||row.mode==='face-b')&&['screw','dowel','bolt'].includes(spec.kind)?row.mode:'edge';
+  const offset=Number.isFinite(row.offset)?Math.max(half,row.offset!):Math.max(half,20);
+  if(faceMode!=='edge'&&offset>across-half)continue;
+  for(let i=0;i<count;i++){
+   const along=count===1?(start+end)/2:start+(end-start)*i/(count-1);
+   const from=edge==='left'||edge==='bottom'?0:across;
+   const inward=edge==='left'||edge==='bottom'?1:-1;
+   let x=vertical?from:along,y=vertical?along:from,z=t/2;
+   let direction=vertical?vector(inward,0,0):vector(0,inward,0);
+   if(faceMode!=='edge'){
+    if(vertical)x+=inward*offset;else y+=inward*offset;
+    z=faceMode==='face-a'?0:t;
+    direction=vector(0,0,faceMode==='face-a'?1:-1);
+   }
+   points.push({zone:'panel',spec,position:point(x,y,z),direction,thickness:t,normal,edgeOffset:0});
+  }
+ }
+ return points;
+}
 export function fixingPoints(unit:ReferenceDesign,size:UnitDimensions):FixingPoint[]{
- if(size.solid)return [];
+ if(size.solid)return panelFixingPoints(unit,size);
  const {width:w,height:h,depth:d,thickness:t,backThickness:bt,shelfDepth:sd,legHeight:l}=size;
  const points:FixingPoint[]=[];
  const legs=Math.max(1,Math.min(4,Math.round(Number(unit.fixings?.legCount)||4)));
@@ -123,7 +172,12 @@ export function fixingSchedule(unit:ReferenceDesign,size:UnitDimensions){
 }
 export function fixingWarnings(unit:ReferenceDesign,size:UnitDimensions){
  const warnings:string[]=[];
- if(size.solid)return warnings;
+ if(size.solid){
+  const expected=panelFixingEdges.reduce((total,edge)=>{const row=panelFixingRow(unit,edge);return total+(panelFixingCatalog.some(f=>f.id===row.id)?edgeCount(row.count,2):0);},0);
+  if(unit.panelShape?.type==='bend')warnings.push('Fixing placement on bent panels is not supported yet.');
+  else if(panelFixingPoints(unit,size).length!==expected)warnings.push('Some fixing rows do not fit. Reduce quantity or inset, or choose a smaller fitting.');
+  return warnings;
+ }
  const leg=fixingSpec(unit,'legs');
  if(size.legHeight&&leg&&leg.length>size.thickness)warnings.push('Check leg plate thickness and screw penetration: '+leg.length+' mm screw, '+size.thickness+' mm bottom panel.');
  const shelf=fixingSpec(unit,'shelves');

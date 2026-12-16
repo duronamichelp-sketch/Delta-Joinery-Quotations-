@@ -35,12 +35,14 @@ export default function ReportComposer({design,plan,activeUnit,hiddenIndices,cap
  const [inspectorOpen,setInspectorOpen]=useState(true);
  const [orbit,setOrbit]=useState<ReportOrbit>(defaultReportOrbit);
  const [dragging,setDragging]=useState(false);
+ const [panMode,setPanMode]=useState(false);
+ const previewCanvas=useRef<HTMLCanvasElement>(null);
  const [manualMode,setManualMode]=useState(false);
  const [snapMode,setSnapMode]=useState<MeasureMode>('smart');
  const [manualMeasures,setManualMeasures]=useState<(DrawingMeasure&{distance:number})[]>([]);
  const [pending,setPending]=useState<NonNullable<WorkspaceImage['picked']>|null>(null);
  const [measureNotice,setMeasureNotice]=useState('');
- const pointer=useRef<{id:number;x:number;y:number;lastX:number;lastY:number;dragged:boolean}|null>(null);
+ const pointer=useRef<{id:number;x:number;y:number;lastX:number;lastY:number;dragged:boolean;pan:boolean}|null>(null);
  const manualCounter=useRef(0);
  const orbitRef=useRef(orbit);orbitRef.current=orbit;
  const lastOrbitRender=useRef(0);
@@ -73,19 +75,21 @@ export default function ReportComposer({design,plan,activeUnit,hiddenIndices,cap
   const render=()=>{
    if(stopped)return;
    try{
-    const image=captureRef.current?.(captureOptions);
+    const target=previewCanvas.current;
+    const image=target?captureRef.current?.({...captureOptions,target}):null;
     if(image){setPreview({...image,caption,key:imageKey});return;}
     if(++attempt<25){timer=setTimeout(render,160);return;}
     setError('The 3D view is not available. Return to the workspace, finish any placement and try again.');
    }catch(e){setError(e instanceof Error?e.message:'Could not render the 3D preview.');}
   };
-  timer=setTimeout(render,80);
+  timer=setTimeout(render,20);
   return ()=>{stopped=true;clearTimeout(timer);};
  },[captureRef,imageKey,caption,refresh]);
  function zoomBy(factor:number){setOrbit(v=>({...v,zoom:Math.min(3,Math.max(.45,v.zoom*factor))}));}
  function beginPointer(event:PointerEvent<HTMLDivElement>){
-  if(event.button!==0||pointer.current)return;
-  pointer.current={id:event.pointerId,x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,dragged:false};
+  if(event.button>2||pointer.current)return;
+  event.preventDefault();
+  pointer.current={id:event.pointerId,x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,dragged:false,pan:panMode||event.shiftKey||event.button!==0};
   event.currentTarget.setPointerCapture(event.pointerId);
  }
  function movePointer(event:PointerEvent<HTMLDivElement>){
@@ -93,25 +97,27 @@ export default function ReportComposer({design,plan,activeUnit,hiddenIndices,cap
   if(!p.dragged&&Math.hypot(event.clientX-p.x,event.clientY-p.y)<5)return;
   p.dragged=true;setDragging(true);
   const dx=event.clientX-p.lastX,dy=event.clientY-p.lastY;p.lastX=event.clientX;p.lastY=event.clientY;
-  const current=orbitRef.current,next={...current,yaw:current.yaw-dx*.006,pitch:Math.max(-2.8,Math.min(2.8,current.pitch-dy*.006))};
+  const current=orbitRef.current,r=event.currentTarget.getBoundingClientRect();
+  const w=Math.min(r.width,r.height*1.5),h=w/1.5;
+  const next=p.pan?{...current,panX:(current.panX??0)-dx/Math.max(1,w)/current.zoom,panY:(current.panY??0)+dy/Math.max(1,h)/current.zoom}:{...current,yaw:current.yaw-dx*.006,pitch:Math.max(-2.8,Math.min(2.8,current.pitch-dy*.006))};
   orbitRef.current=next;setOrbit(next);
   // A low-resolution render is throttled during the gesture; a full-resolution
   // image is regenerated when the pointer is released.
-  if(Date.now()-lastOrbitRender.current>=65){
+  if(Date.now()-lastOrbitRender.current>=32){
    lastOrbitRender.current=Date.now();
-   try{const image=captureRef.current?.({...captureOptions,orbit:next,previewSize:true});if(image)setPreview({...image,caption,key:'moving'});}catch{/* final capture restores the preview */}
+   try{const target=previewCanvas.current;if(target)captureRef.current?.({...captureOptions,orbit:next,previewSize:true,target});}catch{/* final capture restores the preview */}
   }
  }
  function finishPointer(event:PointerEvent<HTMLDivElement>){
   const p=pointer.current;if(!p||p.id!==event.pointerId)return;
   pointer.current=null;setDragging(false);
-  if(p.dragged||event.type!=='pointerup'||!manualMode||exploded||!preview||preview.key!==imageKey)return;
+  if(p.pan||p.dragged||event.type!=='pointerup'||!manualMode||exploded||!preview||preview.key!==imageKey)return;
   const r=event.currentTarget.getBoundingClientRect();
   const point=reportImagePoint(event.clientX-r.left,event.clientY-r.top,r.width,r.height,preview.width,preview.height);
   if(!point){setMeasureNotice('Choose a point on the drawing.');return;}
   if(!pending&&selectedDimensions.length>=20){setMeasureNotice('Clear a dimension before adding another (20 maximum).');return;}
   try{
-   const hit=captureRef.current?.({...captureOptions,pick:{...point,mode:snapMode},previewSize:false})?.picked;
+   const hit=captureRef.current?.({...captureOptions,pick:{...point,mode:snapMode},previewSize:false,target:previewCanvas.current??undefined})?.picked;
    if(!hit){setMeasureNotice('No visible surface at that point. Try another point or change snapping mode.');return;}
    if(!pending){setPending(hit);setMeasureNotice('First point selected. Pick the second point.');return;}
    const distance=Math.hypot(...hit.point.map((v,i)=>v-pending.point[i]));
@@ -121,6 +127,9 @@ export default function ReportComposer({design,plan,activeUnit,hiddenIndices,cap
    setManualMeasures(current=>[...current,item]);setDimensionIds(current=>[...current.filter(v=>eligibleIds.has(v)),'saved:'+id]);
    setPending(null);setMeasureNotice(shelfMm(distance)+' mm · measurement added');setDimensionGroup('__selected__');
   }catch(e){setMeasureNotice(e instanceof Error?e.message:'Could not measure this point.');}
+ }
+ function addImage(){
+  try{const image=captureRef.current?.({...captureOptions,previewSize:false});if(!image?.data)throw new Error('Could not capture print image.');setImages(current=>[...current,{...image,caption,key:imageKey}]);setQueueOpen(true);}catch(e){setError(e instanceof Error?e.message:'Could not capture image.');}
  }
  function removeReportMeasure(id:string){setManualMeasures(current=>current.filter(m=>'saved:'+m.id!==id));setDimensionIds(current=>current.filter(v=>v!==id));}
  function assign(value:string){
@@ -157,7 +166,7 @@ export default function ReportComposer({design,plan,activeUnit,hiddenIndices,cap
     <label className="dj-report-inline-check"><input type="checkbox" checked={showDoors} onChange={event=>onShowDoors(event.target.checked)}/> Fronts</label>
     <label className="dj-report-inline-check"><input type="checkbox" checked={includeRoom} disabled={exploded||viewScope!==ALL_SECTIONS} onChange={event=>setIncludeRoom(event.target.checked)}/> Room</label>
    </div>
-   <div className="dj-report-toolbar-actions"><button type="button" aria-pressed={manualMode} disabled={exploded} onClick={()=>{setManualMode(v=>!v);setPending(null);setMeasureNotice('');switchInspector('dimensions');}}>{manualMode?'Measuring':'Measure points'}</button><button type="button" onClick={()=>zoomBy(.8)} aria-label="Zoom out">−</button><button type="button" onClick={()=>zoomBy(1.25)} aria-label="Zoom in">+</button><button type="button" onClick={()=>{setOrbit(defaultReportOrbit);setRefresh(i=>i+1);}} title="Fit drawing" aria-label="Fit drawing">↻</button><button className="dj-reference-primary" type="button" disabled={!preview||preview.key!==imageKey||busy||dragging||Boolean(pending)||images.length>=30||images.some(i=>i.key===preview.key)} onClick={()=>{if(preview){setImages(current=>[...current,preview]);setQueueOpen(true);}}}>+ Add image</button></div>
+   <div className="dj-report-toolbar-actions"><button type="button" aria-pressed={manualMode} disabled={exploded} onClick={()=>{setManualMode(v=>!v);setPending(null);setMeasureNotice('');switchInspector('dimensions');}}>{manualMode?'Measuring':'Measure points'}</button><button type="button" aria-pressed={panMode} onClick={()=>setPanMode(v=>!v)} title="Drag to move drawing">Pan</button><button type="button" onClick={()=>zoomBy(.8)} aria-label="Zoom out">−</button><button type="button" onClick={()=>zoomBy(1.25)} aria-label="Zoom in">+</button><button type="button" onClick={()=>{setOrbit(defaultReportOrbit);setRefresh(i=>i+1);}} title="Fit drawing" aria-label="Fit drawing">↻</button><button className="dj-reference-primary" type="button" disabled={!preview||preview.key!==imageKey||busy||dragging||Boolean(pending)||images.length>=30||images.some(i=>i.key===preview.key)} onClick={addImage}>+ Add image</button></div>
   </div>
   {inspectorOpen&&<aside className="dj-report-inspector">
    <div className="dj-report-tabs" role="group" aria-label="Drawing tools">
@@ -182,8 +191,8 @@ export default function ReportComposer({design,plan,activeUnit,hiddenIndices,cap
   </aside>}
   <section className="dj-report-stage" aria-label="Drawing preview">
    <div className="dj-report-stage-info"><strong>{viewLabel}</strong><span>{angles.find(a=>a.value===angle)?.label} · {exploded?'Exploded':'Assembled'} · {visibleIndices.length} objects</span></div>
-   <div className={'dj-report-image dj-report-interactive'+(manualMode?' is-measuring':'')+(dragging?' is-orbiting':'')} onPointerDown={beginPointer} onPointerMove={movePointer} onPointerUp={finishPointer} onPointerCancel={finishPointer} onLostPointerCapture={finishPointer} onWheel={e=>zoomBy(Math.exp(-e.deltaY*.0015))}>{preview?<img draggable={false} src={preview.data} alt={preview.caption}/>:<p role="status">{error||'Rendering 3D preview…'}</p>}</div>
-   <div className="dj-report-stage-status"><span>{manualMode?'Click two points · drag to orbit · scroll to zoom':'Drag to orbit · scroll to zoom · Dimensions in mm'}</span>{measureNotice&&<span role="status">{measureNotice}</span>}{Boolean(preview?.missingDimensions?.length)&&<span role="status">{preview!.missingDimensions!.length} measurement(s) unavailable in this view</span>}</div>
+   <div className={'dj-report-image dj-report-interactive'+(manualMode?' is-measuring':'')+(panMode?' is-panning':'')+(dragging?' is-orbiting':'')} onPointerDown={beginPointer} onPointerMove={movePointer} onPointerUp={finishPointer} onPointerCancel={finishPointer} onLostPointerCapture={finishPointer} onContextMenu={e=>e.preventDefault()} onWheel={e=>zoomBy(Math.exp(-e.deltaY*.0015))}><canvas ref={previewCanvas} aria-label={caption} style={{visibility:preview?'visible':'hidden'}}/>{!preview&&<p role="status">{error||'Rendering 3D preview…'}</p>}</div>
+   <div className="dj-report-stage-status"><span>{panMode?'Drag to pan · scroll to zoom':manualMode?'Click two points · drag to orbit · right-drag to pan':'Drag to orbit · right/Shift-drag to pan · scroll to zoom'}</span>{measureNotice&&<span role="status">{measureNotice}</span>}{Boolean(preview?.missingDimensions?.length)&&<span role="status">{preview!.missingDimensions!.length} measurement(s) unavailable in this view</span>}</div>
   </section>
   <div className="dj-report-filmstrip">
    <div className="dj-report-filmstrip-header"><button type="button" aria-expanded={queueOpen} onClick={()=>setQueueOpen(v=>!v)}>{queueOpen?'▾':'▸'} Print queue ({images.length})</button>{!images.length&&<small>Add views to include them in the PDF.</small>}</div>
@@ -196,4 +205,5 @@ export default function ReportComposer({design,plan,activeUnit,hiddenIndices,cap
   </div>
  </div>;
 }
+
 

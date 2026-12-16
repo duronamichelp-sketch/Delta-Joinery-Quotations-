@@ -1,12 +1,15 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typescript');
 require.extensions['.ts']=(m,f)=>m._compile(ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText,f);
-const THREE=require('three'),{createCornerMeasure}=require('../app/tools/quick-drawings/cornerMeasure.ts'),{reportImagePoint,orbitReportDirection,defaultReportOrbit}=require('../lib/quickDrawCamera.ts');
+const THREE=require('three'),{createCornerMeasure}=require('../app/tools/quick-drawings/cornerMeasure.ts'),{reportImagePoint,orbitReportDirection,reportPanOffset,defaultReportOrbit}=require('../lib/quickDrawCamera.ts');
 assert.equal(reportImagePoint(1,1,1000,600,1800,1200),null);
 const centre=reportImagePoint(500,300,1000,600,1800,1200);
 assert.deepEqual(centre,{u:.5,v:.5,width:900,height:600});
 const base=new THREE.Vector3(0,0,-1),rotated=orbitReportDirection(base,{...defaultReportOrbit,yaw:Math.PI/2});
 assert.ok(Math.abs(rotated.x+1)<1e-8);
 assert.ok(Math.abs(orbitReportDirection(base,{yaw:0,pitch:100,zoom:1}).length()-1)<1e-8);
+const pan=reportPanOffset(base,1000,60,1.5,{...defaultReportOrbit,panX:-.1,panY:.2});
+assert.ok(pan.x>0&&pan.y>0&&Math.abs(pan.z)<1e-8,'pan translates in camera plane');
+assert.ok(reportPanOffset(base,1000,60,1.5,defaultReportOrbit).length()===0,'fit resets pan');
 const scene=new THREE.Scene(),build=new THREE.Group();scene.add(build);
 const panel=(i,x)=>{const mesh=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial());mesh.scale.set(20,100,30);mesh.position.x=x;mesh.userData.measureUnit=i;mesh.userData.measurePart='side';build.add(mesh);return mesh;};
 const left=panel(0,-60),right=panel(1,60);

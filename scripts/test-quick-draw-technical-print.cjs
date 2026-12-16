@@ -5,7 +5,7 @@ for(const ext of ['.ts','.tsx'])require.extensions[ext]=(m,f)=>m._compile(ts.tra
 const {annotateReportImage,annotateExplodedReportImage}=require('../app/tools/quick-drawings/reportDimensionCanvas.ts');
 const {Vector3,OrthographicCamera}=require('three');
 const camera=new OrthographicCamera(-100,100,100,-100,1,1000);camera.position.z=100;camera.lookAt(0,0,0);camera.updateMatrixWorld(true);
-const log=[];const ctx={measureText:t=>({width:t.length*15}),drawImage(){},stroke(){log.push(['stroke',this.strokeStyle])},fill(){log.push(['fill',this.fillStyle])},fillText(t){log.push(['text',this.fillStyle,t])},strokeText(t){log.push(['halo',this.strokeStyle,t])},fillRect(){log.push(['box'])},beginPath(){},moveTo(){},lineTo(){},closePath(){},arc(){}};
+const log=[];const ctx={measureText:t=>({width:t.length*15}),drawImage(){},scale(){},stroke(){log.push(['stroke',this.strokeStyle])},fill(){log.push(['fill',this.fillStyle])},fillText(t){log.push(['text',this.fillStyle,t])},strokeText(t){log.push(['halo',this.strokeStyle,t])},fillRect(){log.push(['box'])},beginPath(){},moveTo(){},lineTo(){},closePath(){},arc(){}};
 global.document={createElement:()=>({getContext:()=>ctx,toDataURL:()=> 'data:image/png;base64,test'})};
 const source={width:1800,height:1200,toDataURL:()=> 'data:image/png;base64,base'};
 const spans=[{id:'one',label:'Worktop 3 W 1093.5 mm',from:new Vector3(-35,10,0),to:new Vector3(35,10,0)},{id:'two',label:'Depth 37 mm',from:new Vector3(0,0,0),to:new Vector3(0,0,37)}];
@@ -14,6 +14,10 @@ assert.ok(log.some(([type,color,text])=>type==='text'&&color==='#b91c1c'&&text==
 assert.ok(log.some(([type,color,text])=>type==='text'&&color==='#b91c1c'&&text==='37 mm'));
 assert.ok(log.filter(([type,color])=>type==='stroke'&&color==='#b91c1c').length>=3);
 assert.ok(!log.some(([type])=>type==='box'));
+const live={width:900,height:600,getContext:()=>ctx,toDataURL(){throw Error('Live preview must not encode PNG');}};
+assert.equal(annotateReportImage(live,camera,spans,undefined,live),'');
+assert.equal(annotateReportImage(live,camera,[],undefined,live),'');
+assert.equal(annotateExplodedReportImage(live,spans,live),'');
 log.length=0;annotateExplodedReportImage(source,spans);
 assert.ok(log.some(([type,color,text])=>type==='text'&&color==='#b91c1c'&&text.includes('1093.5 mm')));
 const css=postcss.parse(fs.readFileSync('app/tools/quick-drawings/quick-drawings.css','utf8'));const props={};css.walkRules('.dj-report-stage .dj-report-image',r=>r.walkDecls(d=>props[d.prop]=d.value));

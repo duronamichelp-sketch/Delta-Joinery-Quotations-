@@ -40,8 +40,8 @@ export function fitCameraDistance(size:Vector3,direction:Vector3,fov:number,aspe
 }
 
 
-export type ReportOrbit={yaw:number;pitch:number;zoom:number};
-export const defaultReportOrbit:ReportOrbit={yaw:0,pitch:0,zoom:1};
+export type ReportOrbit={yaw:number;pitch:number;zoom:number;panX?:number;panY?:number};
+export const defaultReportOrbit:ReportOrbit={yaw:0,pitch:0,zoom:1,panX:0,panY:0};
 /** Camera-relative orbit in radians. Guard the poles and keep finite bounds. */
 export function orbitReportDirection(base:Vector3,orbit:ReportOrbit):Vector3{
  const direction=base.clone().normalize();
@@ -57,4 +57,13 @@ export function reportImagePoint(x:number,y:number,width:number,height:number,im
  const w=imageWidth*scale,h=imageHeight*scale,left=(width-w)/2,top=(height-h)/2;
  const u=(x-left)/w,v=(y-top)/h;
  return u>=0&&u<=1&&v>=0&&v<=1?{u,v,width:w,height:h}:null;
+}
+
+
+/** Shift camera and target together in the camera's screen plane, in fitted-frame units. */
+export function reportPanOffset(direction:Vector3,distance:number,fov:number,aspect:number,orbit:ReportOrbit):Vector3{
+ const right=new Vector3(0,1,0).cross(direction).normalize();
+ const up=direction.clone().cross(right).normalize();
+ const height=2*distance*Math.tan(MathUtils.degToRad(fov/2));
+ return right.multiplyScalar((orbit.panX??0)*height*aspect).addScaledVector(up,(orbit.panY??0)*height);
 }

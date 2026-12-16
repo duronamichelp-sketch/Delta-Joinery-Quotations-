@@ -913,7 +913,7 @@ export default function QuickDrawings(){
     const parts=drawingCutParts(unit,u,plan.fillers.filter(f=>f.owner===index));
     const totals=new Map<string,number>(),counts=new Map<string,number>();
     for(const part of parts)totals.set(part.name,(totals.get(part.name)??0)+part.quantity);
-    for(const [partIndex,part] of parts.entries())for(let k=0;k<part.quantity;k++){
+    for(const [partIndex,part] of Array.from(parts.entries()))for(let k=0;k<part.quantity;k++){
      const n=(counts.get(part.name)??0)+1;counts.set(part.name,n);
      let name=part.name;
      if(u.solid)name=unit.componentName?.trim()||(unit.type==='worktop'?'Worktop ':'Panel ')+(index+1);

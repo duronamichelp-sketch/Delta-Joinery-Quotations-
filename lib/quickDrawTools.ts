@@ -1,7 +1,7 @@
 // Stable tool IDs: preferences store identifiers, never labels or callbacks.
 export const buildToolGroups=[
  {title:'Construct',tools:[
-  ['dimensions','unit','Units'],['panel','panel','Panel'],['worktop','worktop','Worktop'],['doors','door','Doors'],['drawers','drawer','Drawers'],['shelves','shelf','Shelves'],['hanging-rail','shelf','Hanging rail'],['legs','legs','Legs'],['trim','panel','Trim & LED'],['fixings','fixings','Fixings'],
+  ['dimensions','unit','Units'],['panel','panel','Panel'],['worktop','worktop','Worktop'],['doors','door','Cabinet doors'],['room-door','door','Room doors'],['drawers','drawer','Drawers'],['shelves','shelf','Shelves'],['hanging-rail','shelf','Hanging rail'],['legs','legs','Legs'],['trim','panel','Trim & LED'],['fixings','fixings','Fixings'],
  ]},
  {title:'Finishes',tools:[['finishes','finish','Materials'],['handles','finish','Handles'],['edging','edging','Edging']]},
  {title:'Rotations & position',tools:[['position','position','Height & position']]},

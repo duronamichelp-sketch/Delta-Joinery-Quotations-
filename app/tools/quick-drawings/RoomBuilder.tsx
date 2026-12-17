@@ -10,7 +10,7 @@ function NumberField({label,value,min,onCommit}:{label:string;value:number;min?:
   onFocus={e=>e.currentTarget.select()} onBlur={e=>{const v=Number(e.currentTarget.value);if(!e.currentTarget.value.trim()||!Number.isFinite(v)||(min!==undefined&&v<min)){e.currentTarget.value=String(roundRoomMm(value));return;}const n=roundRoomMm(v);if(n!==value)onCommit(n);e.currentTarget.value=String(n);}}
   onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}}}/></label>;
 }
-export default function RoomBuilder({room,selection,onSelect,onChange,onView}:{room:RoomLayout;selection:string|null;onSelect:(id:string|null)=>void;onChange:(update:(room:RoomLayout)=>RoomLayout)=>void;onView:(view:'top'|'isometric')=>void}){
+export default function RoomBuilder({room,selection,onSelect,onChange,onView,onEditRoomDoor}:{room:RoomLayout;selection:string|null;onSelect:(id:string|null)=>void;onChange:(update:(room:RoomLayout)=>RoomLayout)=>void;onView:(view:'top'|'isometric')=>void;onEditRoomDoor?:()=>void}){
  const tr=useStaffTranslation();
 
  const [rectangle,setRectangle]=useState<RectangleRoom>({width:room.floor?.width??4000,depth:room.floor?.depth??3000,height:room.walls[0]?.height??2400,thickness:room.walls[0]?.thickness??100,x:room.floor?.x??0,z:room.floor?.z??0,elevation:room.floor?.elevation??0});
@@ -70,7 +70,7 @@ export default function RoomBuilder({room,selection,onSelect,onChange,onView}:{r
    {room.walls.map((w,i)=><button type="button" key={w.id} aria-pressed={selection===w.id} onClick={()=>onSelect(w.id)}>Wall {i+1} · {roundRoomMm(w.length)} mm</button>)}
   </div>
   <details><summary>{tr("Room objects")}</summary>
-   <div className="dj-reference-actions">{(Object.keys(objectDefaults) as Exclude<RoomObjectKind,'polyhaven'>[]).filter(kind=>!['person','chair','table','sofa','plant','tv','rug'].includes(kind)).map(kind=><button key={kind} type="button" onClick={()=>addObject(kind)}>{tr("Add "+kind)}</button>)}</div>
+   <div className="dj-reference-actions">{(Object.keys(objectDefaults) as Exclude<RoomObjectKind,'polyhaven'>[]).filter(kind=>!['person','chair','table','sofa','plant','tv','rug'].includes(kind)).map(kind=><button key={kind} type="button" onClick={()=>kind==='door'&&onEditRoomDoor?onEditRoomDoor():addObject(kind)}>{kind==='door'&&onEditRoomDoor?'Design room door':tr("Add "+kind)}</button>)}</div>
    <details><summary>Cosmetics & scale references</summary>
     <div className="dj-reference-actions">{(['person','chair','table','sofa','plant','tv','rug'] as const).map(kind=><button key={kind} type="button" onClick={()=>{addObject(kind);onView('isometric');}}>{kind==='person'?'Person (1750 mm)':tr("Add "+kind)}</button>)}</div>
     <small>Built-in approximate models, editable in millimetres. Visual only.</small>
@@ -79,7 +79,7 @@ export default function RoomBuilder({room,selection,onSelect,onChange,onView}:{r
     {modelGroups.length>0?<><label>Category<select value={modelGroup} onChange={e=>{setModelGroup(e.target.value);setModelSearch('');setModelLimit(24);}}>{modelGroups.map(g=><option key={g}>{g}</option>)}</select></label><label>Search models<input type="search" value={modelSearch} onChange={e=>{setModelSearch(e.target.value);setModelLimit(24);}}/></label><div className="dj-finish-grid">{models.slice(0,modelLimit).map(m=><button type="button" key={m.asset} onClick={()=>addModel(m)}><span className="dj-finish-chip" style={{backgroundImage:'url("https://cdn.polyhaven.com/asset_img/thumbs/'+m.asset+'.png?width=128&height=128")',backgroundSize:'cover',backgroundPosition:'center'}}/><span>{m.name}<small>{m.group}</small></span></button>)}</div>{models.length>modelLimit&&<button type="button" onClick={()=>setModelLimit(n=>n+24)}>Show more</button>}{!models.length&&<small>No matching models.</small>}</>:<small>Online model catalogue unavailable. Built-in references remain available.</small>}
    </details>
    {(room.objects??[]).map(o=><button key={o.id} type="button" aria-pressed={selection===o.id} onClick={()=>onSelect(o.id)}>{o.label??tr(o.kind)} · {o.width} × {o.height} mm</button>)}
-   {selectedObject&&<div className="dj-reference-dimensions" key={selectedObject.id}>
+   {selectedObject?.roomDoor?<button type="button" onClick={onEditRoomDoor}>Edit full-size room door</button>:selectedObject&&<div className="dj-reference-dimensions" key={selectedObject.id}>
     {(selectedObject.kind==='door'||selectedObject.kind==='window')&&<>
      <label>{tr("Attach to wall")}<select value={room.walls.some(w=>w.id===selectedObject.wallId)?selectedObject.wallId:''} onChange={e=>{
       const wall=room.walls.find(w=>w.id===e.target.value);

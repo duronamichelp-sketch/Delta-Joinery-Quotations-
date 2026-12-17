@@ -19,6 +19,7 @@ import PanelHoles from './PanelHoles';
 import DissectUnit from './DissectUnit';
 import DrawerDesigner,{DrawerOperation} from './DrawerDesigner';
 import DoorDesigner from './DoorDesigner';
+import RoomDoorDesigner from './RoomDoorDesigner';
 import {applyDoorDesign,initialDoorDesign} from '../../../lib/quickDrawDoorDesign';
 import {applyDrawerStack,initialDrawerStack,removeDrawerStack,type StagedDrawerStack,type DrawerStackDesign} from '../../../lib/quickDrawDrawerBank';
 import {assertMachiningReady,machiningPanels,renameDrawingPanel,type PanelMachiningMap} from '../../../lib/quickDrawMachining';
@@ -526,7 +527,7 @@ export default function QuickDrawings(){
   setRoomSelection(id);
  }
  function editRoom(update:(current:RoomLayout)=>RoomLayout){setDesign(current=>({...current,room:update(current.room??emptyRoom())}));setDirty(true);}
- function selectRoomPart(id:string){setRoomSelection(id);setBuildTool('room');setWorkspacePanel('build');}
+ function selectRoomPart(id:string){setRoomSelection(id);setBuildTool(room.objects?.some(o=>o.id===id&&o.roomDoor)?'room-door':'room');setWorkspacePanel('build');}
  function moveRoom(id:string,delta:DrawingPoint){editRoom(r=>moveRoomPart(r,id,delta.x,delta.y));}
  const units=emptyLayout?[]:[design,...(design.adjacentUnits??[])];
  const editingDraft=draft!==null&&activeUnit===units.length;
@@ -1022,6 +1023,7 @@ export default function QuickDrawings(){
  function openDrawingTool(tool:BuildTool){
   if(busy)return;
   if(tool==='doors'){openDoorDesigner(activeUnit);return;}
+  if(tool==='room-door'){setRoomPlan(false);chooseView('isometric');setBuildTool(tool);setWorkspacePanel('build');return;}
   if(tool==='drawers'){openDrawerDesigner(activeUnit);return;}
   if(tool==='fixings'&&showFixings){
    setShowFixings(false);
@@ -1085,8 +1087,8 @@ export default function QuickDrawings(){
  const leftGroups=buildToolGroups.filter(g=>leftRibbonGroups.includes(g.title));
  const projectOnLeft=leftRibbonGroups.includes('Project');
  const projectControls=<div className="dj-quick-dock dj-quick-file-dock dj-ribbon-group" data-ribbon-group="Project" role="group" aria-label="Workspace controls"><span className="dj-ribbon-title">{tr("Project")}</span><div className="dj-ribbon-buttons">
-     <button type="button" className="dj-quick-icon" disabled={busy||emptyLayout||!!draft||!history.past.length} onClick={undo} aria-label="Undo">↶<span>{tr("Undo")}</span></button>
-     <button type="button" className="dj-quick-icon" disabled={busy||emptyLayout||!!draft||!history.future.length} onClick={redo} aria-label="Redo">↷<span>{tr("Redo")}</span></button>
+     <button type="button" className="dj-quick-icon" disabled={busy||(emptyLayout&&!hasRoom)||!!draft&&!hasRoom||!history.past.length} onClick={undo} aria-label="Undo">↶<span>{tr("Undo")}</span></button>
+     <button type="button" className="dj-quick-icon" disabled={busy||!!draft&&!hasRoom||!history.future.length} onClick={redo} aria-label="Redo">↷<span>{tr("Redo")}</span></button>
      <QuickDrawTool icon="save" label="Save" disabled={busy||(emptyLayout&&!hasRoom)||!size||!validWall||invalidPiece||!account} onClick={save}/>
      <QuickDrawTool icon="files" label="Saved" onClick={openSavedProjects} aria-haspopup="dialog"/>
      <QuickDrawTool icon="file" label="File" aria-expanded={workspacePanel==='file'} onClick={()=>setWorkspacePanel(current=>current==='file'?null:'file')}/>
@@ -1161,8 +1163,9 @@ export default function QuickDrawings(){
       <label className="dj-reference-check dj-animated-switch"><input type="checkbox" role="switch" checked={transparentWalls} onChange={event=>setTransparentWalls(event.target.checked)}/> {tr("Transparent walls")}</label>
       {hasDoors&&<label className="dj-reference-check dj-animated-switch"><input type="checkbox" role="switch" checked={showDoors} onChange={event=>setShowDoors(event.target.checked)}/> {tr("Show doors / drawers")}</label>}
      </section>
+     {buildTool==='room-door'&&workspacePanel==='build'&&<RoomDoorDesigner room={room} selection={roomSelection} onSelect={setRoomSelection} onChange={editRoom} onView={v=>{setRoomPlan(false);chooseView(v);}} startX={emptyLayout?0:(plan?.maxX??0)+200}/>}
      <section className="dj-quick-fields" hidden={buildTool!=='room'}>
-      {buildTool==='room'&&<RoomBuilder room={room} selection={roomSelection} onSelect={setRoomSelection} onChange={editRoom} onView={openRoomView}/>}
+      {buildTool==='room'&&<RoomBuilder room={room} selection={roomSelection} onSelect={setRoomSelection} onChange={editRoom} onView={openRoomView} onEditRoomDoor={()=>{setBuildTool('room-door');setRoomPlan(false);chooseView('isometric');}}/>}
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='group'}>
       <label>Group name<input value={groupName} maxLength={70} onChange={event=>setGroupName(event.target.value)} placeholder="e.g. Shelf units"/></label>
@@ -1442,7 +1445,7 @@ export default function QuickDrawings(){
       const {size,plan,design:visibleDesign}=displayGeometry;
       const preview=<Preview design={visibleDesign} key={`room-plan:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view="top" showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
       activeUnit={activeUnit} onSelectUnit={setActiveUnit} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} layout={plan} roomPencil={view==='top'&&roomPencil&&!busy} onDrawWall={drawRoomWall} roomSelection={roomSelection} onSelectRoom={selectRoomPart} onMoveRoom={view==='top'&&!busy?moveRoom:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
-      return (!roomPlan||pendingDrawerStack)?<Workspace3D drawerStage={pendingDrawerStack} onPlaceDrawerStack={(index,offset)=>{if(pendingDrawerStack)placeDrawerStack(pendingDrawerStack,index,offset);}} onDrawerStageError={setNotice} onCancelDrawerStage={()=>{setPendingDrawerStack(null);setNotice('Drawer placement cancelled.');}} onEditDrawerStage={()=>{if(pendingDrawerStack){setDrawerDesigner({index:activeUnit,sourceIndex:pendingDrawerStack.sourceIndex,draft:pendingDrawerStack.design});setWorkspacePanel('drawer-designer');}}} onPlaceDrawerStackSelected={()=>{if(pendingDrawerStack)placeDrawerStack(pendingDrawerStack,activeUnit);}} cameraAngle={view} cameraRequest={cameraRequest} hiddenIndices={hiddenIndices} toolbarHost={toolbarHost} transformHost={transformHost} contextMenuItems={contextItems} onEditOptions={()=>setWorkspacePanel('context-options')} onContextTool={contextTool} onToggleLock={toggleLock} onDuplicateObject={duplicateObject} onDeleteObject={removeObject} room={design.room} roomSelection={roomSelection} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={pendingDrawerStack?false:showDoors} transparentWalls={transparentWalls} showFixings={showFixings} fixingFocus={fixingFocus} fixingsAllUnits={fixingsAllUnits} editable={!busy&&validWall}
+      return (!roomPlan||pendingDrawerStack)?<Workspace3D drawerStage={pendingDrawerStack} onPlaceDrawerStack={(index,offset)=>{if(pendingDrawerStack)placeDrawerStack(pendingDrawerStack,index,offset);}} onDrawerStageError={setNotice} onCancelDrawerStage={()=>{setPendingDrawerStack(null);setNotice('Drawer placement cancelled.');}} onEditDrawerStage={()=>{if(pendingDrawerStack){setDrawerDesigner({index:activeUnit,sourceIndex:pendingDrawerStack.sourceIndex,draft:pendingDrawerStack.design});setWorkspacePanel('drawer-designer');}}} onPlaceDrawerStackSelected={()=>{if(pendingDrawerStack)placeDrawerStack(pendingDrawerStack,activeUnit);}} cameraAngle={view} cameraRequest={cameraRequest} hiddenIndices={hiddenIndices} toolbarHost={toolbarHost} transformHost={transformHost} contextMenuItems={contextItems} onEditOptions={()=>setWorkspacePanel('context-options')} onContextTool={contextTool} onToggleLock={toggleLock} onDuplicateObject={duplicateObject} onDeleteObject={removeObject} room={design.room} roomSelection={roomSelection} onSelectRoomDoor={selectRoomPart} onToggleRoomDoor={id=>{editRoom(r=>({...r,objects:r.objects?.map(o=>o.id===id&&o.roomDoor?{...o,roomDoor:{...o.roomDoor,angle:o.roomDoor.angle>0?0:90}}:o)}));}} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={buildTool==='room-door'||room.objects?.some(o=>o.id===roomSelection&&o.roomDoor)?null:draft} showDoors={pendingDrawerStack?false:showDoors} transparentWalls={transparentWalls} showFixings={showFixings} fixingFocus={fixingFocus} fixingsAllUnits={fixingsAllUnits} editable={!busy&&validWall}
        showUnitAxes={showUnitAxes} onToggleUnitAxes={()=>{setShowUnitAxes(value=>!value);setDirty(true);}}
        measurements={design.measurements??[]} onAddMeasurement={addMeasurement} onDeleteMeasurement={deleteMeasurement} onEditMeasurement={editMeasuredDimension}
        onResize={resizeUnit} onEditDimensions={editDimensions} onFlip={flipUnit} onElevate={elevateUnit} onPlaceOnTop={placeOnTop} onUpsideDown={flipUpsideDown} onRadius={changeRadius} onSelect={setActiveUnit} onMove={moveUnit} onOpenLegs={index=>{setActiveUnit(index);setBuildTool('legs');setWorkspacePanel('build');}} onToggleMovingPart={toggleMovingPart} onDissect={openDissect} onOpenMovingFittings={(index,kind)=>{setActiveUnit(index);setBuildTool(kind==='door'?'doors':'drawers');setWorkspacePanel('build');}}

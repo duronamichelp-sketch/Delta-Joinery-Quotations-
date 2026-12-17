@@ -174,9 +174,10 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  const schedules=units.map((unit,i)=>{
   const u=unitDimensions(unit)!;
   const rows:{label:string;qty:number;size:string;note:string}[]=[];
-  const add=(label:string,qty:number,w:number,h:number,note:string,thickness=u.thickness)=>{if(qty>0){rows.push({label,qty,size:shelfMm(w)+' x '+shelfMm(h)+' x '+shelfMm(thickness),note});totals[label]=(totals[label]??0)+qty;}};
-  for(const part of drawingCutParts(unit,u,plan?.fillers.filter(f=>f.owner===i))){
-   add(part.name,part.quantity,part.length,part.width,part.note,part.thickness);
+  const add=(label:string,qty:number,w:number,h:number,note:string,thickness=u.thickness,category=label)=>{if(qty>0){rows.push({label,qty,size:shelfMm(w)+' x '+shelfMm(h)+' x '+shelfMm(thickness),note});totals[category]=(totals[category]??0)+qty;}};
+  for(const panel of machiningPanels(unit,u,plan?.fillers.filter(f=>f.owner===i))){
+   const part=panel.part,label=unit.panelNames?.[panel.key]?.trim()?panel.label:part.name;
+   add(label,1,part.length,part.width,part.note,part.thickness,part.name);
   }
   return {i,u,rows};
  });
@@ -301,7 +302,8 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
    if(n%2===0){doc.setFillColor('#f2f6f3');doc.rect(14,y,269,rowH,'F');}
    const baseline=y+rowH*.72;
    doc.setFont('helvetica','normal');doc.setFontSize(fontSize);doc.setTextColor('#183f32');
-   doc.text(row.label,17,baseline);
+   const fitted=(doc.splitTextToSize(row.label,64) as string[])[0]??'';
+   doc.text(fitted===row.label?fitted:fitted.slice(0,-1)+'…',17,baseline);
    doc.setFont('helvetica','bold');doc.text(String(row.qty),86,baseline,{align:'right'});
    doc.setFont('helvetica','normal');doc.text(row.size,94,baseline);
    doc.text(row.note.length>40?row.note.slice(0,37)+'...':row.note,175,baseline);

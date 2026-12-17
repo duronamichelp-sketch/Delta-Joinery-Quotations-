@@ -5,7 +5,8 @@ import {optimize,partEdges,positionFromCorner,restorePositions,ticks,type Part,t
 import {stickerStock} from './panelLabels';
 
 type Plan=NonNullable<ReturnType<typeof floorPlan>>;
-export type DrawingCutBatch={id:string;material:string;title:string;parts:Part[]};
+export type DrawingCutPart=Part & {unitIndex:number;panelKey:string};
+export type DrawingCutBatch={id:string;material:string;title:string;parts:DrawingCutPart[]};
 export type DrawingCutPreferences=Pick<Settings,'length'|'width'|'kerf'|'trim'|'grainEnabled'|'startCorner'>;
 export type DrawingCutBatchSetup={preferences:DrawingCutPreferences;positions:Record<string,PlacementEdit>;signature:string};
 export type DrawingCutSetup=Record<string,DrawingCutBatchSetup>;
@@ -19,6 +20,7 @@ export function drawingPanelFinish(unit:ReferenceDesign,partName:string){
 }
 export function drawingPanelName(piece:ReturnType<typeof assemblyPieces>[number]){
  const {item,panel,assemblyName}=piece,{unit,size,index}=item;
+ if(unit.panelNames?.[panel.key]?.trim())return panel.label;
  const component=unit.componentName?.trim()||((unit.type==='panel'?'Panel':unit.type==='worktop'?'Worktop':'Unit')+' '+(index+1));
  const panelName=size.solid?component:component+' — '+panel.label.replace(/\b(gable|panel|door|shelf|front|back)\b/g,s=>s[0].toUpperCase()+s.slice(1));
  return assemblyName?assemblyName+' — '+panelName:panelName;
@@ -36,7 +38,7 @@ export function drawingCutBatches(plan:Plan):DrawingCutBatch[]{
   const batch=batches.get(id)??{id,material:stock.material,title:stock.material+(stock.finish?' · '+stock.finish:''),parts:[]};
   const sourceId=unit.id&&idCounts.get(unit.id)===1?unit.id:'index-'+index;
   const edgingSides=partEdges.filter(edge=>part.edgingSizes?.[edge]);
-  batch.parts.push({id:JSON.stringify([sourceId,panel.key]),name:drawingPanelName(piece),length:shelfMm(part.length),width:shelfMm(part.width),qty:'1',
+  batch.parts.push({id:JSON.stringify([sourceId,panel.key]),name:drawingPanelName(piece),unitIndex:index,panelKey:panel.key,length:shelfMm(part.length),width:shelfMm(part.width),qty:'1',
    grain:Boolean(part.grainAxis),grainAxis:part.grainAxis==='width'?'width':undefined,rotate:true,stickerFinish:stock.finish,assemblyRef,
    ...(edgingSides.length?{edging:true,edgingSides,edgingSizes:part.edgingSizes}:{})});
   batches.set(id,batch);
@@ -46,12 +48,13 @@ export function drawingCutBatches(plan:Plan):DrawingCutBatch[]{
 export function drawingCutSignature(batch:DrawingCutBatch,preferences:DrawingCutPreferences){
  return JSON.stringify([preferences.length,preferences.width,preferences.kerf,preferences.trim,preferences.grainEnabled,batch.parts.map(p=>[p.id,p.length,p.width,p.qty,p.grain,p.grainAxis,p.rotate,p.edgingSides,p.edgingSizes])]);
 }
-export function drawingCutResult(batch:DrawingCutBatch,project:string,setup?:DrawingCutBatchSetup,previous?:{signature:string;automatic:ReturnType<typeof optimize>}){
+export function drawingCutResult(batch:DrawingCutBatch,project:string,setup?:DrawingCutBatchSetup,previous?:{signature:string;automatic:ReturnType<typeof optimize>;batch?:DrawingCutBatch}){
  const preferences={...defaultDrawingCutPreferences,...setup?.preferences};
  const settings:Settings={project,material:batch.material,...preferences};
  const signature=drawingCutSignature(batch,preferences);
  const positions=setup?.signature===signature?setup.positions:{};
- const automatic=previous?.signature===signature?previous.automatic:optimize(settings,batch.parts);
+ const sameNames=previous?.batch?.parts.length===batch.parts.length&&batch.parts.every((p,i)=>previous?.batch?.parts[i]?.name===p.name&&previous?.batch?.parts[i]?.assemblyRef===p.assemblyRef);
+ const automatic=previous?.signature===signature&&sameNames?previous.automatic:optimize(settings,batch.parts);
  const bounds={usableL:automatic.usableL,usableW:automatic.usableW,kerf:ticks(settings.kerf)};
  const corner=settings.startCorner??'top-left';
  const sheets=automatic.sheets.map(sheet=>restorePositions(sheet,positions,bounds).map(piece=>({...piece,...positionFromCorner(piece,bounds,corner)})));

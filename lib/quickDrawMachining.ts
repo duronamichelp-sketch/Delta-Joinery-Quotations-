@@ -22,6 +22,16 @@ export function boardCore(material?:string,finish?:string):BoardCore{
 }
 export type MachiningPanel={core:BoardCore;key:string;label:string;rowIndex:number;copy:number;part:CutPart;signature:string;hardwareSignature:string;faceA:string;faceB:string;datum:string;outline:Point[];record?:PanelMachiningRecord;operations:MachiningOperation[];roundShape?:Extract<NonNullable<ReferenceDesign['panelShape']>,{type:'round'}>;legacyHoles:{x:number;y:number;diameter:number}[]};
 const groupKey=(part:CutPart,solid:boolean)=>solid?'solid':part.name==='Side panels / gables'?'gable':part.name.toLowerCase().replace(/[^a-z0-9]+/g,'-');
+export function cleanPanelName(name:string){return name.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,100);}
+export function renameDrawingPanel(design:ReferenceDesign,unitIndex:number,panelKey:string,name:string):ReferenceDesign{
+ const plan=floorPlan(design),item=plan?.items[unitIndex];
+ if(!plan||!item||!machiningPanels(item.unit,item.size,plan.fillers.filter(f=>f.owner===unitIndex)).some(p=>p.key===panelKey))return design;
+ const names={...item.unit.panelNames},value=cleanPanelName(name);
+ if(value)names[panelKey]=value;else delete names[panelKey];
+ if(JSON.stringify(names)===JSON.stringify(item.unit.panelNames??{}))return design;
+ const update=(unit:ReferenceDesign)=>({...unit,panelNames:names});
+ return unitIndex===0?update(design):{...design,adjacentUnits:(design.adjacentUnits??[]).map((u,i)=>i===unitIndex-1?update(u):u)};
+}
 export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers:Filler[]=[]):MachiningPanel[]{
  const rows=drawingCutParts(unit,size,fillers),totals:Record<string,number>={},seen:Record<string,number>={};
  for(const p of rows){const g=groupKey(p,size.solid);totals[g]=(totals[g]??0)+p.quantity;}
@@ -40,6 +50,8 @@ export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers
   else if(part.name==='Plinth'||part.name==='Cornice'){faceA='Visible front';faceB='Back face';datum='X along length; Y from bottom edge.';}
   else if(part.name==='Divider'){faceA='Left face';faceB='Right face';datum='X from bottom to top; Y from front toward back.';}
   else if(part.name==='Corner filler'){faceA='Visible front';faceB='Rear face';datum='X from bottom to top; Y across filler width.';}
+  const customName=unit.panelNames?.[key];
+  if(typeof customName==='string'&&customName.trim())label=cleanPanelName(customName)||label;
   const roundShape=size.solid&&unit.panelShape?.type==='round'?unit.panelShape:undefined;
   const outline:Point[]=roundShape?(panelProfile(unit,size)?.points??[[0,0],[part.length,0],[part.length,part.width],[0,part.width]]):[[0,0],[part.length,0],[part.length,part.width],[0,part.width]];
   const signature=JSON.stringify([unit.type,group,n,totals[group],part.length,part.width,part.thickness,part.note,context,size.solid?unit.panelShape??null:null,size.solid?Boolean(unit.upsideDown):false]);

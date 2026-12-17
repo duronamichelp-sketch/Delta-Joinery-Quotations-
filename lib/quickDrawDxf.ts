@@ -35,7 +35,9 @@ export function quickDrawDxf(design:ReferenceDesign){
    const layerWord=(value:string)=>value.toUpperCase().replace(/[^A-Z0-9._-]+/g,'-');
    for(let copy=0;copy<part.quantity;copy++){
     const id='U'+(index+1)+'-P'+(partIndex+1)+'-'+(copy+1)+'-T'+String(thickness);
-    const cutLayer='CUT-'+id+'-'+layerWord(part.name)+(part.grainAxis?'-GRAIN-X':'');
+    const panel=individual.find(p=>p.rowIndex===partIndex&&p.copy===copy);
+    const displayName=panel&&unit.panelNames?.[panel.key]?.trim()?panel.label:part.name;
+    const cutLayer='CUT-'+id+'-'+layerWord(displayName).slice(0,100)+(part.grainAxis?'-GRAIN-X':'');
     const place=([x,y]:Point):Point=>turn?[origin+y,length-x]:[origin+x,y];
     register(cutLayer,7);
     polyline(cutLayer,outline.map(place));
@@ -55,7 +57,6 @@ export function quickDrawDxf(design:ReferenceDesign){
       polyline(layer,pocket.map(place));
      }
     }
-    const panel=individual.find(p=>p.rowIndex===partIndex&&p.copy===copy);
     panel?.operations.forEach((op,i)=>{
      const layer='REF-'+featureLayer(op,i,thickness)+'-'+id;register(layer,op.kind==='mark'?2:op.through?3:op.face==='B'?6:5);
      if(op.kind==='circle'){const [x,y]=place([op.x,op.y]);entity('CIRCLE',layer,'AcDbCircle',['10',x,'20',y,'30',0,'40',op.diameter/2]);}

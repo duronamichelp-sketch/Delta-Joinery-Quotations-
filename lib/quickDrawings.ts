@@ -57,8 +57,10 @@ export type ReferenceDesign = {
   drawerMode?: 'internal'|'external';
   drawerZone?: string;
   drawerOffset?: string;
+  drawerHeights?: number[]; // Exact front heights, top to bottom, for a designed stack.
+  drawerBoxDepth?: number; // Optional visual drawer-box depth; not a manufacturer drilling template.
   // Opt-in for existing drawings; new internal drawer banks use this configuration.
-  internalDrawers?: {leftFiller?: string;rightFiller?: string};
+  internalDrawers?: {leftFiller?: string;rightFiller?: string;setback?:number};
   fillerWidth?: string;
   fillerReturn?: string;
   material?: string;
@@ -298,10 +300,13 @@ export function internalDrawerBank(unit:ReferenceDesign,size:UnitDimensions){
  const defaultRight=size.doors!==1||doorHandleSide(unit,0)==='left'?35:0;
  const left=Math.max(0,Number(unit.internalDrawers.leftFiller??defaultLeft)||0);
  const right=Math.max(0,Number(unit.internalDrawers.rightFiller??defaultRight)||0);
- const frontZ=Math.min(50,Math.max(0,d-bt-t-5));
+ const requestedSetback=unit.internalDrawers.setback??50;
+ const frontZ=Math.min(Math.max(0,requestedSetback),Math.max(0,d-bt-t-5));
  const depth=d-bt-frontZ;
  const frontWidth=w-2*t-left-right-2*gap;
- const valid=Number.isFinite(frontWidth)&&frontWidth>0&&depth>0&&zone>(section.count+1)*gap;
+ const exact=unit.drawerHeights;
+ const fitsHeights=!exact||(exact.length===section.count&&exact.every(n=>Number.isFinite(n)&&n>=1)&&Math.abs(exact.reduce((sum,n)=>sum+n,0)+(section.count+1)*gap-zone)<.051);
+ const valid=Number.isFinite(frontWidth)&&frontWidth>0&&depth>0&&zone>(section.count+1)*gap&&fitsHeights&&Number.isFinite(requestedSetback)&&requestedSetback>=0&&requestedSetback<=d-bt-t-5+1e-8;
  const fillers=(valid?[
   {side:'left' as const,x:t,width:left},
   {side:'right' as const,x:w-t-right,width:right},
@@ -317,7 +322,10 @@ export function drawerFronts(unit:ReferenceDesign,size:UnitDimensions):LayoutPie
  const width=bank?bank.frontWidth:size.width-2*inset;
  const x=bank?inset+bank.left+gap:inset;
  if(!count||height<=0||width<=0||bank&&!bank.valid)return [];
- return Array.from({length:count},(_,i)=>({id:'drawer-'+i,type:'drawer',x,y:top+gap+i*(height+gap),width,height}));
+ const heights=unit.drawerHeights??Array(count).fill(height);
+ if(heights.length!==count||heights.some(n=>!Number.isFinite(n)||n<1)||Math.abs(heights.reduce((n,h)=>n+h,0)+(internal?count+1:count)*gap-zone)>.051)return [];
+ let y=top+gap;
+ return heights.map((height,i)=>{const piece:LayoutPiece={id:'drawer-'+i,type:'drawer',x,y:unit.drawerHeights?y:top+gap+i*(height+gap),width,height};y+=height+gap;return piece;});
 }
 
 export function doorHandleSide(design:Pick<ReferenceDesign,'doorHandles'>,index:number):HandleSide {

@@ -9,7 +9,7 @@ import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState,type PointerEven
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import {drawingsKey,type JoineryDrawing} from '../../../lib/joineryDrawings';
-import {internalDrawerBank,panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,hangingRailLayout,defaultHangingRail,HANGING_RAIL_DIAMETER,HANGING_RAIL_MOUNT_PITCH,HANGING_RAIL_PILOT_DIAMETER,HANGING_RAIL_PILOT_DEPTH,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
+import {panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,hangingRailLayout,defaultHangingRail,HANGING_RAIL_DIAMETER,HANGING_RAIL_MOUNT_PITCH,HANGING_RAIL_PILOT_DIAMETER,HANGING_RAIL_PILOT_DEPTH,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import {QuickDrawTool,type QuickIcon} from './QuickDrawTool';
 import PrecisionCalculator from './PrecisionCalculator';
 import {applyDrivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
@@ -17,6 +17,8 @@ import {buildToolGroups,defaultContextTools,normalizeContextTools,ribbonOverflow
 import ContextOptions from './ContextOptions';
 import PanelHoles from './PanelHoles';
 import DissectUnit from './DissectUnit';
+import DrawerDesigner,{DrawerOperation} from './DrawerDesigner';
+import {applyDrawerStack,initialDrawerStack,removeDrawerStack,type StagedDrawerStack,type DrawerStackDesign} from '../../../lib/quickDrawDrawerBank';
 import {assertMachiningReady,machiningPanels,renameDrawingPanel,type PanelMachiningMap} from '../../../lib/quickDrawMachining';
 import FinishPicker from './FinishPicker';
 import EdgingPicker from './EdgingPicker';
@@ -370,7 +372,9 @@ export default function QuickDrawings(){
  const [buildTool,setBuildTool]=useState<BuildTool>('dimensions');
  const [cuttingBatches,setCuttingBatches]=useState<DrawingCutBatch[]>([]);
  const [cuttingDraft,setCuttingDraft]=useState<DrawingCutSetup>({});
- const [workspacePanel,setWorkspacePanel]=useState<'build'|'saved'|'file'|'bpp'|'cnc-xml'|'dissect'|'context-options'|'report'|'cutting'|null>(null);
+ const [workspacePanel,setWorkspacePanel]=useState<'build'|'saved'|'file'|'bpp'|'cnc-xml'|'dissect'|'context-options'|'report'|'cutting'|'drawer-designer'|null>(null);
+ const [drawerDesigner,setDrawerDesigner]=useState<{index:number;sourceIndex?:number;draft?:DrawerStackDesign}|null>(null);
+ const [pendingDrawerStack,setPendingDrawerStack]=useState<StagedDrawerStack|null>(null);
  const [dissectIndex,setDissectIndex]=useState(0);
  const savedProjects=useMemo(()=>Object.values(saved)
   .filter(item=>item.reference&&item.name.toLowerCase().includes(savedSearch.trim().toLowerCase()))
@@ -544,13 +548,6 @@ export default function QuickDrawings(){
   :(activeSize?.shelfLevels??[]).map((_,index)=>'shelf-'+index).reverse();
  const hardwareCabinet=(!emptyLayout||editingDraft)&&active.type!=='panel'&&active.type!=='worktop';
  const carcassBase=(Number(active.elevation)||0)+(activeSize?.legHeight??0);
- const drawerBank=activeSize?internalDrawerBank(active,activeSize):null;
- const drawerInset=active.drawerMode==='internal'?(activeSize?.thickness??0):0;
- const drawerAvailable=Math.max(0,(activeSize?.height??0)-2*drawerInset);
- const drawerSection=Math.min(drawerAvailable,Math.max(1,Number(active.drawerZone)||(active.drawerMode==='internal'?Math.min(600,drawerAvailable):drawerAvailable)));
- const drawerMaxOffset=Math.max(0,drawerAvailable-drawerSection);
- const drawerBase=carcassBase+drawerInset;
- const drawerGround=drawerBase+Math.min(drawerMaxOffset,Math.max(0,Number(active.drawerOffset)||0));
  function elevationField(){
   return <label>Height from ground (mm)<input type="number" inputMode="decimal" min="0" step=".05" value={active.elevation??'0'} disabled={Boolean(active.locked)} onChange={event=>{const value=event.target.value;if(value===''||(Number.isFinite(Number(value))&&Number(value)>=0))editActive(unit=>({...unit,elevation:value}));}} onBlur={event=>{if(!event.target.value.trim())editActive(unit=>({...unit,elevation:'0'}));}}/><small>Measured to the bottom of the component, including any fitted legs.{activeSize?' Top: '+shelfMm(activeSize.totalHeight)+' mm above ground.':''}</small></label>;
  }
@@ -692,7 +689,7 @@ export default function QuickDrawings(){
    return updateMotion(unit,parts,part,part.kind==='door'?(doorMotion(unit,part).angle>0?0:doorMotion(unit,part).maxAngle):(drawerMotion(unit,part).extension>0?0:100));
   };
   setDesign(current=>index===0?apply(current):{...current,adjacentUnits:(current.adjacentUnits??[]).map((u,i)=>i===index-1?apply(u):u)});
-  previewMotion();setDirty(true);
+  setShowDoors(true);setDirty(true);
  }
  function openDissect(index:number){if(busy||!plan?.items[index])return;setActiveUnit(index);setDissectIndex(index);setWorkspacePanel('dissect');}
  function changeDissectEdging(key:string,edge:PartEdge,size?:EdgeBandSize){
@@ -857,7 +854,8 @@ export default function QuickDrawings(){
   setDirty(true);
  }
  function open(next:ReferenceDesign,startEmpty=false,display?:SavedDrawing['display']){
-  if((dirty||draft)&&!window.confirm('Discard the unsaved changes to this drawing?'))return;
+  if((dirty||draft||pendingDrawerStack)&&!window.confirm('Discard the unsaved changes to this drawing?'))return;
+  setPendingDrawerStack(null);setDrawerDesigner(null);
   setHiddenIndices([]);
   setHistory({past:[],present:next,future:[]});
   setEmptyLayout(startEmpty||Boolean(display?.roomOnly));
@@ -883,7 +881,7 @@ export default function QuickDrawings(){
   if(busy)return;
   if(!design.name.trim()){setNotice('Enter a project name before saving.');return;}
   if(!account||!size||!validWall||invalidPiece||(emptyLayout&&!hasRoom)){setNotice('Add a room or place a valid unit and sign in before saving.');return;}
-  if(draft&&!window.confirm('Save the room and placed units only? The unplaced draft will not be saved.'))return;
+  if((draft||pendingDrawerStack)&&!window.confirm('Save the room and placed units only? Unplaced drafts will not be saved.'))return;
   const next={...design,id:design.id||crypto.randomUUID(),name:design.name.trim()};
   const record:SavedDrawing={id:next.id,name:next.name,panels:[],hardware:[],reference:next,updatedAt:new Date().toISOString(),display:{showDoors,transparentWalls,showUnitAxes,roomOnly:emptyLayout}};
   setBusy(true);
@@ -978,8 +976,30 @@ export default function QuickDrawings(){
   const members=Array.from(new Set(groupSelection.flatMap(i=>assemblyMembers(units,i))));if(!members.length)return;
   setDesign(current=>assignAssembly(current,members));setDirty(true);setGroupName('');setWorkspacePanel(null);setNotice('Selected assembly ungrouped.');
  }
+ function openDrawerDesigner(index:number){
+  if(draft){setNotice('Place the new cabinet before designing its drawer stack.');return;}
+  const item=plan?.items[index];const selected=item&&!item.size.solid&&!item.unit.custom?item:plan?.items.find(i=>!i.size.solid&&!i.unit.custom);
+  if(!selected){setNotice('Place a cabinet or wardrobe before adding drawers.');return;}
+  setActiveUnit(selected.index);setDrawerDesigner({index:selected.index,sourceIndex:Number(selected.unit.drawers)>0?selected.index:undefined});
+  setWorkspacePanel('drawer-designer');
+ }
+ function placeDrawerStack(stage:StagedDrawerStack,index:number,offset=stage.design.offset){
+  const result=applyDrawerStack(design,stage,index,offset);
+  if(!result.design||!result.placement){const message=result.error??'The stack cannot be placed here.';setNotice(message);return message;}
+  setDesign(result.design);setDirty(true);setActiveUnit(index);setPendingDrawerStack(null);setDrawerDesigner(null);setRoomSelection(null);setShowDoors(true);
+  setBuildTool('drawers');setWorkspacePanel('build');chooseView('isometric');setNotice('Drawer stack installed in unit '+(index+1)+' at '+shelfMm(result.placement.offset)+' mm above '+(stage.design.mode==='internal'?'the inside bottom.':'the carcass base.'));
+ }
+ function stageDrawerStack(stage:StagedDrawerStack,index:number){
+  setPendingDrawerStack(stage);setActiveUnit(index);setWorkspacePanel(null);setDrawerDesigner(null);setRoomSelection(null);setRoomPlan(false);chooseView('front');
+  setNotice('Drag the drawer stack onto the cabinet at the desired height, or place it in the selected unit.');
+ }
+ function deleteDrawerStack(){
+  if(Object.entries(active.panelMachining??{}).some(([k,r])=>/^(drawer-front|left-drawer-hinge-filler|right-drawer-hinge-filler):/.test(k)&&r.operations.length)){setNotice('Remove the saved drawer machining in Dissect before deleting this bank.');return;}
+  if(window.confirm('Remove this complete drawer stack?')){editActive(removeDrawerStack);setNotice('Drawer stack removed.');}
+ }
  function openDrawingTool(tool:BuildTool){
   if(busy)return;
+  if(tool==='drawers'){openDrawerDesigner(activeUnit);return;}
   if(tool==='fixings'&&showFixings){
    setShowFixings(false);
    if(workspacePanel==='build'&&buildTool==='fixings')setWorkspacePanel(null);
@@ -1007,6 +1027,7 @@ export default function QuickDrawings(){
    const tool=id.slice(6) as BuildTool;
    if(!buildTools.some(([key])=>key===tool))return;
    const unit=units[index];
+   if(tool==='drawers'){openDrawerDesigner(index);return;}
    if(tool==='group'){openGroup(index);return;}
    if(tool==='panel'||tool==='worktop'){if(unit.type!==tool)buildSolid(tool);}
    else if(tool==='dimensions'&&(unit.type==='panel'||unit.type==='worktop'))buildUnit();
@@ -1053,7 +1074,7 @@ export default function QuickDrawings(){
    <header ref={ribbonRef} className="dj-quick-toolbar">
     <div className="dj-quick-title">
      <QuickDrawTool icon="back" label="Tools" aria-label="Back to Tools" onClick={()=>{
-      if((dirty||draft)&&!window.confirm('Leave Quick Draw and discard the unsaved changes?'))return;
+      if((dirty||draft||pendingDrawerStack)&&!window.confirm('Leave Quick Draw and discard the unsaved changes?'))return;
       router.push(isTeamRoute(pathname)?teamHref('/tools'):'/tools');
      }}/>
      <h1 className="dj-quick-sr-only">{tr("Quick Draw")}</h1>
@@ -1086,7 +1107,7 @@ export default function QuickDrawings(){
      <QuickDrawTool icon="cut" label="Cutting List" disabled={busy} onClick={openCuttingList} aria-label="Open drawing cutting list"/>
      <QuickDrawTool icon="file" label="Stickers" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={printStickers} aria-label="Print panel stickers"/>
     </section>
-   {workspacePanel==='cutting'?<ProjectDialog key="cutting" title="Drawing Cutting List" onClose={closeCuttingList}><DrawingCuttingList project={design.name.trim()||'Quick drawing'} batches={cuttingBatches} setup={cuttingDraft} onChange={setCuttingDraft} onRename={renamePiece}/></ProjectDialog>:workspacePanel==='report'&&plan?<ProjectDialog key="report" title="Sections & 3D workshop PDF" onClose={()=>setWorkspacePanel(null)}><ReportComposer design={design} plan={plan} activeUnit={activeUnit} hiddenIndices={hiddenIndices} captureRef={captureRef} showDoors={showDoors} onShowDoors={setShowDoors} transparentWalls={transparentWalls} onAssign={assignReportSection} onClose={()=>setWorkspacePanel(null)}/></ProjectDialog>:workspacePanel==='context-options'?<ProjectDialog key="context-options" title="Edit right-click options" onClose={()=>setWorkspacePanel(null)}><ContextOptions items={contextItems} onCancel={()=>setWorkspacePanel(null)} onSave={ids=>{setContextItems(ids);try{localStorage.setItem(menuStorageKey,JSON.stringify(ids));}catch{setNotice('Menu updated for this session; browser storage is unavailable.');}setWorkspacePanel(null);}}/></ProjectDialog>:workspacePanel==='dissect'&&plan?.items[dissectIndex]?<ProjectDialog key={'dissect-'+dissectIndex} title={'Dissect — Unit '+(dissectIndex+1)} onClose={()=>{setWorkspacePanel(null);setView('isometric');}}><DissectUnit unit={plan.items[dissectIndex].unit} size={plan.items[dissectIndex].size} fillers={plan.fillers.filter(f=>f.owner===dissectIndex)} onChange={changeDissect} onEdgingChange={changeDissectEdging} onRename={(key,name)=>renamePiece(dissectIndex,key,name)}/></ProjectDialog>:workspacePanel==='cnc-xml'?<ProjectDialog key="cnc-xml" title="CNC XML — Processor" onClose={()=>setWorkspacePanel('file')}><CncXmlExport design={design}/></ProjectDialog>:workspacePanel==='bpp'?<ProjectDialog key="bpp" title="Biesse BPP export" onClose={()=>setWorkspacePanel('file')}><BppExport design={design}/></ProjectDialog>:workspacePanel==='saved'?<ProjectDialog key="saved" title={shareProject?'Share assembly':'Saved projects'} onClose={()=>{setShareProject(null);setWorkspacePanel(null);}}>
+   {workspacePanel==='drawer-designer'&&drawerDesigner?<ProjectDialog key={'drawer-designer:'+drawerDesigner.index} title="Drawer stack designer" onClose={()=>setWorkspacePanel(null)}><DrawerDesigner items={plan?.items??[]} initialIndex={drawerDesigner.index} sourceIndex={drawerDesigner.sourceIndex} initialDraft={drawerDesigner.draft} onCancel={()=>setWorkspacePanel(null)} onStage={stageDrawerStack} onInstall={placeDrawerStack}/></ProjectDialog>:workspacePanel==='cutting'?<ProjectDialog key="cutting" title="Drawing Cutting List" onClose={closeCuttingList}><DrawingCuttingList project={design.name.trim()||'Quick drawing'} batches={cuttingBatches} setup={cuttingDraft} onChange={setCuttingDraft} onRename={renamePiece}/></ProjectDialog>:workspacePanel==='report'&&plan?<ProjectDialog key="report" title="Sections & 3D workshop PDF" onClose={()=>setWorkspacePanel(null)}><ReportComposer design={design} plan={plan} activeUnit={activeUnit} hiddenIndices={hiddenIndices} captureRef={captureRef} showDoors={showDoors} onShowDoors={setShowDoors} transparentWalls={transparentWalls} onAssign={assignReportSection} onClose={()=>setWorkspacePanel(null)}/></ProjectDialog>:workspacePanel==='context-options'?<ProjectDialog key="context-options" title="Edit right-click options" onClose={()=>setWorkspacePanel(null)}><ContextOptions items={contextItems} onCancel={()=>setWorkspacePanel(null)} onSave={ids=>{setContextItems(ids);try{localStorage.setItem(menuStorageKey,JSON.stringify(ids));}catch{setNotice('Menu updated for this session; browser storage is unavailable.');}setWorkspacePanel(null);}}/></ProjectDialog>:workspacePanel==='dissect'&&plan?.items[dissectIndex]?<ProjectDialog key={'dissect-'+dissectIndex} title={'Dissect — Unit '+(dissectIndex+1)} onClose={()=>{setWorkspacePanel(null);setView('isometric');}}><DissectUnit unit={plan.items[dissectIndex].unit} size={plan.items[dissectIndex].size} fillers={plan.fillers.filter(f=>f.owner===dissectIndex)} onChange={changeDissect} onEdgingChange={changeDissectEdging} onRename={(key,name)=>renamePiece(dissectIndex,key,name)}/></ProjectDialog>:workspacePanel==='cnc-xml'?<ProjectDialog key="cnc-xml" title="CNC XML — Processor" onClose={()=>setWorkspacePanel('file')}><CncXmlExport design={design}/></ProjectDialog>:workspacePanel==='bpp'?<ProjectDialog key="bpp" title="Biesse BPP export" onClose={()=>setWorkspacePanel('file')}><BppExport design={design}/></ProjectDialog>:workspacePanel==='saved'?<ProjectDialog key="saved" title={shareProject?'Share assembly':'Saved projects'} onClose={()=>{setShareProject(null);setWorkspacePanel(null);}}>
     {shareProject?.reference?<AssemblyShare project={{id:shareProject.id,name:shareProject.name,reference:shareProject.reference,roomOnly:Boolean(shareProject.display?.roomOnly)}} onBack={()=>setShareProject(null)}/>:<><label>{tr("Search projects")}<input value={savedSearch} onChange={event=>setSavedSearch(event.target.value)} placeholder="Project name"/></label>
     {savedProjects.length?<ul className="dj-quick-project-list">{savedProjects.map(item=><li key={item.id}>
      <QuickDrawTool icon="files" label={item.name} title={item.name} disabled={busy} onClick={()=>open({...item.reference!,name:item.name},false,item.display)}/>
@@ -1272,20 +1293,12 @@ export default function QuickDrawings(){
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='drawers'}>
       {!hardwareCabinet&&<p>Select a cabinet to add drawers.</p>}
-     {hardwareCabinet&&!active.custom&&<div className="dj-reference-dimensions"><QuantityStepper label={tr("Drawers")} max={12} value={Number(active.drawers??0)} onChange={count=>editActive(unit=>({...unit,drawers:String(count),drawerMode:unit.drawerMode??'internal',internalDrawers:count>0&&!Number(unit.drawers)&&unit.drawerMode!=='external'?(unit.internalDrawers??{}):unit.internalDrawers}))}/>{Number(active.drawers)>0&&<><label>Drawer gap (mm)<input type="number" min="0" step="0.5" value={active.drawerGap??'2'} onChange={event=>editActive(unit=>({...unit,drawerGap:event.target.value}))}/></label><label>Drawer type<select value={active.drawerMode??'external'} onChange={event=>editActive(unit=>({...unit,drawerMode:event.target.value as 'internal'|'external',internalDrawers:event.target.value==='internal'?(unit.internalDrawers??{}):unit.internalDrawers,doors:event.target.value==='external'?'0':unit.doors}))}><option value="internal">Internal — behind doors</option><option value="external">{tr("External")}</option></select></label><label>Drawer section height (mm)<input type="number" min="1" value={active.drawerZone??''} placeholder="Auto" onChange={event=>editActive(unit=>({...unit,drawerZone:event.target.value}))}/></label><label>Height above carcass base (mm)<input type="number" min="0" value={active.drawerOffset??'0'} onChange={event=>editActive(unit=>({...unit,drawerOffset:event.target.value}))}/></label>{activeSize&&<label>Drawer section base from ground (mm)<input type="number" inputMode="decimal" min={drawerBase} max={drawerBase+drawerMaxOffset} step=".05" key={'drawer-ground:'+activeUnit+':'+drawerGround+':'+drawerMaxOffset} defaultValue={shelfMm(drawerGround)} onFocus={event=>event.currentTarget.select()} onBlur={event=>{const value=Number(event.target.value),offset=value-drawerBase;if(!event.target.value.trim()||!Number.isFinite(offset)||offset<-.001||offset>drawerMaxOffset+.001){event.target.value=String(shelfMm(drawerGround));setNotice('Adjust the drawer section height to fit within the cabinet.');return;}editActive(unit=>({...unit,drawerOffset:String(shelfMm(Math.max(0,Math.min(drawerMaxOffset,offset))))}));setNotice('');}} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>}<small>Drawers divide the selected section evenly. Reduce the drawer section height to raise it within the cabinet.</small></>}</div>}
-     {hardwareCabinet&&!active.custom&&Number(active.drawers)>0&&active.drawerMode==='internal'&&<div className="dj-quick-fields">
-      <label className="dj-reference-check"><input type="checkbox" checked={!!active.internalDrawers} onChange={event=>{const enabled=event.target.checked;editActive(unit=>({...unit,internalDrawers:enabled?{}:undefined}));}}/> Internal Blum drawer bank with hinge fillers</label>
-      {drawerBank&&<>
-       <div className="dj-reference-dimensions">
-       {(['left','right'] as const).map(side=><label key={side}>{side==='left'?'Left':'Right'} hinge filler (mm)<input type="number" min="0" max={Math.max(0,(activeSize?.width??0)-2*(activeSize?.thickness??0)-2*drawerBank.gap-(side==='left'?drawerBank.right:drawerBank.left)-1)} step=".5" value={active.internalDrawers?.[side==='left'?'leftFiller':'rightFiller']??String(drawerBank[side])} onChange={event=>{const value=event.currentTarget.value;editActive(unit=>({...unit,internalDrawers:{...unit.internalDrawers,[side==='left'?'leftFiller':'rightFiller']:value===''?undefined:value}}));}}/></label>)}
-       </div>
-       {drawerBank.valid?<small>Drawer front width: {shelfMm(drawerBank.frontWidth)} mm · recess: {shelfMm(drawerBank.frontZ)} mm. Fillers run the drawer section height and depth.</small>:<p role="alert">Reduce the filler widths so the drawer bank fits.</p>}
-       {drawerBank.shelfConflict&&<p role="alert">A shelf crosses the drawer section. Adjust shelf heights or the drawer section before manufacture.</p>}
-       <small>Blum runner pair and separate orange locking devices are fitted by default. The editable 35 mm clearance is a starting allowance, not a verified hinge specification. Confirm the selected Blum installation dimensions before cutting.</small>
+      {hardwareCabinet&&activeSize&&<><button type="button" onClick={()=>openDrawerDesigner(activeUnit)}>{Number(active.drawers)>0?'Edit drawer stack':'Design drawer stack'}</button>
+       {Number(active.drawers)>0&&<><div className="dj-reference-actions"><button type="button" onClick={()=>stageDrawerStack({design:initialDrawerStack(active,activeSize),sourceIndex:activeUnit,sourceId:active.id},activeUnit)}>Move stack</button><button type="button" onClick={deleteDrawerStack}>Remove stack</button></div>
+        <DrawerOperation unit={active} size={activeSize} onChange={editActive} onPreview={()=>setShowDoors(true)}/>
+        <details><summary>Advanced hardware settings</summary><FrontOperation unit={active} size={activeSize} kind="drawer" onChange={editActive} onPreview={()=>setShowDoors(true)}/></details></>}
       </>}
-     </div>}
-     {buildTool==='drawers'&&hardwareCabinet&&activeSize&&<FrontOperation unit={active} size={activeSize} kind="drawer" onChange={editActive} onPreview={previewMotion}/>}
-      </section>
+     </section>
      <section className="dj-quick-fields" hidden={buildTool!=='doors'}>
      {buildTool==='doors'&&hardwareCabinet&&activeSize&&<FrontOperation unit={active} size={activeSize} kind="door" onChange={editActive} onPreview={previewMotion}/>}
      {hardwareCabinet&&(doorCount===1||doorCount===2)&&<div className="dj-reference-dimensions">
@@ -1407,7 +1420,7 @@ export default function QuickDrawings(){
       const {size,plan,design:visibleDesign}=displayGeometry;
       const preview=<Preview design={visibleDesign} key={`room-plan:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view="top" showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
       activeUnit={activeUnit} onSelectUnit={setActiveUnit} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} layout={plan} roomPencil={view==='top'&&roomPencil&&!busy} onDrawWall={drawRoomWall} roomSelection={roomSelection} onSelectRoom={selectRoomPart} onMoveRoom={view==='top'&&!busy?moveRoom:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
-      return !roomPlan?<Workspace3D cameraAngle={view} cameraRequest={cameraRequest} hiddenIndices={hiddenIndices} toolbarHost={toolbarHost} transformHost={transformHost} contextMenuItems={contextItems} onEditOptions={()=>setWorkspacePanel('context-options')} onContextTool={contextTool} onToggleLock={toggleLock} onDuplicateObject={duplicateObject} onDeleteObject={removeObject} room={design.room} roomSelection={roomSelection} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={showDoors} transparentWalls={transparentWalls} showFixings={showFixings} fixingFocus={fixingFocus} fixingsAllUnits={fixingsAllUnits} editable={!busy&&validWall}
+      return (!roomPlan||pendingDrawerStack)?<Workspace3D drawerStage={pendingDrawerStack} onPlaceDrawerStack={(index,offset)=>{if(pendingDrawerStack)placeDrawerStack(pendingDrawerStack,index,offset);}} onDrawerStageError={setNotice} onCancelDrawerStage={()=>{setPendingDrawerStack(null);setNotice('Drawer placement cancelled.');}} onEditDrawerStage={()=>{if(pendingDrawerStack){setDrawerDesigner({index:activeUnit,sourceIndex:pendingDrawerStack.sourceIndex,draft:pendingDrawerStack.design});setWorkspacePanel('drawer-designer');}}} onPlaceDrawerStackSelected={()=>{if(pendingDrawerStack)placeDrawerStack(pendingDrawerStack,activeUnit);}} cameraAngle={view} cameraRequest={cameraRequest} hiddenIndices={hiddenIndices} toolbarHost={toolbarHost} transformHost={transformHost} contextMenuItems={contextItems} onEditOptions={()=>setWorkspacePanel('context-options')} onContextTool={contextTool} onToggleLock={toggleLock} onDuplicateObject={duplicateObject} onDeleteObject={removeObject} room={design.room} roomSelection={roomSelection} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={draft} showDoors={pendingDrawerStack?false:showDoors} transparentWalls={transparentWalls} showFixings={showFixings} fixingFocus={fixingFocus} fixingsAllUnits={fixingsAllUnits} editable={!busy&&validWall}
        showUnitAxes={showUnitAxes} onToggleUnitAxes={()=>{setShowUnitAxes(value=>!value);setDirty(true);}}
        measurements={design.measurements??[]} onAddMeasurement={addMeasurement} onDeleteMeasurement={deleteMeasurement} onEditMeasurement={editMeasuredDimension}
        onResize={resizeUnit} onEditDimensions={editDimensions} onFlip={flipUnit} onElevate={elevateUnit} onPlaceOnTop={placeOnTop} onUpsideDown={flipUpsideDown} onRadius={changeRadius} onSelect={setActiveUnit} onMove={moveUnit} onOpenLegs={index=>{setActiveUnit(index);setBuildTool('legs');setWorkspacePanel('build');}} onToggleMovingPart={toggleMovingPart} onDissect={openDissect} onOpenMovingFittings={(index,kind)=>{setActiveUnit(index);setBuildTool(kind==='door'?'doors':'drawers');setWorkspacePanel('build');}}

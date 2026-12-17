@@ -6,7 +6,7 @@ import {createPortal} from 'react-dom';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {floorPlan,panelProfile,plinthGeometry,internalDrawerBank,hangingRailLayout,HANGING_RAIL_PLATE_THICKNESS,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
+import {floorPlan,panelProfile,plinthGeometry,drawerFronts,internalDrawerBank,hangingRailLayout,HANGING_RAIL_PLATE_THICKNESS,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
 import {createCornerMeasure,type CornerDistance,type MeasureMode} from './cornerMeasure';
 import {drivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
@@ -23,6 +23,7 @@ import {fixingPoints,panelFixingPoints,panelFixingFrame,screwHeadPosition,legCen
 import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,hingeCupOffset,doorPivotOffset} from '../../../lib/quickDrawMotion';
 import {blumHingeCad,blumRunnerPair,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,blumHingePreviewGeometry} from '../../../lib/blumHardware';
 import {machiningPanels,type MachiningPanel} from '../../../lib/quickDrawMachining';
+import {drawerStackPlacement,drawerStackHeight,type StagedDrawerStack} from '../../../lib/quickDrawDrawerBank';
 import {assemblyMembers} from '../../../lib/quickDrawGroups';
 import {buildMachinedBoard,boardPoint,mapGeometry,machiningReferences,createBoardCoreMaterial,applyCoreGroups,coreUV,type BoardFrame,type ReferenceLine} from './machining3D';
 
@@ -60,6 +61,12 @@ type Props={
  plan:Plan;
  activeUnit:number;
  draft:ReferenceDesign|null;
+ drawerStage?:StagedDrawerStack|null;
+ onPlaceDrawerStack?:(index:number,offset:number)=>void;
+ onDrawerStageError?:(error:string)=>void;
+ onCancelDrawerStage?:()=>void;
+ onEditDrawerStage?:()=>void;
+ onPlaceDrawerStackSelected?:()=>void;
  showDoors:boolean;
  transparentWalls:boolean;
  showFixings:boolean;
@@ -153,6 +160,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   crossGrainUV.setXY(i,crossGrainUV.getY(i),1-crossGrainUV.getX(i));
  }
  const edges=new THREE.EdgesGeometry(box);
+ const drawerGhost=new THREE.Group(),drawerGhostMaterial=new THREE.MeshBasicMaterial({color:'#86c8f9',transparent:true,opacity:.32,depthTest:false,depthWrite:false}),drawerGhostEdges=new THREE.LineBasicMaterial({color:'#b8e4ff',depthTest:false,depthWrite:false});
+ scene.add(drawerGhost);let drawerGhostKey='';
  const lines=new THREE.LineBasicMaterial({color:'#444444',transparent:true,opacity:.9});
  const activeLines=new THREE.LineBasicMaterial({color:'#29b6ff'});
  const machiningLines=new THREE.LineBasicMaterial({color:'#eaa24d',depthTest:true,depthWrite:false});
@@ -214,14 +223,19 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  const loadedRoomModels=new Set<THREE.Object3D>();
  const roomModelSphere=new THREE.SphereGeometry(1,20,12);
  const blumModels=new Map<string,Promise<THREE.Object3D|undefined>>();
+ const blumReady=new Map<string,THREE.Object3D>();
  function loadBlum(url:string){
   const cached=blumModels.get(url);if(cached)return cached;
   const task=new GLTFLoader().loadAsync(url).then(gltf=>{
    const model=gltf.scene;if(disposed){disposeRoomModel(model);return undefined;}
    model.traverse(o=>{if(o instanceof THREE.Mesh){const list=Array.isArray(o.material)?o.material:[o.material];list.forEach(m=>{if(m instanceof THREE.MeshStandardMaterial&&m.metalness>0){m.envMap=reflectMetal();m.envMapIntensity=.9;}});}});
-   loadedRoomModels.add(model);return model;
+   loadedRoomModels.add(model);blumReady.set(url,model);return model;
   }).catch(error=>{console.warn('Blum CAD model unavailable',error);blumModels.delete(url);return undefined;});
   blumModels.set(url,task);return task;
+ }
+ function withBlum(url:string,attach:(root:THREE.Object3D,synchronous:boolean)=>void){
+  const cached=blumReady.get(url);if(cached){attach(cached,true);return;}
+  void loadBlum(url).then(root=>{if(root&&!disposed)attach(root,false);});
  }
  // GLB uses metres; workspace coordinates are millimetres. Never resize hardware
  // to fit a cabinet. A reflected X coordinate accommodates opposite door handing.
@@ -928,11 +942,11 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      panel(0,0,0,p.width,p.height,t,'#ffffff',p.id,drawer,p.id,unit.finishes?.front??unit.finishes?.body,frontImage);
      panel(p.width*.35,p.height*.5-5,-12,p.width*.3,10,12,'#353535','handle-'+p.id,drawer,p.id,unit.finishes?.handle);
      const {boxW,boxH,boxD,left,sideT,base,realRunner,realLock,runner,lock}=drawerBoxGeometry(unit,size,p),z=t;
-     if(boxW>0&&boxH>0&&boxD>0&&(m.extension>0||xray||events.current.assemblyView==='exploded')){
-      panel(left,base,z,boxW,sideT,boxD,'#dcdcdc',p.id+'-bottom',drawer,p.id);
-      panel(left,base+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-left',drawer,p.id);
-      panel(left+boxW-sideT,base+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-right',drawer,p.id);
-      panel(left+sideT,base+sideT,z+boxD-sideT,boxW-2*sideT,boxH-sideT,sideT,'#ffffff',p.id+'-back',drawer,p.id);
+     if(boxW>0&&boxH>sideT&&boxD>sideT){
+      panel(left,base,z,boxW,sideT,boxD,'#dcdcdc',p.id+'-bottom',drawer,p.id,unit.finishes?.body,bodyImage);
+      panel(left,base+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-left',drawer,p.id,unit.finishes?.body,bodyImage);
+      panel(left+boxW-sideT,base+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-right',drawer,p.id,unit.finishes?.body,bodyImage);
+      panel(left+sideT,base+sideT,z+boxD-sideT,boxW-2*sideT,boxH-sideT,sideT,'#ffffff',p.id+'-back',drawer,p.id,unit.finishes?.body,bodyImage);
      }
      if((runner===blumRunnerPair.id||m.system||m.runner!=='none')&&boxD>0&&boxW>0&&boxH>0){
       const railY=bank?Math.max(0,base-12):4+Math.min(20,boxH/2),railH=Math.min(12,boxH/2);
@@ -940,13 +954,13 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
       for(const [index,x] of Array.from((bank?[t+bank.left,w-t-bank.right-4]:[p.x+left-5,p.x+left+boxW]).entries())){
        const fixed=new THREE.Group(),moving=new THREE.Group();group.add(fixed);drawer.add(moving);
        hardwareBox(fixed,x,p.y+railY,p.frontZ+t,4,railH,boxD);
-       hardwareBox(moving,index===0?left-3:left+boxW,railY+2,t,3,railH*.7,boxD);
+       if(m.extension>0)hardwareBox(moving,index===0?left-3:left+boxW,railY+2,t,3,railH*.7,boxD);
        if(real){
         // Native left/right CAD pair, kept at actual length and width. Rails
         // are static visual references while the drawer uses its normal travel.
         const model=index===0?blumRunnerPositive:blumRunnerNegative;
-        void loadBlum(model.url).then(root=>{
-         if(!root||disposed||!group.parent||!drawer.parent)return;
+        withBlum(model.url,(root,synchronous)=>{
+         if(disposed||(!synchronous&&(!group.parent||!drawer.parent)))return;
          const actual=cadAssembly(root,[0,model.boundsMax[1],model.boundsMax[2]],false,undefined,hardwareVisible);if(!actual)return;
          actual.position.set(bank?(index===0?t+bank.left:w-t-bank.right):(index===0?p.x+left:p.x+left+boxW),p.y+(bank?base:4+sideT),p.frontZ+t);
          actual.name=model.label;fixed.clear();if(!bank||!m.extension)moving.clear();fixed.add(actual);scheduleFinishRender();
@@ -962,13 +976,12 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
        mount.name='Blum '+side+' drawer locking device';drawer.add(mount);
        const lockW=Math.min(blumDrawerLock.width,boxW/(bank?2:1)),lockD=Math.min(blumDrawerLock.depth,boxD),lockH=Math.min(blumDrawerLock.height,base);
        if(bank)hardwareBox(mount,leftHand?left:left+boxW-lockW,base-lockH,t,lockW,lockH,lockD,lockMaterial);
-       if(realLock)void loadBlum(blumDrawerLock.url).then(root=>{
-        if(!root||disposed||!group.parent||!drawer.parent)return;
+       if(realLock)withBlum(blumDrawerLock.url,(root,synchronous)=>{
+        if(disposed||(!synchronous&&(!group.parent||!drawer.parent)))return;
         // Only one handed locking-device CAD was supplied. The opposite hand
         // is reflected for preview; never infer ordering numbers or drilling.
         const actual=cadAssembly(root,[blumDrawerLock.boundsMax[0],blumDrawerLock.boundsMax[1],blumDrawerLock.boundsMax[2]],leftHand,undefined,hardwareVisible);if(!actual)return;
         actual.position.set(leftHand?left:left+boxW,bank?base:4+sideT,t);actual.name=mount.name;
-        if(bank)actual.traverse(o=>{if(o instanceof THREE.Mesh)o.material=lockMaterial;});
         mount.clear();mount.add(actual);scheduleFinishRender();
        });
       }
@@ -1280,6 +1293,26 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   ray.setFromCamera(cursor,camera);
   return Math.abs(cursor.x)<=1&&Math.abs(cursor.y)<=1;
  }
+ function cancelDrawerStack(){if(!drawerGhostKey)return;drawerGhostKey='';drawerGhost.clear();render();}
+ function insertDrawerStack(clientX:number,clientY:number,commit:boolean){
+  const stage=events.current.drawerStage;
+  if(!stage)return cancelDrawerStack();
+  const hit=aim(clientX,clientY)?ray.intersectObjects(targets.filter(t=>!events.current.hiddenIndices?.includes(Number(t.userData.index))),false)[0]:undefined;
+  const index=Number(hit?.object.userData.index),group=groups[index],item=events.current.plan.items[index];
+  if(!hit||!group||!item){cancelDrawerStack();if(commit)events.current.onDrawerStageError?.('Drop the stack inside a visible cabinet opening.');return;}
+  if(Number(item.unit.drawers)>0&&stage.sourceIndex!==index){cancelDrawerStack();if(commit)events.current.onDrawerStageError?.('That cabinet already has a drawer bank. Choose an empty cabinet.');return;}
+  const local=group.worldToLocal(hit.point.clone()),offset=local.y-item.size.legHeight-(stage.design.mode==='internal'?item.size.thickness:0)-drawerStackHeight(stage.design)/2;
+  const result=drawerStackPlacement(item.unit,stage.design,offset),placement=result.placement;
+  if(!placement){cancelDrawerStack();if(commit)events.current.onDrawerStageError?.(result.error??'Stack does not fit here.');return;}
+  if(commit){cancelDrawerStack();events.current.onPlaceDrawerStack?.(index,placement.offset);return;}
+  const key=index+':'+placement.offset;if(key===drawerGhostKey)return;drawerGhostKey=key;
+  drawerGhost.clear();drawerGhost.position.copy(group.getWorldPosition(new THREE.Vector3()));drawerGhost.quaternion.copy(group.getWorldQuaternion(new THREE.Quaternion()));
+  const shapes=drawerFronts(placement.unit,item.size);
+  for(const p of shapes){const mesh=new THREE.Mesh(box,drawerGhostMaterial),outline=new THREE.LineSegments(edges,drawerGhostEdges);
+   mesh.position.set(p.x+p.width/2,item.size.height-p.y-p.height/2+item.size.legHeight,placement.frontZ+item.size.thickness/2);
+   mesh.scale.set(p.width,p.height,item.size.thickness);mesh.renderOrder=990;outline.position.copy(mesh.position);outline.scale.copy(mesh.scale);outline.renderOrder=991;drawerGhost.add(mesh,outline);}
+  render();
+ }
  function floorPoint(){
   return ray.ray.intersectPlane(plane,new THREE.Vector3());
  }
@@ -1440,6 +1473,11 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   contextDragged=true;
   measurement.menu(null);
  },true);
+ canvas.addEventListener('dblclick',event=>{
+  if(!events.current.editable||events.current.drawerStage||measurement.enabled()||measurement.resize()||!aim(event.clientX,event.clientY))return;
+  const hit=contextHit(),id=hit?.object.userData.motionPart;
+  if(hit&&typeof id==='string'&&id.startsWith('drawer-')){const index=Number(hit.object.userData.measureUnit);if(index>=0){event.preventDefault();events.current.onToggleMovingPart(index,id);}}
+ });
  canvas.addEventListener('contextmenu',event=>{
   event.preventDefault();
   if(touchDevice||contextDragged||!events.current.editable||drag||staged||resizeDrag||!aim(event.clientX,event.clientY))return;
@@ -1581,7 +1619,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  resize();
  refresh();
  fit();
- return {refresh,fit,insert,cancelInsert,capture,visibleCornerOrder,clearMeasure(){
+ return {refresh,fit,insert,cancelInsert,insertDrawerStack,cancelDrawerStack,capture,visibleCornerOrder,clearMeasure(){
   measure.clear();
   render();
  },setMeasureCursor(enabled:boolean){
@@ -1607,6 +1645,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   axisLabels.forEach(sprite=>{sprite.material.map?.dispose();sprite.material.dispose();});
   box.dispose();
   crossGrainBox.dispose();
+  drawerGhostMaterial.dispose();drawerGhostEdges.dispose();drawerGhost.clear();
   edges.dispose();
   lines.dispose();
   activeLines.dispose();
@@ -1614,7 +1653,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   materials.forEach(mat=>mat.dispose());coreMaterials.forEach(mat=>{mat.map?.dispose();mat.dispose();});
   finishMaps.forEach(map=>map.dispose());
    transparentRoomMaterial.dispose();xrayMaterial.dispose();fixingMaterial.dispose();fixingDark.dispose();fixingHighlight.dispose();fixingCylinder.dispose();fixingCone.dispose();fixingSphere.dispose();
-  loadedRoomModels.forEach(disposeRoomModel);loadedRoomModels.clear();blumModels.clear();roomModels.clear();roomModelSphere.dispose();
+  loadedRoomModels.forEach(disposeRoomModel);loadedRoomModels.clear();blumModels.clear();blumReady.clear();roomModels.clear();roomModelSphere.dispose();
   metalEnvironment?.dispose();pmrem.dispose();
   renderer.dispose();
   renderer.forceContextLoss();
@@ -1683,6 +1722,7 @@ export default function Workspace3D(props:Props){
  },[menu]);
  const runtime=useRef<Runtime|null>(null);
  const events=useRef(props);
+ const drawerPointer=useRef<{id:number;x:number;y:number}|null>(null);
  const draftPointer=useRef<{id:number;x:number;y:number}|null>(null);
  const [unavailable,setUnavailable]=useState(false);
  const [measuring,setMeasuring]=useState(false);
@@ -1719,6 +1759,7 @@ export default function Workspace3D(props:Props){
   };
  },[captureRef]);
  useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.transparentWalls,props.showUnitAxes,props.measurements,props.room,props.roomSelection,props.showFixings,props.fixingFocus,props.fixingsAllUnits,props.assemblyView,props.hiddenIndices]);
+ useEffect(()=>{if(!props.drawerStage)runtime.current?.cancelDrawerStack();},[props.drawerStage]);
  useEffect(()=>{if(props.assemblyView)runtime.current?.fit();},[props.assemblyView]);
  useEffect(()=>{if(props.cameraAngle)runtime.current?.fit(props.cameraAngle);},[props.cameraAngle,props.cameraRequest]);
  const hasVisibleRoom=Boolean(props.room?.visible&&roomHasGeometry(props.room));
@@ -1736,7 +1777,18 @@ export default function Workspace3D(props:Props){
   if(event.type==='pointerup'&&Math.hypot(event.clientX-start.x,event.clientY-start.y)>=4)runtime.current?.insert(event.clientX,event.clientY,true);
   else runtime.current?.cancelInsert();
  }
+ function endDrawerDrag(event:PointerEvent<HTMLButtonElement>){
+  const start=drawerPointer.current;if(start?.id!==event.pointerId)return;drawerPointer.current=null;
+  if(event.type==='pointerup'&&Math.hypot(event.clientX-start.x,event.clientY-start.y)>=4)runtime.current?.insertDrawerStack(event.clientX,event.clientY,true);
+  else runtime.current?.cancelDrawerStack();
+ }
  return <>
+  {props.drawerStage&&<div className="dj-drawer-stage">
+   <strong>{props.drawerStage.design.heights.length} drawer stack · {shelfMm(drawerStackHeight(props.drawerStage.design))} mm</strong>
+   <small>Drag onto a cabinet at the desired height. The outline snaps into an available opening.</small>
+   <button type="button" className="dj-drawer-stage-grip" disabled={unavailable||!props.editable} onPointerDown={event=>{if(event.button!==0)return;drawerPointer.current={id:event.pointerId,x:event.clientX,y:event.clientY};event.currentTarget.setPointerCapture(event.pointerId);}} onPointerMove={event=>{if(drawerPointer.current?.id===event.pointerId)runtime.current?.insertDrawerStack(event.clientX,event.clientY,false);}} onPointerUp={endDrawerDrag} onPointerCancel={endDrawerDrag} onLostPointerCapture={endDrawerDrag}><span className="dj-drawer-grip-icon" aria-hidden="true">{props.drawerStage.design.heights.map((_,i)=><i key={i}/>)}</span>Drag stack to place</button>
+   <div className="dj-drawer-stage-actions"><button type="button" onClick={props.onPlaceDrawerStackSelected}>Place in selected unit</button><button type="button" onClick={props.onEditDrawerStage}>Edit</button><button type="button" onClick={props.onCancelDrawerStage}>Cancel</button></div>
+  </div>}
   {draft&&<div className="dj-reference-stage">
    <div><strong>New unit</strong><p>Set its dimensions, then drag it into the 3D layout below.</p></div>
    <button type="button" className="dj-reference-draft-grip" disabled={!example||unavailable||!props.editable} aria-label="Drag new unit into the 3D layout"

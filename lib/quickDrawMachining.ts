@@ -44,7 +44,7 @@ export function hangingRailDrilling(unit:ReferenceDesign,size:UnitDimensions,key
 export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers:Filler[]=[]):MachiningPanel[]{
  const rows=drawingCutParts(unit,size,fillers),totals:Record<string,number>={},seen:Record<string,number>={};
  for(const p of rows){const g=groupKey(p,size.solid);totals[g]=(totals[g]??0)+p.quantity;}
- const context=size.solid?null:[size.width,size.height,size.depth,size.thickness,size.backThickness,size.leftHeight,size.rightHeight,size.shelfLevels,size.doors,unit.doorHandles??[],unit.drawers??'0',unit.drawerMode??'',unit.drawerZone??'',unit.drawerOffset??'',unit.drawerGap??'',unit.custom?unit.pieces??[]:null,unit.trim??null,...(unit.drawerMode==='internal'&&unit.internalDrawers?[unit.internalDrawers]:[])];
+ const context=size.solid?null:[size.width,size.height,size.depth,size.thickness,size.backThickness,size.leftHeight,size.rightHeight,size.shelfLevels,size.doors,unit.doorHandles??[],unit.drawers??'0',unit.drawerMode??'',unit.drawerZone??'',unit.drawerOffset??'',unit.drawerGap??'',unit.custom?unit.pieces??[]:null,unit.trim??null,...(unit.drawerMode==='internal'&&unit.internalDrawers?[unit.internalDrawers]:[]),...(unit.drawerHeights?[unit.drawerHeights,unit.drawerBoxDepth??null]:[])];
  return rows.flatMap((part,rowIndex)=>Array.from({length:part.quantity},(_,copy)=>{
   const group=groupKey(part,size.solid),n=(seen[group]??0)+1;seen[group]=n;
   const key=group+':'+n;

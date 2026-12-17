@@ -6,7 +6,7 @@ import {createPortal} from 'react-dom';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {floorPlan,panelProfile,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
+import {floorPlan,panelProfile,plinthGeometry,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
 import {createCornerMeasure,type CornerDistance,type MeasureMode} from './cornerMeasure';
 import {drivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
@@ -775,8 +775,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    group.add(mesh);
    addFixingHardware();return group;
   }
-  const plinthT=Math.max(1,Math.min(d,Number(unit.trim?.plinthThickness??t)));
-  const plinthZ=Math.max(0,Math.min(d-plinthT-60,Number(unit.trim?.setback??50)));
+  const plinth=plinthGeometry(unit,size);
   if(size.legHeight){
    const l=size.legHeight,inset=Math.min(65,w/4,d/4);
    for(const [x,z] of legCentres(unit,size)){
@@ -808,7 +807,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const light=new THREE.PointLight(glow,15000,Math.max(w,h),1.5);
    light.position.set(w/2,h-t-10,go+gw/2);group.add(light);
   }else panel(t,h-t,0,w-2*t,t,d,'#ffffff','top');
-  if(trim?.plinth&&size.legHeight>0)panel(0,-size.legHeight,plinthZ,w,size.legHeight,plinthT,'#ffffff','plinth',group,undefined,unit.finishes?.front??unit.finishes?.body,frontImage);
+  if(plinth?.draw)panel(plinth.start,-plinth.height,plinth.setback,plinth.length,plinth.height,plinth.thickness,'#ffffff','plinth',group,undefined,unit.finishes?.front??unit.finishes?.body,frontImage);
   if(trim?.cornice&&trim.cornice>0){
    const ch=Math.min(200,trim.cornice),cy=Math.max(h,size.leftHeight,size.rightHeight);
    panel(0,cy,-t,w,ch*.65,t,'#ffffff','cornice',group,undefined,unit.finishes?.front??unit.finishes?.body,frontImage,true);

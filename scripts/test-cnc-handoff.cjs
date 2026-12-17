@@ -605,3 +605,35 @@ console.log('Duplicate regression defined: unique objects, independent machining
  assert.equal(JSON.parse(JSON.stringify(renamed)).panelNames[panel.key],'Reception left gable');
  console.log('Piece rename regression passed: individual names, unchanged geometry/assembly references, saved nesting, stickers, BPP, DXF and XML.');
 }
+
+// A continuous plinth is one physical board, not a row of overlapping duplicate parts.
+{
+ const {floorPlan,plinthGeometry,drawingCutParts}=require('../lib/quickDrawings.ts');
+ const {legCentres}=require('../lib/quickDrawFixings.ts');
+ const {drawingCutBatches}=require('../lib/drawingCuttingList.ts');
+ const {assemblyPieces}=require('../lib/quickDrawGroups.ts');
+ const {cncXmlParts}=require('../lib/quickDrawCncXml.ts');
+ const first={...fromTemplate('cabinet'),id:'plinth-a',width:'600',legHeight:'100',material:'MDF',trim:{plinth:true,continuousPlinth:true,setback:50,plinthThickness:18.5}};
+ const second={...fromTemplate('cabinet'),id:'plinth-b',width:'800',legHeight:'100',material:'MDF'};
+ const third={...fromTemplate('cabinet'),id:'plinth-c',width:'400',legHeight:'100',material:'MDF'};
+ const design={...first,adjacentUnits:[second,third]},plan=floorPlan(design);
+ const span=plinthGeometry(plan.items[0].unit,plan.items[0].size);
+ assert.equal(span.length,1800);assert.equal(span.draw,true);assert.equal(plinthGeometry(plan.items[1].unit,plan.items[1].size).draw,false);
+ const parts=assemblyPieces(plan).filter(p=>p.panel.part.name==='Plinth');
+ assert.equal(parts.length,1);assert.equal(parts[0].panel.part.length,1800);assert.equal(parts[0].panel.part.width,100);assert.equal(parts[0].panel.part.thickness,18.5);
+ assert.equal(drawingCutBatches(plan).flatMap(b=>b.parts).filter(p=>p.name.includes('Plinth')).length,1);
+ assert.equal(cncXmlParts(design).filter(p=>p.panel.part.name==='Plinth').length,1);
+ assert.ok(legCentres(plan.items[1].unit,plan.items[1].size).every(([x,z])=>z>=98.5));
+ const middle={...second,trim:first.trim},shifted=floorPlan({...first,trim:undefined,adjacentUnits:[middle,third]});
+ assert.equal(plinthGeometry(shifted.items[1].unit,shifted.items[1].size).start,-600);
+ const broken=floorPlan({...first,adjacentUnits:[{...second,placement:{x:650,y:0,angle:0}},third]});
+ assert.equal(plinthGeometry(broken.items[0].unit,broken.items[0].size).length,600);
+ const mismatch=floorPlan({...first,adjacentUnits:[{...second,legHeight:'120'},third]});
+ assert.equal(plinthGeometry(mismatch.items[0].unit,mismatch.items[0].size).length,600);
+ const separate=floorPlan({...first,trim:{...first.trim,continuousPlinth:false},adjacentUnits:[{...second,trim:{plinth:true}}]});
+ assert.equal(assemblyPieces(separate).filter(p=>p.panel.part.name==='Plinth').length,2);
+ const rotated=floorPlan({...first,placement:{x:200,y:100,angle:1},adjacentUnits:[{...second,placement:{x:200,y:700,angle:1}}]});
+ assert.equal(plinthGeometry(rotated.items[0].unit,rotated.items[0].size).length,1400);
+ assert.equal(JSON.parse(JSON.stringify(design)).trim.continuousPlinth,true);
+ console.log('Continuous plinth regression passed: one shared board, matching leg clearance, owner offsets, rotation, gaps and separate fallback.');
+}

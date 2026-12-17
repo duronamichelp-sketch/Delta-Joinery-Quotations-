@@ -1,7 +1,7 @@
 import type {jsPDF} from 'jspdf';
 import {fixingPoints,fixingZones,legCentres,type FixingPoint} from './quickDrawFixings';
 import {doorMotion,drawerMotion,hingeCupOffset,hingeTypes,movingHardwareSchedule,movingParts} from './quickDrawMotion';
-import {drawingCutParts,panelProfile,pieceFits,shelfMm,type PlanUnit,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
+import {drawingCutParts,panelProfile,plinthGeometry,pieceFits,shelfMm,type PlanUnit,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
 import {drawingFinish} from './quickDrawFinishes';
 import {partEdges} from './cuttingList';
 import {machiningPanels} from './quickDrawMachining';
@@ -190,8 +190,8 @@ function assemblyBoxes(unit:ReferenceDesign,size:UnitDimensions){
   if(piece.type==='divider')add('G','Divider',[piece.x,h-piece.y-piece.height,0],[piece.width,piece.height,d-bt],[0,0,-gap],'#d9e4ed');
  }
  const np=(value:number|undefined,fallback:number)=>value!==undefined&&Number.isFinite(value)?value:fallback;
- const plinthT=Math.max(1,Math.min(d,np(unit.trim?.plinthThickness,t)));
- if(unit.trim?.plinth&&size.legHeight)add('J','Plinth',[0,-size.legHeight,np(unit.trim?.setback,50)],[w,size.legHeight,plinthT],[0,-gap*.75,-gap],'#e8ddd0');
+ const plinth=plinthGeometry(unit,size);
+ if(plinth?.draw)add('J',size.plinthRun?'Continuous plinth':'Plinth',[plinth.start,-plinth.height,plinth.setback],[plinth.length,plinth.height,plinth.thickness],[0,-gap*.75,-gap],'#e8ddd0');
  if(unit.trim?.cornice)add('K','Cornice',[0,Math.max(size.leftHeight,size.rightHeight,h),-t],[w,unit.trim.cornice,Math.max(1,np(unit.trim.corniceProjection,30))],[0,gap*1.9,-gap*.45],'#e8ddd0');
  for(const [x,z] of legCentres(unit,size))add('L','Cabinet leg',[x-18,-size.legHeight,z-18],[36,size.legHeight,36],[0,-gap*2,0],'#bcc9cf');
  const fronts=movingParts(unit,size);

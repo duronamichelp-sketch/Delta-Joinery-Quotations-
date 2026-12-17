@@ -538,6 +538,8 @@ export default function QuickDrawings(){
  const collision=Boolean(plan?.collisions.length);
  const doorCount=active.custom?0:Number(active.doors);
  const activeSize=unitDimensions(active);
+ const activePlinthRun=editingDraft?undefined:plan?.items[activeUnit]?.size.plinthRun;
+ const coveredByPlinth=activePlinthRun&&!activePlinthRun.draw;
  const shelfKeys=active.custom?(active.pieces??[]).filter(piece=>piece.type==='shelf').map(piece=>piece.id)
   :(activeSize?.shelfLevels??[]).map((_,index)=>'shelf-'+index).reverse();
  const hardwareCabinet=(!emptyLayout||editingDraft)&&active.type!=='panel'&&active.type!=='worktop';
@@ -1290,9 +1292,13 @@ export default function QuickDrawings(){
       </section>
      <section className="dj-quick-fields" hidden={buildTool!=='trim'}>
  {active.type==='panel'||active.type==='worktop'?<p>Select a cabinet for trim and recessed top lighting.</p>:<>
- <label><input type="checkbox" checked={!!active.trim?.plinth} onChange={e=>{const checked=e.target.checked;editActive(u=>({...u,legHeight:checked&&!(Number(u.legHeight)>0)?'100':u.legHeight,trim:{...u.trim,plinth:checked}}));}}/> {tr("Front plinth")}</label>
- {active.trim?.plinth&&<label>Plinth setback (mm)<input type="number" min="0" max={Math.max(0,Number(active.depth)-Number(active.thickness))} value={active.trim.setback??50} onChange={e=>{const v=Math.max(0,Math.min(Number(active.depth)-Number(active.thickness),Number(e.target.value)||0));editActive(u=>({...u,trim:{...u.trim,setback:v}}));}}/></label>}
- {active.trim?.plinth&&<label>Plinth thickness (mm)<input type="number" min="1" max="60" step=".5" value={active.trim.plinthThickness??active.thickness} onChange={e=>{const v=Math.max(1,Math.min(60,Number(e.target.value)||1));editActive(u=>({...u,trim:{...u.trim,plinthThickness:v}}));}}/></label>}
+ <label><input type="checkbox" checked={!!active.trim?.plinth||!!coveredByPlinth} disabled={!!coveredByPlinth} onChange={e=>{const checked=e.target.checked;editActive(u=>({...u,legHeight:checked&&!(Number(u.legHeight)>0)?'100':u.legHeight,trim:{...u.trim,plinth:checked,continuousPlinth:checked?u.trim?.continuousPlinth:false}}));}}/> {tr("Front plinth")}</label>
+ {coveredByPlinth&&activePlinthRun?<><small>Covered by a continuous plinth from Unit {activePlinthRun.ownerIndex+1} ({shelfMm(activePlinthRun.length)} mm).</small><button type="button" onClick={()=>setActiveUnit(activePlinthRun.ownerIndex)}>Edit continuous plinth</button></>:<>
+ {active.trim?.plinth&&<label><input type="checkbox" checked={!!active.trim.continuousPlinth} onChange={e=>{const checked=e.target.checked;editActive(u=>({...u,trim:{...u.trim,continuousPlinth:checked}}));}}/> Continue plinth across adjacent units</label>}
+ {active.trim?.plinth&&active.trim.continuousPlinth&&<small>{activePlinthRun?.draw?'One '+shelfMm(activePlinthRun.length)+' mm plinth across '+activePlinthRun.members.length+' units.':'Continues across touching straight units with matching plinth height and base level.'}</small>}
+ </>}
+ {active.trim?.plinth&&!coveredByPlinth&&<label>Plinth setback (mm)<input type="number" min="0" max={Math.max(0,Number(active.depth)-Number(active.thickness))} value={active.trim.setback??50} onChange={e=>{const v=Math.max(0,Math.min(Number(active.depth)-Number(active.thickness),Number(e.target.value)||0));editActive(u=>({...u,trim:{...u.trim,setback:v}}));}}/></label>}
+ {active.trim?.plinth&&!coveredByPlinth&&<label>Plinth thickness (mm)<input type="number" min="1" max="60" step=".5" value={active.trim.plinthThickness??active.thickness} onChange={e=>{const v=Math.max(1,Math.min(60,Number(e.target.value)||1));editActive(u=>({...u,trim:{...u.trim,plinthThickness:v}}));}}/></label>}
  <label>Plinth height (mm)<input type="number" min="0" max="1000" value={active.legHeight??0} onChange={e=>{const v=Math.max(0,Math.min(1000,Number(e.target.value)||0));editActive(u=>({...u,legHeight:String(v)}));}}/></label>
  <label>Cornice height (mm; 0 = off)<input type="number" min="0" max="200" value={active.trim?.cornice??0} onChange={e=>{const v=Math.max(0,Math.min(200,Number(e.target.value)||0));editActive(u=>({...u,trim:{...u.trim,cornice:v}}));}}/></label>
  {Number(active.trim?.cornice)>0&&<>

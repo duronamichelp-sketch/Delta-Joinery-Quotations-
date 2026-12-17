@@ -1,4 +1,4 @@
-import type {ReferenceDesign,UnitDimensions,PlanUnit} from './quickDrawings';
+import {plinthGeometry,type ReferenceDesign,type UnitDimensions,type PlanUnit} from './quickDrawings';
 
 export type FixingZone='carcass'|'back'|'legs'|'shelves';
 export type FixingKind='screw'|'cam'|'rafix'|'lamello'|'biscuit'|'dowel'|'pin'|'bracket'|'bolt';
@@ -95,9 +95,8 @@ export function legCentres(unit:ReferenceDesign,size:UnitDimensions):[number,num
  if(!size.legHeight||size.solid)return [];
  const {width:w,depth:d,thickness:t}=size;
  const inset=Math.min(65,w/4,d/4);
- const plinthThickness=Math.max(1,Math.min(d,Number(unit.trim?.plinthThickness??t)));
- const plinthZ=Math.max(0,Math.min(d-plinthThickness-60,Number(unit.trim?.setback??50)));
- const front=unit.trim?.plinth?Math.max(inset,plinthZ+plinthThickness+30):inset;
+ const plinth=plinthGeometry(unit,size);
+ const front=plinth?Math.max(inset,plinth.setback+plinth.thickness+30):inset;
  const rows=Array.from(new Set([front,Math.max(front,d-inset)]));
  return [inset,w-inset].flatMap(x=>rows.map((z):[number,number]=>[x,z]));
 }

@@ -172,7 +172,7 @@ export async function exportQuickDrawing(design:ReferenceDesign,size:NonNullable
  }
  const totals:Record<string,number>={'Side panels / gables':0,'Top panel':0,'Bottom panel':0,'Inset back':0,'Fixed shelves':0,'Doors':0};
  const schedules=units.map((unit,i)=>{
-  const u=unitDimensions(unit)!;
+  const u=plan?.items[i]?.size??unitDimensions(unit)!;
   const rows:{label:string;qty:number;size:string;note:string}[]=[];
   const add=(label:string,qty:number,w:number,h:number,note:string,thickness=u.thickness,category=label)=>{if(qty>0){rows.push({label,qty,size:shelfMm(w)+' x '+shelfMm(h)+' x '+shelfMm(thickness),note});totals[category]=(totals[category]??0)+qty;}};
   for(const panel of machiningPanels(unit,u,plan?.fillers.filter(f=>f.owner===i))){

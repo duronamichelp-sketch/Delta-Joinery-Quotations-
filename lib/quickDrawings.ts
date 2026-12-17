@@ -34,7 +34,7 @@ export type RoomObject={id:string;kind:RoomObjectKind;x:number;z:number;elevatio
 export type RoomLayout={autoFillers?:boolean;maxFillerGap?:number;objects?:RoomObject[];walls:RoomWall[];floor?:RoomFloor;visible:boolean;transparentWalls?:boolean};
 export type ReferenceDesign = {
   room?:RoomLayout;
-  trim?:{plinth?:boolean;setback?:number;plinthThickness?:number;cornice?:number;corniceProjection?:number;corniceProfile?:'square'|'stepped'|'cove'|'round'|'ogee';led?:boolean;grooveWidth?:number;grooveDepth?:number;grooveOffset?:number;temperature?:number;doorStyle?:'flat'|'shaker'|'framed'};
+  trim?:{plinth?:boolean;continuousPlinth?:boolean;setback?:number;plinthThickness?:number;cornice?:number;corniceProjection?:number;corniceProfile?:'square'|'stepped'|'cove'|'round'|'ogee';led?:boolean;grooveWidth?:number;grooveDepth?:number;grooveOffset?:number;temperature?:number;doorStyle?:'flat'|'shaker'|'framed'};
   id: string;
   name: string;
   componentName?: string;
@@ -141,7 +141,47 @@ export function unitDimensions(design: ReferenceDesign) {
  return {solid:false,elevation,width,height,leftHeight,rightHeight,legHeight,totalHeight:Math.max(height,leftHeight,rightHeight)+legHeight+elevation,depth,thickness,backThickness,shelfDepth,shelves:count,doors:design.custom?0:doors,doorHandles:design.doorHandles,shelfLevels:centres.map(c=>height-c-thickness/2).reverse()};
 }
 
-export type UnitDimensions=NonNullable<ReturnType<typeof unitDimensions>>;
+type PlinthGeometry={start:number;length:number;height:number;thickness:number;setback:number;draw:boolean};
+export type ContinuousPlinth=PlinthGeometry & {ownerIndex:number;members:number[]};
+export type UnitDimensions=NonNullable<ReturnType<typeof unitDimensions>> & {plinthRun?:ContinuousPlinth};
+// A run is derived from placed geometry only; never save computed dimensions in the design.
+export function plinthGeometry(unit:ReferenceDesign,size:UnitDimensions):PlinthGeometry|null{
+ if(size.solid||!size.legHeight)return null;
+ if(size.plinthRun)return size.plinthRun;
+ if(!unit.trim?.plinth)return null;
+ const thickness=Math.max(1,Math.min(size.depth,Number(unit.trim.plinthThickness??size.thickness)));
+ const setback=Math.max(0,Math.min(size.depth-thickness-60,Number(unit.trim.setback??50)));
+ if(!Number.isFinite(thickness)||!Number.isFinite(setback))return null;
+ return {start:0,length:size.width,height:size.legHeight,thickness,setback,draw:true};
+}
+// Connect only touching, coplanar cabinets on the same base level and with room
+// behind the inherited plinth for the feet. Stop at a turn, gap, or mismatched height.
+function assignContinuousPlinths(items:PlanUnit[]){
+ const dot=(a:Point,b:Point)=>a[0]*b[0]+a[1]*b[1],eps=.05;
+ const assigned=new Set<number>();
+ for(const owner of items){
+  if(assigned.has(owner.index)||!owner.unit.trim?.continuousPlinth)continue;
+  const geometry=plinthGeometry(owner.unit,owner.size);if(!geometry)continue;
+  const start=dot(owner.origin,owner.u),front=dot(owner.origin,owner.v);
+  const candidates=items.filter(other=>{
+   if(other===owner)return true;
+   const {size,unit}=other;
+   if(assigned.has(other.index)||size.solid||other.angle!==owner.angle||Math.abs(dot(other.origin,owner.v)-front)>eps||Math.abs(size.elevation-owner.size.elevation)>eps||Math.abs(size.legHeight-geometry.height)>eps||size.depth<geometry.setback+geometry.thickness+60-eps)return false;
+   // Do not swallow separately machined plinths; their records remain editable/exportable.
+   return !unit.panelMachining?.['plinth:1']?.operations?.length;
+  }).map(item=>({item,start:dot(item.origin,owner.u),end:dot(item.origin,owner.u)+item.size.width})).sort((a,b)=>a.start-b.start);
+  const at=candidates.findIndex(c=>c.item===owner);if(at<0)continue;
+  let left=at,right=at;
+  while(left>0&&Math.abs(candidates[left-1].end-candidates[left].start)<=eps)left--;
+  while(right+1<candidates.length&&Math.abs(candidates[right+1].start-candidates[right].end)<=eps)right++;
+  const run=candidates.slice(left,right+1);if(run.length<2)continue;
+  const members=run.map(c=>c.item.index),length=candidates[right].end-candidates[left].start;
+  for(const {item} of run){
+   item.size={...item.size,plinthRun:{...geometry,start:candidates[left].start-start,length,draw:item===owner,ownerIndex:owner.index,members}};
+   assigned.add(item.index);
+  }
+ }
+}
 
 function panelHolesFit(holes:PanelHole[],width:number,height:number,shape?:PanelShape){
  return holes.every(({x,y,diameter},index)=>{
@@ -294,7 +334,8 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
  }
  const g=unit.trim; const groove=g?.led&&Number(g.grooveWidth??12)>0&&Number(g.grooveDepth??6)>0&&Number(g.grooveDepth??6)<thickness&&Number(g.grooveOffset??35)>=0&&Number(g.grooveOffset??35)+Number(g.grooveWidth??12)<depth;
  add('Top panel',1,innerWidth,depth,groove?'Underside LED groove: '+(g?.grooveWidth??12)+' mm wide × '+(g?.grooveDepth??6)+' mm deep; '+(g?.grooveOffset??35)+' mm from front; full panel length':'Between gables');
- if(g?.plinth&&size.legHeight>0)add('Plinth',1,width,size.legHeight,'Front plinth; setback '+(g.setback??50)+' mm from carcass face',Math.max(1,Math.min(depth,Number(g.plinthThickness??thickness))),'width',true);
+ const plinth=plinthGeometry(unit,size);
+ if(plinth?.draw)add('Plinth',1,plinth.length,plinth.height,(size.plinthRun?'Continuous front plinth across '+size.plinthRun.members.length+' cabinets; start '+shelfMm(plinth.start)+' mm; ':'Front plinth; ')+'setback '+shelfMm(plinth.setback)+' mm from carcass face',plinth.thickness,'width',true);
  if(g?.cornice&&g.cornice>0)add('Cornice',1,width,g.cornice,'Front '+(g.corniceProfile??'stepped')+' moulding blank; projection '+(g.corniceProjection??30)+' mm',Math.max(1,Number(g.corniceProjection??30)),'width',true);
  add('Bottom panel',1,innerWidth,depth,'Between gables');
  add('Inset back',1,height-2*thickness,innerWidth,'Inside all four panels',backThickness);
@@ -542,6 +583,7 @@ export function floorPlan(design:ReferenceDesign){
    }
   }
  }
+ assignContinuousPlinths(items);
  const b=bounds([...items,...fillers].flatMap(item=>item.corners));
  const asConvexStrips=(item:PlanUnit)=>{
   const corners=item.corners;
@@ -716,7 +758,9 @@ function cornerIsometric(plan:NonNullable<ReturnType<typeof floorPlan>>,showDoor
    continue;
   }
   if(s.solid){panel(0,0,0,w,h,d,'#bed6cb');continue;}
-  if(s.legHeight){const inset=Math.min(65,w/4,d/4);for(const x of [inset,w-inset])for(const z of [inset,d-inset]){panel(x-18,h,z-18,36,s.legHeight*.9,36,'#292929');panel(x-30,h+s.legHeight*.9,z-30,60,s.legHeight*.1,60,'#292929');}}
+  const plinth=plinthGeometry(unit,s);
+  if(s.legHeight){const inset=Math.min(65,w/4,d/4),front=plinth?Math.max(inset,plinth.setback+plinth.thickness+30):inset;for(const x of [inset,w-inset])for(const z of Array.from(new Set([front,Math.max(front,d-inset)]))){panel(x-18,h,z-18,36,s.legHeight*.9,36,'#292929');panel(x-30,h+s.legHeight*.9,z-30,60,s.legHeight*.1,60,'#292929');}}
+  if(plinth?.draw)panel(plinth.start,h,plinth.setback,plinth.length,plinth.height,plinth.thickness,'#c7dde1');
   if(!transparentWalls||cameraX*u[0]-u[1]>0)panel(0,h-s.leftHeight,0,t,s.leftHeight,d,'#c7dde1');
   if(!transparentWalls||cameraX*u[0]-u[1]<0)panel(w-t,h-s.rightHeight,0,t,s.rightHeight,d,'#c2d7db');
   panel(t,t,d-bt,w-2*t,h-2*t,bt,'#e6eded');
@@ -759,9 +803,7 @@ export function wallView(design:ReferenceDesign,view:View,showDoors:boolean,tran
  }
  if(view==='isometric')return cornerIsometric(plan,showDoors,transparentWalls);
  const units=[design,...(design.adjacentUnits??[])];
- const sizes=units.map(unitDimensions);
- if(sizes.some(size=>!size))return null;
- const valid=sizes as UnitDimensions[];
+ const valid=plan.items.map(item=>item.size);
  const shown=view==='side'?valid.slice(-1):valid;
  const height=Math.max(...shown.map(s=>s.totalHeight)),depth=Math.max(...shown.map(s=>s.depth)),width=view==='side'?shown[0].width:valid.reduce((sum,s,i)=>sum+elevationWidth(units[i],s),0);
  const faces:Face[]=[];
@@ -783,6 +825,19 @@ export function wallView(design:ReferenceDesign,view:View,showDoors:boolean,tran
    continue;
   }
   faces.push(...image.faces.map(face=>({...face,unitIndex:i,points:face.points.map(([px,py]):Point=>[px+dx,py+dy])})));
+ }
+ for(const i of order){
+  const size=valid[i],plinth=plinthGeometry(units[i],size);if(!plinth)continue;
+  const y=height-size.totalHeight+size.height;
+  if(view==='side'){
+   faces.push({unitIndex:i,fill:'#c7dde1',points:[[plinth.setback,y],[plinth.setback+plinth.thickness,y],[plinth.setback+plinth.thickness,y+plinth.height],[plinth.setback,y+plinth.height]]});continue;
+  }
+  if(!plinth.draw)continue;
+  const members=size.plinthRun?.members??[i],x=Math.min(...members.map(n=>positions[n])),end=Math.max(...members.map(n=>positions[n]+valid[n].width));
+  // Flat front elevation arranges cabinets in list order. Do not span unrelated
+  // cabinets if a manually rearranged run is not contiguous in that projection.
+  const ranges=Math.abs(end-x-plinth.length)<=.1?[[x,end]]:members.map(n=>[positions[n],positions[n]+valid[n].width]);
+  for(const [a,b] of ranges)faces.push({unitIndex:i,fill:'#c7dde1',points:[[a,y],[b,y],[b,y+plinth.height],[a,y+plinth.height]]});
  }
  return {faces,width:view==='side'?depth:width,height,wallWidth:width,wallHeight:height,wallDepth:depth};
 }

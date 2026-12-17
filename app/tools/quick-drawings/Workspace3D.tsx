@@ -6,7 +6,7 @@ import {createPortal} from 'react-dom';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {floorPlan,panelProfile,plinthGeometry,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
+import {floorPlan,panelProfile,plinthGeometry,hangingRailLayout,HANGING_RAIL_PLATE_THICKNESS,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
 import {createCornerMeasure,type CornerDistance,type MeasureMode} from './cornerMeasure';
 import {drivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
@@ -816,6 +816,26 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   }
   panel(t,t,d-bt,w-2*t,h-2*t,bt,'#ffffff','back');
   size.shelfLevels.forEach((shelf,i)=>panel(t,h-shelf-t,5,w-2*t,t,sd,'#ffffff','shelf-'+i));
+   const rail=hangingRailLayout(unit,size);
+   if(rail){
+    const hanger=new THREE.Group();hanger.name='Hanging rail';
+    const chrome=surface('#bac3cd','polished-chrome'),mount=surface('#a5adb0','stainless-steel');
+    const cylinder=(x:number,length:number,radius:number,mat:THREE.Material,y=rail.y,z=rail.fromFront)=>{
+     const mesh=new THREE.Mesh(fixingCylinder,mat);
+     mesh.rotation.z=Math.PI/2;mesh.scale.set(radius,length,radius);mesh.position.set(x,y,z);
+     hanger.add(mesh);
+    };
+    const plate=HANGING_RAIL_PLATE_THICKNESS;
+    cylinder(w/2,rail.length,rail.diameter/2,chrome);
+    for(const direction of [1,-1]){
+     const inner=direction===1?t:w-t;
+     cylinder(inner+direction*plate/2,plate,rail.mountRadius,mount);
+     cylinder(inner+direction*(plate+4),8,rail.diameter/2+2,mount);
+     for(const zOff of [-16,16])cylinder(inner+direction*(plate+.15),.3,1.8,material('#505962'),rail.y,rail.fromFront+zOff);
+    }
+    group.add(hanger);
+   }
+
   if(unit.custom)for(const piece of unit.pieces??[]){
     if(!pieceFits(piece,size)||piece.type==='door'||piece.type==='drawer')continue;
     panel(piece.x,h-piece.y-piece.height,piece.type==='shelf'?5:0,piece.width,piece.height,piece.type==='shelf'?sd:d-bt,'#ffffff',piece.id);

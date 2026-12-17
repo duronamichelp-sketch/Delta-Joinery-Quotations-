@@ -9,7 +9,7 @@ import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState,type PointerEven
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import {drawingsKey,type JoineryDrawing} from '../../../lib/joineryDrawings';
-import {internalDrawerBank,panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,hangingRailLayout,defaultHangingRail,HANGING_RAIL_DIAMETER,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
+import {internalDrawerBank,panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,hangingRailLayout,defaultHangingRail,HANGING_RAIL_DIAMETER,HANGING_RAIL_MOUNT_PITCH,HANGING_RAIL_PILOT_DIAMETER,HANGING_RAIL_PILOT_DEPTH,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import {QuickDrawTool,type QuickIcon} from './QuickDrawTool';
 import PrecisionCalculator from './PrecisionCalculator';
 import {applyDrivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
@@ -1338,6 +1338,15 @@ export default function QuickDrawings(){
             editActive(unit=>({...unit,hangingRail:rail}));setNotice('');
            }} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();event.currentTarget.blur();}}}/></label>)}
           {hangingRailLayout(active,activeSize)?<small>{tr("Rail length")}: {shelfMm(hangingRailLayout(active,activeSize)!.length)} mm · Ø{HANGING_RAIL_DIAMETER} mm · 2 {tr("end mounts")}</small>:<p>{tr("Rail no longer fits. Adjust its position or remove it.")}</p>}
+          <details open><summary>{tr("Mounting holes (CNC)")}</summary>
+           <small>4 blind holes · 2 per gable · {HANGING_RAIL_MOUNT_PITCH} mm centres. Pilot size is a generic starting value: verify against the actual mounts and screws before machining.</small>
+           {(['pilotDiameter','pilotDepth'] as const).map(key=>{const initial=key==='pilotDiameter'?HANGING_RAIL_PILOT_DIAMETER:HANGING_RAIL_PILOT_DEPTH;const stored=active.hangingRail![key]??initial;return <label key={key}>{tr(key==='pilotDiameter'?'Pilot diameter (mm)':'Blind depth (mm)')}
+            <input type="number" inputMode="decimal" min=".05" step=".05" max={key==='pilotDepth'?activeSize.thickness-.05:8} key={activeUnit+':'+key+':'+stored} defaultValue={stored} onFocus={event=>event.currentTarget.select()} onBlur={event=>{
+             const value=Number(event.currentTarget.value),max=key==='pilotDepth'?activeSize.thickness-.05:8;
+             if(!event.currentTarget.value.trim()||!Number.isFinite(value)||value<=0||value>max){event.currentTarget.value=String(stored);setNotice('Pilot diameter must be 0–8 mm and blind depth must be less than the panel thickness.');return;}
+             editActive(unit=>unit.hangingRail?({...unit,hangingRail:{...unit.hangingRail,[key]:value}}):unit);setNotice('');
+            }} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();event.currentTarget.blur();}}}/></label>;})}
+          </details>
           <button type="button" onClick={()=>setShowDoors(current=>!current)}>{tr(showDoors?'Show inside':'Show doors / drawers')}</button>
           <button type="button" onClick={()=>{editActive(unit=>({...unit,hangingRail:undefined}));setNotice('');}}>{tr("Remove hanging rail")}</button>
          </>}

@@ -8,7 +8,7 @@ import HardwareDrilling from './HardwareDrilling';
 import DissectPanel3D from './DissectPanel3D';
 import TechnicalPanelView,{operationTag} from './TechnicalPanelView';
 import {hardwareReferencePositions,type HardwarePosition} from '../../../lib/quickDrawHardwareDrilling';
-import {machiningPanels,validateFeature,featurePlacementIssue,panelMachiningIssues,featureDepth,featureDescription,featureLabel,featureSize,featureAreaPerimeter,centreDimensions,featureBounds,grooveEndpoints,featureRadii,type MachiningPanel,type MachiningOperation,type MachiningKind,type MachiningFace,type PanelMachiningMap} from '../../../lib/quickDrawMachining';
+import {machiningPanels,isHangingRailDrilling,validateFeature,featurePlacementIssue,panelMachiningIssues,featureDepth,featureDescription,featureLabel,featureSize,featureAreaPerimeter,centreDimensions,featureBounds,grooveEndpoints,featureRadii,type MachiningPanel,type MachiningOperation,type MachiningKind,type MachiningFace,type PanelMachiningMap} from '../../../lib/quickDrawMachining';
 import {displaySize,grooveFromEndpoints,measurePoints,mirrorFeature,toDatum,toDisplay,type Point2,type SnapMode,type MeasureMode} from '../../../lib/quickDrawPanelPrecision';
 import PieceNameField from './PieceNameField';
 import type {ReferenceDesign,UnitDimensions} from '../../../lib/quickDrawings';
@@ -79,7 +79,7 @@ function PanelEditor({panel,references,hardwareSettings,onChange,canUndo,canRedo
   setValues(v=>({...defaults(v.face),kind,purpose:next==='bore'?'Bore':next==='cutout'?'Cut-out':next==='pocket'?'Pocket':next==='groove'?'LED groove':'Location mark',through:next==='cutout'}));
   setView('2d');
  }
- function select(op:MachiningOperation){setValues(fromOp(op));setEditing(op.id);setTool('select');setChoice('existing');setPoints([]);setEndpointMode(false);setArrayCount('1');setError('');}
+ function select(op:MachiningOperation){if(isHangingRailDrilling(op)){setValues(fromOp(op));setEditing(null);setTool('measure');setMeasureId(op.id);setChoice('');setPoints([]);setError('');return;}setValues(fromOp(op));setEditing(op.id);setTool('select');setChoice('existing');setPoints([]);setEndpointMode(false);setArrayCount('1');setError('');}
  function chooseFace(next:MachiningFace){setEditing(null);setValues(defaults(next));setTool('select');setChoice('');setPoints([]);setEndpointMode(false);setError('');}
  function updateCentre(axis:'x'|'y',s:string){
   const n=number(s),value=axis==='x'&&edgeX==='right'&&Number.isFinite(n)?fmt(dw-n):axis==='y'&&edgeY==='far'&&Number.isFinite(n)?fmt(dh-n):s;
@@ -131,7 +131,7 @@ function PanelEditor({panel,references,hardwareSettings,onChange,canUndo,canRedo
   </div>
   <div className="dj-tech-layout">
    <aside className="dj-tech-tree">
-    <strong className="dj-tech-heading">Operations <span>{panel.operations.length}</span></strong>
+    <strong className="dj-tech-heading">Operations <span>{panel.operations.length}</span></strong>{panel.operations.some(isHangingRailDrilling)&&<small>Hanging rail pilot holes are automatic. Select a hole to inspect it; change the diameter, depth or position in the Hanging Rail tool.</small>}
     <div className="dj-tech-tree-items">
      {panel.operations.map((op,i)=><button type="button" key={op.id} aria-pressed={editing===op.id} onClick={()=>{if(tool==='measure'){setMeasureId(op.id);setValues(v=>({...v,face:op.face}));}else select(op);}} title={featureDescription(op,t)}><span className="dj-tech-operation-id">{operationTag(op,i)}</span><span>{featureLabel(op)}<small>Face {op.face} · {op.kind==='mark'?'Reference':op.through?'Through':fmt(op.depth)+' mm'}</small></span></button>)}
      {references.map((p,i)=><button type="button" key={p.id} onClick={()=>{if(tool==='measure'){setValues(v=>({...v,face:p.face}));setPoints([toDisplay(panel,[p.x,p.y])]);}else if(isMachining&&!existing){setValues(v=>({...v,face:p.face,x:fmt(p.x),y:fmt(p.y)}));}else{switchTool('mark');setValues(v=>({...v,face:p.face,x:fmt(p.x),y:fmt(p.y),purpose:p.label.split(' — ')[0]}));}}}><span className="dj-tech-operation-id is-reference">R{String(i+1).padStart(3,'0')}</span><span>{p.label.split(' — ')[0]}<small>Unconfirmed · Face {p.face}</small></span></button>)}
@@ -204,7 +204,7 @@ export default function DissectUnit({unit,size,fillers,onChange,onEdgingChange,o
  function undo(){const map=history.current.past.pop();if(!map)return;history.current.future.push(unit.panelMachining??{});onChange(map);setRevision(n=>n+1);}
  function redo(){const map=history.current.future.pop();if(!map)return;history.current.past.push(unit.panelMachining??{});onChange(map);setRevision(n=>n+1);}
  if(!selected)return <p>No physical panels are available.</p>;
- const change=(operations:MachiningOperation[],signature:string)=>{const map={...unit.panelMachining};if(operations.length)map[selected.key]={operations,signature,label:selected.label};else delete map[selected.key];commit(map);};
+ const change=(operations:MachiningOperation[],signature:string)=>{operations=operations.filter(op=>!isHangingRailDrilling(op));const map={...unit.panelMachining};if(operations.length)map[selected.key]={operations,signature,label:selected.label};else delete map[selected.key];commit(map);};
  return <div className="dj-quick-fields dj-dissect dj-tech-workspace">
   <div className="dj-tech-topline"><label>Panel<select value={selected.key} onChange={e=>setSelection(e.target.value)}>{panels.map(p=><option key={p.key} value={p.key}>{p.label} · {fmt(p.part.length)} × {fmt(p.part.width)} × {fmt(p.part.thickness)} mm</option>)}</select></label><small>TECHNICAL MACHINING · mm</small></div>
   <PieceNameField key={selected.key+':'+selected.label} name={selected.label} onRename={name=>onRename(selected.key,name)}/>

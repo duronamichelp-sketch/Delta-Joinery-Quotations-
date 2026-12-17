@@ -79,7 +79,7 @@ export type ReferenceDesign = {
   custom?: boolean;
   pieces?: LayoutPiece[];
   shelfHeights?: string[];
-  hangingRail?: {fromTop:number;fromFront:number};
+  hangingRail?: {fromTop:number;fromFront:number;pilotDiameter?:number;pilotDepth?:number};
   adjacentUnits?: ReferenceDesign[];
   measurements?: DrawingMeasure[];
   panelShape?: PanelShape;
@@ -414,6 +414,10 @@ export function pieceFits(piece:Omit<LayoutPiece,'id'>,size:UnitDimensions){
 export const HANGING_RAIL_DIAMETER=25;
 export const HANGING_RAIL_MOUNT_RADIUS=20;
 export const HANGING_RAIL_PLATE_THICKNESS=3;
+// The two socket fastener centres in the original 3D model are 32 mm apart.
+export const HANGING_RAIL_MOUNT_PITCH=32;
+export const HANGING_RAIL_PILOT_DIAMETER=3;
+export const HANGING_RAIL_PILOT_DEPTH=10;
 export function hangingRailLayout(unit:ReferenceDesign,size:UnitDimensions|null=unitDimensions(unit)){
  const rail=unit.hangingRail;
  if(!rail||!size||size.solid)return null;

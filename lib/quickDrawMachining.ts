@@ -1,4 +1,4 @@
-import {drawingCutParts,floorPlan,panelProfile,internalDrawerBank,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
+import {drawingCutParts,floorPlan,panelProfile,internalDrawerBank,hangingRailLayout,HANGING_RAIL_MOUNT_PITCH,HANGING_RAIL_PILOT_DIAMETER,HANGING_RAIL_PILOT_DEPTH,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
 
 export type MachiningKind='circle'|'rectangle'|'groove'|'mark';
 export type MachiningFace='A'|'B';
@@ -32,6 +32,15 @@ export function renameDrawingPanel(design:ReferenceDesign,unitIndex:number,panel
  const update=(unit:ReferenceDesign)=>({...unit,panelNames:names});
  return unitIndex===0?update(design):{...design,adjacentUnits:(design.adjacentUnits??[]).map((u,i)=>i===unitIndex-1?update(u):u)};
 }
+/** Derived operations follow the current rail, never become stale saved manual data. */
+export function isHangingRailDrilling(op:Pick<MachiningOperation,'id'>){return op.id.startsWith('hanging-rail-pilot:');}
+export function hangingRailDrilling(unit:ReferenceDesign,size:UnitDimensions,key:string):MachiningOperation[]{
+ const rail=hangingRailLayout(unit,size);
+ if(!rail||!unit.hangingRail||!/^gable:[12]$/.test(key))return [];
+ const diameter=unit.hangingRail.pilotDiameter??HANGING_RAIL_PILOT_DIAMETER;
+ const depth=unit.hangingRail.pilotDepth??HANGING_RAIL_PILOT_DEPTH;
+ return [-1,1].map((side,i)=>({id:'hanging-rail-pilot:'+key+':'+i,kind:'circle',face:'A',purpose:'Hanging rail end mount pilot '+(i+1),x:rail.y,y:rail.fromFront+side*HANGING_RAIL_MOUNT_PITCH/2,diameter,depth,width:0,height:0,through:false,edged:false}));
+}
 export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers:Filler[]=[]):MachiningPanel[]{
  const rows=drawingCutParts(unit,size,fillers),totals:Record<string,number>={},seen:Record<string,number>={};
  for(const p of rows){const g=groupKey(p,size.solid);totals[g]=(totals[g]??0)+p.quantity;}
@@ -62,7 +71,7 @@ export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers
   const hardwareSignature=JSON.stringify([signature,doors,unit.fixings??null]);
   const record=unit.panelMachining?.[key];
   const front=['Doors','Drawer front','Plinth','Cornice','Corner filler'].includes(part.name);
-  return {core:boardCore(unit.material,front?unit.finishes?.front??unit.finishes?.body:unit.finishes?.body),key,label,rowIndex,copy,part:{...part,edgingSizes:unit.panelEdging?.[key]??part.edgingSizes},signature,hardwareSignature,faceA,faceB,datum,outline,record,operations:record?.operations??[],roundShape,legacyHoles:size.solid?(unit.panelHoles??[]):[]};
+  return {core:boardCore(unit.material,front?unit.finishes?.front??unit.finishes?.body:unit.finishes?.body),key,label,rowIndex,copy,part:{...part,edgingSizes:unit.panelEdging?.[key]??part.edgingSizes},signature,hardwareSignature,faceA,faceB,datum,outline,record,operations:[...(record?.operations??[]).filter(op=>!isHangingRailDrilling(op)),...hangingRailDrilling(unit,size,key)],roundShape,legacyHoles:size.solid?(unit.panelHoles??[]):[]};
  }));
 }
 const fmt=(n:number)=>String(Math.round(n*1e6)/1e6);
@@ -171,8 +180,8 @@ export function validateFeature(panel:MachiningPanel,op:MachiningOperation):stri
 export function panelMachiningIssues(panel:MachiningPanel){
  if(!panel.operations.length)return [];
  const issues:string[]=[];
- if(panel.record?.signature!==panel.signature)issues.push('Panel dimensions, shape or arrangement changed. Review the features before export.');
- panel.operations.forEach((op,i)=>{const issue=validateFeature(panel,op);if(issue)issues.push('M'+(i+1)+': '+issue);
+ if(panel.record?.operations.some(op=>!isHangingRailDrilling(op))&&panel.record.signature!==panel.signature)issues.push('Panel dimensions, shape or arrangement changed. Review the features before export.');
+ panel.operations.forEach((op,i)=>{const issue=isHangingRailDrilling(op)?featurePlacementIssue(panel,op):validateFeature(panel,op);if(issue)issues.push('M'+(i+1)+': '+issue);
   if(op.hardwareSignature&&op.hardwareSignature!==panel.hardwareSignature)issues.push('M'+(i+1)+': hardware settings or geometry changed. Regenerate the hardware drilling pattern before export.');
  });
  return issues;
@@ -183,9 +192,9 @@ export function assertMachiningReady(design:ReferenceDesign,scope?:NonNullable<R
   const bank=internalDrawerBank(unit,size);
   if(bank&&!bank.valid)throw new Error('Unit '+(index+1)+': internal drawer fillers or spacing do not fit.');
   if(bank?.shelfConflict)throw new Error('Unit '+(index+1)+': a shelf crosses the internal drawer bank. Adjust the shelf or drawer section before manufacture.');
-  if(!unit.panelMachining)continue;
+  if(unit.hangingRail&&!hangingRailLayout(unit,size))throw new Error('Unit '+(index+1)+': hanging rail does not fit. Adjust or remove it before export.');
   const panels=machiningPanels(unit,size,plan.fillers.filter(f=>f.owner===index));
-  for(const key of Object.keys(unit.panelMachining)){const record=unit.panelMachining[key];if(record.operations?.length&&!panels.some(p=>p.key===key))throw new Error('Unit '+(index+1)+': a machined panel was removed. Open Dissect and review or remove its saved machining.');}
+  for(const key of Object.keys(unit.panelMachining??{})){const record=unit.panelMachining![key];if(record.operations?.length&&!panels.some(p=>p.key===key))throw new Error('Unit '+(index+1)+': a machined panel was removed. Open Dissect and review or remove its saved machining.');}
   for(const p of panels){const issues=panelMachiningIssues(p);if(issues.length)throw new Error('Unit '+(index+1)+' / '+p.label+': '+issues[0]+' Open Dissect to review.');}
  }
 }

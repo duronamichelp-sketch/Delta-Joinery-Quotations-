@@ -20,6 +20,7 @@ import DissectUnit from './DissectUnit';
 import DrawerDesigner,{DrawerOperation} from './DrawerDesigner';
 import DoorDesigner from './DoorDesigner';
 import RoomDoorDesigner from './RoomDoorDesigner';
+import {downloadRoomDoorPdf} from '../../../lib/quickDrawRoomDoorPdf';
 import {applyDoorDesign,initialDoorDesign} from '../../../lib/quickDrawDoorDesign';
 import {applyDrawerStack,initialDrawerStack,removeDrawerStack,type StagedDrawerStack,type DrawerStackDesign} from '../../../lib/quickDrawDrawerBank';
 import {assertMachiningReady,machiningPanels,renameDrawingPanel,type PanelMachiningMap} from '../../../lib/quickDrawMachining';
@@ -966,6 +967,8 @@ export default function QuickDrawings(){
   setWorkspacePanel(null);
  }
  function download(){
+  const roomDoors=(room.objects??[]).filter(o=>o.roomDoor),selectedDoor=roomDoors.find(o=>o.id===roomSelection);
+  if(!busy&&(selectedDoor||emptyLayout&&roomDoors.length)){void downloadRoomDoorPdf(selectedDoor?[selectedDoor]:roomDoors,design.name.trim()||'Room doors').catch(e=>setNotice(e instanceof Error?e.message:'Could not create door PDF.'));return;}
   if(emptyLayout||!size||!validWall||invalidPiece||busy)return;
   if(draft){setNotice('Place or discard the unplaced component before creating a report.');return;}
   if(roomPlan)setView('isometric');setWorkspacePanel('report');
@@ -1126,7 +1129,7 @@ export default function QuickDrawings(){
     <section id="quick-draw-file" className="dj-reference-card dj-quick-panel dj-quick-file" hidden={workspacePanel!=='file'} aria-label="Drawing file actions">
      <QuickDrawTool icon="new" label="New" disabled={busy} onClick={()=>{setWorkspacePanel(null);setProjectName('');setProjectPrompt('new');}} aria-label="New drawing"/>
      <QuickDrawTool icon="save" label="Save" disabled={busy||(emptyLayout&&!hasRoom)||!size||!validWall||invalidPiece||!account} onClick={save} aria-label="Save drawing"/>
-     <QuickDrawTool icon="pdf" label="Workshop PDF" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={download} aria-label="Download PDF"/>
+     <QuickDrawTool icon="pdf" label="Workshop PDF" disabled={busy||(emptyLayout&&!room.objects?.some(o=>o.roomDoor))||!size||!validWall||invalidPiece} onClick={download} aria-label="Download PDF"/>
      <QuickDrawTool icon="file" label="Download DXF" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={()=>{try{downloadDxf(design);}catch(e){setNotice(e instanceof Error?e.message:'Could not download DXF.');}}} aria-label="Download DXF"/>
      <QuickDrawTool icon="file" label="XML Processor" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={()=>setWorkspacePanel('cnc-xml')} aria-label="Export CNC XML for processor"/>
      <QuickDrawTool icon="file" label="BPP Geometry" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={()=>setWorkspacePanel('bpp')} aria-label="Download BPP geometry only"/>

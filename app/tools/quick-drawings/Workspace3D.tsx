@@ -19,6 +19,8 @@ import {QuickDrawTool} from './QuickDrawTool';
 import {contextTools,defaultContextTools,normalizeContextTools} from '../../../lib/quickDrawTools';
 import {useStaffTranslation} from '../../staffLanguage';
 import {roomDoorGeometry,roomDoorIssue} from '../../../lib/quickDrawRoomDoor';
+import {hardwarePrimitives} from '../../../lib/quickDrawRoomDoorHardware';
+import {roomDoorLeafGeometry} from './roomDoorLeafGeometry';
 import {floorThickness,roomHasGeometry,roomObjectPose,roomWallBlocks} from '../../../lib/quickDrawRoom';
 import {fixingPoints,panelFixingPoints,panelFixingFrame,screwHeadPosition,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
 import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,hingeCupOffset,doorSwingPose} from '../../../lib/quickDrawMotion';
@@ -1174,9 +1176,9 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     const pose=roomObjectPose(room,o),g=new THREE.Group();
     g.position.set(pose.x,pose.elevation,pose.z);g.rotation.y=-pose.angle*Math.PI/180;
     let measureBlock=0;
-    const block=(x:number,y:number,z:number,w:number,h:number,d:number,color:string,glass=false)=>{
+    const block=(x:number,y:number,z:number,w:number,h:number,d:number,color:string,glass=false,xray=false)=>{
      if(Math.min(w,h,d)<=0)return;
-     const m=new THREE.Mesh(box,glass?surface('#b9e8e0','clear-glass'):material(color));
+     const m=new THREE.Mesh(box,xray?xrayMaterial:glass?surface('#b9e8e0','clear-glass'):material(color));
      m.userData={measureUnit:-1,measurePart:'room-object:'+o.id+':'+measureBlock++,...(o.roomDoor?{roomObjectId:o.id}:{})};
      m.position.set(x,y,z);m.scale.set(w,h,d);
      m.add(new THREE.LineSegments(edges,events.current.roomSelection===o.id?activeLines:lines));g.add(m);
@@ -1226,38 +1228,30 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     }else if(o.kind==='rug'){
      block(0,h/2,0,w,h,d,'#a8a095');
     }else if(o.kind==='door'&&o.roomDoor&&!roomDoorIssue(o.roomDoor)){
-     const spec=o.roomDoor,door=roomDoorGeometry(spec);
-     for(const f of door.frame)block(f.x,f.y,f.z,f.width,f.height,f.depth,spec.frameFinish);
+     const spec=o.roomDoor,door=roomDoorGeometry(spec),xray=Boolean(spec.xray||events.current.showFixings);
+     for(const f of door.frame)block(f.x,f.y,f.z,f.width,f.height,f.depth,f.finish??spec.frameFinish,false,xray);
      const pivot=new THREE.Group();pivot.position.set(door.pivotX,door.bottom,door.pivotZ);pivot.rotation.y=door.rotation;g.add(pivot);
-     const leaf=new THREE.Group();leaf.position.set(-door.pivotX,0,door.leafZ-door.pivotZ);pivot.add(leaf);
-     const lw=spec.leafWidth,lh=spec.leafHeight,t=spec.thickness;
-     const key='room-door:'+JSON.stringify([lw,lh,t,door.holes.map(h=>[h.x,h.y,h.diameter])]);
+     const leaf=new THREE.Group();leaf.position.set(door.leafX-door.pivotX,0,door.leafZ-door.pivotZ);pivot.add(leaf);
+     const key='room-door:'+JSON.stringify([spec.leafWidth,spec.leafHeight,spec.thickness,door.holes.map(h=>[h.x,h.y,h.diameter]),spec.lockSpec,door.side,door.dir,spec.hingeHeight,spec.hingeWidth,spec.hingeThickness,spec.hingeHardware,door.hingeCentres]);
      let cached=shapes.get(key);
      if(!cached){
-      const shape=new THREE.Shape();shape.moveTo(-lw/2,0);shape.lineTo(lw/2,0);shape.lineTo(lw/2,lh);shape.lineTo(-lw/2,lh);shape.closePath();
-      for(const h of door.holes){const hole=new THREE.Path();hole.absarc(h.x,h.y,h.diameter/2,0,Math.PI*2,true);shape.holes.push(hole);}
-      const geometry=new THREE.ExtrudeGeometry(shape,{depth:t,bevelEnabled:false,curveSegments:24});geometry.translate(0,0,-t/2);
+      const geometry=roomDoorLeafGeometry(spec);
       cached={geometry,outline:new THREE.EdgesGeometry(geometry),vertices:[]};shapes.set(key,cached);
      }
-     const slab=new THREE.Mesh(cached.geometry,material(spec.finish));
+     const slab=new THREE.Mesh(cached.geometry,xray?xrayMaterial:material(spec.finish));
      slab.userData={measureUnit:-1,measurePart:'room-object:'+o.id+':leaf',measureSurfaceOnly:true,roomObjectId:o.id};
      slab.add(new THREE.LineSegments(cached.outline,events.current.roomSelection===o.id?activeLines:lines));leaf.add(slab);
-     const doorMetal=material('#a7adb3');
-     const hingePart=(parent:THREE.Group,x:number,y:number,z:number,w:number,h:number,d:number)=>{
-      const m=new THREE.Mesh(box,doorMetal);m.position.set(x,y,z);m.scale.set(w,h,d);m.userData={roomObjectId:o.id,measureUnit:-1,measurePart:'room-object:'+o.id+':hardware-'+measureBlock++};parent.add(m);
-     };
-     for(const y of door.hingeCentres){
-      // Butt hinge pin is on the physical pivot axis; the leaf side rotates with the slab.
-      const pin=new THREE.Mesh(fixingCylinder,doorMetal);pin.scale.set(4,spec.hingeHeight,4);pin.position.set(door.pivotX,door.bottom+y,door.pivotZ);g.add(pin);
-      hingePart(g,door.pivotX-door.side*(spec.sideGap+spec.hingeThickness/2),door.bottom+y,door.pivotZ-door.dir*spec.hingeWidth/2,spec.hingeThickness,spec.hingeHeight,spec.hingeWidth);
-      hingePart(leaf,door.pivotX+door.side*spec.hingeThickness/2,y,door.dir*(t-spec.hingeWidth)/2,spec.hingeThickness,spec.hingeHeight,spec.hingeWidth);
-     }
-     if(spec.handleVisible){
-      for(const side of [-1,1]){
-       const z=side*(t/2+12);
-       hingePart(leaf,door.handleX,spec.handleHeight,z,16,16,24);
-       hingePart(leaf,door.handleX-door.side*45,spec.handleHeight,z+side*9,90,16,16);
-      }
+     for(const part of hardwarePrimitives(spec,door)){
+      if(part.internal&&!xray)continue;
+      const cyl=part.shape==='cylinder',m=new THREE.Mesh(cyl?fixingCylinder:box,material(part.color));
+      m.position.set(part.x,part.y,part.z);
+      if(cyl){
+       if(part.axis==='x'){m.scale.set(part.h/2,part.w,part.d/2);m.rotation.z=-Math.PI/2;}
+       else if(part.axis==='z'){m.scale.set(part.w/2,part.d,part.h/2);m.rotation.x=Math.PI/2;}
+       else m.scale.set(part.w/2,part.h,part.d/2);
+      }else m.scale.set(part.w,part.h,part.d);
+      m.userData={roomObjectId:o.id,measureUnit:-1,measurePart:'room-object:'+o.id+':hardware-'+measureBlock++,measureSurfaceOnly:true};
+      (part.parent==='leaf'?leaf:g).add(m);
      }
     }else if(o.kind==='door'||o.kind==='window'){
      const t=Math.min(45,o.width/8,o.height/8),w=o.width,h=o.height,d=o.depth;

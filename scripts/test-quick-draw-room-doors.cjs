@@ -32,3 +32,35 @@ for(const use of ['internal','external']){
  const restored=JSON.parse(JSON.stringify(result.room));assert.deepEqual(restored,result.room);
 }
 console.log('Architectural room doors: internal/external frame, all four swing directions 0–90°, wall opening, hole coordinates, validation and persistence passed.');
+const {lockPresets,lockPreset,hardwarePrimitives,hardwareOBJ,handleStyles,defaultHandle,hingeHardware,hingeScrewOffsets,lockLayout}=require('../lib/quickDrawRoomDoorHardware.ts');
+const {roomDoorFrame}=require('../lib/quickDrawRoomDoor.ts');
+const THREE=require('three');
+const {roomDoorLeafGeometry}=require('../app/tools/quick-drawings/roomDoorLeafGeometry.ts');
+const base={...defaultRoomDoor(),...lockPreset('sash65'),jambLeft:38,jambRight:46,headLining:40,frontArchitrave:{left:42,right:75,head:55,depth:18,finish:'#ffffff'},backArchitrave:{left:33,right:39,head:44,depth:12,finish:'#eeeeee'}};
+assert.equal(roomDoorIssue(base),undefined);const frame=roomDoorFrame(base),geo=roomDoorGeometry(base);
+assert.equal(geo.leafX,-4);assert.equal(roomDoorSize(base).width,base.leafWidth+frame.left+frame.right+base.sideGap*2);assert.equal(geo.frame.find(f=>f.name==='Front Architrave right').width,75);
+for(const hinges of ['left','right'])for(const swing of ['in','out'])for(let angle=0;angle<=90;angle++){
+ const s={...base,hinges,swing,angle},g=roomDoorGeometry(s),leaf=roomDoorPlan(s);
+ for(const f of g.frame.filter(f=>f.name.includes('jamb')||f.name.includes('stop')&&!f.name.includes('Head')||f.name.includes('Architrave')&&!f.name.includes('head'))){
+  const rect=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,z])=>[f.x+x*f.width/2,f.z+z*f.depth/2]);assert.ok(separated(leaf,rect),hinges+' '+swing+' '+angle+' '+f.name);
+ }
+}
+for(const preset of lockPresets){
+ const s={...defaultRoomDoor(),...lockPreset(preset.id)};assert.equal(roomDoorIssue(s),undefined,preset.id);
+ const g=roomDoorGeometry(s),p=hardwarePrimitives(s,g),k=lockLayout(s);
+ assert.equal(p.filter(v=>v.name.includes('Hinge')&&v.name.endsWith(' shaft')).length,s.hingeCount*hingeHardware(s).screwCount*2);
+ assert.equal(p.filter(v=>v.name==='Mortice lock body').length,k?1:0);
+ if(k){for(const handing of ['left','right']){
+  const spec={...s,hinges:handing},geom=roomDoorLeafGeometry(spec),d=roomDoorGeometry(spec),k=lockLayout(spec);
+  assert.ok(geom.attributes.position.count>0);
+  assert.ok(Array.from(geom.attributes.position.array).every(Number.isFinite));
+  const mesh=new THREE.Mesh(geom,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));mesh.updateMatrixWorld(true);
+  const a=new THREE.Raycaster(new THREE.Vector3(d.side*(spec.leafWidth/2+20),k.centre,0),new THREE.Vector3(-d.side,0,0));
+  const hit=a.intersectObject(mesh)[0];assert.ok(hit&&hit.distance>20+k.l.caseDepth-1,preset.id+' '+handing+' central mortice is cut');
+  const skin=new THREE.Raycaster(new THREE.Vector3(d.side*(spec.leafWidth/2+20),k.centre,spec.thickness/2-.5),new THREE.Vector3(-d.side,0,0)).intersectObject(mesh)[0];assert.ok(skin&&skin.distance<21,'Outer skin stays intact');
+  geom.dispose();mesh.material.dispose();
+ }}
+}
+for(const h of handleStyles){const s={...base,handleSpec:{...defaultHandle,style:h.id}};assert.equal(roomDoorIssue(s),undefined);const obj=hardwareOBJ(hardwarePrimitives(s,roomDoorGeometry(s)));assert.ok(obj.includes('v ')&&obj.includes('f '));}
+assert.ok(roomDoorIssue({...base,hingeHardware:{...hingeHardware(base),positions:[10,500,700]}}));assert.ok(roomDoorIssue({...base,lockSpec:{...base.lockSpec,caseDepth:5}}));
+(async()=>{const {makeRoomDoorPdf}=require('../lib/quickDrawRoomDoorPdf.ts');const doc=await makeRoomDoorPdf([roomDoorObject('test',base,{x:0,z:0,elevation:0,angle:0})],'Workshop test');assert.equal(doc.getNumberOfPages(),4);const bytes=Buffer.from(doc.output('arraybuffer'));assert.ok(bytes.length>10000);if(process.env.ROOM_DOOR_TEST_PDF)fs.writeFileSync(process.env.ROOM_DOOR_TEST_PDF,bytes);console.log('Advanced room doors passed: independent architrave/frame, asymmetric swing clearances, all lock presets, actual mortice openings, hardware meshes, screws and four-page workshop PDF.');})().catch(err=>{console.error(err);process.exit(1);});

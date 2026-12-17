@@ -57,6 +57,8 @@ export type ReferenceDesign = {
   drawerMode?: 'internal'|'external';
   drawerZone?: string;
   drawerOffset?: string;
+  // Opt-in for existing drawings; new internal drawer banks use this configuration.
+  internalDrawers?: {leftFiller?: string;rightFiller?: string};
   fillerWidth?: string;
   fillerReturn?: string;
   material?: string;
@@ -275,8 +277,7 @@ export function flippedPanelShape(shape:PanelShape):PanelShape {
  return {...shape,corner:corners[shape.corner],corners:shape.corners?.map(corner=>corners[corner])};
 }
 
-export function drawerFronts(unit:ReferenceDesign,size:UnitDimensions):LayoutPiece[]{
- if(size.solid||unit.custom)return [];
+export function drawerSection(unit:ReferenceDesign,size:UnitDimensions){
  const count=Math.max(0,Math.min(12,Math.floor(Number(unit.drawers)||0)));
  const gap=Math.max(0,Number(unit.drawerGap??'2')||0);
  const internal=unit.drawerMode==='internal';
@@ -284,9 +285,39 @@ export function drawerFronts(unit:ReferenceDesign,size:UnitDimensions):LayoutPie
  const available=size.height-(internal?2*size.thickness:0);
  const zone=Math.min(available,Math.max(1,Number(unit.drawerZone)|| (internal?Math.min(600,available):available)));
  const offset=Math.min(available-zone,Math.max(0,Number(unit.drawerOffset)||0));
+ return {count,gap,internal,inset,zone,offset,top:size.height-(internal?size.thickness:0)-offset-zone};
+}
+export function internalDrawerBank(unit:ReferenceDesign,size:UnitDimensions){
+ if(size.solid||unit.custom||unit.drawerMode!=='internal'||!unit.internalDrawers)return null;
+ const section=drawerSection(unit,size);
+ if(!section.count)return null;
+ const {width:w,thickness:t,depth:d,backThickness:bt}=size;
+ const {gap,zone,top}=section;
+ // 35 mm is an editable allowance, not a Blum installation specification.
+ const defaultLeft=size.doors!==1||doorHandleSide(unit,0)==='right'?35:0;
+ const defaultRight=size.doors!==1||doorHandleSide(unit,0)==='left'?35:0;
+ const left=Math.max(0,Number(unit.internalDrawers.leftFiller??defaultLeft)||0);
+ const right=Math.max(0,Number(unit.internalDrawers.rightFiller??defaultRight)||0);
+ const frontZ=Math.min(50,Math.max(0,d-bt-t-5));
+ const depth=d-bt-frontZ;
+ const frontWidth=w-2*t-left-right-2*gap;
+ const valid=Number.isFinite(frontWidth)&&frontWidth>0&&depth>0&&zone>(section.count+1)*gap;
+ const fillers=(valid?[
+  {side:'left' as const,x:t,width:left},
+  {side:'right' as const,x:w-t-right,width:right},
+ ]:[]).filter(f=>f.width>0).map(f=>({...f,y:top,height:zone,z:frontZ,depth}));
+ const shelfConflict=size.shelfLevels.some(y=>y<top+zone-.05&&y+t>top+.05);
+ return {...section,left,right,frontZ,frontWidth,valid,fillers,shelfConflict};
+}
+export function drawerFronts(unit:ReferenceDesign,size:UnitDimensions):LayoutPiece[]{
+ if(size.solid||unit.custom)return [];
+ const {count,gap,internal,inset,zone,top}=drawerSection(unit,size);
+ const bank=internalDrawerBank(unit,size);
  const height=(zone-(internal?count+1:count)*gap)/count;
- if(!count||height<=0||size.width<=2*inset)return [];
- return Array.from({length:count},(_,i)=>({id:'drawer-'+i,type:'drawer',x:inset,y:size.height-(internal?size.thickness:0)-offset-zone+gap+i*(height+gap),width:size.width-2*inset,height}));
+ const width=bank?bank.frontWidth:size.width-2*inset;
+ const x=bank?inset+bank.left+gap:inset;
+ if(!count||height<=0||width<=0||bank&&!bank.valid)return [];
+ return Array.from({length:count},(_,i)=>({id:'drawer-'+i,type:'drawer',x,y:top+gap+i*(height+gap),width,height}));
 }
 
 export function doorHandleSide(design:Pick<ReferenceDesign,'doorHandles'>,index:number):HandleSide {
@@ -343,7 +374,9 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
  add('Fixed shelves',shelves,innerWidth,shelfDepth,'5 mm front recess; to front face of back');
  const doors=doorFronts(size);
  if(doors.length)add('Doors',doors.length,doors[0].width,doors[0].height,'5 mm clearance per dimension',thickness,'width',true);
- for(const part of drawerFronts(unit,size))add('Drawer front',1,part.width,part.height,unit.drawerMode==='internal'?'Internal; 50 mm front recess':'External; bottom edge flush when offset is zero',thickness,'width',true);
+ const bank=internalDrawerBank(unit,size);
+ if(bank?.valid)for(const filler of bank.fillers)add(filler.side==='left'?'Left drawer hinge filler':'Right drawer hinge filler',1,filler.height,filler.depth,'Internal drawer runner spacer; '+shelfMm(filler.width)+' mm hinge clearance; depth from recessed drawer front to inset back',filler.width);
+ for(const part of drawerFronts(unit,size))add('Drawer front',1,part.width,part.height,unit.drawerMode==='internal'?'Internal; '+shelfMm(bank?.frontZ??50)+' mm front recess'+(bank?'; hinge-clearance fillers included':''):'External; bottom edge flush when offset is zero',thickness,'width',true);
  for(const f of fillers)add('Corner filler',1,f.height,f.width,f.auto?'Automatic gap filler; excludes legs':'Carcass height; excludes legs',f.thickness);
  if(unit.custom)for(const part of unit.pieces??[]){
   if(part.type==='shelf')add('Fixed shelves',1,part.width,shelfDepth,'5 mm front recess');
@@ -406,7 +439,7 @@ export function defaultHangingRail(unit:ReferenceDesign,size:UnitDimensions|null
  return undefined;
 }
 
-export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pieces:LayoutPiece[] = [], transparentWalls = false, rail:ReturnType<typeof hangingRailLayout>=null) {
+export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pieces:LayoutPiece[] = [], transparentWalls = false, rail:ReturnType<typeof hangingRailLayout>=null,unit?:ReferenceDesign) {
   const {width:w, height:h, depth:d, thickness:t, shelves, shelfDepth:sd,leftHeight,rightHeight} = size;
   const leftTop=h-leftHeight,rightTop=h-rightHeight;
   const aboveTop=Math.max(0,-leftTop,-rightTop);
@@ -454,6 +487,8 @@ export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pi
     front(w-t,rightTop,w,h,'#bdd4da');
     for (const y of levels) face('#c7dde1',[[t,y,5],[w-t,y,5],[w-t,y+t,5],[t,y+t,5]]);
     if(rail){const y=rail.fromTop,z=rail.fromFront,r=rail.diameter/2,m=rail.mountRadius;face('#aeb6bf',[[t,y-r,z],[w-t,y-r,z],[w-t,y+r,z],[t,y+r,z]]);for(const x of [t,w-t-3])face('#77838e',[[x,y-m,z],[x+3,y-m,z],[x+3,y+m,z],[x,y+m,z]]);}
+    const bank=unit?internalDrawerBank(unit,size):null;
+    if(bank?.valid)for(const f of bank.fillers)front(f.x,f.y,f.x+f.width,f.y+f.height,'#c7dde1');
     const visiblePieces=pieces.filter(piece=>(piece.id.startsWith('drawer-')||pieceFits(piece,size))&&(showDoors||piece.type!=='door'));
     const interior=visiblePieces.filter(piece=>piece.type==='shelf'||piece.type==='divider');
     const fronts=visiblePieces.filter(piece=>piece.type==='drawer'||piece.type==='door');
@@ -799,7 +834,9 @@ function cornerIsometric(plan:NonNullable<ReturnType<typeof floorPlan>>,showDoor
   panel(t,0,0,w-2*t,t,d,'#c7dde1');panel(t,h-t,0,w-2*t,t,d,'#c7dde1');
   s.shelfLevels.forEach(y=>panel(t,y,5,w-2*t,t,sd,'#d8e6e8'));
   if(unit.custom)for(const p of unit.pieces??[]){if(pieceFits(p,s)&&(p.type!=='door'||showDoors))panel(p.x,p.y,p.type==='door'?-t:p.type==='shelf'?5:0,p.width,p.height,p.type==='door'||p.type==='drawer'?t:p.type==='shelf'?sd:d-bt,'#d7e5df');}
-  if(showDoors||unit.drawerMode==='internal')for(const p of drawerFronts(unit,s))panel(p.x,p.y,unit.drawerMode==='internal'?50:-t,p.width,p.height,t,'#dce4ef');
+  const bank=internalDrawerBank(unit,s);
+  if(bank?.valid)for(const f of bank.fillers)panel(f.x,f.y,f.z,f.width,f.height,f.depth,'#c7dde1');
+  if(showDoors||unit.drawerMode==='internal')for(const p of drawerFronts(unit,s))panel(p.x,p.y,unit.drawerMode==='internal'?(bank?.frontZ??50):-t,p.width,p.height,t,'#dce4ef');
   if(showDoors)for(const {left,right,handleLeft,handleRight} of doorFronts(s)){
    panel(left,2.5,-t,right-left,h-5,t,'#d7e5df',[handleLeft,handleRight]);
   }
@@ -847,7 +884,7 @@ export function wallView(design:ReferenceDesign,view:View,showDoors:boolean,tran
  if(view==='side')order.splice(0,order.length,valid.length-1);
  for(const i of order){
   const size=valid[i],x=positions[i],unit=units[i];
-  const image=unitView(size,view,showDoors,unit.custom?unit.pieces:showDoors||unit.drawerMode==='internal'?drawerFronts(unit,size):[],transparentWalls,hangingRailLayout(unit,size));
+  const image=unitView(size,view,showDoors,unit.custom?unit.pieces:showDoors||unit.drawerMode==='internal'?drawerFronts(unit,size):[],transparentWalls,hangingRailLayout(unit,size),unit);
   const dx=view==='front'?x:0;
   const dy=height-size.totalHeight;
   const profile=panelProfile(unit,size);

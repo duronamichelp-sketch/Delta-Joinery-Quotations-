@@ -6,7 +6,7 @@ import {createPortal} from 'react-dom';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {floorPlan,panelProfile,plinthGeometry,hangingRailLayout,HANGING_RAIL_PLATE_THICKNESS,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
+import {floorPlan,panelProfile,plinthGeometry,internalDrawerBank,hangingRailLayout,HANGING_RAIL_PLATE_THICKNESS,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
 import {createCornerMeasure,type CornerDistance,type MeasureMode} from './cornerMeasure';
 import {drivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
@@ -20,8 +20,8 @@ import {contextTools,defaultContextTools,normalizeContextTools} from '../../../l
 import {useStaffTranslation} from '../../staffLanguage';
 import {floorThickness,roomHasGeometry,roomObjectPose,roomWallBlocks} from '../../../lib/quickDrawRoom';
 import {fixingPoints,panelFixingPoints,panelFixingFrame,screwHeadPosition,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
-import {movingParts,doorMotion,drawerMotion,hingeCupOffset,doorPivotOffset} from '../../../lib/quickDrawMotion';
-import {blumHingeCad,blumRunnerPair,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,runnerCadFits,blumHingePreviewGeometry} from '../../../lib/blumHardware';
+import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,hingeCupOffset,doorPivotOffset} from '../../../lib/quickDrawMotion';
+import {blumHingeCad,blumRunnerPair,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,blumHingePreviewGeometry} from '../../../lib/blumHardware';
 import {machiningPanels,type MachiningPanel} from '../../../lib/quickDrawMachining';
 import {assemblyMembers} from '../../../lib/quickDrawGroups';
 import {buildMachinedBoard,boardPoint,mapGeometry,machiningReferences,createBoardCoreMaterial,applyCoreGroups,coreUV,type BoardFrame,type ReferenceLine} from './machining3D';
@@ -625,6 +625,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    else if(dividers.includes(part)){key='divider:'+(dividers.indexOf(part)+1);frame='gable';}
    else if(doorIds.includes(part))key='doors:'+(doorIds.indexOf(part)+1);
    else if(drawerIds.includes(part))key='drawer-front:'+(drawerIds.indexOf(part)+1);
+   else if(part==='left-drawer-hinge-filler'||part==='right-drawer-hinge-filler'){key=part+':1';frame='gable';aHigh=part.startsWith('left');}
    else if(part==='plinth'||part==='cornice')key=part+':1';
    else if(part==='solid'){key='solid:1';frame=unit.type==='worktop'?'horizontal':'front';}
    const panel=machiningMap.get(key);return panel?{panel,frame,aHigh}:undefined;
@@ -840,11 +841,13 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     if(!pieceFits(piece,size)||piece.type==='door'||piece.type==='drawer')continue;
     panel(piece.x,h-piece.y-piece.height,piece.type==='shelf'?5:0,piece.width,piece.height,piece.type==='shelf'?sd:d-bt,'#ffffff',piece.id);
    }
+   const bank=internalDrawerBank(unit,size);
+   if(bank?.valid)for(const f of bank.fillers)panel(f.x,h-f.y-f.height,f.z,f.width,f.height,f.depth,'#ffffff',f.side+'-drawer-hinge-filler');
    const hardwareVisible=xray;
    const hardwareMaterial=hardwareVisible?fixingMaterial:material('#969ca1');
-   const hardwareBox=(parent:THREE.Group,x:number,y:number,z:number,width:number,height:number,depth:number)=>{
+   const hardwareBox=(parent:THREE.Group,x:number,y:number,z:number,width:number,height:number,depth:number,mat=hardwareMaterial)=>{
     if(Math.min(width,height,depth)<=0)return;
-    const mesh=new THREE.Mesh(box,hardwareMaterial);mesh.position.set(x+width/2,y+height/2,z+depth/2);mesh.scale.set(width,height,depth);
+    const mesh=new THREE.Mesh(box,mat);mesh.position.set(x+width/2,y+height/2,z+depth/2);mesh.scale.set(width,height,depth);
     if(hardwareVisible)mesh.renderOrder=101;
     parent.add(mesh);
    };
@@ -924,21 +927,20 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      const drawer=new THREE.Group();drawer.name=p.id;drawer.position.set(p.x,p.y,p.frontZ-m.travel);
      panel(0,0,0,p.width,p.height,t,'#ffffff',p.id,drawer,p.id,unit.finishes?.front??unit.finishes?.body,frontImage);
      panel(p.width*.35,p.height*.5-5,-12,p.width*.3,10,12,'#353535','handle-'+p.id,drawer,p.id,unit.finishes?.handle);
-     const boxW=Math.max(0,Math.min(p.width,w-2*t-24)),boxH=Math.max(0,Math.min(p.height-8,p.height*.8)),boxD=p.boxDepth??0;
-     const left=(p.width-boxW)/2,sideT=Math.min(12,boxW/4,boxH/2,boxD/4),z=t;
+     const {boxW,boxH,boxD,left,sideT,base,realRunner,realLock,runner,lock}=drawerBoxGeometry(unit,size,p),z=t;
      if(boxW>0&&boxH>0&&boxD>0&&(m.extension>0||xray||events.current.assemblyView==='exploded')){
-      panel(left,4,z,boxW,sideT,boxD,'#dcdcdc',p.id+'-bottom',drawer,p.id);
-      panel(left,4+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-left',drawer,p.id);
-      panel(left+boxW-sideT,4+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-right',drawer,p.id);
-      panel(left+sideT,4+sideT,z+boxD-sideT,boxW-2*sideT,boxH-sideT,sideT,'#ffffff',p.id+'-back',drawer,p.id);
+      panel(left,base,z,boxW,sideT,boxD,'#dcdcdc',p.id+'-bottom',drawer,p.id);
+      panel(left,base+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-left',drawer,p.id);
+      panel(left+boxW-sideT,base+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-right',drawer,p.id);
+      panel(left+sideT,base+sideT,z+boxD-sideT,boxW-2*sideT,boxH-sideT,sideT,'#ffffff',p.id+'-back',drawer,p.id);
      }
-     if((m.system||m.runner!=='none')&&boxD>0&&boxW>0&&boxH>0){
-      const railY=4+Math.min(20,boxH/2),railH=Math.min(12,boxH/2);
-      const real=unit.hardwareModels?.drawers?.[p.id]===blumRunnerPair.id&&runnerCadFits(boxW,boxH,boxD);
-      for(const [index,x] of Array.from([p.x+left-5,p.x+left+boxW].entries())){
+     if((runner===blumRunnerPair.id||m.system||m.runner!=='none')&&boxD>0&&boxW>0&&boxH>0){
+      const railY=bank?Math.max(0,base-12):4+Math.min(20,boxH/2),railH=Math.min(12,boxH/2);
+      const real=realRunner;
+      for(const [index,x] of Array.from((bank?[t+bank.left,w-t-bank.right-4]:[p.x+left-5,p.x+left+boxW]).entries())){
        const fixed=new THREE.Group(),moving=new THREE.Group();group.add(fixed);drawer.add(moving);
        hardwareBox(fixed,x,p.y+railY,p.frontZ+t,4,railH,boxD);
-       hardwareBox(moving,x-p.x,railY+2,t,3,railH*.7,boxD);
+       hardwareBox(moving,index===0?left-3:left+boxW,railY+2,t,3,railH*.7,boxD);
        if(real){
         // Native left/right CAD pair, kept at actual length and width. Rails
         // are static visual references while the drawer uses its normal travel.
@@ -946,18 +948,30 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
         void loadBlum(model.url).then(root=>{
          if(!root||disposed||!group.parent||!drawer.parent)return;
          const actual=cadAssembly(root,[0,model.boundsMax[1],model.boundsMax[2]],false,undefined,hardwareVisible);if(!actual)return;
-         actual.position.set(index===0?p.x+left:p.x+left+boxW,p.y+4+sideT,p.frontZ+t);
-         actual.name=model.label;fixed.clear();moving.clear();fixed.add(actual);scheduleFinishRender();
+         actual.position.set(bank?(index===0?t+bank.left:w-t-bank.right):(index===0?p.x+left:p.x+left+boxW),p.y+(bank?base:4+sideT),p.frontZ+t);
+         actual.name=model.label;fixed.clear();if(!bank||!m.extension)moving.clear();fixed.add(actual);scheduleFinishRender();
         });
        }
       }
      }
-     if(unit.hardwareModels?.locks?.[p.id]===blumDrawerLock.id&&boxW>=blumDrawerLock.width&&boxD>=blumDrawerLock.depth){
-      void loadBlum(blumDrawerLock.url).then(root=>{
-       if(!root||disposed||!group.parent||!drawer.parent)return;
-       const actual=cadAssembly(root,[blumDrawerLock.boundsMax[0],blumDrawerLock.boundsMax[1],blumDrawerLock.boundsMax[2]],false,undefined,hardwareVisible);if(!actual)return;
-       actual.position.set(left+boxW,4+sideT,t);actual.name=blumDrawerLock.label;drawer.add(actual);scheduleFinishRender();
-      });
+     if(lock===blumDrawerLock.id&&boxW>0&&boxD>0&&boxH>0){
+      const lockMaterial=xray?fixingMaterial:material('#f58426');
+      const sides=bank?['left','right'] as const:['right'] as const;
+      for(const side of sides){
+       const leftHand=side==='left',mount=new THREE.Group();
+       mount.name='Blum '+side+' drawer locking device';drawer.add(mount);
+       const lockW=Math.min(blumDrawerLock.width,boxW/(bank?2:1)),lockD=Math.min(blumDrawerLock.depth,boxD),lockH=Math.min(blumDrawerLock.height,base);
+       if(bank)hardwareBox(mount,leftHand?left:left+boxW-lockW,base-lockH,t,lockW,lockH,lockD,lockMaterial);
+       if(realLock)void loadBlum(blumDrawerLock.url).then(root=>{
+        if(!root||disposed||!group.parent||!drawer.parent)return;
+        // Only one handed locking-device CAD was supplied. The opposite hand
+        // is reflected for preview; never infer ordering numbers or drilling.
+        const actual=cadAssembly(root,[blumDrawerLock.boundsMax[0],blumDrawerLock.boundsMax[1],blumDrawerLock.boundsMax[2]],leftHand,undefined,hardwareVisible);if(!actual)return;
+        actual.position.set(leftHand?left:left+boxW,bank?base:4+sideT,t);actual.name=mount.name;
+        if(bank)actual.traverse(o=>{if(o instanceof THREE.Mesh)o.material=lockMaterial;});
+        mount.clear();mount.add(actual);scheduleFinishRender();
+       });
+      }
      }
      group.add(drawer);
     }

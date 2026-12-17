@@ -637,3 +637,70 @@ console.log('Duplicate regression defined: unique objects, independent machining
  assert.equal(JSON.parse(JSON.stringify(design)).trim.continuousPlinth,true);
  console.log('Continuous plinth regression passed: one shared board, matching leg clearance, owner offsets, rotation, gaps and separate fallback.');
 }
+
+// New internal drawer banks: actual side filler boards, narrower fronts, and
+// two separate locking devices for each supplied Blum runner pair.
+{
+ const {internalDrawerBank,drawerFronts,floorPlan,drawingCutParts}=require('../lib/quickDrawings.ts');
+ const {movingParts,drawerBoxGeometry,movingHardwareSchedule,updateMotion}=require('../lib/quickDrawMotion.ts');
+ const {blumRunnerPair,blumDrawerLock}=require('../lib/blumHardware.ts');
+ const {drawingCutBatches}=require('../lib/drawingCuttingList.ts');
+ const {assemblyPieces}=require('../lib/quickDrawGroups.ts');
+ const legacy={...fromTemplate('wardrobe'),id:'drawer-bank',width:'739',height:'2330',depth:'600',shelves:'0',doors:'2',drawers:'5',drawerMode:'internal',drawerZone:'600'};
+ const unit={...legacy,internalDrawers:{}};
+ const size=unitDimensions(unit),bank=internalDrawerBank(unit,size),fronts=drawerFronts(unit,size);
+ assert.equal(bank.left,35);assert.equal(bank.right,35);assert.equal(bank.frontZ,50);assert.equal(bank.frontWidth,628);
+ assert.equal(fronts.length,5);assert.equal(fronts[0].x,55.5);
+ assert.equal(fronts[4].y+fronts[4].height, size.height-size.thickness-2);
+ assert.equal(bank.fillers.length,2);assert.equal(bank.fillers[0].depth,531.5);
+ assert.equal(bank.fillers[0].height,600);
+ const papers=machiningPanels(unit,size),fillers=papers.filter(p=>p.part.name.includes('drawer hinge filler'));
+ assert.equal(fillers.length,2);assert.deepEqual(fillers.map(p=>p.part.thickness),[35,35]);assert.ok(fillers.every(p=>p.operations.length===0));
+ const plan=floorPlan(unit);
+ assert.equal(assemblyPieces(plan).filter(p=>p.panel.part.name.includes('drawer hinge filler')).length,2);
+ assert.equal(drawingCutBatches(plan).flatMap(b=>b.parts).filter(p=>/drawer hinge filler/i.test(p.name)).length,2);
+ assert.equal(cncXmlParts(unit).filter(p=>p.panel.part.name.includes('drawer hinge filler')).length,2);
+ const moving=movingParts(unit,size),drawers=moving.filter(p=>p.kind==='drawer');
+ assert.equal(drawers.length,5);
+ for(const p of drawers){
+  const box=drawerBoxGeometry(unit,size,p);
+  assert.equal(box.runner,blumRunnerPair.id);assert.equal(box.lock,blumDrawerLock.id);
+  assert.ok(box.realRunner&&box.realLock);
+  assert.ok(box.base>=blumRunnerPair.height&&box.boxW<p.width&&box.boxH+box.base<p.height);
+ }
+ const schedule=movingHardwareSchedule(unit,size);
+ assert.equal(schedule.filter(r=>r.label.includes('CAD 44449735')).reduce((n,r)=>n+r.quantity,0),5);
+ assert.equal(schedule.filter(r=>r.label.includes('locking devices')).reduce((n,r)=>n+r.quantity,0),10);
+ const opened=updateMotion(unit,moving,drawers[0],100);
+ assert.equal(opened.motion.drawers['drawer-0'].extension,100);
+ assert.equal(opened.motion.doors['door-0'].angle,90);
+ const shut=updateMotion(opened,moving,moving[0],0);
+ assert.equal(shut.motion.drawers['drawer-0'].extension,0);
+ const asymmetric={...unit,internalDrawers:{leftFiller:'45',rightFiller:'18.5'}};
+ assert.equal(internalDrawerBank(asymmetric,size).frontWidth,634.5);
+ assert.equal(drawerFronts(asymmetric,size)[0].x,65.5);
+ const one={...unit,doors:'1'};
+ assert.equal(internalDrawerBank(one,unitDimensions(one)).right,0);
+ assert.equal(internalDrawerBank(one,unitDimensions(one)).left,35);
+ const other={...one,doorHandles:['left']};
+ assert.equal(internalDrawerBank(other,unitDimensions(other)).left,0);
+ assert.equal(internalDrawerBank(other,unitDimensions(other)).right,35);
+ assert.equal(internalDrawerBank(legacy,size),null);
+ assert.equal(drawerFronts(legacy,size)[0].width,702);
+ assert.equal(drawingCutParts(legacy,size).filter(p=>p.name.includes('drawer hinge filler')).length,0);
+ const external={...unit,drawerMode:'external'};
+ assert.equal(internalDrawerBank(external,unitDimensions(external)),null);
+ assert.equal(drawerFronts(external,unitDimensions(external))[0].width,734);
+ assert.equal(internalDrawerBank({...unit,internalDrawers:{leftFiller:'900'}},size).valid,false);
+ assert.equal(drawerFronts({...unit,internalDrawers:{leftFiller:'900'}},size).length,0);
+ assert.throws(()=>cncXmlParts({...unit,internalDrawers:{leftFiller:'900'}}),/do not fit/);
+ assert.throws(()=>drawingCutBatches(floorPlan({...unit,internalDrawers:{leftFiller:'900'}})),/do not fit/);
+ const intersecting={...unit,shelves:'1',shelfHeights:['300']};
+ assert.equal(internalDrawerBank(intersecting,unitDimensions(intersecting)).shelfConflict,true);
+ assert.throws(()=>cncXmlParts(intersecting),/shelf crosses/);
+ assert.throws(()=>drawingCutBatches(floorPlan(intersecting)),/shelf crosses/);
+ assert.deepEqual(JSON.parse(JSON.stringify(asymmetric)).internalDrawers,asymmetric.internalDrawers);
+ const shallow={...unit,depth:'200'},shallowSize=unitDimensions(shallow);
+ assert.equal(drawerBoxGeometry(shallow,shallowSize,movingParts(shallow,shallowSize).find(p=>p.kind==='drawer')).realRunner,false);
+ console.log('Internal drawer bank regression passed: filler cut geometry, handed clearance, imported runner and lock quantities, motion, existing layouts and CAD fit checks.');
+}

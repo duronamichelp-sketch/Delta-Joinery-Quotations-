@@ -1,4 +1,5 @@
-import {doorFronts,doorHandleSide,drawerFronts,pieceFits,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
+import {doorFronts,doorHandleSide,drawerFronts,internalDrawerBank,pieceFits,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
+import {blumDrawerLock,blumRunnerPair,runnerCadFits} from './blumHardware';
 
 export const hingeTypes = [
  {id:'none',label:'No hinge hardware',angle:110},
@@ -52,6 +53,25 @@ export type MovingPart={id:string;kind:'door'|'drawer';label:string;x:number;y:n
 const finite=(value:unknown,fallback:number)=>typeof value==='number'&&Number.isFinite(value)?value:fallback;
 const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
 
+export function drawerHardwareModels(unit:ReferenceDesign,part:MovingPart){
+ const bank=unit.drawerMode==='internal'&&!unit.custom&&!!unit.internalDrawers;
+ return {runner:unit.hardwareModels?.drawers?.[part.id]??(bank?blumRunnerPair.id:''),lock:unit.hardwareModels?.locks?.[part.id]??(bank?blumDrawerLock.id:''),bank};
+}
+// An original-scale visual envelope, not manufacturer-certified machining data.
+export function drawerBoxGeometry(unit:ReferenceDesign,size:UnitDimensions,part:MovingPart){
+ const models=drawerHardwareModels(unit,part),bank=internalDrawerBank(unit,size);
+ const boxW=Math.max(0,Math.min(part.width-(bank?24:0),size.width-2*size.thickness-24));
+ const boxD=part.boxDepth??0;
+ const pair=models.runner===blumRunnerPair.id;
+ const lock=models.lock===blumDrawerLock.id;
+ const base=bank?Math.max(4,pair?blumRunnerPair.height+2:0,lock?blumDrawerLock.height+2:0):4;
+ const boxH=Math.max(0,Math.min(part.height-base-4,part.height*.8));
+ const sideT=Math.min(12,boxW/4,boxH/2,boxD/4);
+ const left=(part.width-boxW)/2;
+ const realRunner=pair&&runnerCadFits(boxW,bank?base:boxH,boxD)&&boxH>0;
+ const realLock=lock&&boxW>=blumDrawerLock.width*(bank?2:1)&&boxD>=blumDrawerLock.depth&&boxH>0;
+ return {boxW,boxD,boxH,base,sideT,left,realRunner,realLock,...models};
+}
 export function movingParts(unit:ReferenceDesign,size:UnitDimensions):MovingPart[]{
  if(size.solid)return [];
  const parts:MovingPart[]=[];
@@ -118,12 +138,14 @@ export function movingHardwareSchedule(unit:ReferenceDesign,size:UnitDimensions)
    if(label&&motion.count)result.push({label,quantity:motion.count,component:p.label});
   }else{
    const motion=drawerMotion(unit,p);
-   const system=drawerSystems.find(item=>item.id===motion.system);
-   if(system)result.push({label:system.label+' drawer system',quantity:1,component:p.label});
+   const system=drawerSystems.find(item=>item.id===motion.system),models=drawerHardwareModels(unit,p);
+   if(models.bank&&models.runner===blumRunnerPair.id)result.push({label:blumRunnerPair.label+' (pair)',quantity:1,component:p.label});
+   else if(system)result.push({label:system.label+' drawer system',quantity:1,component:p.label});
    else{
     const label=runnerTypes.find(x=>x.id===motion.runner)?.label;
     if(label&&motion.runner!=='none')result.push({label:label+' runner (pair)',quantity:1,component:p.label});
    }
+   if(models.bank&&models.lock===blumDrawerLock.id)result.push({label:'Blum locking devices — left / right (CAD 43107713 reference)',quantity:2,component:p.label});
   }
  }
  return result;

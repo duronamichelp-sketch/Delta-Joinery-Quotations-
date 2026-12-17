@@ -1,6 +1,6 @@
 import {assemblyPieces} from './quickDrawGroups';
 import {drawingFinish} from './quickDrawFinishes';
-import {floorPlan,pieceFits,shelfMm,type ReferenceDesign} from './quickDrawings';
+import {floorPlan,pieceFits,shelfMm,internalDrawerBank,type ReferenceDesign} from './quickDrawings';
 import {optimize,partEdges,positionFromCorner,restorePositions,ticks,type Part,type PlacementEdit,type Settings} from './cuttingList';
 import {stickerStock} from './panelLabels';
 
@@ -26,7 +26,12 @@ export function drawingPanelName(piece:ReturnType<typeof assemblyPieces>[number]
  return assemblyName?assemblyName+' — '+panelName:panelName;
 }
 export function drawingCutBatches(plan:Plan):DrawingCutBatch[]{
- for(const {unit,size,index} of plan.items)if(unit.custom&&(unit.pieces??[]).some(p=>!pieceFits(p,size)))throw new Error('Check custom pieces in unit '+(index+1));
+ for(const {unit,size,index} of plan.items){
+  if(unit.custom&&(unit.pieces??[]).some(p=>!pieceFits(p,size)))throw new Error('Check custom pieces in unit '+(index+1));
+  const bank=internalDrawerBank(unit,size);
+  if(bank&&!bank.valid)throw new Error('Internal drawer fillers or spacing do not fit in unit '+(index+1));
+  if(bank?.shelfConflict)throw new Error('A shelf crosses the internal drawer bank in unit '+(index+1)+'. Adjust the shelf or drawer section first.');
+ }
  const batches=new Map<string,DrawingCutBatch>(),idCounts=new Map<string,number>();
  for(const item of plan.items)idCounts.set(item.unit.id,(idCounts.get(item.unit.id)??0)+1);
  for(const piece of assemblyPieces(plan)){

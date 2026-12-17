@@ -1,4 +1,4 @@
-import {drawingCutParts,floorPlan,panelProfile,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
+import {drawingCutParts,floorPlan,panelProfile,internalDrawerBank,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
 
 export type MachiningKind='circle'|'rectangle'|'groove'|'mark';
 export type MachiningFace='A'|'B';
@@ -35,7 +35,7 @@ export function renameDrawingPanel(design:ReferenceDesign,unitIndex:number,panel
 export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers:Filler[]=[]):MachiningPanel[]{
  const rows=drawingCutParts(unit,size,fillers),totals:Record<string,number>={},seen:Record<string,number>={};
  for(const p of rows){const g=groupKey(p,size.solid);totals[g]=(totals[g]??0)+p.quantity;}
- const context=size.solid?null:[size.width,size.height,size.depth,size.thickness,size.backThickness,size.leftHeight,size.rightHeight,size.shelfLevels,size.doors,unit.doorHandles??[],unit.drawers??'0',unit.drawerMode??'',unit.drawerZone??'',unit.drawerOffset??'',unit.drawerGap??'',unit.custom?unit.pieces??[]:null,unit.trim??null];
+ const context=size.solid?null:[size.width,size.height,size.depth,size.thickness,size.backThickness,size.leftHeight,size.rightHeight,size.shelfLevels,size.doors,unit.doorHandles??[],unit.drawers??'0',unit.drawerMode??'',unit.drawerZone??'',unit.drawerOffset??'',unit.drawerGap??'',unit.custom?unit.pieces??[]:null,unit.trim??null,...(unit.drawerMode==='internal'&&unit.internalDrawers?[unit.internalDrawers]:[])];
  return rows.flatMap((part,rowIndex)=>Array.from({length:part.quantity},(_,copy)=>{
   const group=groupKey(part,size.solid),n=(seen[group]??0)+1;seen[group]=n;
   const key=group+':'+n;
@@ -48,6 +48,7 @@ export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers
   else if(part.name==='Drawer front'){label='Drawer front '+n+' (top to bottom)';faceA='Visible front';faceB='Inside face';datum='X from left to right; Y from bottom to top.';}
   else if(size.solid){label=unit.componentName?.trim()||part.name;faceA=unit.type==='worktop'?'Top face':'Reference front face';faceB=unit.type==='worktop'?'Underside':'Reverse face';datum=unit.type==='worktop'?'X from left; Y from front.':'X from left; Y from bottom.';}
   else if(part.name==='Plinth'||part.name==='Cornice'){faceA='Visible front';faceB='Back face';datum='X along length; Y from bottom edge.';}
+  else if(part.name==='Left drawer hinge filler'||part.name==='Right drawer hinge filler'){faceA='Runner mounting face';faceB='Gable face';datum='X from bottom to top; Y from front toward back.';}
   else if(part.name==='Divider'){faceA='Left face';faceB='Right face';datum='X from bottom to top; Y from front toward back.';}
   else if(part.name==='Corner filler'){faceA='Visible front';faceB='Rear face';datum='X from bottom to top; Y across filler width.';}
   const customName=unit.panelNames?.[key];
@@ -179,6 +180,9 @@ export function panelMachiningIssues(panel:MachiningPanel){
 export function assertMachiningReady(design:ReferenceDesign,scope?:NonNullable<ReturnType<typeof floorPlan>>){
  const plan=scope??floorPlan(design);if(!plan)return;
  for(const {unit,size,index} of plan.items){
+  const bank=internalDrawerBank(unit,size);
+  if(bank&&!bank.valid)throw new Error('Unit '+(index+1)+': internal drawer fillers or spacing do not fit.');
+  if(bank?.shelfConflict)throw new Error('Unit '+(index+1)+': a shelf crosses the internal drawer bank. Adjust the shelf or drawer section before manufacture.');
   if(!unit.panelMachining)continue;
   const panels=machiningPanels(unit,size,plan.fillers.filter(f=>f.owner===index));
   for(const key of Object.keys(unit.panelMachining)){const record=unit.panelMachining[key];if(record.operations?.length&&!panels.some(p=>p.key===key))throw new Error('Unit '+(index+1)+': a machined panel was removed. Open Dissect and review or remove its saved machining.');}
@@ -189,7 +193,7 @@ export function assertMachiningReady(design:ReferenceDesign,scope?:NonNullable<R
 // The reference face datum is shared by the 2D view, reverse face, PDF and CNC.
 // Gables, dividers, inset backs and corner fillers have X as height.
 export function isUprightMachiningDatum(panel:Pick<MachiningPanel,'key'>){
- return /^(gable|inset-back|divider|corner-filler):/.test(panel.key);
+ return /^(gable|inset-back|divider|corner-filler|left-drawer-hinge-filler|right-drawer-hinge-filler):/.test(panel.key);
 }
 export function centreDimensions(panel:Pick<MachiningPanel,'key'|'part'>,point:{x:number;y:number}){
  const upright=isUprightMachiningDatum(panel),w=upright?panel.part.width:panel.part.length,h=upright?panel.part.length:panel.part.width;

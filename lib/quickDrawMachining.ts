@@ -44,7 +44,7 @@ export function hangingRailDrilling(unit:ReferenceDesign,size:UnitDimensions,key
 export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers:Filler[]=[]):MachiningPanel[]{
  const rows=drawingCutParts(unit,size,fillers),totals:Record<string,number>={},seen:Record<string,number>={};
  for(const p of rows){const g=groupKey(p,size.solid);totals[g]=(totals[g]??0)+p.quantity;}
- const context=size.solid?null:[size.width,size.height,size.depth,size.thickness,size.backThickness,size.leftHeight,size.rightHeight,size.shelfLevels,size.doors,unit.doorHandles??[],unit.drawers??'0',unit.drawerMode??'',unit.drawerZone??'',unit.drawerOffset??'',unit.drawerGap??'',unit.custom?unit.pieces??[]:null,unit.trim??null,...(unit.drawerMode==='internal'&&unit.internalDrawers?[unit.internalDrawers]:[]),...(unit.drawerHeights?[unit.drawerHeights,unit.drawerBoxDepth??null]:[])];
+ const context=size.solid?null:[size.width,size.height,size.depth,size.thickness,size.backThickness,size.leftHeight,size.rightHeight,size.shelfLevels,size.doors,unit.doorHandles??[],unit.drawers??'0',unit.drawerMode??'',unit.drawerZone??'',unit.drawerOffset??'',unit.drawerGap??'',unit.custom?unit.pieces??[]:null,unit.trim??null,...(unit.drawerMode==='internal'&&unit.internalDrawers?[unit.internalDrawers]:[]),...(unit.drawerHeights?[unit.drawerHeights,unit.drawerBoxDepth??null]:[]),...(unit.doorLayout&&size.doors?[unit.doorLayout]:[])];
  return rows.flatMap((part,rowIndex)=>Array.from({length:part.quantity},(_,copy)=>{
   const group=groupKey(part,size.solid),n=(seen[group]??0)+1;seen[group]=n;
   const key=group+':'+n;
@@ -54,6 +54,7 @@ export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers
   else if(['Top panel','Bottom panel','Fixed shelves'].includes(part.name)){if(part.name==='Fixed shelves')label='Shelf '+n+' (bottom to top)';faceA='Top face';faceB='Underside';datum='X from cabinet left to right; Y from panel front to back.';}
   else if(part.name==='Inset back'){faceA='Cabinet interior';faceB='Rear face';datum='X from bottom to top; Y from left to right.';}
   else if(part.name==='Doors'){label=totals[group]===2?(n===1?'Left door':'Right door'):'Door '+n;faceA='Door front';faceB='Door back / hinge face';datum='X from left edge to right; Y from bottom to top, as referenced from front.';}
+  else if(part.name.startsWith('Door frame ')){faceA='Frame front';faceB='Frame back';datum='X from left edge to right; Y from bottom to top, as referenced from front.';}
   else if(part.name==='Drawer front'){label='Drawer front '+n+' (top to bottom)';faceA='Visible front';faceB='Inside face';datum='X from left to right; Y from bottom to top.';}
   else if(size.solid){label=unit.componentName?.trim()||part.name;faceA=unit.type==='worktop'?'Top face':'Reference front face';faceB=unit.type==='worktop'?'Underside':'Reverse face';datum=unit.type==='worktop'?'X from left; Y from front.':'X from left; Y from bottom.';}
   else if(part.name==='Plinth'||part.name==='Cornice'){faceA='Visible front';faceB='Back face';datum='X along length; Y from bottom edge.';}
@@ -70,7 +71,7 @@ export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers
   const doors=Object.entries(unit.motion?.doors??{}).sort(([a],[b])=>a.localeCompare(b)).map(([id,v])=>[id,v.hinge??null,v.count??null,v.inset??null]);
   const hardwareSignature=JSON.stringify([signature,doors,unit.fixings??null]);
   const record=unit.panelMachining?.[key];
-  const front=['Doors','Drawer front','Plinth','Cornice','Corner filler'].includes(part.name);
+  const front=['Doors','Drawer front','Plinth','Cornice','Corner filler'].includes(part.name)||part.name.startsWith('Door frame ');
   return {core:boardCore(unit.material,front?unit.finishes?.front??unit.finishes?.body:unit.finishes?.body),key,label,rowIndex,copy,part:{...part,edgingSizes:unit.panelEdging?.[key]??part.edgingSizes},signature,hardwareSignature,faceA,faceB,datum,outline,record,operations:[...(record?.operations??[]).filter(op=>!isHangingRailDrilling(op)),...hangingRailDrilling(unit,size,key)],roundShape,legacyHoles:size.solid?(unit.panelHoles??[]):[]};
  }));
 }

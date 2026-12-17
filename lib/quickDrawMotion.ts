@@ -1,4 +1,4 @@
-import {doorFronts,doorHandleSide,drawerFronts,internalDrawerBank,pieceFits,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
+import {doorFronts,doorFrameParts,doorHandleSide,drawerFronts,internalDrawerBank,pieceFits,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
 import {blumDrawerLock,blumRunnerPair,runnerCadFits} from './blumHardware';
 
 export const hingeTypes = [
@@ -49,7 +49,7 @@ export const hardwareDocuments:Record<string,{name:string;url:string}>={
 export const hardwareDocumentation=(id:string)=>hardwareDocuments[id.split('-')[0]];
 
 export type MotionSettings={doors?:Record<string,{angle?:number;hinge?:HingeType;count?:number;inset?:number}>;drawers?:Record<string,{extension?:number;runner?:RunnerType;system?:DrawerSystem}>};
-export type MovingPart={id:string;kind:'door'|'drawer';label:string;x:number;y:number;width:number;height:number;frontZ:number;hingeSide?:'left'|'right';handleX?:number;boxDepth?:number};
+export type MovingPart={id:string;kind:'door'|'drawer';label:string;x:number;y:number;width:number;height:number;frontZ:number;hingeSide?:'left'|'right';handleX?:number;handleY?:number;handlePitch?:number;handleOrientation?:'vertical'|'horizontal';handleCount?:number;cupOffset?:number;cupDiameter?:number;boxDepth?:number};
 const finite=(value:unknown,fallback:number)=>typeof value==='number'&&Number.isFinite(value)?value:fallback;
 const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
 
@@ -81,7 +81,10 @@ export function movingParts(unit:ReferenceDesign,size:UnitDimensions):MovingPart
  const bank=internalDrawerBank(unit,size);
  const drawerZ=unit.drawerMode==='internal'?(bank?.frontZ??Math.min(50,Math.max(0,d-bt-t-5))):-t;
  const depth=(z:number)=>{const available=Math.max(0,d-bt-z-t-5);return Math.min(available,Math.max(0,unit.drawerBoxDepth??available));};
- doorFronts(size).forEach((door,i)=>parts.push({id:'door-'+i,kind:'door',label:size.doors===1?'Door':'Door '+(i+1),x:door.left,y:2.5,width:door.width,height:door.height,frontZ:-t,hingeSide:doorHandleSide(unit,i)==='left'?'right':'left',handleX:(door.handleLeft+door.handleRight)/2-door.left}));
+ doorFronts(size).forEach((door,i)=>{
+  const id='door-'+i,side=doorHandleSide(unit,i),hardware=unit.doorHardware?.[id],handle=hardware?.handle;
+  parts.push({id,kind:'door',label:size.doors===1?'Door':'Door '+(i+1),x:door.left,y:door.bottom,width:door.width,height:door.height,frontZ:door.frontZ,hingeSide:side==='left'?'right':'left',handleX:handle&&handle.count?(side==='left'?handle.edgeOffset:door.width-handle.edgeOffset):(door.handleLeft+door.handleRight)/2-door.left,handleY:handle?.centreY,handlePitch:handle?.pitch,handleOrientation:handle?.orientation,handleCount:handle?.count,cupOffset:hardware?.hinge.cupOffset,cupDiameter:hardware?.hinge.enabled?hardware.hinge.cupDiameter:undefined});
+ });
  drawerFronts(unit,size).forEach((p,i)=>parts.push({id:p.id,kind:'drawer',label:'Drawer '+(i+1),x:p.x,y:h-p.y-p.height,width:p.width,height:p.height,frontZ:drawerZ,boxDepth:depth(drawerZ)}));
  if(unit.custom)for(const p of unit.pieces??[]){
   if(!pieceFits(p,size)||(p.type!=='door'&&p.type!=='drawer'))continue;
@@ -104,7 +107,35 @@ export function doorPivotOffset(pivotX:number,cabinetWidth:number,thickness:numb
  const gap=right?cabinetWidth-pivotX:pivotX;
  return gap>=0&&gap<=thickness?(right?-1:1)*(thickness-gap)*Math.sin(clamp(angle,0,90)*Math.PI/180):0;
 }
-export function hingeCupOffset(part:MovingPart){return Math.min(22,part.width*.2);}
+/** Shared door movement for the 3D workspace and top-down swing test.
+ * Framed leaves pivot about their front hinged corner so inset doors sweep
+ * out of the opening without pushing their thickness through the jamb.
+ * This is a geometric test, not a manufacturer-certified hinge linkage.
+ */
+export function doorSwingPose(size:UnitDimensions,part:MovingPart,opening:number){
+ const angle=clamp(opening,0,90),right=part.hingeSide==='right',edge=right?part.x+part.width:part.x;
+ const framed=Boolean(size.doorLayout?.frame);
+ return {x:edge+(framed?0:doorPivotOffset(edge,size.width,size.thickness,right,angle)),z:part.frontZ+(framed?0:size.thickness),localX:part.x-edge,localZ:framed?0:-size.thickness,rotation:(right?-1:1)*angle*Math.PI/180};
+}
+export function doorSwingFootprint(size:UnitDimensions,part:MovingPart,opening:number):[number,number][]{
+ const p=doorSwingPose(size,part,opening),c=Math.cos(p.rotation),s=Math.sin(p.rotation);
+ return [[p.localX,p.localZ],[p.localX+part.width,p.localZ],[p.localX+part.width,p.localZ+size.thickness],[p.localX,p.localZ+size.thickness]].map(([x,z])=>[p.x+x*c+z*s,p.z-x*s+z*c]);
+}
+/** Current leaf-to-jamb / leaf-to-leaf intersection check in the horizontal plane. */
+export function doorSwingInterference(size:UnitDimensions,parts:MovingPart[],angles:number[]){
+ const frame=doorFrameParts(size).filter(p=>p.id.endsWith('jamb')).map(p=>[[p.x,p.z],[p.x+p.width,p.z],[p.x+p.width,p.z+p.depth],[p.x,p.z+p.depth]] as [number,number][]);
+ const leaves=parts.map((p,i)=>doorSwingFootprint(size,p,angles[i]??0));
+ const intersects=(a:[number,number][],b:[number,number][])=>{
+  for(const polygon of [a,b])for(let i=0;i<polygon.length;i++){
+   const u=polygon[i],v=polygon[(i+1)%polygon.length],dx=v[0]-u[0],dz=v[1]-u[1],length=Math.hypot(dx,dz);if(length<1e-8)continue;
+   const projected=(ps:[number,number][])=>ps.map(p=>(p[0]*-dz+p[1]*dx)/length);
+   const p=projected(a),q=projected(b);if(Math.min(Math.max(...p),Math.max(...q))-Math.max(Math.min(...p),Math.min(...q))<.01)return false;
+  }
+  return true;
+ };
+ return leaves.some((leaf,i)=>frame.some(jamb=>intersects(leaf,jamb))||leaves.slice(i+1).some(other=>intersects(leaf,other)));
+}
+export function hingeCupOffset(part:MovingPart){return part.cupOffset??Math.min(22,part.width*.2);}
 export function drawerMotion(unit:ReferenceDesign,part:MovingPart){
  const settings=unit.motion?.drawers?.[part.id],runner=runnerTypes.find(item=>item.id===settings?.runner)??runnerTypes[2];
  const system=drawerSystems.find(item=>item.id===settings?.system);

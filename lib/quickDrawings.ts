@@ -18,6 +18,12 @@ export type UnitType = keyof typeof templates;
 export type View = 'front' | 'side' | 'top' | 'isometric';
 export type Turn = 'straight'|'left'|'right';
 export type HandleSide = 'left'|'right';
+export type DoorFrame={jambWidth:number;headWidth:number;bottomWidth:number;depth:number};
+export type DoorLayout={mode:'external'|'internal';widthClearance:number;heightClearance:number;setback:number;frame?:DoorFrame};
+export const defaultDoorFrame:DoorFrame={jambWidth:45,headWidth:45,bottomWidth:45,depth:25};
+export type DoorHandleDrilling={count:0|1|2;edgeOffset:number;centreY:number;pitch:number;orientation:'vertical'|'horizontal';diameter:number};
+export type DoorHingeDrilling={enabled:boolean;cupOffset:number;cupDiameter:number;cupDepth:number;partNumber:string;pilotRows:string};
+export type DoorHardwareDesign={handle:DoorHandleDrilling;hinge:DoorHingeDrilling};
 export const layoutTools = { shelf:'Shelf', divider:'Divider', drawer:'Drawer', door:'Door' } as const;
 export type PieceType = keyof typeof layoutTools;
 export type LayoutPiece = { id:string; type:PieceType; x:number; y:number; width:number; height:number };
@@ -77,6 +83,8 @@ export type ReferenceDesign = {
   shelves: string;
   doors: string;
   doorHandles?: [HandleSide?, HandleSide?];
+  doorLayout?: DoorLayout;
+  doorHardware?: Record<string,DoorHardwareDesign>;
   notes: string;
   custom?: boolean;
   pieces?: LayoutPiece[];
@@ -114,14 +122,22 @@ export function unitDimensions(design: ReferenceDesign) {
    const faceHeight=design.type==='worktop'?d:h;
    if(design.panelShape&&(!validPanelShape(design.panelShape,width,faceHeight,thickness)||design.type==='worktop'&&design.panelShape.type==='bend'))return null;
    if(design.panelHoles?.length&&!panelHolesFit(design.panelHoles,width,faceHeight,design.panelShape))return null;
-   return {width,height:h,depth:d,thickness,backThickness:0,shelfDepth:d,shelves:0,doors:0,legHeight:0,totalHeight:h+elevation,doorHandles:design.doorHandles,shelfLevels:[] as number[],solid:true,elevation,leftHeight:h,rightHeight:h};
+   return {width,height:h,depth:d,thickness,backThickness:0,shelfDepth:d,shelves:0,doors:0,legHeight:0,totalHeight:h+elevation,doorHandles:design.doorHandles,doorLayout:undefined,doorHardware:undefined,shelfLevels:[] as number[],solid:true,elevation,leftHeight:h,rightHeight:h};
   }
   if (!design.custom && (!design.shelves.trim() || !Number.isInteger(shelves) || shelves < 0 || shelves > 20 || ![0, 1, 2].includes(doors))) return null;
   if (!design.custom && doors>0 && (width/doors<=5||height<=5)) return null;
   if (width <= 2 * thickness || height <= (2 + (design.custom ? 0 : shelves)) * thickness || depth <= thickness) return null;
   const backThickness=Number(design.backThickness??design.thickness);
   if(!Number.isFinite(backThickness)||backThickness<=0||backThickness>=depth)return null;
-  const shelfDepth=depth-backThickness-5;
+  const doorLayout=!design.custom&&doors>0?design.doorLayout:undefined;
+  const innerDoor=doorLayout?.mode==='internal';
+  const frame=doorLayout?.frame;
+  if(frame&&(![frame.jambWidth,frame.headWidth,frame.bottomWidth,frame.depth].every(Number.isFinite)||frame.jambWidth<=0||frame.headWidth<=0||frame.bottomWidth<0||frame.depth<=0||frame.depth>1000||2*frame.jambWidth>=width||frame.headWidth+frame.bottomWidth>=height))return null;
+  const innerW=width-(innerDoor?2*(frame?.jambWidth??thickness):0),innerH=height-(innerDoor?(frame?frame.headWidth+frame.bottomWidth:2*thickness):0);
+  if(doorLayout&&(![doorLayout.widthClearance,doorLayout.heightClearance,doorLayout.setback].every(n=>Number.isFinite(n)&&n>=0)||doorLayout.widthClearance<=0||doorLayout.heightClearance<=0||innerW/doors<=doorLayout.widthClearance||innerH<=doorLayout.heightClearance))return null;
+  if(innerDoor&&frame&&doorLayout.setback+thickness>frame.depth+1e-8)return null;
+  const shelfRecess=innerDoor?Math.max(5,doorLayout.setback-(frame?.depth??0)+thickness+5):5;
+  const shelfDepth=depth-backThickness-shelfRecess;
   if(shelfDepth<=0)return null;
   const count=design.custom?0:shelves;
   // Stored heights reference the top face, in top-to-bottom order.
@@ -143,7 +159,7 @@ export function unitDimensions(design: ReferenceDesign) {
   if(!Number.isFinite(elevation)||elevation<0)return null;
  const leftHeight=Number(design.sideHeights?.left||height),rightHeight=Number(design.sideHeights?.right||height);
  if(![leftHeight,rightHeight].every(value=>Number.isFinite(value)&&value>=thickness&&value<=10000))return null;
- return {solid:false,elevation,width,height,leftHeight,rightHeight,legHeight,totalHeight:Math.max(height,leftHeight,rightHeight)+legHeight+elevation,depth,thickness,backThickness,shelfDepth,shelves:count,doors:design.custom?0:doors,doorHandles:design.doorHandles,shelfLevels:centres.map(c=>height-c-thickness/2).reverse()};
+ return {solid:false,elevation,width,height,leftHeight,rightHeight,legHeight,totalHeight:Math.max(height,leftHeight,rightHeight)+legHeight+elevation,depth,thickness,backThickness,shelfDepth,shelves:count,doors:design.custom?0:doors,doorHandles:design.doorHandles,doorLayout,doorHardware:design.doorHardware,shelfLevels:centres.map(c=>height-c-thickness/2).reverse()};
 }
 
 type PlinthGeometry={start:number;length:number;height:number;thickness:number;setback:number;draw:boolean};
@@ -334,15 +350,36 @@ export function doorHandleSide(design:Pick<ReferenceDesign,'doorHandles'>,index:
 
 export function doorFronts(size:UnitDimensions) {
  if(!size.doors)return [];
- const width=size.width/size.doors-5,height=size.height-5;
+ const layout=size.doorLayout,frame=layout?.frame,inside=layout?.mode==='internal',edge=inside?(frame?.jambWidth??size.thickness):0;
+ const bottomEdge=inside?(frame?.bottomWidth??size.thickness):0,topEdge=inside?(frame?.headWidth??size.thickness):0;
+ const clearanceX=layout?.widthClearance??5,clearanceY=layout?.heightClearance??5;
+ const openingW=size.width-2*edge,openingH=size.height-bottomEdge-topEdge;
+ const width=openingW/size.doors-clearanceX,height=openingH-clearanceY;
  if(width<=0||height<=0)return [];
+ const bottom=bottomEdge+clearanceY/2,frontZ=-(frame?.depth??0)+(inside?layout.setback:-size.thickness);
  return Array.from({length:size.doors},(_,index)=>{
-  const left=size.width*index/size.doors+2.5;
-  const centre=left+width*(doorHandleSide(size,index)==='left'?.13:.87);
-  const half=Math.min(9,width*.08);
-  return {left,right:left+width,width,height,handleLeft:centre-half,handleRight:centre+half};
+  const left=edge+openingW*index/size.doors+clearanceX/2;
+  const side=doorHandleSide(size,index),handle=size.doorHardware?.['door-'+index]?.handle;
+  const centre=left+(handle?.count?(side==='left'?handle.edgeOffset:width-handle.edgeOffset):width*(side==='left'?.13:.87));
+  const half=Math.min(9,width*.08),horizontal=handle?.orientation==='horizontal',span=handle?.count===2?handle.pitch+half*2:handle?.count===1?half*2:height*.14;
+  const hw=horizontal?span:half*2,hh=horizontal?half*2:span,cy=handle?.centreY??height/2;
+  return {left,right:left+width,width,height,bottom,frontZ,handleLeft:centre-hw/2,handleRight:centre+hw/2,handleBottom:bottom+cy-hh/2,handleTop:bottom+cy+hh/2,hasHandle:handle?.count!==0};
  });
 }
+export type DoorFramePart={id:string;name:string;x:number;y:number;z:number;width:number;height:number;depth:number};
+/** Local millimetres, y from carcass base and z from carcass front. Full-height jambs, rails between them. */
+export function doorFrameParts(size:UnitDimensions):DoorFramePart[]{
+ const f=size.doorLayout?.frame;
+ if(!f||!size.doors||size.solid)return [];
+ const {width:w,height:h}=size,inner=w-2*f.jambWidth;
+ return [
+  {id:'door-frame-left-jamb',name:'Door frame left jamb',x:0,y:0,z:-f.depth,width:f.jambWidth,height:h,depth:f.depth},
+  {id:'door-frame-right-jamb',name:'Door frame right jamb',x:w-f.jambWidth,y:0,z:-f.depth,width:f.jambWidth,height:h,depth:f.depth},
+  {id:'door-frame-head',name:'Door frame head',x:f.jambWidth,y:h-f.headWidth,z:-f.depth,width:inner,height:f.headWidth,depth:f.depth},
+  ...(f.bottomWidth>0?[{id:'door-frame-bottom-rail',name:'Door frame bottom rail',x:f.jambWidth,y:0,z:-f.depth,width:inner,height:f.bottomWidth,depth:f.depth}]:[])
+ ];
+}
+export function shelfFrontRecess(size:UnitDimensions){return size.depth-size.backThickness-size.shelfDepth;}
 
 type CutPart={name:string;quantity:number;length:number;width:number;thickness:number;note:string;edgeKey:string;edgingSizes?:EdgeBanding;grainAxis?:'length'|'width'};
 
@@ -379,9 +416,10 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
  if(g?.cornice&&g.cornice>0)add('Cornice',1,width,g.cornice,'Front '+(g.corniceProfile??'stepped')+' moulding blank; projection '+(g.corniceProjection??30)+' mm',Math.max(1,Number(g.corniceProjection??30)),'width',true);
  add('Bottom panel',1,innerWidth,depth,'Between gables');
  add('Inset back',1,height-2*thickness,innerWidth,'Inside all four panels',backThickness);
- add('Fixed shelves',shelves,innerWidth,shelfDepth,'5 mm front recess; to front face of back');
+ add('Fixed shelves',shelves,innerWidth,shelfDepth,shelfMm(shelfFrontRecess(size))+' mm front recess; to front face of back');
+ for(const frame of doorFrameParts(size))add(frame.name,1,frame.width,frame.height,'Face frame; square butt joint',frame.depth,frame.id.endsWith('jamb')?'width':'length',true);
  const doors=doorFronts(size);
- if(doors.length)add('Doors',doors.length,doors[0].width,doors[0].height,'5 mm clearance per dimension',thickness,'width',true);
+ if(doors.length)add('Doors',doors.length,doors[0].width,doors[0].height,unit.doorLayout?(unit.doorLayout.mode==='internal'?'Inset':'External')+'; '+shelfMm(unit.doorLayout.widthClearance)+' × '+shelfMm(unit.doorLayout.heightClearance)+' mm clearance per dimension':'5 mm clearance per dimension',thickness,'width',true);
  const bank=internalDrawerBank(unit,size);
  if(bank?.valid)for(const filler of bank.fillers)add(filler.side==='left'?'Left drawer hinge filler':'Right drawer hinge filler',1,filler.height,filler.depth,'Internal drawer runner spacer; '+shelfMm(filler.width)+' mm hinge clearance; depth from recessed drawer front to inset back',filler.width);
  for(const part of drawerFronts(unit,size))add('Drawer front',1,part.width,part.height,unit.drawerMode==='internal'?'Internal; '+shelfMm(bank?.frontZ??50)+' mm front recess'+(bank?'; hinge-clearance fillers included':''):'External; bottom edge flush when offset is zero',thickness,'width',true);
@@ -453,6 +491,7 @@ export function defaultHangingRail(unit:ReferenceDesign,size:UnitDimensions|null
 
 export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pieces:LayoutPiece[] = [], transparentWalls = false, rail:ReturnType<typeof hangingRailLayout>=null,unit?:ReferenceDesign) {
   const {width:w, height:h, depth:d, thickness:t, shelves, shelfDepth:sd,leftHeight,rightHeight} = size;
+  const sf=shelfFrontRecess(size);
   const leftTop=h-leftHeight,rightTop=h-rightHeight;
   const aboveTop=Math.max(0,-leftTop,-rightTop);
   const diagonal = Math.sqrt(3) / 2;
@@ -474,7 +513,7 @@ export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pi
   if (view === 'side') {
     face('#e8f0f0', [[0,leftTop,0],[0,leftTop,d],[0,h,d],[0,h,0]]);
     if(transparentWalls&&rail)face('#9da8b2',[[0,rail.fromTop-rail.diameter/2,rail.fromFront-rail.diameter/2],[0,rail.fromTop-rail.diameter/2,rail.fromFront+rail.diameter/2],[0,rail.fromTop+rail.diameter/2,rail.fromFront+rail.diameter/2],[0,rail.fromTop+rail.diameter/2,rail.fromFront-rail.diameter/2]]);
-    if(transparentWalls)for (const y of levels) face('none', [[0,y,5],[0,y,d-size.backThickness],[0,y+t,d-size.backThickness],[0,y+t,5]], true);
+    if(transparentWalls)for (const y of levels) face('none', [[0,y,sf],[0,y,d-size.backThickness],[0,y+t,d-size.backThickness],[0,y+t,sf]], true);
     for(const piece of pieces){
       if(!transparentWalls||!pieceFits(piece,size)||piece.type==='door'&&!showDoors)continue;
       const {y,height}=piece;
@@ -488,7 +527,7 @@ export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pi
       face('#c2d7db', [[w,rightTop,0],[w,rightTop,d],[w,h,d],[w,h,0]]);
       face('#cfe1e4', [[0,leftTop,0],[0,leftTop,d],[0,h,d],[0,h,0]]);
       face('#e5eeee', [[t,h-t,0],[w-t,h-t,0],[w-t,h-t,d],[t,h-t,d]]);
-      for (const y of [...levels].reverse()) face('#d8e6e8', [[t,y,5],[w-t,y,5],[w-t,y,sd+5],[t,y,sd+5]]);
+      for (const y of [...levels].reverse()) face('#d8e6e8', [[t,y,sf],[w-t,y,sf],[w-t,y,sd+sf],[t,y,sd+sf]]);
       face('#eef4f3', [[t,0,0],[w-t,0,0],[w-t,0,d],[t,0,d]]);
       face('#cfe1e4', [[0,leftTop,0],[t,leftTop,0],[t,leftTop,d],[0,leftTop,d]]);
       face('#c2d7db', [[w-t,rightTop,0],[w,rightTop,0],[w,rightTop,d],[w-t,rightTop,d]]);
@@ -497,7 +536,7 @@ export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pi
     front(t,h-t,w-t,h,'#c7dde1');
     front(0,leftTop,t,h,'#c7dde1');
     front(w-t,rightTop,w,h,'#bdd4da');
-    for (const y of levels) face('#c7dde1',[[t,y,5],[w-t,y,5],[w-t,y+t,5],[t,y+t,5]]);
+    for (const y of levels) face('#c7dde1',[[t,y,sf],[w-t,y,sf],[w-t,y+t,sf],[t,y+t,sf]]);
     if(rail){const y=rail.fromTop,z=rail.fromFront,r=rail.diameter/2,m=rail.mountRadius;face('#aeb6bf',[[t,y-r,z],[w-t,y-r,z],[w-t,y+r,z],[t,y+r,z]]);for(const x of [t,w-t-3])face('#77838e',[[x,y-m,z],[x+3,y-m,z],[x+3,y+m,z],[x,y+m,z]]);}
     const bank=unit?internalDrawerBank(unit,size):null;
     if(bank?.valid)for(const f of bank.fillers)front(f.x,f.y,f.x+f.width,f.y+f.height,'#c7dde1');
@@ -519,9 +558,15 @@ export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pi
       face('#c2d7db', [[w-t,rightTop,0],[w,rightTop,0],[w,rightTop,d],[w-t,rightTop,d]]);
       front(w-t,rightTop,w,h,'#bdd4da');
     }
-    if(showDoors)for(const {left,right,handleLeft,handleRight} of doorFronts(size)){
-      front(left,2.5,right,h-2.5,'#d7e5df');
-      front(handleLeft,h*.43,handleRight,h*.57,'#46615c');
+    for(const f of doorFrameParts(size)){
+      const ft=h-f.y-f.height,fb=h-f.y,r=f.x+f.width;
+      face('#b8c2c7',[[f.x,ft,f.z],[r,ft,f.z],[r,fb,f.z],[f.x,fb,f.z]]);
+      if(view==='isometric')face('#a1b0b5',[[r,ft,f.z],[r,ft,f.z+f.depth],[r,fb,f.z+f.depth],[r,fb,f.z]]);
+    }
+    if(showDoors)for(const {left,right,handleLeft,handleRight,handleBottom,handleTop,hasHandle,bottom,height,frontZ} of doorFronts(size)){
+      const top=h-bottom-height;
+      face('#d7e5df',[[left,top,frontZ],[right,top,frontZ],[right,top+height,frontZ],[left,top+height,frontZ]]);
+      if(hasHandle)face('#46615c',[[handleLeft,h-handleTop,frontZ],[handleRight,h-handleTop,frontZ],[handleRight,h-handleBottom,frontZ],[handleLeft,h-handleBottom,frontZ]]);
     }
   }
 
@@ -795,7 +840,7 @@ function cornerIsometric(plan:NonNullable<ReturnType<typeof floorPlan>>,showDoor
  const surfaces:Surface[]=[];
  // Show the fronts of the main run and as many returns as the angle permits.
  const cameraX=plan.items.reduce((score,item)=>score-item.v[0],0)<0?-1:1;
-  const box=(part:{origin:Point;u:Point;v:Point;index:number;elevation:number;legHeight:number;height:number},x:number,y:number,z:number,ww:number,hh:number,dd:number,fill:string,handle?:[number,number])=>{
+  const box=(part:{origin:Point;u:Point;v:Point;index:number;elevation:number;legHeight:number;height:number},x:number,y:number,z:number,ww:number,hh:number,dd:number,fill:string,handle?:[number,number,number,number])=>{
    const {origin,u,v,index,elevation,legHeight}=part;
    const h=part.height;
    const world=(x:number,y:number,z:number):WorldPoint=>[origin[0]+u[0]*x+v[0]*z,height-elevation-legHeight-h+y,origin[1]+u[1]*x+v[1]*z];
@@ -808,7 +853,7 @@ function cornerIsometric(plan:NonNullable<ReturnType<typeof floorPlan>>,showDoor
    if(cameraX*u[0]-u[1]>0)face([[r,y,z],[r,y,k],[r,b,k],[r,b,z]],fill);
    else face([[x,y,z],[x,y,k],[x,b,k],[x,b,z]],fill);
    if(cameraX*v[0]-v[1]<0){
-    const detail:WorldPoint[]|undefined=handle?[[handle[0],h*.43,z],[handle[1],h*.43,z],[handle[1],h*.57,z],[handle[0],h*.57,z]]:undefined;
+    const detail:WorldPoint[]|undefined=handle?[[handle[0],handle[2],z],[handle[1],handle[2],z],[handle[1],handle[3],z],[handle[0],handle[3],z]]:undefined;
     face([[x,y,z],[r,y,z],[r,b,z],[x,b,z]],fill,detail);
    }
    else face([[x,y,k],[r,y,k],[r,b,k],[x,b,k]],fill);
@@ -817,7 +862,7 @@ function cornerIsometric(plan:NonNullable<ReturnType<typeof floorPlan>>,showDoor
   const {size:s,unit,u,origin}=item;
   const {width:w,depth:d,height:h,thickness:t,shelfDepth:sd,backThickness:bt}=s;
   const part={...item,elevation:s.elevation,legHeight:s.legHeight,height:h};
-  const panel=(x:number,y:number,z:number,w:number,h:number,d:number,fill:string,handle?:[number,number])=>box(part,x,y,z,w,h,d,fill,handle);
+  const panel=(x:number,y:number,z:number,w:number,h:number,d:number,fill:string,handle?:[number,number,number,number])=>box(part,x,y,z,w,h,d,fill,handle);
   const profile=panelProfile(unit,s);
   if(profile){
    const world=(x:number,y:number,z:number):WorldPoint=>[origin[0]+u[0]*x+item.v[0]*z,height-s.totalHeight+y,origin[1]+u[1]*x+item.v[1]*z];
@@ -844,13 +889,14 @@ function cornerIsometric(plan:NonNullable<ReturnType<typeof floorPlan>>,showDoor
   if(!transparentWalls||cameraX*u[0]-u[1]<0)panel(w-t,h-s.rightHeight,0,t,s.rightHeight,d,'#c2d7db');
   panel(t,t,d-bt,w-2*t,h-2*t,bt,'#e6eded');
   panel(t,0,0,w-2*t,t,d,'#c7dde1');panel(t,h-t,0,w-2*t,t,d,'#c7dde1');
-  s.shelfLevels.forEach(y=>panel(t,y,5,w-2*t,t,sd,'#d8e6e8'));
+  s.shelfLevels.forEach(y=>panel(t,y,shelfFrontRecess(s),w-2*t,t,sd,'#d8e6e8'));
   if(unit.custom)for(const p of unit.pieces??[]){if(pieceFits(p,s)&&(p.type!=='door'||showDoors))panel(p.x,p.y,p.type==='door'?-t:p.type==='shelf'?5:0,p.width,p.height,p.type==='door'||p.type==='drawer'?t:p.type==='shelf'?sd:d-bt,'#d7e5df');}
   const bank=internalDrawerBank(unit,s);
   if(bank?.valid)for(const f of bank.fillers)panel(f.x,f.y,f.z,f.width,f.height,f.depth,'#c7dde1');
   if(showDoors||unit.drawerMode==='internal')for(const p of drawerFronts(unit,s))panel(p.x,p.y,unit.drawerMode==='internal'?(bank?.frontZ??50):-t,p.width,p.height,t,'#dce4ef');
-  if(showDoors)for(const {left,right,handleLeft,handleRight} of doorFronts(s)){
-   panel(left,2.5,-t,right-left,h-5,t,'#d7e5df',[handleLeft,handleRight]);
+  for(const f of doorFrameParts(s))panel(f.x,h-f.y-f.height,f.z,f.width,f.height,f.depth,'#b8c2c7');
+  if(showDoors)for(const {left,right,handleLeft,handleRight,handleBottom,handleTop,hasHandle,bottom,height,frontZ} of doorFronts(s)){
+   panel(left,h-bottom-height,frontZ,right-left,height,t,'#d7e5df',hasHandle?[handleLeft,handleRight,h-handleTop,h-handleBottom]:undefined);
   }
  }
  for(const f of plan.fillers){

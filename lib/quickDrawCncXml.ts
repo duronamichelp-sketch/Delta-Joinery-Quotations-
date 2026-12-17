@@ -121,7 +121,7 @@ export function cncXmlParts(design:ReferenceDesign):CncXmlPart[]{
  assertMachiningReady(design);
  const plan=floorPlan(design);if(!plan)throw Error('Correct drawing dimensions before exporting.');
  const parts=plan.items.flatMap(({unit,size,index})=>machiningPanels(unit,size,plan.fillers.filter(f=>f.owner===index)).map((panel,i)=>{
-  const front=['Doors','Drawer front','Plinth','Cornice','Corner filler'].includes(panel.part.name);
+  const front=['Doors','Drawer front','Plinth','Cornice','Corner filler'].includes(panel.part.name)||panel.part.name.startsWith('Door frame ');
   const finish=drawingFinish(front?unit.finishes?.front??unit.finishes?.body:unit.finishes?.body);
   const material=unit.material?.trim()||'',finishName=finish?.name??'No selected finish';
   const materialKey=JSON.stringify([material,finish?.id??'',panel.core,panel.part.thickness]);

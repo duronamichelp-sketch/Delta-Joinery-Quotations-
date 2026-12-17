@@ -53,13 +53,13 @@ export function automaticReportSpans(plan:ReportPlan,indices:number[],ids:string
   if(!s.solid&&!item.unit.custom){
    const shelves=shelfMeasurements(item.unit),carcassBase=base+s.legHeight,x=s.width*.5;
    for(const [i,shelf] of Array.from(shelves.entries())){
-    const y=carcassBase+shelf.centre,front=5;
+    const y=carcassBase+shelf.centre,front=s.depth-s.backThickness-s.shelfDepth;
     add('unit:'+index+':shelf:'+i+':centre',prefix+' shelf '+(i+1)+' centre',point(x,carcassBase,front),point(x,y,front),shelf.centre);
     const lower=i?carcassBase+shelves[i-1].centre+s.thickness/2:carcassBase+s.thickness;
     add('unit:'+index+':shelf:'+i+':gap',prefix+' shelf '+(i+1)+' gap',point(x,lower,front),point(x,y-s.thickness/2,front),shelf.clearGap);
    }
    const lower=shelves.length?carcassBase+shelves[shelves.length-1].centre+s.thickness/2:carcassBase+s.thickness;
-   add('unit:'+index+':top-gap',prefix+' top opening',point(x,lower,5),point(x,carcassBase+s.height-s.thickness,5),carcassBase+s.height-s.thickness-lower);
+   add('unit:'+index+':top-gap',prefix+' top opening',point(x,lower,s.depth-s.backThickness-s.shelfDepth),point(x,carcassBase+s.height-s.thickness,s.depth-s.backThickness-s.shelfDepth),carcassBase+s.height-s.thickness-lower);
   }
  }
  return spans;

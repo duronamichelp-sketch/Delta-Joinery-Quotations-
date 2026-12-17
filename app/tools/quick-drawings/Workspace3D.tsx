@@ -6,7 +6,7 @@ import {createPortal} from 'react-dom';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {floorPlan,panelProfile,plinthGeometry,drawerFronts,internalDrawerBank,hangingRailLayout,HANGING_RAIL_PLATE_THICKNESS,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
+import {floorPlan,panelProfile,plinthGeometry,doorFrameParts,drawerFronts,internalDrawerBank,hangingRailLayout,HANGING_RAIL_PLATE_THICKNESS,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
 import {createCornerMeasure,type CornerDistance,type MeasureMode} from './cornerMeasure';
 import {drivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
@@ -20,7 +20,7 @@ import {contextTools,defaultContextTools,normalizeContextTools} from '../../../l
 import {useStaffTranslation} from '../../staffLanguage';
 import {floorThickness,roomHasGeometry,roomObjectPose,roomWallBlocks} from '../../../lib/quickDrawRoom';
 import {fixingPoints,panelFixingPoints,panelFixingFrame,screwHeadPosition,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
-import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,hingeCupOffset,doorPivotOffset} from '../../../lib/quickDrawMotion';
+import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,hingeCupOffset,doorSwingPose} from '../../../lib/quickDrawMotion';
 import {blumHingeCad,blumRunnerPair,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,blumHingePreviewGeometry} from '../../../lib/blumHardware';
 import {machiningPanels,type MachiningPanel} from '../../../lib/quickDrawMachining';
 import {drawerStackPlacement,drawerStackHeight,type StagedDrawerStack} from '../../../lib/quickDrawDrawerBank';
@@ -640,7 +640,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    else if(doorIds.includes(part))key='doors:'+(doorIds.indexOf(part)+1);
    else if(drawerIds.includes(part))key='drawer-front:'+(drawerIds.indexOf(part)+1);
    else if(part==='left-drawer-hinge-filler'||part==='right-drawer-hinge-filler'){key=part+':1';frame='gable';aHigh=part.startsWith('left');}
-   else if(part==='plinth'||part==='cornice')key=part+':1';
+   else if(part==='plinth'||part==='cornice'||part.startsWith('door-frame-'))key=part+':1';
    else if(part==='solid'){key='solid:1';frame=unit.type==='worktop'?'horizontal':'front';}
    const panel=machiningMap.get(key);return panel?{panel,frame,aHigh}:undefined;
   }
@@ -663,7 +663,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    }}
    const faceMaterial=xray?xrayMaterial:texture?imageSurface(texture,finishId):surface(color,finishId);
    const body=new THREE.Mesh(geometry,machining&&ref?[faceMaterial,xray||ref.panel.core==='same'?faceMaterial:coreSurface(ref.panel.core)]:faceMaterial);
-   const finishRole=part.startsWith('door-handle-')||part.startsWith('handle-')?'handle':color==='#ffffff'?(doorIds.includes(part)||drawerIds.includes(part)||part==='plinth'||part==='cornice'||part==='cornice-cap'?'front':'body'):undefined;
+   const finishRole=part.startsWith('door-handle-')||part.startsWith('handle-')?'handle':color==='#ffffff'?(doorIds.includes(part)||drawerIds.includes(part)||part==='plinth'||part==='cornice'||part==='cornice-cap'||part.startsWith('door-frame-')?'front':'body'):undefined;
    body.userData={measureUnit:index,measurePart:part,motionPart,finishRole,finishColor:color,grainAcross};
    body.position.set(x+width/2,y+height/2,z+depth/2);
    body.scale.set(width,height,depth);
@@ -830,7 +830,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    panel(-t/2,cy+ch*.65,-t*1.5,w+t,ch*.35,t*1.5,'#ffffff','cornice-cap',group,undefined,unit.finishes?.front??unit.finishes?.body,frontImage);
   }
   panel(t,t,d-bt,w-2*t,h-2*t,bt,'#ffffff','back');
-  size.shelfLevels.forEach((shelf,i)=>panel(t,h-shelf-t,5,w-2*t,t,sd,'#ffffff','shelf-'+i));
+  size.shelfLevels.forEach((shelf,i)=>panel(t,h-shelf-t,d-bt-sd,w-2*t,t,sd,'#ffffff','shelf-'+i));
    const rail=hangingRailLayout(unit,size);
    if(rail){
     const hanger=new THREE.Group();hanger.name='Hanging rail';
@@ -855,6 +855,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     if(!pieceFits(piece,size)||piece.type==='door'||piece.type==='drawer')continue;
     panel(piece.x,h-piece.y-piece.height,piece.type==='shelf'?5:0,piece.width,piece.height,piece.type==='shelf'?sd:d-bt,'#ffffff',piece.id);
    }
+   for(const f of doorFrameParts(size))panel(f.x,f.y,f.z,f.width,f.height,f.depth,'#ffffff',f.id,group,undefined,unit.finishes?.front??unit.finishes?.body,frontImage);
    const bank=internalDrawerBank(unit,size);
    if(bank?.valid)for(const f of bank.fillers)panel(f.x,h-f.y-f.height,f.z,f.width,f.height,f.depth,'#ffffff',f.side+'-drawer-hinge-filler');
    const hardwareVisible=xray;
@@ -869,40 +870,56 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     if(!events.current.showDoors&&p.kind==='door')continue;
     if(!events.current.showDoors&&p.kind==='drawer'&&unit.drawerMode!=='internal')continue;
     if(p.kind==='door'){
-     const m=doorMotion(unit,p),right=p.hingeSide==='right',pivotX=right?p.x+p.width:p.x;
-     const leaf=new THREE.Group();leaf.name=p.id;leaf.position.set(pivotX+doorPivotOffset(pivotX,w,t,right,m.angle),p.y,p.frontZ+t);leaf.rotation.y=(right?-1:1)*m.angle*Math.PI/180;
-     const localX=p.x-pivotX,handleX=localX+(p.handleX??p.width*.87);
+     const m=doorMotion(unit,p),right=p.hingeSide==='right',pivotX=right?p.x+p.width:p.x,pose=doorSwingPose(size,p,m.angle),frame=size.doorLayout?.frame;
+     const leaf=new THREE.Group();leaf.name=p.id;leaf.position.set(pose.x,p.y,pose.z);leaf.rotation.y=pose.rotation;
+     const localX=pose.localX,leafZ=pose.localZ,handleX=localX+(p.handleX??p.width*.87);
      const style=unit.trim?.doorStyle??'flat';
-     if(style==='flat')panel(localX,0,-t,p.width,p.height,t,'#ffffff',p.id,leaf,p.id,unit.finishes?.front??unit.finishes?.body,frontImage);
+     if(style==='flat')panel(localX,0,leafZ,p.width,p.height,t,'#ffffff',p.id,leaf,p.id,unit.finishes?.front??unit.finishes?.body,frontImage);
      else {
       const rail=Math.min(65,p.width*.22,p.height*.22),recess=Math.min(t*.35,6),finish=unit.finishes?.front??unit.finishes?.body;
       referenceOverlay(p.id,leaf,localX,0,-t);
-      panel(localX,0,-t,rail,p.height,t,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
-      panel(localX+p.width-rail,0,-t,rail,p.height,t,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
-      panel(localX+rail,0,-t,p.width-2*rail,rail,t,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
-      panel(localX+rail,p.height-rail,-t,p.width-2*rail,rail,t,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
-      panel(localX+rail,rail,-t+recess,p.width-2*rail,p.height-2*rail,t-recess,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
+      panel(localX,0,leafZ,rail,p.height,t,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
+      panel(localX+p.width-rail,0,leafZ,rail,p.height,t,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
+      panel(localX+rail,0,leafZ,p.width-2*rail,rail,t,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
+      panel(localX+rail,p.height-rail,leafZ,p.width-2*rail,rail,t,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
+      panel(localX+rail,rail,leafZ+recess,p.width-2*rail,p.height-2*rail,t-recess,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
       if(style==='framed'){
        const bead=Math.min(8,rail/3);
-       panel(localX+rail,rail,-t,p.width-2*rail,bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
-       panel(localX+rail,p.height-rail-bead,-t,p.width-2*rail,bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
-       panel(localX+rail,rail+bead,-t,bead,p.height-2*rail-2*bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
-       panel(localX+p.width-rail-bead,rail+bead,-t,bead,p.height-2*rail-2*bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
+       panel(localX+rail,rail,leafZ,p.width-2*rail,bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
+       panel(localX+rail,p.height-rail-bead,leafZ,p.width-2*rail,bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
+       panel(localX+rail,rail+bead,leafZ,bead,p.height-2*rail-2*bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
+       panel(localX+p.width-rail-bead,rail+bead,leafZ,bead,p.height-2*rail-2*bead,recess,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
       }
      }
-     const handleHalf=Math.min(9,p.width*.08);
-     panel(handleX-handleHalf,p.height*.43,-t-12,handleHalf*2,p.height*.14,12,'#353535','door-handle-'+p.id.replace(/^door-/,''),leaf,p.id,unit.finishes?.handle);
+     const handleHalf=Math.min(9,p.width*.08),hy=p.handleY??p.height/2;
+     if(p.handleCount!==0){
+      const horizontal=p.handleOrientation==='horizontal',span=p.handleCount===2?(p.handlePitch??0)+handleHalf*2:p.handleCount===1?handleHalf*2:p.height*.14;
+      const hw=horizontal?span:handleHalf*2,hh=horizontal?handleHalf*2:span;
+      panel(handleX-hw/2,hy-hh/2,leafZ-12,hw,hh,12,'#353535','door-handle-'+p.id.replace(/^door-/,''),leaf,p.id,unit.finishes?.handle);
+     }
      for(const y of m.positions){
       const offset=hingeCupOffset(p),cupX=right?-offset:offset;
       const visual=new THREE.Group(),mount=new THREE.Group();leaf.add(visual);group.add(mount);
       const cup=new THREE.Mesh(fixingCylinder,hardwareMaterial);
-      cup.position.set(cupX,y,2);cup.scale.set(Math.min(17.5,p.width*.18),4,Math.min(17.5,p.width*.18));cup.rotation.x=Math.PI/2;
+      cup.position.set(cupX,y,leafZ+t+2);cup.scale.set((p.cupDiameter??2*Math.min(17.5,p.width*.18))/2,4,(p.cupDiameter??2*Math.min(17.5,p.width*.18))/2);cup.rotation.x=Math.PI/2;
       if(hardwareVisible)cup.renderOrder=101;
       visual.add(cup);
-      hardwareBox(visual,Math.min(cupX,right?-3:3),y-6,2,Math.max(3,Math.abs(cupX)-3),12,8);
-      const side=right?Math.min(w-t-2,pivotX-10):Math.max(t-2,pivotX+3);
-      hardwareBox(mount,side,p.y+y-12,8,4,24,40);
-      if(unit.hardwareModels?.doors?.[p.id]===blumHingeCad.id){
+      hardwareBox(visual,Math.min(cupX,right?-3:3),y-6,leafZ+t+2,Math.max(3,Math.abs(cupX)-3),12,8);
+      if(frame){
+       const inside=size.doorLayout?.mode==='internal',mx=right?w-frame.jambWidth:frame.jambWidth;
+       const side=inside?(right?mx:mx-4):(right?w-frame.jambWidth/2-2:frame.jambWidth/2-2);
+       const mountZ=inside?-frame.depth+Math.min(size.doorLayout?.setback??0,frame.depth-1):-frame.depth-3;
+       hardwareBox(mount,side,p.y+y-12,mountZ,4,24,Math.min(22,frame.depth));
+       const pin=new THREE.Mesh(fixingCylinder,hardwareMaterial);
+       pin.position.set(pose.x,p.y+y,pose.z);pin.scale.set(3,24,3);mount.add(pin);
+       const pivot=new THREE.Vector3(pose.x,p.y+y,pose.z),mountPoint=new THREE.Vector3(side+2,p.y+y,mountZ+Math.min(22,frame.depth)/2);
+       const moving=new THREE.Vector3(cupX,y,leafZ+t+2).applyAxisAngle(new THREE.Vector3(0,1,0),pose.rotation).add(leaf.position);
+       for(const [a,b] of [[mountPoint,pivot],[pivot,moving]]){const vector=b.clone().sub(a);if(vector.length()>.1){const link=new THREE.Mesh(box,hardwareMaterial);link.position.copy(a).lerp(b,.5);link.scale.set(5,8,vector.length());link.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),vector.normalize());mount.add(link);}}
+      }else{
+       const side=right?Math.min(w-t-2,pivotX-10):Math.max(t-2,pivotX+3);
+       hardwareBox(mount,side,p.y+y-12,p.frontZ+t+8,4,24,40);
+      }
+      if(!frame&&unit.hardwareModels?.doors?.[p.id]===blumHingeCad.id){
        // Do not transform individual unverified CAD links around different
        // guessed pivots. That separated the arm and caused intersecting faces.
        const pose=blumHingePreviewGeometry({width:w,thickness:t,pivotX,cupX,leafX:leaf.position.x,frontZ:p.frontZ+t,angle:m.angle,right});

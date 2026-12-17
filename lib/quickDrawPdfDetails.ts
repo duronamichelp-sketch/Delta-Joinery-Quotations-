@@ -1,7 +1,7 @@
 import type {jsPDF} from 'jspdf';
 import {fixingPoints,fixingZones,legCentres,type FixingPoint} from './quickDrawFixings';
 import {doorMotion,drawerMotion,drawerBoxGeometry,hingeCupOffset,hingeTypes,movingHardwareSchedule,movingParts} from './quickDrawMotion';
-import {drawingCutParts,panelProfile,plinthGeometry,internalDrawerBank,pieceFits,shelfMm,type PlanUnit,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
+import {drawingCutParts,panelProfile,plinthGeometry,doorFrameParts,internalDrawerBank,pieceFits,shelfMm,type PlanUnit,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
 import {drawingFinish} from './quickDrawFinishes';
 import {partEdges} from './cuttingList';
 import {machiningPanels} from './quickDrawMachining';
@@ -160,7 +160,7 @@ export function printWorkshopBreakdown(doc:jsPDF,heading:Heading,plan:import('./
 }
 
 function finishName(unit:ReferenceDesign,part:CutPart){
- const front=['Doors','Drawer front','Plinth','Cornice'].includes(part.name);
+ const front=['Doors','Drawer front','Plinth','Cornice'].includes(part.name)||part.name.startsWith('Door frame ');
  return drawingFinish(front?unit.finishes?.front??unit.finishes?.body:unit.finishes?.body)?.name??
   (front?unit.finishImages?.front?.name??unit.finishImages?.body?.name:unit.finishImages?.body?.name);
 }
@@ -183,7 +183,7 @@ function assemblyBoxes(unit:ReferenceDesign,size:UnitDimensions){
  add('C','Top panel',[t,h-t,0],[w-2*t,t,d],[0,gap*1.65,0]);
  add('D','Bottom panel',[t,0,0],[w-2*t,t,d],[0,-gap*1.65,0]);
  add('E','Inset back',[t,t,d-bt],[w-2*t,h-2*t,bt],[-w-d*.9-gap*1.35,0,gap*.6],'#d0e3e1');
- size.shelfLevels.forEach(y=>add('F','Fixed shelf',[t,h-y-t,5],[w-2*t,t,sd],[0,0,-gap*.55],'#f4e7c9'));
+ size.shelfLevels.forEach(y=>add('F','Fixed shelf',[t,h-y-t,d-bt-sd],[w-2*t,t,sd],[0,0,-gap*.55],'#f4e7c9'));
  if(unit.custom)for(const piece of unit.pieces??[]){
   if(!pieceFits(piece,size))continue;
   if(piece.type==='shelf')add('F','Fixed shelf',[piece.x,h-piece.y-piece.height,5],[piece.width,piece.height,sd],[0,0,-gap*.55],'#f4e7c9');
@@ -196,6 +196,7 @@ function assemblyBoxes(unit:ReferenceDesign,size:UnitDimensions){
  for(const [x,z] of legCentres(unit,size))add('L','Cabinet leg',[x-18,-size.legHeight,z-18],[36,size.legHeight,36],[0,-gap*2,0],'#bcc9cf');
  const bank=internalDrawerBank(unit,size);
  if(bank?.valid)for(const f of bank.fillers)add('M',f.side==='left'?'Left drawer hinge filler':'Right drawer hinge filler',[f.x,h-f.y-f.height,f.z],[f.width,f.height,f.depth],[f.side==='left'?-gap*.4:gap*.4,0,-gap*.35],'#e8ddd0');
+ for(const f of doorFrameParts(size))add('N',f.name,[f.x,f.y,f.z],[f.width,f.height,f.depth],[0,0,-gap*.9],'#dce5ef');
  const fronts=movingParts(unit,size);
  for(const part of fronts){
   const door=part.kind==='door';

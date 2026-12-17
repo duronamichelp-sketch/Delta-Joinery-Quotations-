@@ -349,8 +349,8 @@ export function fixingPoints(unit:ReferenceDesign,size:UnitDimensions,item?:Plan
  }
  function addShelf(key:string,y:number,left=true,right=true){
   const counts=shelfFixingCounts(unit,key);
-  if(left)for(const z of evenly(sd,counts.left,insetFor('shelves')))horizontal('shelves',y,5+z,true,false);
-  if(right)for(const z of evenly(sd,counts.right,insetFor('shelves')))horizontal('shelves',y,5+z,false,true);
+  if(left)for(const z of evenly(sd,counts.left,insetFor('shelves')))horizontal('shelves',y,d-bt-sd+z,true,false);
+  if(right)for(const z of evenly(sd,counts.right,insetFor('shelves')))horizontal('shelves',y,d-bt-sd+z,false,true);
  }
  size.shelfLevels.forEach((s,index)=>addShelf('shelf-'+index,h-s-t/2));
  if(unit.custom)for(const p of unit.pieces??[])if(p.type==='shelf'&&p.x>=t-.01&&p.x+p.width<=w-t+.01){

@@ -1,4 +1,4 @@
-import {floorPlan,placeUnit,unitDimensions,pieceFits,drawerFronts,type ReferenceDesign,type UnitDimensions,type PlanUnit,type CornerAnchor} from './quickDrawings';
+import {floorPlan,placeUnit,unitDimensions,pieceFits,doorFrameParts,drawerFronts,type ReferenceDesign,type UnitDimensions,type PlanUnit,type CornerAnchor} from './quickDrawings';
 export type DrivingAxis='width'|'height'|'depth';
 type Vec=[number,number,number];
 export type MeasuredSpan={id:string;from:CornerAnchor;to:CornerAnchor;delta:Vec;distance:number;rectangular:boolean};
@@ -83,9 +83,10 @@ function rectangularAnchor(unit:ReferenceDesign,s:UnitDimensions,anchor:CornerAn
  else if(anchor.part==='base'){start=[t,0,0];length=[w-2*t,t,d];}
  else if(anchor.part==='top'){start=[t,h-t,0];length=[w-2*t,t,d];}
  else if(anchor.part==='back'){start=[t,t,d-bt];length=[w-2*t,h-2*t,bt];}
+ else if(anchor.part.startsWith('door-frame-')){const f=doorFrameParts(s).find(p=>p.id===anchor.part);if(!f)return;start=[f.x,f.y,f.z];length=[f.width,f.height,f.depth];}
  else if(/^shelf-\d+$/.test(anchor.part)&&!unit.custom){
   const level=s.shelfLevels[Number(anchor.part.slice(6))];if(level===undefined)return;
-  start=[t,h-level-t,5];length=[w-2*t,t,sd];
+  start=[t,h-level-t,d-bt-sd];length=[w-2*t,t,sd];
  }else{
   const p=unit.custom?unit.pieces?.find(p=>p.id===anchor.part&&(p.type==='shelf'||p.type==='divider')):undefined;
   if(!p)return;

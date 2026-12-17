@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "test:cnc": "node scripts/test-cnc-handoff.cjs",
+    "test:doors": "node scripts/test-quick-draw-doors.cjs",
     "prebuild": "npm run test:cnc && npm run textures:sync && node scripts/sync-polyhaven-catalogue.mjs",
     "textures:sync": "node scripts/sync-polyhaven-veneers.mjs"
   },

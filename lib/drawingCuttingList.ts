@@ -12,7 +12,7 @@ export type DrawingCutBatchSetup={preferences:DrawingCutPreferences;positions:Re
 export type DrawingCutSetup=Record<string,DrawingCutBatchSetup>;
 export const defaultDrawingCutPreferences:DrawingCutPreferences={length:'2440',width:'1220',kerf:'3.20',trim:'5',grainEnabled:true,startCorner:'top-left'};
 export function drawingPanelFinish(unit:ReferenceDesign,partName:string){
- const front=['Doors','Drawer front','Plinth','Cornice'].includes(partName),explicitFront=front&&Boolean(unit.finishes?.front);
+ const front=['Doors','Drawer front','Plinth','Cornice'].includes(partName)||partName.startsWith('Door frame '),explicitFront=front&&Boolean(unit.finishes?.front);
  const finishId=explicitFront?unit.finishes?.front:unit.finishes?.body;
  const image=front?(unit.finishImages?.front??(explicitFront?undefined:unit.finishImages?.body)):unit.finishImages?.body;
  if(!image&&finishId&&/^paint(?:ed)?-/i.test(finishId))return 'PAINTED';

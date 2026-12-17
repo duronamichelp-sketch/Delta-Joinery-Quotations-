@@ -64,7 +64,9 @@ export function drawerBoxGeometry(unit:ReferenceDesign,size:UnitDimensions,part:
  const boxD=part.boxDepth??0;
  const pair=models.runner===blumRunnerPair.id;
  const lock=models.lock===blumDrawerLock.id;
- const base=bank?Math.max(4,pair?blumRunnerPair.height+2:0,lock?blumDrawerLock.height+2:0):4;
+ const desiredBase=bank?Math.max(4,pair?blumRunnerPair.height+2:0,lock?blumDrawerLock.height+2:0):4;
+ // A short front retains a box; oversized supplied CAD falls back to a visible schematic.
+ const base=Math.min(desiredBase,Math.max(4,part.height-18));
  const boxH=Math.max(0,Math.min(part.height-base-4,part.height*.8));
  const sideT=Math.min(12,boxW/4,boxH/2,boxD/4);
  const left=(part.width-boxW)/2;
@@ -76,8 +78,9 @@ export function movingParts(unit:ReferenceDesign,size:UnitDimensions):MovingPart
  if(size.solid)return [];
  const parts:MovingPart[]=[];
  const {height:h,width:w,depth:d,thickness:t,backThickness:bt}=size;
- const drawerZ=unit.drawerMode==='internal'?Math.min(50,Math.max(0,d-bt-t-5)):-t;
- const depth=(z:number)=>Math.max(0,d-bt-z-t-5);
+ const bank=internalDrawerBank(unit,size);
+ const drawerZ=unit.drawerMode==='internal'?(bank?.frontZ??Math.min(50,Math.max(0,d-bt-t-5))):-t;
+ const depth=(z:number)=>{const available=Math.max(0,d-bt-z-t-5);return Math.min(available,Math.max(0,unit.drawerBoxDepth??available));};
  doorFronts(size).forEach((door,i)=>parts.push({id:'door-'+i,kind:'door',label:size.doors===1?'Door':'Door '+(i+1),x:door.left,y:2.5,width:door.width,height:door.height,frontZ:-t,hingeSide:doorHandleSide(unit,i)==='left'?'right':'left',handleX:(door.handleLeft+door.handleRight)/2-door.left}));
  drawerFronts(unit,size).forEach((p,i)=>parts.push({id:p.id,kind:'drawer',label:'Drawer '+(i+1),x:p.x,y:h-p.y-p.height,width:p.width,height:p.height,frontZ:drawerZ,boxDepth:depth(drawerZ)}));
  if(unit.custom)for(const p of unit.pieces??[]){

@@ -1,0 +1,89 @@
+'use client';
+import {useState} from 'react';
+import {doorHandleSide,shelfMm,unitDimensions,type PlanUnit,type ReferenceDesign,type UnitDimensions} from '../../../lib/quickDrawings';
+import {defaultDrawerSetback,drawerStackHeight,drawerStackPlacement,initialDrawerStack,type DrawerStackDesign,type StagedDrawerStack} from '../../../lib/quickDrawDrawerBank';
+import {drawerBoxGeometry,movingParts,drawerMotion,updateMotion} from '../../../lib/quickDrawMotion';
+
+type Props={items:PlanUnit[];initialIndex:number;sourceIndex?:number;initialDraft?:DrawerStackDesign;onCancel:()=>void;onStage:(stage:StagedDrawerStack,targetIndex:number)=>void;onInstall:(stage:StagedDrawerStack,targetIndex:number)=>string|void};
+const n=(x:number)=>Number.isFinite(x)?shelfMm(x):'—';
+function StackPreview({draft,item}:{draft:DrawerStackDesign;item:PlanUnit}){
+ const {unit,size}=item,{width:w,thickness:t,depth:d}=size;
+ const internal=draft.mode==='internal',l=internal?(draft.leftFiller??(size.doors!==1||doorHandleSide(unit,0)==='right'?35:0)):0,r=internal?(draft.rightFiller??(size.doors!==1||doorHandleSide(unit,0)==='left'?35:0)):0,side=internal?t:2.5;
+ const h=Math.max(1,drawerStackHeight(draft)),fw=Math.max(1,w-2*side-l-r-(internal?2*draft.gap:0));
+ const scale=Math.min(340/w,300/h),x=190-w*scale/2,y=22+(300-h*scale)/2,faceX=x+(side+l+(internal?draft.gap:0))*scale;
+ let top=draft.gap;
+ return <div className="dj-drawer-visual">
+  <svg viewBox="0 0 380 354" role="img" aria-label="Front elevation of the drawer stack with side fillers and separate drawer fronts">
+   <rect x={x} y={y} width={w*scale} height={h*scale} rx="2" fill="#222b37" stroke="#8da2b7" strokeWidth="1.5"/>
+   {internal&&<><rect x={x} y={y} width={t*scale} height={h*scale} fill="#8a959d"/><rect x={x+w*scale-t*scale} y={y} width={t*scale} height={h*scale} fill="#8a959d"/><rect x={x+t*scale} y={y} width={Math.max(0,l)*scale} height={h*scale} fill="#c6a785" stroke="#7b684f"/><rect x={x+(w-t-r)*scale} y={y} width={Math.max(0,r)*scale} height={h*scale} fill="#c6a785" stroke="#7b684f"/></>}
+   {draft.heights.map((height,i)=>{const a=top,hh=Math.max(1,height)*scale;top+=height+draft.gap;return <g key={i}><rect x={faceX} y={y+a*scale} width={fw*scale} height={hh} rx="1.25" fill="#e1dfd7" stroke="#a29f95" strokeWidth=".7"/><rect x={faceX+fw*scale*.41} y={y+a*scale+Math.max(3,hh*.31)} width={fw*scale*.18} height={Math.min(4,hh*.12)} rx="1.5" fill="#4a5359"/>{hh>23&&<text x={faceX+fw*scale/2} y={y+a*scale+hh*.76} textAnchor="middle" fill="#4a5359" fontSize="11">{n(height)} mm</text>}</g>})}
+   <path d={'M '+x+' '+(y+h*scale+12)+' H '+(x+w*scale)+' M '+x+' '+(y+h*scale+6)+' v 12 M '+(x+w*scale)+' '+(y+h*scale+6)+' v 12'} stroke="#a8bacd" fill="none"/>
+   <text x="190" y={y+h*scale+29} textAnchor="middle" fontSize="12" fill="#dbe7f3">{n(fw)} mm drawer front width</text>
+  </svg>
+  <div className="dj-drawer-side" aria-label="Top view showing front setback">
+   <span>Top view · hinge clearance</span>
+   <div className="dj-drawer-depth-track">
+    <i className="dj-drawer-hinge-zone" style={{width:Math.min(100,Math.max(0,draft.setback/d*100))+'%'}}/>
+    <i className="dj-drawer-depth-box" style={{left:Math.min(100,Math.max(0,draft.setback/d*100))+'%',right:Math.max(0,100-Math.min(100,(draft.setback+(draft.boxDepth??Math.max(0,d-t-size.backThickness-draft.setback-5))+t)/d*100))+'%'}}/>
+    <i className="dj-drawer-depth-lock left" style={{left:Math.min(95,Math.max(0,draft.setback/d*100+5))+'%'}}/><i className="dj-drawer-depth-lock right" style={{left:Math.min(95,Math.max(0,draft.setback/d*100+5))+'%'}}/>
+   </div>
+   <div className="dj-drawer-key"><span><i className="clearance"/> {internal?n(draft.setback)+' mm setback':'External front'}</span><span><i className="lock"/> Blum locking devices</span></div>
+  </div>
+ </div>;
+}
+export default function DrawerDesigner({items,initialIndex,sourceIndex,initialDraft,onCancel,onStage,onInstall}:Props){
+ const eligible=items.filter(i=>!i.size.solid&&!i.unit.custom&&(!Number(i.unit.drawers)||i.index===sourceIndex));
+ const start=eligible.find(i=>i.index===initialIndex)??eligible[0];
+ const [installError,setInstallError]=useState<string|undefined>();
+ const [target,setTarget]=useState(start?.index??-1);
+ const [draft,setDraft]=useState<DrawerStackDesign>(()=>initialDraft??(start?initialDrawerStack(start.unit,start.size):{mode:'internal',heights:[150,150,150,150],gap:3,setback:defaultDrawerSetback,offset:0}));
+ const [equal,setEqual]=useState(()=>draft.heights.every(h=>Math.abs(h-draft.heights[0])<.05));
+ const item=eligible.find(i=>i.index===target)??start;
+ const result=item?drawerStackPlacement(item.unit,draft):{error:'Place a cabinet before adding drawers.'};
+ const placement=result.placement;
+ const patch=(p:Partial<DrawerStackDesign>)=>{setInstallError(undefined);setDraft(d=>({...d,...p}));};
+ const stage:StagedDrawerStack={design:draft,sourceIndex,sourceId:sourceIndex===undefined?undefined:items.find(i=>i.index===sourceIndex)?.unit.id};
+ const add=()=>{
+  const count=draft.heights.length+1,proposed=[...draft.heights,draft.heights[draft.heights.length-1]??150];
+  if(equal&&item&&!drawerStackPlacement(item.unit,{...draft,heights:proposed}).placement){
+   const h=Math.floor((drawerStackHeight(draft)-(count+(draft.mode==='internal'?1:0))*draft.gap)/count*20)/20;
+   if(h>=65){patch({heights:Array(count).fill(h)});return;}
+  }
+  patch({heights:proposed});
+ };
+ const remove=(i:number)=>patch({heights:draft.heights.filter((_,index)=>index!==i)});
+ const setHeight=(i:number,height:number)=>patch({heights:draft.heights.map((h,index)=>equal||i===index?height:h)});
+ const canStage=eligible.some(i=>Boolean(drawerStackPlacement(i.unit,draft).placement));
+ if(!item)return <div className="dj-quick-fields"><p>Place a cabinet or wardrobe first. If it already has a drawer bank, select that cabinet and open Drawers to edit it.</p><button type="button" onClick={onCancel}>Close</button></div>;
+ return <div className="dj-drawer-designer">
+  <section className="dj-drawer-preview">
+   <div className="dj-drawer-preview-title"><strong>{draft.heights.length} drawers</strong><span>{n(drawerStackHeight(draft))} mm stack height</span></div>
+   <StackPreview draft={draft} item={item}/>
+   {placement&&<div className="dj-drawer-summary"><div><small>Front width</small><strong>{n(placement.frontWidth)} mm</strong></div><div><small>Box depth</small><strong>{n(placement.boxDepth)} mm</strong></div><div><small>Stack base</small><strong>{n(placement.offset)} mm</strong></div></div>}
+  </section>
+  <section className="dj-drawer-controls">
+   <label>Preview / fit to cabinet<select value={item.index} onChange={e=>setTarget(Number(e.target.value))}>{eligible.map(i=><option key={i.index} value={i.index}>Unit {i.index+1} {i.unit.componentName?('· '+i.unit.componentName):('· '+i.unit.type)} · {n(i.size.width)} × {n(i.size.height)} mm</option>)}</select></label>
+   <label>Drawer type<select value={draft.mode} onChange={e=>patch({mode:e.target.value as DrawerStackDesign['mode']})}><option value="internal">Internal — Blum with hinge fillers</option><option value="external">External — exposed fronts</option></select></label>
+   <div className="dj-drawer-stack-heading"><strong>Stack</strong><button type="button" disabled={draft.heights.length>=12} onClick={add}>+ Add drawer</button></div>
+   <label className="dj-reference-check"><input type="checkbox" checked={equal} onChange={e=>{setEqual(e.target.checked);if(e.target.checked)patch({heights:draft.heights.map(()=>draft.heights[0])});}}/> Equal drawer heights</label>
+   {equal?<div className="dj-drawer-size-row"><label>Drawer height (mm)<input type="number" step=".05" min="65" value={draft.heights[0]} onChange={e=>setHeight(0,Number(e.target.value))}/></label><button type="button" disabled={draft.heights.length<=1} onClick={()=>remove(draft.heights.length-1)}>− Remove drawer</button></div>:<div className="dj-drawer-height-list">{draft.heights.map((height,i)=><div className="dj-drawer-size-row" key={i}><label>Drawer {i+1} height (mm)<input type="number" min="65" step=".05" value={height} onChange={e=>setHeight(i,Number(e.target.value))}/></label><button type="button" aria-label={'Remove drawer '+(i+1)} disabled={draft.heights.length<=1} onClick={()=>remove(i)}>Remove</button></div>)}</div>}
+   <div className="dj-drawer-fields-pair"><label>Gap (mm)<input type="number" min="0" max="15" step=".5" value={draft.gap} onChange={e=>patch({gap:Number(e.target.value)})}/></label><label>Base above inside bottom (mm)<input type="number" min="0" step=".05" value={draft.offset} onChange={e=>patch({offset:Number(e.target.value)})}/></label></div>
+   {draft.mode==='internal'&&<><div className="dj-drawer-fields-pair"><label>Hinge setback (mm)<input type="number" min="0" step=".5" value={draft.setback} onChange={e=>patch({setback:Number(e.target.value)})}/></label><label>Box depth (mm)<input type="number" min="60" step=".5" value={draft.boxDepth??''} placeholder="Auto — available" onChange={e=>patch({boxDepth:e.target.value===''?undefined:Number(e.target.value)})}/></label></div>
+    <div className="dj-drawer-fields-pair"><label>Left filler (mm)<input type="number" min="0" step=".5" value={draft.leftFiller??''} placeholder={String(item.size.doors!==1||doorHandleSide(item.unit,0)==='right'?35:0)} onChange={e=>patch({leftFiller:e.target.value===''?undefined:Number(e.target.value)})}/></label><label>Right filler (mm)<input type="number" min="0" step=".5" value={draft.rightFiller??''} placeholder={String(item.size.doors!==1||doorHandleSide(item.unit,0)==='left'?35:0)} onChange={e=>patch({rightFiller:e.target.value===''?undefined:Number(e.target.value)})}/></label></div>
+    <small>Blum imported runner pair and two orange locking devices per drawer. The 85 mm setback is adjustable; confirm the actual hinge and runner specifications.</small>
+   </>}
+   {(result.error||installError)&&<p role="alert" className="dj-drawer-error">{result.error||installError}</p>}
+   {placement?.snapped&&<small>Placement will snap into the nearest clear shelf opening at {n(placement.offset)} mm above the inside bottom.</small>}
+   {placement?.warnings.map(w=><small key={w} className="dj-drawer-warning">{w}</small>)}
+   <div className="dj-drawer-actions"><button type="button" onClick={()=>setInstallError(onInstall(stage,item.index)||undefined)} disabled={!placement}>{sourceIndex===undefined?'Install in selected unit':'Apply to selected unit'}</button><button type="button" onClick={()=>onStage(stage,item.index)} disabled={!canStage}>Design &amp; drag to place</button></div>
+  </section>
+ </div>;
+}
+export function DrawerOperation({unit,size,onChange,onPreview}:{unit:ReferenceDesign;size:UnitDimensions;onChange:(update:(unit:ReferenceDesign)=>ReferenceDesign)=>void;onPreview:()=>void}){
+ const parts=movingParts(unit,size),drawers=parts.filter(p=>p.kind==='drawer');
+ const apply=(id:string|null,value:number|'toggle')=>{onChange(current=>{const dims=unitDimensions(current);if(!dims)return current;const all=movingParts(current,dims);return all.filter(p=>p.kind==='drawer'&&(id===null||p.id===id)).reduce((next,p)=>updateMotion(next,all,p,value==='toggle'?(drawerMotion(next,p).extension>0?0:100):value),current);});onPreview();};
+ return <div className="dj-drawer-operation">
+  <div className="dj-reference-actions"><button type="button" onClick={()=>apply(null,100)}>Open all</button><button type="button" onClick={()=>apply(null,0)}>Close all</button></div>
+  {drawers.map(p=>{const m=drawerMotion(unit,p);const box=drawerBoxGeometry(unit,size,p);return <div className="dj-drawer-operating-row" key={p.id}><div><strong>{p.label}</strong><small>{n(p.height)} mm · {n(m.travel)} mm extended{box.bank?' · Blum':''}</small></div><button type="button" onClick={()=>apply(p.id,'toggle')}>{m.extension>0?'Close':'Open'}</button><label className="dj-drawer-extension"><span>Extension %</span><input aria-label={p.label+' extension percentage'} type="number" min="0" max="100" step="5" key={p.id+':'+m.extension} defaultValue={m.extension} onBlur={e=>{const v=Number(e.currentTarget.value);if(Number.isFinite(v)&&v!==m.extension)apply(p.id,Math.max(0,Math.min(100,v)));}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label></div>})}
+ </div>;
+}

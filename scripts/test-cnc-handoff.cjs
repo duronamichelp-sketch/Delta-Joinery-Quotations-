@@ -704,3 +704,49 @@ console.log('Duplicate regression defined: unique objects, independent machining
  assert.equal(drawerBoxGeometry(shallow,shallowSize,movingParts(shallow,shallowSize).find(p=>p.kind==='drawer')).realRunner,false);
  console.log('Internal drawer bank regression passed: filler cut geometry, handed clearance, imported runner and lock quantities, motion, existing layouts and CAD fit checks.');
 }
+
+// Draft-first drawer designer: validate before placement; keep the individual
+// fronts, deeper mounting setback, machining and moving hardware in sync.
+{
+ const {drawerFronts,internalDrawerBank,floorPlan}=require('../lib/quickDrawings.ts');
+ const {drawerStackPlacement,drawerStackHeight,applyDrawerStack,initialDrawerStack,drawerOpenings}=require('../lib/quickDrawDrawerBank.ts');
+ const {movingParts,drawerBoxGeometry,updateMotion,drawerMotion}=require('../lib/quickDrawMotion.ts');
+ const {drawingCutBatches}=require('../lib/drawingCuttingList.ts');
+ const base={...fromTemplate('wardrobe'),id:'stack-a',width:'739',height:'2330',depth:'600',shelves:'0',doors:'2',drawers:'0'};
+ const dest={...base,id:'stack-b',shelves:'1',shelfHeights:['900']};
+ const draft={mode:'internal',heights:[100,150,200],gap:3,setback:85,boxDepth:400,offset:0};
+ assert.equal(drawerStackHeight(draft),462);
+ const staged={design:draft};
+ const design={...base,adjacentUnits:[dest]};
+ const result=applyDrawerStack(design,staged,0,0);
+ assert.ok(result.design,result.error);
+ const installed=result.design,size=unitDimensions(installed);
+ assert.deepEqual(drawerFronts(installed,size).map(p=>p.height),draft.heights);
+ assert.equal(internalDrawerBank(installed,size).frontZ,85);
+ assert.equal(internalDrawerBank(installed,size).fillers[0].depth,496.5);
+ const parts=movingParts(installed,size),drawers=parts.filter(p=>p.kind==='drawer');
+ assert.equal(drawers.length,3);assert.ok(drawers.every(p=>p.frontZ===85&&p.boxDepth===400));
+ const opened=updateMotion(installed,parts,drawers[0],100);
+ assert.equal(drawerMotion(opened,drawers[0]).travel,400);
+ assert.equal(drawerMotion(updateMotion(opened,parts,drawers[0],0),drawers[0]).travel,0);
+ assert.ok(drawers.every(p=>drawerBoxGeometry(installed,size,p).boxH>0));
+ assert.equal(Number(design.drawers),0,'Designing must not mutate the cabinet');
+ const bays=drawerOpenings(dest,unitDimensions(dest),'internal');
+ assert.equal(bays.length,2);
+ const snap=drawerStackPlacement(dest,draft,bays[0].end-100);
+ assert.ok(snap.placement,snap.error);assert.equal(snap.placement.snapped,true);
+ assert.equal(internalDrawerBank(snap.placement.unit,unitDimensions(dest)).shelfConflict,false);
+ assert.ok(drawerStackPlacement(dest,{...draft,heights:[3000]}).error);
+ assert.ok(drawerStackPlacement(base,{...draft,setback:900}).error);
+ assert.ok(drawerStackPlacement(base,{...draft,leftFiller:-1}).error);
+ assert.ok(drawerStackPlacement(base,{...draft,boxDepth:900}).error);
+ assert.ok(drawerStackPlacement(base,{...draft,mode:'external'}).error);
+ assert.ok(applyDrawerStack(installed,staged,0,0).error);
+ const moved=applyDrawerStack({...installed,panelNames:{'drawer-front:0':'Top drawer'}},{design:initialDrawerStack(installed,size),sourceIndex:0,sourceId:installed.id},1,bays[1].start);
+ assert.ok(moved.design,moved.error);assert.equal(moved.design.drawers,'0');
+ assert.equal(moved.design.adjacentUnits[0].drawers,'3');
+ assert.equal(moved.design.adjacentUnits[0].panelNames['drawer-front:0'],'Top drawer');
+ assert.equal(drawingCutBatches(floorPlan(installed)).flatMap(b=>b.parts).filter(p=>/drawer hinge filler/i.test(p.name)).length,2);
+ assert.equal(cncXmlParts(installed).filter(p=>p.panel.part.name==='Drawer front').length,3);
+ console.log('Drawer designer regression passed: individual heights, setback, safe shelf snapping, atomic moving, motion and cut geometry.');
+}

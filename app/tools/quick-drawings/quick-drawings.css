@@ -1297,3 +1297,48 @@ body main.dj-reference.dj-quick-workspace .dj-drawing-cut-table-scroll .dj-drawi
 
 /* Individual piece naming shares the existing workshop control palette. */
 .dj-piece-name{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;margin:3px 0}.dj-piece-name label{font-size:12px;white-space:nowrap}.dj-piece-name input{flex:1;min-width:110px;width:auto}.dj-piece-name button{flex:0 0 auto;white-space:nowrap}
+
+/* Drawer designer: an isolated editing draft, never a live-scene slider. */
+body main.dj-reference.dj-quick-workspace .dj-quick-project-dialog:has(.dj-drawer-designer){
+ width:min(940px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;
+}
+.dj-drawer-designer{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:20px;align-items:start}
+.dj-drawer-preview{position:sticky;top:0;min-width:0;background:#111923;border:1px solid #71869d50;border-radius:12px;padding:14px}
+.dj-drawer-preview-title{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}
+.dj-drawer-preview-title span{color:#b4c6d9}
+.dj-drawer-visual svg{display:block;width:100%;height:auto;max-height:350px}
+.dj-drawer-side{padding:10px 0 4px;display:grid;gap:8px;color:#c5d3e2;font-size:12px}
+.dj-drawer-depth-track{height:44px;background:#283545;border:2px solid #91a2b3;position:relative;overflow:hidden;border-radius:3px}
+.dj-drawer-depth-track i{position:absolute;display:block}
+.dj-drawer-hinge-zone{background:repeating-linear-gradient(45deg,#e1b06c55 0 5px,#e1b06c22 5px 10px);height:100%;border-right:1px dashed #e1b06c;left:0;top:0}
+.dj-drawer-depth-box{background:#d7d9d4;border:2px solid #aeb9bf;top:4px;bottom:4px}
+.dj-drawer-depth-lock{width:12px;height:7px;background:#f58426;border-radius:2px}
+.dj-drawer-depth-lock.left{top:4px}.dj-drawer-depth-lock.right{bottom:4px}
+.dj-drawer-key{display:flex;gap:12px;flex-wrap:wrap}
+.dj-drawer-key span{display:flex;gap:5px;align-items:center}.dj-drawer-key i{width:10px;height:10px;display:inline-block;border-radius:2px}
+.dj-drawer-key .clearance{background:#c59d65}.dj-drawer-key .lock{background:#f58426}
+.dj-drawer-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid #71869d50}
+.dj-drawer-summary div{display:grid;gap:3px}.dj-drawer-summary small{color:#a7bacd}.dj-drawer-summary strong{font-size:15px}
+.dj-drawer-controls{display:grid;gap:10px;min-width:0}
+.dj-drawer-controls label{display:grid;gap:5px;font-size:13px;font-weight:550;min-width:0}
+.dj-drawer-controls label input:not([type=checkbox]),.dj-drawer-controls select{width:100%;min-width:0;box-sizing:border-box;min-height:36px;padding:6px 9px}
+.dj-drawer-controls .dj-reference-check{display:flex;align-items:center;gap:7px}
+.dj-drawer-stack-heading,.dj-drawer-size-row,.dj-drawer-fields-pair,.dj-drawer-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end}
+.dj-drawer-height-list{display:grid;gap:6px;max-height:245px;overflow:auto}
+.dj-drawer-actions button,.dj-drawer-size-row button,.dj-drawer-stack-heading button{min-height:36px}
+.dj-drawer-actions button:last-child{background:#244e6f!important;border-color:#76a9d8!important}
+.dj-drawer-error{margin:0;color:#ffb1a3!important;padding:9px;border-radius:6px;background:#882c2738}
+.dj-drawer-warning{color:#ffdaa4!important}
+.dj-drawer-operation{display:grid;gap:7px}
+.dj-drawer-operating-row{display:grid;grid-template-columns:minmax(0,1fr) auto 67px;gap:5px;align-items:center;padding:6px 0;border-bottom:1px solid #70859a39}
+.dj-drawer-operating-row div,.dj-drawer-extension{display:grid;gap:3px}.dj-drawer-operating-row small,.dj-drawer-extension span{font-size:10px;color:#bdcadd}
+.dj-drawer-extension input{width:100%;min-width:0;box-sizing:border-box}
+.dj-drawer-stage{position:absolute;z-index:21;right:var(--quick-right);top:var(--quick-panel-top);display:grid;gap:7px;max-width:min(285px,calc(100% - 24px));padding:10px;background:#1a222fef;color:#eef6ff;border:1px solid #71869d70;border-radius:12px;box-shadow:0 12px 30px #0006}
+.dj-drawer-stage strong{font-size:14px}.dj-drawer-stage small{color:#bdcadd}
+.dj-drawer-stage-grip{display:flex;align-items:center;justify-content:center;gap:10px;cursor:grab;touch-action:none;user-select:none;min-height:48px}
+.dj-drawer-stage-grip:active{cursor:grabbing}.dj-drawer-stage-grip .dj-drawer-grip-icon{display:grid;gap:2px;width:36px;padding:3px;border:1px solid #8da3b8;border-radius:2px}
+.dj-drawer-grip-icon i{display:block;height:4px;background:#d6d8d1;border-radius:1px}
+.dj-drawer-stage-actions{display:flex;gap:5px;flex-wrap:wrap}
+@media(max-width:700px){.dj-drawer-designer{grid-template-columns:1fr;gap:12px}.dj-drawer-preview{position:static;padding:8px}.dj-drawer-visual svg{max-height:200px}.dj-drawer-summary strong{font-size:14px}.dj-drawer-stage{max-width:240px}}
+
+.dj-drawer-stage button{background:#273747;color:#eff6ff;border:1px solid #71869d80;border-radius:8px;padding:8px;font-size:12px}.dj-drawer-stage-grip{background:#244e6f!important;border-color:#76a9d8!important}.dj-drawer-stage-actions button:first-child{flex:1}

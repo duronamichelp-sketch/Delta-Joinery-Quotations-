@@ -77,6 +77,7 @@ export type ReferenceDesign = {
   custom?: boolean;
   pieces?: LayoutPiece[];
   shelfHeights?: string[];
+  hangingRail?: {fromTop:number;fromFront:number};
   adjacentUnits?: ReferenceDesign[];
   measurements?: DrawingMeasure[];
   panelShape?: PanelShape;
@@ -376,7 +377,36 @@ export function pieceFits(piece:Omit<LayoutPiece,'id'>,size:UnitDimensions){
     && piece.x+piece.width<=size.width-t+1e-8 && piece.y+piece.height<=size.height-t+1e-8;
 }
 
-export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pieces:LayoutPiece[] = [], transparentWalls = false) {
+/** Original round wardrobe rail; references are measured from the outside carcass top/front to the rail axis. */
+export const HANGING_RAIL_DIAMETER=25;
+export const HANGING_RAIL_MOUNT_RADIUS=20;
+export const HANGING_RAIL_PLATE_THICKNESS=3;
+export function hangingRailLayout(unit:ReferenceDesign,size:UnitDimensions|null=unitDimensions(unit)){
+ const rail=unit.hangingRail;
+ if(!rail||!size||size.solid)return null;
+ const {width:w,height:h,depth:d,thickness:t,backThickness:bt,leftHeight,rightHeight}=size;
+ const {fromTop:y,fromFront:z}=rail, r=HANGING_RAIL_MOUNT_RADIUS;
+ if(!Number.isFinite(y)||!Number.isFinite(z)||w-2*t<=20||y-r<Math.max(t,h-leftHeight,h-rightHeight)||y+r>h-t||z-r<0||z+r>d-bt)return null;
+ if(size.shelfLevels.some(s=>y+r>s&&y-r<s+t))return null;
+ if(unit.custom&&(unit.pieces??[]).some(p=>pieceFits(p,size)&&(p.type==='shelf'||p.type==='divider'||p.type==='drawer')&&y+r>p.y&&y-r<p.y+p.height))return null;
+ return {fromTop:y,fromFront:z,y:h-y,diameter:HANGING_RAIL_DIAMETER,length:w-2*t-2*HANGING_RAIL_PLATE_THICKNESS,innerWidth:w-2*t,mountRadius:r,mountCount:2};
+}
+export function defaultHangingRail(unit:ReferenceDesign,size:UnitDimensions|null=unitDimensions(unit)):ReferenceDesign['hangingRail']{
+ if(!size||size.solid)return undefined;
+ const {height:h,thickness:t,depth:d,backThickness:bt,leftHeight,rightHeight}=size;
+ const fromFront=Math.round((d-bt)/2*100)/100;
+ const first=Math.max(t,h-leftHeight,h-rightHeight)+HANGING_RAIL_MOUNT_RADIUS;
+ const last=h-t-HANGING_RAIL_MOUNT_RADIUS;
+ const preferred=Math.min(last,Math.max(first,75));
+ const options=[preferred,first,...size.shelfLevels.map(s=>s+t+HANGING_RAIL_MOUNT_RADIUS),...(unit.custom?(unit.pieces??[]).map(p=>p.y+p.height+HANGING_RAIL_MOUNT_RADIUS):[])].sort((a,b)=>Math.abs(a-preferred)-Math.abs(b-preferred));
+ for(const fromTop of options){
+  const rail={fromTop,fromFront};
+  if(hangingRailLayout({...unit,hangingRail:rail},size))return rail;
+ }
+ return undefined;
+}
+
+export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pieces:LayoutPiece[] = [], transparentWalls = false, rail:ReturnType<typeof hangingRailLayout>=null) {
   const {width:w, height:h, depth:d, thickness:t, shelves, shelfDepth:sd,leftHeight,rightHeight} = size;
   const leftTop=h-leftHeight,rightTop=h-rightHeight;
   const aboveTop=Math.max(0,-leftTop,-rightTop);
@@ -398,6 +428,7 @@ export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pi
 
   if (view === 'side') {
     face('#e8f0f0', [[0,leftTop,0],[0,leftTop,d],[0,h,d],[0,h,0]]);
+    if(transparentWalls&&rail)face('#9da8b2',[[0,rail.fromTop-rail.diameter/2,rail.fromFront-rail.diameter/2],[0,rail.fromTop-rail.diameter/2,rail.fromFront+rail.diameter/2],[0,rail.fromTop+rail.diameter/2,rail.fromFront+rail.diameter/2],[0,rail.fromTop+rail.diameter/2,rail.fromFront-rail.diameter/2]]);
     if(transparentWalls)for (const y of levels) face('none', [[0,y,5],[0,y,d-size.backThickness],[0,y+t,d-size.backThickness],[0,y+t,5]], true);
     for(const piece of pieces){
       if(!transparentWalls||!pieceFits(piece,size)||piece.type==='door'&&!showDoors)continue;
@@ -422,6 +453,7 @@ export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pi
     front(0,leftTop,t,h,'#c7dde1');
     front(w-t,rightTop,w,h,'#bdd4da');
     for (const y of levels) face('#c7dde1',[[t,y,5],[w-t,y,5],[w-t,y+t,5],[t,y+t,5]]);
+    if(rail){const y=rail.fromTop,z=rail.fromFront,r=rail.diameter/2,m=rail.mountRadius;face('#aeb6bf',[[t,y-r,z],[w-t,y-r,z],[w-t,y+r,z],[t,y+r,z]]);for(const x of [t,w-t-3])face('#77838e',[[x,y-m,z],[x+3,y-m,z],[x+3,y+m,z],[x,y+m,z]]);}
     const visiblePieces=pieces.filter(piece=>(piece.id.startsWith('drawer-')||pieceFits(piece,size))&&(showDoors||piece.type!=='door'));
     const interior=visiblePieces.filter(piece=>piece.type==='shelf'||piece.type==='divider');
     const fronts=visiblePieces.filter(piece=>piece.type==='drawer'||piece.type==='door');
@@ -815,7 +847,7 @@ export function wallView(design:ReferenceDesign,view:View,showDoors:boolean,tran
  if(view==='side')order.splice(0,order.length,valid.length-1);
  for(const i of order){
   const size=valid[i],x=positions[i],unit=units[i];
-  const image=unitView(size,view,showDoors,unit.custom?unit.pieces:showDoors||unit.drawerMode==='internal'?drawerFronts(unit,size):[],transparentWalls);
+  const image=unitView(size,view,showDoors,unit.custom?unit.pieces:showDoors||unit.drawerMode==='internal'?drawerFronts(unit,size):[],transparentWalls,hangingRailLayout(unit,size));
   const dx=view==='front'?x:0;
   const dy=height-size.totalHeight;
   const profile=panelProfile(unit,size);

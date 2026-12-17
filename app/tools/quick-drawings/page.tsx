@@ -9,7 +9,7 @@ import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState,type PointerEven
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import {drawingsKey,type JoineryDrawing} from '../../../lib/joineryDrawings';
-import {panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
+import {panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,hangingRailLayout,defaultHangingRail,HANGING_RAIL_DIAMETER,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import {QuickDrawTool,type QuickIcon} from './QuickDrawTool';
 import PrecisionCalculator from './PrecisionCalculator';
 import {applyDrivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
@@ -1315,6 +1315,22 @@ export default function QuickDrawings(){
  </section>
      <section className="dj-quick-fields" hidden={buildTool!=='legs'}>{(active.type==='panel'||active.type==='worktop')?<p>Select a cabinet to add legs.</p>:<div className="dj-reference-dimensions"><button type="button" onClick={()=>editActive(unit=>({...unit,legHeight:Number(unit.legHeight)>0?'0':'100'}))}>{Number(active.legHeight)>0?'Remove legs':'Add legs'}</button>{Number(active.legHeight)>0&&<label>{tr("Leg height (mm)")}<input type="number" min="1" max="1000" key={'leg-height:'+activeUnit+':'+active.legHeight} defaultValue={active.legHeight} inputMode="decimal" step=".05" disabled={Boolean(active.locked)} onBlur={event=>{const value=Number(event.currentTarget.value);if(!event.currentTarget.value.trim()||!Number.isFinite(value)||value<1||value>1000){event.currentTarget.value=active.legHeight??'100';return;}editActive(unit=>({...unit,legHeight:String(value)}));}} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();event.currentTarget.blur();}}}/></label>}<strong>Total height: {shelfMm(Math.max(Number(active.height),Number(active.sideHeights?.left||0),Number(active.sideHeights?.right||0))+(Number(active.legHeight)||0))} mm</strong></div>}
 </section>
+      <section className="dj-quick-fields" hidden={buildTool!=='hanging-rail'}>
+       {activeSize&&!activeSize.solid&&(!emptyLayout||editingDraft)?<>
+        {!active.hangingRail?<button type="button" className="dj-reference-primary" onClick={()=>{const rail=defaultHangingRail(active,activeSize);if(!rail){setNotice('No clear space for a hanging rail in this unit.');return;}editActive(unit=>({...unit,hangingRail:rail}));setShowDoors(false);setNotice('');}}>{tr("Add hanging rail")}</button>:<>
+          {(['fromTop','fromFront'] as const).map(key=><label key={key}>{tr(key==='fromTop'?'Rail centre from top (mm)':'Rail centre from front (mm)')}
+           <input type="number" inputMode="decimal" min="0" step=".05" key={activeUnit+':'+key+':'+active.hangingRail![key]} defaultValue={active.hangingRail![key]} onFocus={event=>event.currentTarget.select()} onBlur={event=>{
+            const value=Number(event.currentTarget.value),previous=active.hangingRail!;
+            const rail={...previous,[key]:value};
+            if(!event.currentTarget.value.trim()||!hangingRailLayout({...active,hangingRail:rail},activeSize)){event.currentTarget.value=String(previous[key]);setNotice('Rail must fit clear of the cabinet panels, shelves and dividers.');return;}
+            editActive(unit=>({...unit,hangingRail:rail}));setNotice('');
+           }} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();event.currentTarget.blur();}}}/></label>)}
+          {hangingRailLayout(active,activeSize)?<small>{tr("Rail length")}: {shelfMm(hangingRailLayout(active,activeSize)!.length)} mm · Ø{HANGING_RAIL_DIAMETER} mm · 2 {tr("end mounts")}</small>:<p>{tr("Rail no longer fits. Adjust its position or remove it.")}</p>}
+          <button type="button" onClick={()=>setShowDoors(current=>!current)}>{tr(showDoors?'Show inside':'Show doors / drawers')}</button>
+          <button type="button" onClick={()=>{editActive(unit=>({...unit,hangingRail:undefined}));setNotice('');}}>{tr("Remove hanging rail")}</button>
+         </>}
+        </>:<p>{tr("Select a cabinet to add a hanging rail.")}</p>}
+      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='shelves'}>
      {active.type!=='panel'&&active.type!=='worktop'&&!design.custom&&<label>{tr("Shelves")}<input type="number" min="0" max="20" step="1" value={active.shelves} onChange={event=>change('shelves',event.target.value)}/></label>}
      {!active.custom&&Number.isInteger(Number(active.shelves))&&Number(active.shelves)>0&&Number(active.shelves)<=20&&<details><summary>{tr("Shelf positions (mm)")}</summary><p>Change a clear spacing or centre height to lock that shelf. The remaining unlocked shelves automatically redistribute between fixed positions. Clear an input to unlock, or reset all positions.</p>

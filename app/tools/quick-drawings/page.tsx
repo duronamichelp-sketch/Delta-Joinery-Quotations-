@@ -4,11 +4,11 @@ import {useStaffTranslation} from '../../staffLanguage';
 import dynamic from 'next/dynamic';
 import {usePathname,useRouter} from 'next/navigation';
 import {isTeamRoute,teamHref} from '../../../lib/workspaceRoutes';
-import {partEdges,type EdgeBandSize,type PartEdge,type Part} from '../../../lib/cuttingList';
+import {partEdges,type EdgeBandSize,type PartEdge} from '../../../lib/cuttingList';
 import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState,type PointerEvent,type ReactNode} from 'react';
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
-import {drawingsKey,cuttingHandoffKey, type JoineryDrawing} from '../../../lib/joineryDrawings';
+import {drawingsKey,type JoineryDrawing} from '../../../lib/joineryDrawings';
 import {panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import {QuickDrawTool,type QuickIcon} from './QuickDrawTool';
 import PrecisionCalculator from './PrecisionCalculator';
@@ -23,7 +23,8 @@ import EdgingPicker from './EdgingPicker';
 import RoomBuilder from './RoomBuilder';
 import AssemblyShare from './AssemblyShare';
 import {printDrawingStickers,stickerEdging,stickerStock,type WorkshopSticker} from '../../../lib/panelLabels';
-import {drawingFinish} from '../../../lib/quickDrawFinishes';
+import {drawingPanelFinish,drawingPanelName,drawingCutBatches,type DrawingCutBatch,type DrawingCutSetup} from '../../../lib/drawingCuttingList';
+import DrawingCuttingList from './DrawingCuttingList';
 import {emptyRoom,moveRoomPart,roomHasGeometry,scaledRoomPlan,roundRoomMm,wallEnd} from '../../../lib/quickDrawRoom';
 import ProductionTools from './ProductionTools';
 import {downloadDxf} from '../../../lib/quickDrawDxf';
@@ -367,7 +368,9 @@ export default function QuickDrawings(){
  const menuStorageKey='dj.quickdraw.context.v1.'+(account?.email?.toLowerCase()??'local');
  useEffect(()=>{try{const saved=localStorage.getItem(menuStorageKey);setContextItems(saved?normalizeContextTools(JSON.parse(saved)):[...defaultContextTools]);}catch{setContextItems([...defaultContextTools]);}},[menuStorageKey]);
  const [buildTool,setBuildTool]=useState<BuildTool>('dimensions');
- const [workspacePanel,setWorkspacePanel]=useState<'build'|'saved'|'file'|'bpp'|'cnc-xml'|'dissect'|'context-options'|'report'|null>(null);
+ const [cuttingBatches,setCuttingBatches]=useState<DrawingCutBatch[]>([]);
+ const [cuttingDraft,setCuttingDraft]=useState<DrawingCutSetup>({});
+ const [workspacePanel,setWorkspacePanel]=useState<'build'|'saved'|'file'|'bpp'|'cnc-xml'|'dissect'|'context-options'|'report'|'cutting'|null>(null);
  const [dissectIndex,setDissectIndex]=useState(0);
  const savedProjects=useMemo(()=>Object.values(saved)
   .filter(item=>item.reference&&item.name.toLowerCase().includes(savedSearch.trim().toLowerCase()))
@@ -487,7 +490,7 @@ export default function QuickDrawings(){
    if(!document.fullscreenElement){setExpanded(false);screen.orientation?.unlock?.();}
   };
   const onKey=(event:KeyboardEvent)=>{
-   if(event.key!=='Escape'||event.defaultPrevented)return;
+   if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog[open]'))return;
    if(!document.fullscreenElement)setExpanded(false);
    setWorkspacePanel(null);
   };
@@ -790,7 +793,7 @@ export default function QuickDrawings(){
   setHiddenIndices(current=>current.filter(i=>i!==index).map(i=>i>index?i-1:i));
   if(index===0)setShowUnitAxes(false);
   if(units.length===1){setDesign(current=>({...fromTemplate('cabinet'),id:current.id,name:current.name,notes:current.notes,room:current.room}));setEmptyLayout(true);setDraft(null);setActiveUnit(0);setView('isometric');setDirty(true);return;}
-  setDesign(current=>{const layout=floorPlan(current);if(!layout)return current;const anchored=placeUnit(current,layout,-1,{x:0,y:0},undefined,false);const remaining=[anchored,...(anchored.adjacentUnits??[])].filter((_,i)=>i!==index);const measurements=current.measurements?.filter(row=>row.from.unit!==index&&row.to.unit!==index).map(row=>{const shift=(point:CornerAnchor)=>({...point,unit:point.unit>index?point.unit-1:point.unit});return {...row,from:shift(row.from),to:shift(row.to)};});return {...remaining[0],room:current.room,measurements,id:current.id,name:current.name,notes:current.notes,turn:undefined,cornerClearance:undefined,adjacentUnits:remaining.slice(1).map(unit=>({...unit,adjacentUnits:undefined}))};});
+  setDesign(current=>{const layout=floorPlan(current);if(!layout)return current;const anchored=placeUnit(current,layout,-1,{x:0,y:0},undefined,false);const remaining=[anchored,...(anchored.adjacentUnits??[])].filter((_,i)=>i!==index);const measurements=current.measurements?.filter(row=>row.from.unit!==index&&row.to.unit!==index).map(row=>{const shift=(point:CornerAnchor)=>({...point,unit:point.unit>index?point.unit-1:point.unit});return {...row,from:shift(row.from),to:shift(row.to)};});return {...remaining[0],room:current.room,cuttingSetup:current.cuttingSetup,measurements,id:current.id,name:current.name,notes:current.notes,turn:undefined,cornerClearance:undefined,adjacentUnits:remaining.slice(1).map(unit=>({...unit,adjacentUnits:undefined}))};});
   setActiveUnit(i=>editingDraft?units.length-1:Math.max(0,Math.min(i>index?i-1:i,units.length-2)));setDirty(true);
  }
  function buildUnit(){
@@ -908,20 +911,6 @@ export default function QuickDrawings(){
    setSavedNotice('Could not delete the drawing. '+(error instanceof Error?error.message:'Please try again.'));
   }finally{setBusy(false);}
  }
- function panelStickerFinish(unit:ReferenceDesign,partName:string){
-  const front=['Doors','Drawer front','Plinth','Cornice'].includes(partName);
-  const explicitFront=front&&Boolean(unit.finishes?.front);
-  const finishId=explicitFront?unit.finishes?.front:unit.finishes?.body;
-  const image=front?(unit.finishImages?.front??(explicitFront?undefined:unit.finishImages?.body)):unit.finishImages?.body;
-  if(!image&&finishId&&/^paint(?:ed)?-/i.test(finishId))return 'PAINTED';
-  return image?.name||drawingFinish(finishId)?.name;
- }
- function assemblyPanelName(piece:ReturnType<typeof assemblyPieces>[number]){
-  const {item,panel,assemblyName}=piece,{unit,size,index}=item;
-  const component=unit.componentName?.trim()||((unit.type==='panel'?'Panel':unit.type==='worktop'?'Worktop':'Unit')+' '+(index+1));
-  const panelName=size.solid?component:component+' — '+panel.label.replace(/\b(gable|panel|door|shelf|front|back)\b/g,s=>s[0].toUpperCase()+s.slice(1));
-  return assemblyName?assemblyName+' — '+panelName:panelName;
- }
  function printStickers(){
   if(busy||emptyLayout||!plan||!validWall||invalidPiece)return;
   try{
@@ -929,44 +918,29 @@ export default function QuickDrawings(){
    for(const {unit,size,index} of plan.items)if(unit.custom&&(unit.pieces??[]).some(p=>!pieceFits(p,size)))throw new Error('Check custom pieces in unit '+(index+1));
    const stickers:WorkshopSticker[]=assemblyPieces(plan).map(piece=>{
     const {item,panel,assemblyRef}=piece,{unit,index}=item,part=panel.part;
-    return {name:assemblyPanelName(piece),length:part.length,width:part.width,project:design.name.trim()||'Quick drawing',
+    return {name:drawingPanelName(piece),length:part.length,width:part.width,project:design.name.trim()||'Quick drawing',
       reference:'U'+(index+1)+'-P'+(panel.rowIndex+1)+'-'+(panel.copy+1),assemblyRef,
-      ...stickerStock(part.thickness+' mm '+(unit.material?.trim()||'board'),panelStickerFinish(unit,part.name)),
+      ...stickerStock(part.thickness+' mm '+(unit.material?.trim()||'board'),drawingPanelFinish(unit,part.name)),
       edging:stickerEdging(partEdges.filter(side=>Boolean(part.edgingSizes?.[side])),part.edgingSizes)};
    });
    printDrawingStickers(stickers);
    setNotice('Sticker print preview opened.');
   }catch(e){setNotice(e instanceof Error?e.message:'Could not print stickers.');}
  }
- function sendToCuttingList(){
+ function openCuttingList(){
   if(busy)return;
-  if(!account?.email){setNotice('Sign in before transferring a drawing.');return;}
-  if(emptyLayout){setNotice('Place at least one unit in the workspace first.');return;}
-  // Use the identical physical panel schedule and assembly references for both stickers and nesting.
-  if(!plan){setNotice('Check drawing dimensions before transferring.');return;}
-  const groups=new Map<string,Part[]>();
+  if(emptyLayout||!plan){setNotice('Place valid components before opening Cutting List.');return;}
+  if(draft&&!window.confirm('Open Cutting List for placed objects only? The unplaced draft will not be included.'))return;
   try{
-   for(const {unit,size,index} of plan.items)if(unit.custom&&(unit.pieces??[]).some(p=>!pieceFits(p,size)))throw new Error('Check custom pieces in unit '+(index+1));
-   for(const piece of assemblyPieces(plan)){
-    const {item,panel,assemblyRef}=piece,{unit}=item,part=panel.part;
-    if(part.length<=0||part.width<=0)throw new Error('Invalid panel dimensions.');
-    const groupKey=part.thickness+' mm '+(unit.material?.trim()||'board'),parts=groups.get(groupKey)??[];
-    const edgingSides=partEdges.filter(edge=>part.edgingSizes?.[edge]);
-    // Each imported row retains its own physical-panel identifier and edging, including identical gables.
-    parts.push({id:crypto.randomUUID(),name:assemblyPanelName(piece),length:shelfMm(part.length),width:shelfMm(part.width),qty:'1',
-     grain:Boolean(part.grainAxis),grainAxis:part.grainAxis==='width'?'width':undefined,rotate:true,stickerFinish:panelStickerFinish(unit,part.name),assemblyRef,
-     ...(edgingSides.length?{edging:true,edgingSides,edgingSizes:part.edgingSizes}:{})});
-    groups.set(groupKey,parts);
-   }
-  }catch(e){setNotice(e instanceof Error?e.message:'Invalid component size.');return;}
-  if(!groups.size){setNotice('No valid panels to transfer.');return;}
-  if(draft&&!window.confirm('Transfer placed units only? The unplaced draft will not be included.'))return;
-  const project=design.name.trim()||'Quick drawing';
-  const batches=Array.from(groups,([material,parts])=>({material,parts}));
-  try{
-   sessionStorage.setItem(cuttingHandoffKey,JSON.stringify({accountEmail:account.email,project,source:'Quick Drawings',...batches[0],batches}));
-   router.push(isTeamRoute(pathname)?teamHref('/tools/cutting-list'):'/tools/cutting-list');
-  }catch{setNotice('Unable to transfer drawing.');}
+   const batches=drawingCutBatches(plan);if(!batches.length)throw new Error('No physical panels to cut.');
+   setCuttingBatches(batches);setCuttingDraft(design.cuttingSetup??{});setWorkspacePanel('cutting');
+  }catch(e){setNotice(e instanceof Error?e.message:'Could not prepare the cutting list.');}
+ }
+ function closeCuttingList(){
+  if(JSON.stringify(design.cuttingSetup??{})!==JSON.stringify(cuttingDraft)){
+   setDesign(current=>({...current,cuttingSetup:cuttingDraft}));setDirty(true);
+  }
+  setWorkspacePanel(null);
  }
  function download(){
   if(emptyLayout||!size||!validWall||invalidPiece||busy)return;
@@ -1036,7 +1010,7 @@ export default function QuickDrawings(){
    case 'project:dxf':try{downloadDxf(design);}catch(e){setNotice(e instanceof Error?e.message:'Could not download DXF.');}break;
    case 'project:xml':setWorkspacePanel('cnc-xml');break;
    case 'project:bpp':setWorkspacePanel('bpp');break;
-   case 'project:cutting':sendToCuttingList();break;
+   case 'project:cutting':openCuttingList();break;
    case 'project:stickers':printStickers();break;
    case 'project:top':chooseView('top');break;
    case 'project:front':chooseView('front');break;
@@ -1097,10 +1071,10 @@ export default function QuickDrawings(){
      <QuickDrawTool icon="file" label="Download DXF" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={()=>{try{downloadDxf(design);}catch(e){setNotice(e instanceof Error?e.message:'Could not download DXF.');}}} aria-label="Download DXF"/>
      <QuickDrawTool icon="file" label="XML Processor" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={()=>setWorkspacePanel('cnc-xml')} aria-label="Export CNC XML for processor"/>
      <QuickDrawTool icon="file" label="BPP Geometry" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={()=>setWorkspacePanel('bpp')} aria-label="Download BPP geometry only"/>
-     <QuickDrawTool icon="cut" label="Cutting List" disabled={busy} onClick={sendToCuttingList} aria-label="Send to Cutting List"/>
+     <QuickDrawTool icon="cut" label="Cutting List" disabled={busy} onClick={openCuttingList} aria-label="Open drawing cutting list"/>
      <QuickDrawTool icon="file" label="Stickers" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={printStickers} aria-label="Print panel stickers"/>
     </section>
-   {workspacePanel==='report'&&plan?<ProjectDialog key="report" title="Sections & 3D workshop PDF" onClose={()=>setWorkspacePanel(null)}><ReportComposer design={design} plan={plan} activeUnit={activeUnit} hiddenIndices={hiddenIndices} captureRef={captureRef} showDoors={showDoors} onShowDoors={setShowDoors} transparentWalls={transparentWalls} onAssign={assignReportSection} onClose={()=>setWorkspacePanel(null)}/></ProjectDialog>:workspacePanel==='context-options'?<ProjectDialog key="context-options" title="Edit right-click options" onClose={()=>setWorkspacePanel(null)}><ContextOptions items={contextItems} onCancel={()=>setWorkspacePanel(null)} onSave={ids=>{setContextItems(ids);try{localStorage.setItem(menuStorageKey,JSON.stringify(ids));}catch{setNotice('Menu updated for this session; browser storage is unavailable.');}setWorkspacePanel(null);}}/></ProjectDialog>:workspacePanel==='dissect'&&plan?.items[dissectIndex]?<ProjectDialog key={'dissect-'+dissectIndex} title={'Dissect — Unit '+(dissectIndex+1)} onClose={()=>{setWorkspacePanel(null);setView('isometric');}}><DissectUnit unit={plan.items[dissectIndex].unit} size={plan.items[dissectIndex].size} fillers={plan.fillers.filter(f=>f.owner===dissectIndex)} onChange={changeDissect} onEdgingChange={changeDissectEdging}/></ProjectDialog>:workspacePanel==='cnc-xml'?<ProjectDialog key="cnc-xml" title="CNC XML — Processor" onClose={()=>setWorkspacePanel('file')}><CncXmlExport design={design}/></ProjectDialog>:workspacePanel==='bpp'?<ProjectDialog key="bpp" title="Biesse BPP export" onClose={()=>setWorkspacePanel('file')}><BppExport design={design}/></ProjectDialog>:workspacePanel==='saved'?<ProjectDialog key="saved" title={shareProject?'Share assembly':'Saved projects'} onClose={()=>{setShareProject(null);setWorkspacePanel(null);}}>
+   {workspacePanel==='cutting'?<ProjectDialog key="cutting" title="Drawing Cutting List" onClose={closeCuttingList}><DrawingCuttingList project={design.name.trim()||'Quick drawing'} batches={cuttingBatches} setup={cuttingDraft} onChange={setCuttingDraft}/></ProjectDialog>:workspacePanel==='report'&&plan?<ProjectDialog key="report" title="Sections & 3D workshop PDF" onClose={()=>setWorkspacePanel(null)}><ReportComposer design={design} plan={plan} activeUnit={activeUnit} hiddenIndices={hiddenIndices} captureRef={captureRef} showDoors={showDoors} onShowDoors={setShowDoors} transparentWalls={transparentWalls} onAssign={assignReportSection} onClose={()=>setWorkspacePanel(null)}/></ProjectDialog>:workspacePanel==='context-options'?<ProjectDialog key="context-options" title="Edit right-click options" onClose={()=>setWorkspacePanel(null)}><ContextOptions items={contextItems} onCancel={()=>setWorkspacePanel(null)} onSave={ids=>{setContextItems(ids);try{localStorage.setItem(menuStorageKey,JSON.stringify(ids));}catch{setNotice('Menu updated for this session; browser storage is unavailable.');}setWorkspacePanel(null);}}/></ProjectDialog>:workspacePanel==='dissect'&&plan?.items[dissectIndex]?<ProjectDialog key={'dissect-'+dissectIndex} title={'Dissect — Unit '+(dissectIndex+1)} onClose={()=>{setWorkspacePanel(null);setView('isometric');}}><DissectUnit unit={plan.items[dissectIndex].unit} size={plan.items[dissectIndex].size} fillers={plan.fillers.filter(f=>f.owner===dissectIndex)} onChange={changeDissect} onEdgingChange={changeDissectEdging}/></ProjectDialog>:workspacePanel==='cnc-xml'?<ProjectDialog key="cnc-xml" title="CNC XML — Processor" onClose={()=>setWorkspacePanel('file')}><CncXmlExport design={design}/></ProjectDialog>:workspacePanel==='bpp'?<ProjectDialog key="bpp" title="Biesse BPP export" onClose={()=>setWorkspacePanel('file')}><BppExport design={design}/></ProjectDialog>:workspacePanel==='saved'?<ProjectDialog key="saved" title={shareProject?'Share assembly':'Saved projects'} onClose={()=>{setShareProject(null);setWorkspacePanel(null);}}>
     {shareProject?.reference?<AssemblyShare project={{id:shareProject.id,name:shareProject.name,reference:shareProject.reference,roomOnly:Boolean(shareProject.display?.roomOnly)}} onBack={()=>setShareProject(null)}/>:<><label>{tr("Search projects")}<input value={savedSearch} onChange={event=>setSavedSearch(event.target.value)} placeholder="Project name"/></label>
     {savedProjects.length?<ul className="dj-quick-project-list">{savedProjects.map(item=><li key={item.id}>
      <QuickDrawTool icon="files" label={item.name} title={item.name} disabled={busy} onClick={()=>open({...item.reference!,name:item.name},false,item.display)}/>

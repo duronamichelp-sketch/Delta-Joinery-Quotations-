@@ -554,3 +554,30 @@ console.log('Duplicate regression defined: unique objects, independent machining
   const restored=assignAssembly(grouped,[2,4]);assert.deepEqual(assemblyMembers([restored,...restored.adjacentUnits],4),[4]);
   console.log('Assembly regression passed: A/B/C numbering, grouped movement/rotation/elevation, independent Dissect edges and preserved nesting stickers.');
  }
+
+ // In-drawing stock batches retain identity/edging and independent calibrated nesting.
+ {
+  const {floorPlan}=require('../lib/quickDrawings.ts');
+  const {drawingCutBatches,drawingCutResult,drawingCutSignature}=require('../lib/drawingCuttingList.ts');
+  const {panelLabels}=require('../lib/panelLabels.ts');
+  const first={...fromTemplate('panel'),id:'cut-a',name:'Integrated cutting',width:'600',height:'500',material:'MDF',finishes:{body:'raw-mdf'},panelEdging:{'solid:1':{top:{name:'Oak ABS',thickness:2,width:22}}}};
+  const second={...fromTemplate('panel'),id:'cut-b',width:'300',height:'400',material:'MDF',finishes:{body:'painted-9010'},placement:{x:1500,y:0,angle:0}};
+  const third={...fromTemplate('panel'),id:'cut-c',width:'200',height:'400',material:'MDF',thickness:'37',placement:{x:2000,y:0,angle:0}};
+  const project={...first,adjacentUnits:[second,third]},batches=drawingCutBatches(floorPlan(project));
+  assert.equal(batches.length,3);assert.equal(batches.flatMap(b=>b.parts).length,3);
+  assert.deepEqual(batches.flatMap(b=>b.parts.map(p=>p.assemblyRef)),['A1','B1','C1']);
+  assert.equal(batches[1].parts[0].stickerFinish,'PAINTED');assert.equal(batches[0].parts[0].edgingSizes.top.name,'Oak ABS');
+  const result=drawingCutResult(batches[0],project.name);assert.equal(result.automatic.missing.length,0);
+  const placed=result.sheets[0][0],prefs=result.preferences;
+  const setup={preferences:prefs,signature:result.signature,positions:{[placed.id]:{x:placed.x+100,y:placed.y+100,quarterTurns:0}}};
+  const moved=drawingCutResult(batches[0],project.name,setup,result);assert.equal(moved.automatic,result.automatic);
+  assert.equal(moved.sheets[0][0].x,placed.x+100);assert.equal(moved.sheets[0][0].y,placed.y+100);
+  assert.equal(panelLabels(moved.settings,moved.sheets)[0].assemblyRef,'A1');
+  const changed={...batches[0],parts:batches[0].parts.map(p=>({...p,length:'650'}))};
+  const refreshed=drawingCutResult(changed,project.name,setup);assert.deepEqual(refreshed.positions,{});assert.notEqual(refreshed.signature,result.signature);
+  assert.notEqual(drawingCutSignature(batches[0],{...prefs,kerf:'4'}),result.signature);
+  const custom=drawingCutResult(batches[0],project.name,{...setup,preferences:{...prefs,length:'100',width:'100'}});
+  assert.ok(custom.automatic.missing.length);assert.equal(custom.sheets.length,0);
+  assert.equal(JSON.parse(JSON.stringify({...project,cuttingSetup:{[batches[0].id]:setup}})).cuttingSetup[batches[0].id].signature,setup.signature);
+  console.log('Integrated cutting regression passed: finish/thickness batches, assembly refs, edging, cached nesting, manual layout and dimension invalidation.');
+ }

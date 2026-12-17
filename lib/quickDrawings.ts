@@ -43,6 +43,8 @@ export type ReferenceDesign = {
   assemblyGroup?: {id:string;name:string};
   // Per-physical-panel overrides keyed by the same identifiers used in Dissect.
   panelEdging?: Record<string,EdgeBanding>;
+  // Display names only: never use these to identify geometry or machining.
+  panelNames?: Record<string,string>;
   type: UnitType;
   width: string;
   height: string;

@@ -1,6 +1,7 @@
 'use client';
 import {useMemo,useRef,useState} from 'react';
 import SheetDrawing from '../cutting-list/SheetDrawing';
+import PieceNameField from './PieceNameField';
 import {canTurnPlacement,fmt,partEdges,partEdgeLabels,positionFromCorner,startCorners,turnPlacement,type Placement,type Position,type StartCorner} from '../../../lib/cuttingList';
 import {panelLabels,printDrawingStickers,stickerEdging,workshopLabelLayout,validateLabelLayout,type LabelLayout} from '../../../lib/panelLabels';
 import {drawingCutResult,drawingCutSignature,type DrawingCutBatch,type DrawingCutPreferences,type DrawingCutResult,type DrawingCutSetup} from '../../../lib/drawingCuttingList';
@@ -8,7 +9,7 @@ import {printDrawingCutReport} from '../../../lib/drawingCutPrint';
 
 const stockSizes=[['2440','1220'],['2500','1250'],['2800','2070'],['3050','1220'],['3050','1525']];
 const mm=(value:string|number)=>String(Number(value));
-export default function DrawingCuttingList({project,batches,setup,onChange}:{project:string;batches:DrawingCutBatch[];setup:DrawingCutSetup;onChange:(setup:DrawingCutSetup)=>void}){
+export default function DrawingCuttingList({project,batches,setup,onChange,onRename}:{project:string;batches:DrawingCutBatch[];setup:DrawingCutSetup;onChange:(setup:DrawingCutSetup)=>void;onRename:(unitIndex:number,panelKey:string,name:string)=>void}){
  const [batchIndex,setBatchIndex]=useState(0),[sheetIndex,setSheetIndex]=useState(0),[selectedId,setSelectedId]=useState(''),[notice,setNotice]=useState(''),[query,setQuery]=useState('');
  const [customSheet,setCustomSheet]=useState(false),[labelLayout,setLabelLayout]=useState<LabelLayout>(workshopLabelLayout),[showLabelLayout,setShowLabelLayout]=useState(false);
  const cache=useRef(new Map<string,DrawingCutResult>());
@@ -88,7 +89,7 @@ export default function DrawingCuttingList({project,batches,setup,onChange}:{pro
      <button type="button" disabled={!selected||!canTurnPlacement(selected)} onClick={turn}>Rotate 90°</button><button type="button" disabled={!Object.keys(result.positions).length} onClick={()=>{onChange({...setup,[batch.id]:{preferences,signature:result.signature,positions:{}}});setSelectedId('');setNotice('Automatic layout restored.');}}>Reset layout</button>
     </div></div>
     {automatic.usableL>0&&automatic.usableW>0?<div className="dj-drawing-cut-board"><SheetDrawing key={batch.id+':'+sheetIndex} sheet={sheet??[]} settings={settings} label="Drawing cutting sheet" onMove={sheet?(piece,position)=>recordPlacement(piece,position):undefined} selectedPanel={selectedId} onSelect={id=>{setSelectedId(id);setNotice('');}} compactLabels/></div>:<div className="dj-drawing-cut-board dj-drawing-cut-empty">Enter valid sheet dimensions, kerf and trim.</div>}
-    <div className="dj-drawing-cut-stage-status">{selectedPart?<><strong>{selectedPart.assemblyRef} · {selectedPart.name}</strong><small>{mm(selectedPart.length)} × {mm(selectedPart.width)} mm {selected?.grain?' · Grain locked':''}</small></>:<small>Click a reference to locate it; drag panels to adjust the layout. Purple marks indicate edging.</small>}</div>
+    <div className="dj-drawing-cut-stage-status">{selectedPart?<><strong>{selectedPart.assemblyRef} · {selectedPart.name}</strong><PieceNameField key={selectedPart.id+':'+selectedPart.name} name={selectedPart.name} onRename={name=>onRename(selectedPart.unitIndex,selectedPart.panelKey,name)}/><small>{mm(selectedPart.length)} × {mm(selectedPart.width)} mm {selected?.grain?' · Grain locked':''}</small></>:<small>Click a reference to locate it; drag panels to adjust the layout. Purple marks indicate edging.</small>}</div>
     {automatic.missing.length>0&&<div className="dj-drawing-cut-alert" role="alert"><strong>Unplaced panels</strong>{automatic.missing.map((issue,i)=><small key={i}>{issue}</small>)}</div>}
    </section>
   </div>

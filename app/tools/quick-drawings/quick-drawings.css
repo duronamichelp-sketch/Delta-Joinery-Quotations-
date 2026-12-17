@@ -1294,3 +1294,6 @@ body main.dj-reference.dj-quick-workspace .dj-drawing-cut-table-scroll .dj-drawi
  .dj-drawing-cut-summary{gap:12px}
  .dj-drawing-cut-controls>.dj-drawing-cut-material{max-width:none;flex-basis:100%!important}
 }
+
+/* Individual piece naming shares the existing workshop control palette. */
+.dj-piece-name{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;margin:3px 0}.dj-piece-name label{font-size:12px;white-space:nowrap}.dj-piece-name input{flex:1;min-width:110px;width:auto}.dj-piece-name button{flex:0 0 auto;white-space:nowrap}

@@ -4,6 +4,7 @@ import {doorMotion,drawerMotion,hingeCupOffset,hingeTypes,movingHardwareSchedule
 import {drawingCutParts,panelProfile,pieceFits,shelfMm,type PlanUnit,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
 import {drawingFinish} from './quickDrawFinishes';
 import {partEdges} from './cuttingList';
+import {machiningPanels} from './quickDrawMachining';
 
 type Heading=(title:string,subtitle:string)=>void;
 type Point=[number,number];
@@ -124,12 +125,13 @@ export function printWorkshopBreakdown(doc:jsPDF,heading:Heading,plan:import('./
   const components=new Map<string,{label:string;stock:string;dims:string;quantity:number;refs:Set<string>;edge:string}>();
   for(const item of group){
    const {unit,size,index}=item,ref='U'+(index+1)+(unit.componentName?.trim()?' '+unit.componentName.trim():'');
-   for(const part of drawingCutParts(unit,size,plan.fillers.filter(f=>f.owner===index))){
+   for(const panel of machiningPanels(unit,size,plan.fillers.filter(f=>f.owner===index))){
+    const part={...panel.part,quantity:1},label=unit.panelNames?.[panel.key]?.trim()?panel.label:part.name;
     const stock=[unit.material?.trim()||'Board',finishName(unit,part)].filter(Boolean).join(' / ');
     const dims=[part.length,part.width,part.thickness].map(mm).join(' x ');
     const bands=partEdges.flatMap(edge=>{const band=part.edgingSizes?.[edge];if(!band)return [];const label=mm(band.thickness)+' x '+mm(band.width)+' mm';edging.set(label,(edging.get(label)??0)+(edge==='top'||edge==='bottom'?part.length:part.width)*part.quantity/1000);return [edge.charAt(0).toUpperCase()+': '+label];});
-    const edge=bands.join(', ')||'-',key=JSON.stringify([part.name,stock,dims,edge]);
-    const entry=components.get(key)??{label:part.name,stock,dims,quantity:0,refs:new Set<string>(),edge};
+    const edge=bands.join(', ')||'-',key=JSON.stringify([label,stock,dims,edge]);
+    const entry=components.get(key)??{label,stock,dims,quantity:0,refs:new Set<string>(),edge};
     entry.quantity+=part.quantity;entry.refs.add(ref);components.set(key,entry);
     const board=stock+' / '+mm(part.thickness)+' mm',b=boards.get(board)??{qty:0,area:0};b.qty+=part.quantity;b.area+=part.length*part.width*part.quantity/1e6;boards.set(board,b);
    }

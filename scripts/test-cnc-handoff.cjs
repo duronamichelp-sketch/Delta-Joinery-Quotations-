@@ -581,3 +581,27 @@ console.log('Duplicate regression defined: unique objects, independent machining
   assert.equal(JSON.parse(JSON.stringify({...project,cuttingSetup:{[batches[0].id]:setup}})).cuttingSetup[batches[0].id].signature,setup.signature);
   console.log('Integrated cutting regression passed: finish/thickness batches, assembly refs, edging, cached nesting, manual layout and dimension invalidation.');
  }
+
+// Display-name changes must preserve geometry, machining, assembly references and saved nesting.
+{
+ const {floorPlan}=require('../lib/quickDrawings.ts');
+ const {machiningPanels,renameDrawingPanel}=require('../lib/quickDrawMachining.ts');
+ const {drawingCutBatches,drawingCutResult}=require('../lib/drawingCuttingList.ts');
+ const {assemblyPieces}=require('../lib/quickDrawGroups.ts');
+ const {quickDrawBpp}=require('../lib/quickDrawBpp.ts');
+ const {quickDrawDxf}=require('../lib/quickDrawDxf.ts');
+ const {cncXmlParts}=require('../lib/quickDrawCncXml.ts');
+ const {panelLabels}=require('../lib/panelLabels.ts');
+ const project={...fromTemplate('cabinet'),id:'rename-a',name:'Rename regression'};
+ const initial=floorPlan(project),before=assemblyPieces(initial),panel=before[0].panel;
+ const batches=drawingCutBatches(initial),batch=batches.find(b=>b.parts.some(p=>p.panelKey===panel.key)),result=drawingCutResult(batch,project.name);
+ const renamed=renameDrawingPanel(project,0,panel.key,'Reception left gable'),after=assemblyPieces(floorPlan(renamed));
+ assert.equal(after[0].panel.label,'Reception left gable');assert.equal(after[0].assemblyRef,before[0].assemblyRef);assert.equal(after[0].panel.signature,panel.signature);
+ assert.deepEqual(after.map(p=>p.panel.key),before.map(p=>p.panel.key));assert.equal(after[1].panel.label,before[1].panel.label);
+ const next=drawingCutBatches(floorPlan(renamed)).find(b=>b.id===batch.id),same=drawingCutResult(next,project.name,{preferences:result.preferences,positions:result.positions,signature:result.signature},result);
+ assert.equal(same.signature,result.signature);assert.equal(next.parts.find(p=>p.panelKey===panel.key).name,'Reception left gable');assert.ok(same.sheets.flat().some(p=>p.name==='Reception left gable'));
+ assert.ok(panelLabels(same.settings,same.sheets).some(p=>p.name==='Reception left gable'));assert.ok(quickDrawBpp(renamed).parts.some(p=>p.label.includes('Reception left gable')));assert.ok(quickDrawDxf(renamed).includes('RECEPTION-LEFT-GABLE'));assert.ok(cncXmlParts(renamed).some(p=>p.name.includes('Reception left gable')));
+ assert.equal(assemblyPieces(floorPlan(renameDrawingPanel(renamed,0,panel.key,'')))[0].panel.label,panel.label);
+ assert.equal(JSON.parse(JSON.stringify(renamed)).panelNames[panel.key],'Reception left gable');
+ console.log('Piece rename regression passed: individual names, unchanged geometry/assembly references, saved nesting, stickers, BPP, DXF and XML.');
+}

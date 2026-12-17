@@ -9,7 +9,7 @@ import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState,type PointerEven
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import {drawingsKey,type JoineryDrawing} from '../../../lib/joineryDrawings';
-import {panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,hangingRailLayout,defaultHangingRail,HANGING_RAIL_DIAMETER,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
+import {internalDrawerBank,panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,hangingRailLayout,defaultHangingRail,HANGING_RAIL_DIAMETER,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import {QuickDrawTool,type QuickIcon} from './QuickDrawTool';
 import PrecisionCalculator from './PrecisionCalculator';
 import {applyDrivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
@@ -30,8 +30,8 @@ import ProductionTools from './ProductionTools';
 import {downloadDxf} from '../../../lib/quickDrawDxf';
 import BppExport from './BppExport';
 import CncXmlExport from './CncXmlExport';
-import {movingParts,doorMotion,drawerMotion,updateMotion} from '../../../lib/quickDrawMotion';
-import {blumHingeCad,blumRunnerPair,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,runnerCadFits} from '../../../lib/blumHardware';
+import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,updateMotion} from '../../../lib/quickDrawMotion';
+import {blumHingeCad,blumRunnerPair,blumRunnerNegative,blumRunnerPositive,blumDrawerLock} from '../../../lib/blumHardware';
 import {fixingCatalog,fixingCount,fixingCountFields,fixingId,fixingSchedule,fixingWarnings,fixingZones,panelFixingEdges,panelFixingChoices,panelFaceRowPreset,type PanelRowPreset,type PanelFixingEdge,type PanelFixingSetting,type PanelFace,type PanelFaceRow,type FixingSettings,type FixingZone} from '../../../lib/quickDrawFixings';
 import type {WorkspaceCapture} from './Workspace3D';
 import type {WorkspaceCameraAngle} from '../../../lib/quickDrawCamera';
@@ -94,7 +94,7 @@ function FrontOperation({unit,size,kind,onChange,onPreview}:{unit:ReferenceDesig
     return {...opened,hardwareModels:{...opened.hardwareModels,doors:{...opened.hardwareModels?.doors,...Object.fromEntries(doors.map(p=>[p.id,blumHingeCad.id]))}}};
    });onPreview();
   }}>Fit Blum hinges to all doors &amp; open</button>}
-  {items.map(p=>{const door=kind==='door',motion=doorMotion(unit,p),drawer=drawerMotion(unit,p),value=door?motion.angle:drawer.extension,max=door?motion.maxAngle:100;
+  {items.map(p=>{const door=kind==='door',motion=doorMotion(unit,p),drawer=drawerMotion(unit,p),box=drawerBoxGeometry(unit,size,p),value=door?motion.angle:drawer.extension,max=door?motion.maxAngle:100;
    return <div key={p.id} className="dj-quick-fields"><label>{p.label} · {door?shelfMm(value)+'°':shelfMm(drawer.travel)+' mm extended'}<input type="range" min="0" max={max} step="1" value={value} onChange={event=>apply(p.id,Number(event.target.value))}/></label><button type="button" onClick={()=>apply(p.id,value>0?0:'open')}>{value>0?'Close ':'Open '}{p.label.toLowerCase()}</button>
    {door&&motion.count>0&&<><label>3D hinge model<select value={unit.hardwareModels?.doors?.[p.id]??''} onChange={event=>{
     const real=event.currentTarget.value===blumHingeCad.id;
@@ -105,16 +105,16 @@ function FrontOperation({unit,size,kind,onChange,onPreview}:{unit:ReferenceDesig
     });onPreview();
    }}><option value="">Standard visual hardware</option><option value={blumHingeCad.id}>{blumHingeCad.label}</option></select></label>
    {unit.hardwareModels?.doors?.[p.id]===blumHingeCad.id&&<small>Real Blum cup and fixed arm at original scale. {motion.count} hinges at the existing centres. The connecting linkage is a simplified visual preview; manufacturer-specific installation and kinematics are not verified. <a href={blumHingeCad.url} download>Download GLB</a></small>}</>}
-   {!door&&<><label>3D drawer runners<select value={unit.hardwareModels?.drawers?.[p.id]??''} onChange={event=>{
+   {!door&&<><label>3D drawer runners<select value={box.runner} onChange={event=>{
     const id=event.currentTarget.value;
-    onChange(current=>({...current,hardwareModels:{...current.hardwareModels,drawers:{...current.hardwareModels?.drawers,[p.id]:id||undefined}}}));onPreview();
+    onChange(current=>({...current,hardwareModels:{...current.hardwareModels,drawers:{...current.hardwareModels?.drawers,[p.id]:id}}}));onPreview();
    }}><option value="">Standard visual runners</option><option value={blumRunnerPair.id}>{blumRunnerPair.label} ({Math.round(blumRunnerPair.depth)} mm overall)</option></select></label>
-   {unit.hardwareModels?.drawers?.[p.id]===blumRunnerPair.id&&<small>{runnerCadFits(Math.max(0,Math.min(p.width,size.width-2*size.thickness-24)),Math.max(0,Math.min(p.height-8,p.height*.8)),p.boxDepth??0)?'Original-scale static runner models; extension preview remains generic.':'The supplied runner pair does not fit the available drawer envelope. Standard visual runners retained.'} <a href={blumRunnerNegative.url} download>CAD 44449735</a> · <a href={blumRunnerPositive.url} download>CAD 44182964</a></small>}
-   <label className="dj-reference-check"><input type="checkbox" checked={unit.hardwareModels?.locks?.[p.id]===blumDrawerLock.id} onChange={event=>{
-    const id=event.currentTarget.checked?blumDrawerLock.id:undefined;
+   {box.runner===blumRunnerPair.id&&<small>{box.realRunner?'Original-scale static runner models; extension preview remains generic.':'The supplied runner pair does not fit the available drawer envelope. Standard visual runners retained.'} <a href={blumRunnerNegative.url} download>CAD 44449735</a> · <a href={blumRunnerPositive.url} download>CAD 44182964</a></small>}
+   <label className="dj-reference-check"><input type="checkbox" checked={box.lock===blumDrawerLock.id} onChange={event=>{
+    const id=event.currentTarget.checked?blumDrawerLock.id:'';
     onChange(current=>({...current,hardwareModels:{...current.hardwareModels,locks:{...current.hardwareModels?.locks,[p.id]:id}}}));onPreview();
    }}/> Blum drawer locking device (CAD 43107713)</label>
-   {unit.hardwareModels?.locks?.[p.id]===blumDrawerLock.id&&<small>Single uploaded locking device, visual placement only. <a href={blumDrawerLock.url} download>Download GLB</a></small>}</>}
+   {box.lock===blumDrawerLock.id&&<small>{box.bank?(box.realLock?'Left and right orange locking devices under the drawer. Opposite hand is mirrored for visual reference only.':'Two locking-device placeholders; supplied CAD does not fit this envelope.'):'Single uploaded locking device, visual placement only.'} <a href={blumDrawerLock.url} download>Download GLB</a></small>}</>}
    </div>;
   })}
  </div>;
@@ -544,6 +544,7 @@ export default function QuickDrawings(){
   :(activeSize?.shelfLevels??[]).map((_,index)=>'shelf-'+index).reverse();
  const hardwareCabinet=(!emptyLayout||editingDraft)&&active.type!=='panel'&&active.type!=='worktop';
  const carcassBase=(Number(active.elevation)||0)+(activeSize?.legHeight??0);
+ const drawerBank=activeSize?internalDrawerBank(active,activeSize):null;
  const drawerInset=active.drawerMode==='internal'?(activeSize?.thickness??0):0;
  const drawerAvailable=Math.max(0,(activeSize?.height??0)-2*drawerInset);
  const drawerSection=Math.min(drawerAvailable,Math.max(1,Number(active.drawerZone)||(active.drawerMode==='internal'?Math.min(600,drawerAvailable):drawerAvailable)));
@@ -1164,7 +1165,7 @@ export default function QuickDrawings(){
      {active.type!=='panel'&&active.type!=='worktop'&&<label>Inset back thickness (mm)<input type="number" min="1" step="any" value={active.backThickness??active.thickness} onChange={event=>editActive(unit=>({...unit,backThickness:event.target.value}))}/><small>Inset back; shelves recessed 5 mm at front.</small></label>}
      <label>{tr("Unit type")}<select value={active.type} onChange={event=>{
       const preset=fromTemplate(event.target.value as UnitType);
-      editActive(current=>({...current,...preset,id:current.id,name:current.name,notes:current.notes,custom:current.custom,pieces:current.pieces,drawers:'0',shelfHeights:undefined,
+      editActive(current=>({...current,...preset,id:current.id,name:current.name,notes:current.notes,custom:current.custom,pieces:current.pieces,drawers:'0',internalDrawers:undefined,shelfHeights:undefined,
        panelShape:preset.type===current.type?current.panelShape:undefined,panelHoles:preset.type===current.type?current.panelHoles:undefined}));
       setDirty(true);
      }}>{Object.entries(templates).map(([type,preset])=><option key={type} value={type}>{preset.label}</option>)}</select></label>
@@ -1271,7 +1272,18 @@ export default function QuickDrawings(){
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='drawers'}>
       {!hardwareCabinet&&<p>Select a cabinet to add drawers.</p>}
-     {hardwareCabinet&&!active.custom&&<div className="dj-reference-dimensions"><QuantityStepper label={tr("Drawers")} max={12} value={Number(active.drawers??0)} onChange={count=>editActive(unit=>({...unit,drawers:String(count),drawerMode:unit.drawerMode??'internal'}))}/>{Number(active.drawers)>0&&<><label>Drawer gap (mm)<input type="number" min="0" step="0.5" value={active.drawerGap??'2'} onChange={event=>editActive(unit=>({...unit,drawerGap:event.target.value}))}/></label><label>Drawer type<select value={active.drawerMode??'external'} onChange={event=>editActive(unit=>({...unit,drawerMode:event.target.value as 'internal'|'external',doors:event.target.value==='external'?'0':unit.doors}))}><option value="internal">Internal — behind doors</option><option value="external">{tr("External")}</option></select></label><label>Drawer section height (mm)<input type="number" min="1" value={active.drawerZone??''} placeholder="Auto" onChange={event=>editActive(unit=>({...unit,drawerZone:event.target.value}))}/></label><label>Height above carcass base (mm)<input type="number" min="0" value={active.drawerOffset??'0'} onChange={event=>editActive(unit=>({...unit,drawerOffset:event.target.value}))}/></label>{activeSize&&<label>Drawer section base from ground (mm)<input type="number" inputMode="decimal" min={drawerBase} max={drawerBase+drawerMaxOffset} step=".05" key={'drawer-ground:'+activeUnit+':'+drawerGround+':'+drawerMaxOffset} defaultValue={shelfMm(drawerGround)} onFocus={event=>event.currentTarget.select()} onBlur={event=>{const value=Number(event.target.value),offset=value-drawerBase;if(!event.target.value.trim()||!Number.isFinite(offset)||offset<-.001||offset>drawerMaxOffset+.001){event.target.value=String(shelfMm(drawerGround));setNotice('Adjust the drawer section height to fit within the cabinet.');return;}editActive(unit=>({...unit,drawerOffset:String(shelfMm(Math.max(0,Math.min(drawerMaxOffset,offset))))}));setNotice('');}} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>}<small>Drawers divide the selected section evenly. Reduce the drawer section height to raise it within the cabinet.</small></>}</div>}
+     {hardwareCabinet&&!active.custom&&<div className="dj-reference-dimensions"><QuantityStepper label={tr("Drawers")} max={12} value={Number(active.drawers??0)} onChange={count=>editActive(unit=>({...unit,drawers:String(count),drawerMode:unit.drawerMode??'internal',internalDrawers:count>0&&!Number(unit.drawers)&&unit.drawerMode!=='external'?(unit.internalDrawers??{}):unit.internalDrawers}))}/>{Number(active.drawers)>0&&<><label>Drawer gap (mm)<input type="number" min="0" step="0.5" value={active.drawerGap??'2'} onChange={event=>editActive(unit=>({...unit,drawerGap:event.target.value}))}/></label><label>Drawer type<select value={active.drawerMode??'external'} onChange={event=>editActive(unit=>({...unit,drawerMode:event.target.value as 'internal'|'external',internalDrawers:event.target.value==='internal'?(unit.internalDrawers??{}):unit.internalDrawers,doors:event.target.value==='external'?'0':unit.doors}))}><option value="internal">Internal — behind doors</option><option value="external">{tr("External")}</option></select></label><label>Drawer section height (mm)<input type="number" min="1" value={active.drawerZone??''} placeholder="Auto" onChange={event=>editActive(unit=>({...unit,drawerZone:event.target.value}))}/></label><label>Height above carcass base (mm)<input type="number" min="0" value={active.drawerOffset??'0'} onChange={event=>editActive(unit=>({...unit,drawerOffset:event.target.value}))}/></label>{activeSize&&<label>Drawer section base from ground (mm)<input type="number" inputMode="decimal" min={drawerBase} max={drawerBase+drawerMaxOffset} step=".05" key={'drawer-ground:'+activeUnit+':'+drawerGround+':'+drawerMaxOffset} defaultValue={shelfMm(drawerGround)} onFocus={event=>event.currentTarget.select()} onBlur={event=>{const value=Number(event.target.value),offset=value-drawerBase;if(!event.target.value.trim()||!Number.isFinite(offset)||offset<-.001||offset>drawerMaxOffset+.001){event.target.value=String(shelfMm(drawerGround));setNotice('Adjust the drawer section height to fit within the cabinet.');return;}editActive(unit=>({...unit,drawerOffset:String(shelfMm(Math.max(0,Math.min(drawerMaxOffset,offset))))}));setNotice('');}} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/></label>}<small>Drawers divide the selected section evenly. Reduce the drawer section height to raise it within the cabinet.</small></>}</div>}
+     {hardwareCabinet&&!active.custom&&Number(active.drawers)>0&&active.drawerMode==='internal'&&<div className="dj-quick-fields">
+      <label className="dj-reference-check"><input type="checkbox" checked={!!active.internalDrawers} onChange={event=>{const enabled=event.target.checked;editActive(unit=>({...unit,internalDrawers:enabled?{}:undefined}));}}/> Internal Blum drawer bank with hinge fillers</label>
+      {drawerBank&&<>
+       <div className="dj-reference-dimensions">
+       {(['left','right'] as const).map(side=><label key={side}>{side==='left'?'Left':'Right'} hinge filler (mm)<input type="number" min="0" max={Math.max(0,(activeSize?.width??0)-2*(activeSize?.thickness??0)-2*drawerBank.gap-(side==='left'?drawerBank.right:drawerBank.left)-1)} step=".5" value={active.internalDrawers?.[side==='left'?'leftFiller':'rightFiller']??String(drawerBank[side])} onChange={event=>{const value=event.currentTarget.value;editActive(unit=>({...unit,internalDrawers:{...unit.internalDrawers,[side==='left'?'leftFiller':'rightFiller']:value===''?undefined:value}}));}}/></label>)}
+       </div>
+       {drawerBank.valid?<small>Drawer front width: {shelfMm(drawerBank.frontWidth)} mm · recess: {shelfMm(drawerBank.frontZ)} mm. Fillers run the drawer section height and depth.</small>:<p role="alert">Reduce the filler widths so the drawer bank fits.</p>}
+       {drawerBank.shelfConflict&&<p role="alert">A shelf crosses the drawer section. Adjust shelf heights or the drawer section before manufacture.</p>}
+       <small>Blum runner pair and separate orange locking devices are fitted by default. The editable 35 mm clearance is a starting allowance, not a verified hinge specification. Confirm the selected Blum installation dimensions before cutting.</small>
+      </>}
+     </div>}
      {buildTool==='drawers'&&hardwareCabinet&&activeSize&&<FrontOperation unit={active} size={activeSize} kind="drawer" onChange={editActive} onPreview={previewMotion}/>}
       </section>
      <section className="dj-quick-fields" hidden={buildTool!=='doors'}>

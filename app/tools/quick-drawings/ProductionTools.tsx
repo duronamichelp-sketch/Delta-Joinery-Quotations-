@@ -2,7 +2,8 @@
 import {useStaffTranslation} from '../../staffLanguage';
 import {useState} from 'react';
 import {fixingSchedule,fixingWarnings} from '../../../lib/quickDrawFixings';
-import {floorPlan,type ReferenceDesign} from '../../../lib/quickDrawings';
+import {floorPlan,internalDrawerBank,type ReferenceDesign} from '../../../lib/quickDrawings';
+import {movingHardwareSchedule} from '../../../lib/quickDrawMotion';
 import {assemblyPieces} from '../../../lib/quickDrawGroups';
 export default function ProductionTools({design,empty}:{design:ReferenceDesign;empty:boolean}){
  const tr=useStaffTranslation();
@@ -16,6 +17,8 @@ export default function ProductionTools({design,empty}:{design:ReferenceDesign;e
  const items=plan?.items??[];
  const fixings=new Map<string,{label:string;quantity:number}>();
  for(const item of items)for(const f of fixingSchedule(item.unit,item.size,item,items)){const prev=fixings.get(f.id);fixings.set(f.id,{label:f.label,quantity:(prev?.quantity??0)+f.quantity});}
+ const drawerHardware=new Map<string,number>();
+ for(const item of items)if(internalDrawerBank(item.unit,item.size))for(const row of movingHardwareSchedule(item.unit,item.size).filter(row=>row.component.startsWith('Drawer ')))drawerHardware.set(row.label,(drawerHardware.get(row.label)??0)+row.quantity);
  const boards=new Map<number,number>();for(const p of rows)boards.set(p.thickness,(boards.get(p.thickness)??0)+p.length*p.width/1e6);
  const edges=new Map<string,number>();for(const p of rows)for(const edge of ['top','right','bottom','left'] as const){const value=p.edgingSizes?.[edge];if(value){const key=String(value);edges.set(key,(edges.get(key)??0)+(edge==='top'||edge==='bottom'?p.length:p.width)/1000);}}
  for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
@@ -43,6 +46,8 @@ export default function ProductionTools({design,empty}:{design:ReferenceDesign;e
   {Array.from(fixings).map(([id,f])=><small key={id}>{f.label} × {f.quantity}</small>)}
   {items.flatMap(i=>fixingWarnings(i.unit,i.size,i,items).map((w,j)=><small key={i.index+'-'+j}>Unit {i.index+1}: {w}</small>))}
   <small>Quantities use cabinet joint defaults and saved fixing settings; verify actual hardware before ordering. Sheet nesting is calculated separately in Cutting List.</small>
+  {drawerHardware.size>0&&<><strong>Internal drawer hardware</strong>{Array.from(drawerHardware).map(([label,quantity])=><small key={label}>{label} × {quantity}</small>)}<small>Locking devices are separate hardware, not sheet material. Confirm the handed articles and runner length before ordering.</small></>}
+  {items.map(i=>{const bank=internalDrawerBank(i.unit,i.size);return bank&&(!bank.valid||bank.shelfConflict)?<small role="alert" key={i.index}>Unit {i.index+1}: {!bank.valid?'Internal drawer fillers or spacing do not fit.':'Shelf crosses the internal drawer bank. Adjust before manufacture.'}</small>:null;})}
   <strong>LED channel schedule</strong>
   {items.filter(i=>!i.size.solid&&i.unit.trim?.led).map(i=>{const g=i.unit.trim!,gw=Number(g.grooveWidth??12),gd=Number(g.grooveDepth??6),go=Number(g.grooveOffset??35);const valid=gw>0&&gd>0&&gd<i.size.thickness&&go>=0&&go+gw<i.size.depth;return <small key={i.index}>U{i.index+1}: {valid?((i.size.width-2*i.size.thickness)/1000).toFixed(3)+' m LED strip and channel; groove '+gw+' × '+gd+' mm; offset '+go+' mm from front; underside':'Invalid groove dimensions — correct before machining'}</small>;})}
   {rows.map(p=><div key={p.id}><strong>{p.id}</strong> · {p.name}<small> {p.length.toFixed(2)} × {p.width.toFixed(2)} × {p.thickness} mm</small></div>)}</>}

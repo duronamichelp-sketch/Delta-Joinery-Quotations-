@@ -1,7 +1,7 @@
 import type {jsPDF} from 'jspdf';
 import {fixingPoints,fixingZones,legCentres,type FixingPoint} from './quickDrawFixings';
-import {doorMotion,drawerMotion,hingeCupOffset,hingeTypes,movingHardwareSchedule,movingParts} from './quickDrawMotion';
-import {drawingCutParts,panelProfile,plinthGeometry,pieceFits,shelfMm,type PlanUnit,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
+import {doorMotion,drawerMotion,drawerBoxGeometry,hingeCupOffset,hingeTypes,movingHardwareSchedule,movingParts} from './quickDrawMotion';
+import {drawingCutParts,panelProfile,plinthGeometry,internalDrawerBank,pieceFits,shelfMm,type PlanUnit,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
 import {drawingFinish} from './quickDrawFinishes';
 import {partEdges} from './cuttingList';
 import {machiningPanels} from './quickDrawMachining';
@@ -194,6 +194,8 @@ function assemblyBoxes(unit:ReferenceDesign,size:UnitDimensions){
  if(plinth?.draw)add('J',size.plinthRun?'Continuous plinth':'Plinth',[plinth.start,-plinth.height,plinth.setback],[plinth.length,plinth.height,plinth.thickness],[0,-gap*.75,-gap],'#e8ddd0');
  if(unit.trim?.cornice)add('K','Cornice',[0,Math.max(size.leftHeight,size.rightHeight,h),-t],[w,unit.trim.cornice,Math.max(1,np(unit.trim.corniceProjection,30))],[0,gap*1.9,-gap*.45],'#e8ddd0');
  for(const [x,z] of legCentres(unit,size))add('L','Cabinet leg',[x-18,-size.legHeight,z-18],[36,size.legHeight,36],[0,-gap*2,0],'#bcc9cf');
+ const bank=internalDrawerBank(unit,size);
+ if(bank?.valid)for(const f of bank.fillers)add('M',f.side==='left'?'Left drawer hinge filler':'Right drawer hinge filler',[f.x,h-f.y-f.height,f.z],[f.width,f.height,f.depth],[f.side==='left'?-gap*.4:gap*.4,0,-gap*.35],'#e8ddd0');
  const fronts=movingParts(unit,size);
  for(const part of fronts){
   const door=part.kind==='door';
@@ -345,9 +347,9 @@ function hingeReference(doc:jsPDF,heading:Heading,item:PlanUnit){
    {label:'Runner base above floor',x:167,width:52},{label:'Box depth / travel',x:225,width:56},
   ],drawers.map(part=>{
    const motion=drawerMotion(unit,part),base=size.elevation+size.legHeight+part.y;
-   const boxHeight=Math.max(0,Math.min(part.height-8,part.height*.8));
-   const hasRunner=Boolean((motion.system||motion.runner!=='none')&&part.boxDepth&&boxHeight>0&&Math.min(part.width,size.width-2*size.thickness-24)>0);
-   return [part.label,mm(part.width)+' x '+mm(part.height),mm(base),hasRunner?mm(base+4+Math.min(20,boxHeight/2)):'-',mm(part.boxDepth??0)+' / '+mm(motion.maxTravel)];
+   const box=drawerBoxGeometry(unit,size,part);
+   const hasRunner=Boolean((motion.system||motion.runner!=='none')&&box.boxD&&box.boxH>0&&box.boxW>0);
+   return [part.label,mm(part.width)+' x '+mm(part.height),mm(base),hasRunner?mm(base+(box.bank?Math.max(0,box.base-12):4+Math.min(20,box.boxH/2))):'-',mm(part.boxDepth??0)+' / '+mm(motion.maxTravel)];
   }));
  }
 }

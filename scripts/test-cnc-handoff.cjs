@@ -524,7 +524,11 @@ console.log('Duplicate regression defined: unique objects, independent machining
   const {assignAssembly,assemblyPieces,assemblyLetter,moveAssembly,elevateAssembly,assemblyMembers}=require('../lib/quickDrawGroups.ts');
   const {sectionOptions,sectionIndices}=require('../lib/quickDrawReport.ts');
   const {optimize}=require('../lib/cuttingList.ts');
-  const {panelLabels}=require('../lib/panelLabels.ts');
+  const {panelLabels,workshopLabelLayout,validateLabelLayout,stickerEdging}=require('../lib/panelLabels.ts');
+  assert.ok(validateLabelLayout(workshopLabelLayout));
+  assert.equal(workshopLabelLayout.columns,3);assert.equal(workshopLabelLayout.rows,7);
+  assert.ok(Math.abs(workshopLabelLayout.left+2.5*workshopLabelLayout.width-169.82)<.05);
+  assert.deepEqual(stickerEdging(['top','right'],{top:{name:'Oak ABS',thickness:2,width:22},right:{name:'White ABS',thickness:1,width:37}}),{top:'Oak ABS 2 × 22 mm',right:'White ABS 1 × 37 mm'});
   const cabinet=(id,x)=>({...fromTemplate('cabinet'),id,shelves:'0',doors:'1',placement:{x,y:0,angle:0}});
   const plank=(id,x,elevation='0')=>({...fromTemplate('panel'),id,elevation,placement:{x,y:0,angle:0}});
   const leftEdge={thickness:2,width:22,name:'Oak ABS'},rightEdge={thickness:1,width:22,name:'White ABS'};
@@ -549,7 +553,7 @@ console.log('Duplicate regression defined: unique objects, independent machining
   const settings={project:'Fixture',material:'18.5 mm MFC',length:'2440',width:'1220',trim:'5',kerf:'3.2'};
   const source=pieces.slice(0,3).map(({panel,assemblyRef},i)=>({id:'cut'+i,name:panel.label,length:String(panel.part.length),width:String(panel.part.width),qty:'1',grain:false,rotate:true,assemblyRef,edgingSides:Object.keys(panel.part.edgingSizes??{}),edgingSizes:panel.part.edgingSizes}));
   const nested=optimize(settings,source);assert.equal(nested.missing.length,0);
-  const stickers=panelLabels(settings,nested.sheets);assert.deepEqual(stickers.map(p=>p.assemblyRef).sort(),['A1','A2','A3']);assert.equal(stickers.find(p=>p.assemblyRef==='A1').edging.left,'White ABS 1 mm');
+  const stickers=panelLabels(settings,nested.sheets);assert.deepEqual(stickers.map(p=>p.assemblyRef).sort(),['A1','A2','A3']);assert.equal(stickers.find(p=>p.assemblyRef==='A1').edging.left,'White ABS 1 × 22 mm');
   assert.deepEqual(stickers.find(p=>p.assemblyRef==='A2').edging,{});
   const restored=assignAssembly(grouped,[2,4]);assert.deepEqual(assemblyMembers([restored,...restored.adjacentUnits],4),[4]);
   console.log('Assembly regression passed: A/B/C numbering, grouped movement/rotation/elevation, independent Dissect edges and preserved nesting stickers.');

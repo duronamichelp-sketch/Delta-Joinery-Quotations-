@@ -117,14 +117,14 @@ function FrontOperation({unit,size,kind,onChange,onPreview}:{unit:ReferenceDesig
    {unit.hardwareModels?.doors?.[p.id]===blumHingeCad.id&&<small>Real Blum cup and fixed arm at original scale. {motion.count} hinges at the existing centres. The connecting linkage is a simplified visual preview; manufacturer-specific installation and kinematics are not verified. <a href={blumHingeCad.url} download>Download GLB</a></small>}</>}
    {!door&&<><label>3D drawer runners<select value={box.runner} onChange={event=>{
     const id=event.currentTarget.value;
-    onChange(current=>({...current,hardwareModels:{...current.hardwareModels,drawers:{...current.hardwareModels?.drawers,[p.id]:id}}}));onPreview();
-   }}><option value="">Standard visual runners</option><option value={blumRunnerPair.id}>{blumRunnerPair.label} ({Math.round(blumRunnerPair.depth)} mm overall)</option></select></label>
-   {box.runner===blumRunnerPair.id&&<small>{box.realRunner?'Original-scale static runner models; extension preview remains generic.':'The supplied runner pair does not fit the available drawer envelope. Standard visual runners retained.'} <a href={blumRunnerNegative.url} download>CAD 44449735</a> · <a href={blumRunnerPositive.url} download>CAD 44182964</a></small>}
+    onChange(current=>({...current,hardwareModels:{...current.hardwareModels,drawers:{...current.hardwareModels?.drawers,[p.id]:id}},motion:id&&current.motion?.drawers?.[p.id]?.runner==='none'?{...current.motion,drawers:{...current.motion.drawers,[p.id]:{...current.motion.drawers[p.id],runner:'full'}}}:current.motion}));onPreview();
+   }}><option value="">Standard working runners</option><option value={blumRunnerPair.id}>Blum telescopic runners — CAD reference ({shelfMm(box.boxD)} mm)</option></select></label>
+   {box.runner===blumRunnerPair.id&&<small>Working telescopic guides match the selected drawer depth. Imported runner files are original-scale CAD references; the moving guide profiles are modeled previews. <a href={blumRunnerNegative.url} download>CAD 44449735</a> · <a href={blumRunnerPositive.url} download>CAD 44182964</a></small>}
    <label className="dj-reference-check"><input type="checkbox" checked={box.lock===blumDrawerLock.id} onChange={event=>{
     const id=event.currentTarget.checked?blumDrawerLock.id:'';
     onChange(current=>({...current,hardwareModels:{...current.hardwareModels,locks:{...current.hardwareModels?.locks,[p.id]:id}}}));onPreview();
    }}/> Blum drawer locking device (CAD 43107713)</label>
-   {box.lock===blumDrawerLock.id&&<small>{box.bank?(box.realLock?'Left and right orange locking devices under the drawer. Opposite hand is mirrored for visual reference only.':'Two locking-device placeholders; supplied CAD does not fit this envelope.'):'Single uploaded locking device, visual placement only.'} <a href={blumDrawerLock.url} download>Download GLB</a></small>}</>}
+   {box.lock===blumDrawerLock.id&&<small>{box.realLock?'Left and right locking clips are mounted under the drawer and follow its moving guides. The opposite hand is mirrored as a visual reference.':'Compact locking clip previews are used because the supplied CAD does not fit this drawer.'} <a href={blumDrawerLock.url} download>Download GLB</a></small>}</>}
    </div>;
   })}
  </div>;

@@ -25,8 +25,8 @@ import {roomDoorPartGeometry} from './roomDoorLeafGeometry';
 import {roomDoorMachining} from '../../../lib/quickDrawRoomDoorMachining';
 import {floorThickness,roomHasGeometry,roomObjectPose,roomWallBlocks} from '../../../lib/quickDrawRoom';
 import {fixingPoints,panelFixingPoints,panelFixingFrame,screwHeadPosition,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
-import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,hingeCupOffset,doorSwingPose} from '../../../lib/quickDrawMotion';
-import {blumHingeCad,blumRunnerPair,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,blumHingePreviewGeometry} from '../../../lib/blumHardware';
+import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,drawerRunnerMechanism,hingeCupOffset,doorSwingPose} from '../../../lib/quickDrawMotion';
+import {blumHingeCad,blumDrawerLock,blumHingePreviewGeometry} from '../../../lib/blumHardware';
 import {machiningPanels,type MachiningPanel} from '../../../lib/quickDrawMachining';
 import {drawerStackPlacement,drawerStackHeight,type StagedDrawerStack} from '../../../lib/quickDrawDrawerBank';
 import {assemblyMembers} from '../../../lib/quickDrawGroups';
@@ -977,49 +977,60 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      const drawer=new THREE.Group();drawer.name=p.id;drawer.position.set(p.x,p.y,p.frontZ-m.travel);
      panel(0,0,0,p.width,p.height,t,'#ffffff',p.id,drawer,p.id,unit.finishes?.front??unit.finishes?.body,frontImage);
      panel(p.width*.35,p.height*.5-5,-12,p.width*.3,10,12,'#353535','handle-'+p.id,drawer,p.id,unit.finishes?.handle);
-     const {boxW,boxH,boxD,left,sideT,base,realRunner,realLock,runner,lock}=drawerBoxGeometry(unit,size,p),z=t;
+     const {boxW,boxH,boxD,left,sideT,base,realLock,lock}=drawerBoxGeometry(unit,size,p),z=t;
      if(boxW>0&&boxH>sideT&&boxD>sideT){
       panel(left,base,z,boxW,sideT,boxD,'#dcdcdc',p.id+'-bottom',drawer,p.id,unit.finishes?.body,bodyImage);
       panel(left,base+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-left',drawer,p.id,unit.finishes?.body,bodyImage);
       panel(left+boxW-sideT,base+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-right',drawer,p.id,unit.finishes?.body,bodyImage);
       panel(left+sideT,base+sideT,z+boxD-sideT,boxW-2*sideT,boxH-sideT,sideT,'#ffffff',p.id+'-back',drawer,p.id,unit.finishes?.body,bodyImage);
      }
-     if(!hideHardware&&(runner===blumRunnerPair.id||m.system||m.runner!=='none')&&boxD>0&&boxW>0&&boxH>0){
-      const railY=bank?Math.max(0,base-12):4+Math.min(20,boxH/2),railH=Math.min(12,boxH/2);
-      const real=realRunner;
-      for(const [index,x] of Array.from((bank?[t+bank.left,w-t-bank.right-4]:[p.x+left-5,p.x+left+boxW]).entries())){
-       const fixed=new THREE.Group(),moving=new THREE.Group();group.add(fixed);drawer.add(moving);
-       hardwareBox(fixed,x,p.y+railY,p.frontZ+t,4,railH,boxD);
-       if(m.extension>0)hardwareBox(moving,index===0?left-3:left+boxW,railY+2,t,3,railH*.7,boxD);
-       if(real&&!hideHardware){
-        // Native left/right CAD pair, kept at actual length and width. Rails
-        // are static visual references while the drawer uses its normal travel.
-        const model=index===0?blumRunnerPositive:blumRunnerNegative;
-        withBlum(model.url,(root,synchronous)=>{
-         if(disposed||(!synchronous&&(!group.parent||!drawer.parent)))return;
-         const actual=cadAssembly(root,[0,model.boundsMax[1],model.boundsMax[2]],false,undefined,hardwareVisible);if(!actual)return;
-         actual.position.set(bank?(index===0?t+bank.left:w-t-bank.right):(index===0?p.x+left:p.x+left+boxW),p.y+(bank?base:4+sideT),p.frontZ+t);
-         actual.name=model.label;fixed.clear();if(!bank||!m.extension)moving.clear();fixed.add(actual);scheduleFinishRender();
+     const mechanism=drawerRunnerMechanism(unit,size,p);
+     if(!hideHardware&&mechanism){
+      const steel=hardwareVisible?hardwareMaterial:surface('#838f9d','stainless-steel');
+      const slide=hardwareVisible?hardwareMaterial:material('#b9c3cf');
+      const bearing=hardwareVisible?hardwareMaterial:material('#56616d');
+      const mounted=(parent:THREE.Group,x:number,y:number,z:number,width:number,height:number,depth:number,mat:THREE.Material)=>hardwareBox(parent,x,y,z,width,height,depth,mat);
+      for(const rail of mechanism.sides){
+       const side=rail.hand===1?'left':'right';
+       const fixed=new THREE.Group(),carriage=new THREE.Group(),moving=new THREE.Group();
+       fixed.name=p.id+' '+side+' fixed runner';carriage.name=p.id+' '+side+' intermediate carriage';moving.name=p.id+' '+side+' moving runner';
+       // Cabinet rail never follows the drawer. The middle rail moves half
+       // the travel; the inner rail is a child of the translating drawer.
+       fixed.position.set(rail.track,rail.fixed.y,rail.fixed.z);group.add(fixed);
+       carriage.position.set(rail.track,rail.carriage.y,rail.carriage.z);group.add(carriage);
+       moving.position.set(rail.track-p.x,rail.moving.y-p.y,z);drawer.add(moving);
+       const profile=(parent:THREE.Group,section:typeof rail.fixed,mat:THREE.Material,inner=false)=>{
+        const w=section.width,h=section.height,l=section.length,lip=Math.min(2,w/4,h/3);
+        // U-section, with overlapping lips and a visible dark guide channel.
+        mounted(parent,-w/2,0,0,w,lip,l,mat);
+        mounted(parent,-w/2,lip,0,lip,h-lip,l,mat);
+        mounted(parent,w/2-lip,lip,0,lip,h-lip,l,mat);
+        if(inner)mounted(parent,-w/2+lip,h-lip,0,w-2*lip,lip,l,mat);
+        else if(l>12)mounted(parent,-w/2+lip,lip,3,w-2*lip,Math.min(2,h-lip),l-6,bearing);
+       };
+       profile(fixed,rail.fixed,steel);profile(carriage,rail.carriage,slide);profile(moving,rail.moving,slide,true);
+       // Fixed mounting angle touches the real gable/filler face and
+       // spans to the stationary guide. The drawer can never drag it out.
+       const mountX=rail.face-rail.track,flange=Math.min(2,rail.fixed.height/3);
+       const plateX=rail.hand===1?mountX:mountX-flange;
+       mounted(fixed,plateX,0,0,flange,rail.fixed.height+rail.carriage.height,rail.fixed.length,steel);
+       const start=Math.min(mountX,-rail.fixed.width/2),end=Math.max(mountX,rail.fixed.width/2);
+       mounted(fixed,start,0,0,end-start,flange,rail.fixed.length,steel);
+       // The upper guide sits directly against the drawer bottom. At full
+       // extension the intermediate rail still overlaps both other members.
+       if(lock===blumDrawerLock.id){
+        const clip=rail.clip,clipX=clip.x-p.x;
+        const mount=new THREE.Group();mount.name='Blum '+side+' drawer locking device';mount.position.set(clipX,base,z);drawer.add(mount);
+        const lockMaterial=hardwareVisible?hardwareMaterial:material('#f58426');
+        mounted(mount,rail.hand===1?0:-clip.width,-clip.height,0,clip.width,clip.height,clip.depth,lockMaterial);
+        if(realLock)withBlum(blumDrawerLock.url,(root,synchronous)=>{
+         if(disposed||(!synchronous&&(!group.parent||!drawer.parent||!mount.parent)))return;
+         // Original-scale clip mounted flush beneath the drawer; the opposite
+         // hand is a mirrored reference, not a different confirmed SKU.
+         const actual=cadAssembly(root,[blumDrawerLock.boundsMax[0],blumDrawerLock.boundsMax[1],blumDrawerLock.boundsMax[2]],rail.hand===1,undefined,hardwareVisible);if(!actual)return;
+         actual.name=mount.name;mount.clear();mount.add(actual);scheduleFinishRender();
         });
        }
-      }
-     }
-     if(!hideHardware&&lock===blumDrawerLock.id&&boxW>0&&boxD>0&&boxH>0){
-      const lockMaterial=hardwareVisible?hardwareMaterial:material('#f58426');
-      const sides=bank?['left','right'] as const:['right'] as const;
-      for(const side of sides){
-       const leftHand=side==='left',mount=new THREE.Group();
-       mount.name='Blum '+side+' drawer locking device';drawer.add(mount);
-       const lockW=Math.min(blumDrawerLock.width,boxW/(bank?2:1)),lockD=Math.min(blumDrawerLock.depth,boxD),lockH=Math.min(blumDrawerLock.height,base);
-       if(bank)hardwareBox(mount,leftHand?left:left+boxW-lockW,base-lockH,t,lockW,lockH,lockD,lockMaterial);
-       if(realLock&&!hideHardware)withBlum(blumDrawerLock.url,(root,synchronous)=>{
-        if(disposed||(!synchronous&&(!group.parent||!drawer.parent)))return;
-        // Only one handed locking-device CAD was supplied. The opposite hand
-        // is reflected for preview; never infer ordering numbers or drilling.
-        const actual=cadAssembly(root,[blumDrawerLock.boundsMax[0],blumDrawerLock.boundsMax[1],blumDrawerLock.boundsMax[2]],leftHand,undefined,hardwareVisible);if(!actual)return;
-        actual.position.set(leftHand?left:left+boxW,bank?base:4+sideT,t);actual.name=mount.name;
-        mount.clear();mount.add(actual);scheduleFinishRender();
-       });
       }
      }
      group.add(drawer);

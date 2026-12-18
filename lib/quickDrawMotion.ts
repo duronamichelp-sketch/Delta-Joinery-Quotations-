@@ -55,7 +55,15 @@ const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,valu
 
 export function drawerHardwareModels(unit:ReferenceDesign,part:MovingPart){
  const bank=unit.drawerMode==='internal'&&!unit.custom&&!!unit.internalDrawers;
- return {runner:unit.hardwareModels?.drawers?.[part.id]??(bank?blumRunnerPair.id:''),lock:unit.hardwareModels?.locks?.[part.id]??(bank?blumDrawerLock.id:''),bank};
+ const settings=unit.motion?.drawers?.[part.id],system=settings?.system,choice=settings?.runner;
+ const enabled=Boolean(system)||choice!=='none';
+ // A selected metal-sided system or another manufacturer's runner must not
+ // silently inherit the timber drawer's imported Blum clips and guides.
+ const timberBlum=bank&&!system&&(!choice||['standard','full','soft-close','blum-movento','blum-tandem-full'].includes(choice));
+ const runner=enabled?(unit.hardwareModels?.drawers?.[part.id]??(timberBlum?blumRunnerPair.id:'')):'';
+ const lock=enabled?(unit.hardwareModels?.locks?.[part.id]??(timberBlum?blumDrawerLock.id:'')):'';
+ const underslung=runner===blumRunnerPair.id||lock===blumDrawerLock.id||Boolean(choice?.startsWith('blum-')||system?.startsWith('blum-'));
+ return {runner,lock,bank,enabled,underslung};
 }
 // An original-scale visual envelope, not manufacturer-certified machining data.
 export function drawerBoxGeometry(unit:ReferenceDesign,size:UnitDimensions,part:MovingPart){
@@ -64,15 +72,55 @@ export function drawerBoxGeometry(unit:ReferenceDesign,size:UnitDimensions,part:
  const boxD=part.boxDepth??0;
  const pair=models.runner===blumRunnerPair.id;
  const lock=models.lock===blumDrawerLock.id;
- const desiredBase=bank?Math.max(4,pair?blumRunnerPair.height+2:0,lock?blumDrawerLock.height+2:0):4;
+ const desiredBase=models.underslung?Math.max(34,pair?blumRunnerPair.height+2:0,lock?blumDrawerLock.height+2:0):4;
  // A short front retains a box; oversized supplied CAD falls back to a visible schematic.
  const base=Math.min(desiredBase,Math.max(4,part.height-18));
  const boxH=Math.max(0,Math.min(part.height-base-4,part.height*.8));
  const sideT=Math.min(12,boxW/4,boxH/2,boxD/4);
  const left=(part.width-boxW)/2;
- const realRunner=pair&&runnerCadFits(boxW,bank?base:boxH,boxD)&&boxH>0;
- const realLock=lock&&boxW>=blumDrawerLock.width*(bank?2:1)&&boxD>=blumDrawerLock.depth&&boxH>0;
+ const realRunner=pair&&runnerCadFits(boxW,base,boxD)&&boxH>0;
+ const realLock=lock&&boxW>=blumDrawerLock.width*2&&boxD>=blumDrawerLock.depth&&base>=blumDrawerLock.height&&boxH>0;
  return {boxW,boxD,boxH,base,sideT,left,realRunner,realLock,...models};
+}
+/**
+ * Functional three-member telescopic preview, in cabinet-local millimetres.
+ * The existing imported CAD is a closed-pose reference (no separable
+ * manufacturer kinematics). Never stretch it or pretend it contains a
+ * verified moving guide. Generated railway profiles match the drawer depth.
+ * Each adjoining member retains at least half its length in engagement
+ * through the entire full-extension stroke.
+ */
+export function drawerRunnerMechanism(unit:ReferenceDesign,size:UnitDimensions,part:MovingPart){
+ const box=drawerBoxGeometry(unit,size,part),motion=drawerMotion(unit,part);
+ const length=box.boxD,travel=Math.max(0,Math.min(length,motion.travel));
+ if(part.kind!=='drawer'||!box.enabled||length<=0||box.boxW<=0||box.boxH<=0)return null;
+ const bank=internalDrawerBank(unit,size),t=size.thickness;
+ const front=part.frontZ+t,drawerFront=front-travel,centreFront=front-travel/2;
+ const outerLeft=part.x+box.left,outerRight=outerLeft+box.boxW;
+ const under=box.underslung;
+ const available=under?box.base:Math.max(5,Math.min(box.boxH,30));
+ const railHeight=Math.min(32,available),railWidth=Math.min(28,box.boxW/5);
+ const baseY=part.y+box.base,topY=under?baseY:baseY+Math.min(box.boxH,railHeight);
+ const railBottom=topY-railHeight;
+ const trackInset=under?Math.min(40,box.boxW*.2):0;
+ const stage=(z:number,y:number,height:number,width:number)=>({z,end:z+length,y,height,width,length});
+ const sides=([1,-1] as const).map(hand=>{
+  const left=hand===1,edge=left?outerLeft:outerRight;
+  const wall=left?t+(bank?.left??0):size.width-t-(bank?.right??0);
+  // A custom drawer may mount to a divider, not a remote outside gable.
+  const face=unit.custom?edge-hand*12:wall;
+  const track=under?edge+hand*trackInset:(edge+face)/2;
+  const width=under?railWidth:Math.min(railWidth,Math.max(2,Math.abs(edge-face)*.9));
+  const fixed=stage(front,railBottom,railHeight*.4,width);
+  const carriage=stage(centreFront,railBottom+railHeight*.36,railHeight*.36,width*.76);
+  const moving=stage(drawerFront,railBottom+railHeight*.68,railHeight*.32,width*.55);
+  const clipWidth=Math.min(blumDrawerLock.width,box.boxW/2),clipDepth=Math.min(blumDrawerLock.depth,length),clipHeight=Math.min(blumDrawerLock.height,box.base);
+  const clip={x:edge,y:baseY,z:drawerFront,width:clipWidth,depth:clipDepth,height:clipHeight};
+  return {hand,face,edge,track,baseY,under,fixed,carriage,moving,clip,
+   // Rail stops and overlap are physical invariants, not visual offsets.
+   overlap:Math.max(0,length-travel/2)};
+ });
+ return {box,motion,length,travel,front,drawerFront,centreFront,sides,underslung:under};
 }
 export function movingParts(unit:ReferenceDesign,size:UnitDimensions):MovingPart[]{
  if(size.solid)return [];
@@ -173,13 +221,13 @@ export function movingHardwareSchedule(unit:ReferenceDesign,size:UnitDimensions)
   }else{
    const motion=drawerMotion(unit,p);
    const system=drawerSystems.find(item=>item.id===motion.system),models=drawerHardwareModels(unit,p);
-   if(models.bank&&models.runner===blumRunnerPair.id)result.push({label:blumRunnerPair.label+' (pair)',quantity:1,component:p.label});
+   if(models.runner===blumRunnerPair.id)result.push({label:blumRunnerPair.label+' (pair)',quantity:1,component:p.label});
    else if(system)result.push({label:system.label+' drawer system',quantity:1,component:p.label});
    else{
     const label=runnerTypes.find(x=>x.id===motion.runner)?.label;
     if(label&&motion.runner!=='none')result.push({label:label+' runner (pair)',quantity:1,component:p.label});
    }
-   if(models.bank&&models.lock===blumDrawerLock.id)result.push({label:'Blum locking devices — left / right (CAD 43107713 reference)',quantity:2,component:p.label});
+   if(models.lock===blumDrawerLock.id)result.push({label:'Blum locking devices — left / right (CAD 43107713 reference)',quantity:2,component:p.label});
   }
  }
  return result;

@@ -52,6 +52,6 @@ export default function MovingFittings({unit,size,kind,onChange,onPreview}:{unit
     <button type="button" onClick={()=>changePart(p.id,m.extension>0?0:100)}>{m.extension>0?'Close drawer':'Open drawer'}</button>
    </div></details>;
   })}
-  <small>{kind==='drawer'?'Drawer travel is schematic. Confirm fitting clearances and drilling for the exact system. Internal drawers open the cabinet doors before extending.':'Opening angles and hinge placement are schematic. Confirm the selected hinge manufacturer’s drilling pattern.'}</small>
+  <small>{kind==='drawer'?'The fixed guides stay mounted and the telescopic rails move with the drawer. Confirm the selected system’s actual installation clearances and drilling. Internal drawers open the cabinet doors before extending.':'Opening angles and hinge placement are schematic. Confirm the selected hinge manufacturer’s drilling pattern.'}</small>
  </div>;
 }

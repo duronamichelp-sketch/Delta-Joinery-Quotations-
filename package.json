@@ -9,9 +9,10 @@
     "lint": "next lint",
     "test:cnc": "node scripts/test-cnc-handoff.cjs",
     "test:doors": "node scripts/test-quick-draw-doors.cjs",
+    "test:drawer-mechanism": "node scripts/test-drawer-mechanism.cjs",
     "test:sticker-assembly": "node scripts/test-sticker-assembly.cjs",
     "test:room-doors": "node scripts/test-quick-draw-room-doors.cjs",
-    "prebuild": "npm run test:cnc && npm run test:room-doors && npm run test:sticker-assembly && npm run textures:sync && node scripts/sync-polyhaven-catalogue.mjs",
+    "prebuild": "npm run test:cnc && npm run test:room-doors && npm run test:sticker-assembly && npm run test:drawer-mechanism && npm run textures:sync && node scripts/sync-polyhaven-catalogue.mjs",
     "textures:sync": "node scripts/sync-polyhaven-veneers.mjs"
   },
   "dependencies": {

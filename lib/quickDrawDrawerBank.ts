@@ -52,7 +52,7 @@ export function drawerStackPlacement(target:ReferenceDesign,draft:DrawerStackDes
  const warnings:string[]=[];
  if(draft.mode==='internal'){
   if(draft.setback<defaultDrawerSetback)warnings.push('Check the hinge arm projection and mounting clearance: setback is below the 85 mm starting allowance.');
-  if(parts.some(p=>{const box=drawerBoxGeometry(next,size,p);return !box.realRunner||!box.realLock;}))warnings.push('Some drawers cannot contain the supplied original-scale Blum CAD. A smaller schematic preview is shown; verify the correct physical hardware.');
+  if(parts.some(p=>{const box=drawerBoxGeometry(next,size,p);return box.lock!==''&&!box.realLock;}))warnings.push('Some drawers cannot contain the supplied original-scale locking clips. Compact clip previews are shown; verify the correct physical hardware.');
  }
  return {placement:{unit:next,offset,height,frontWidth:fronts[0].width,frontZ:parts[0].frontZ,boxDepth:parts[0].boxDepth??0,warnings,snapped:!near(offset,requestedOffset)}};
 }

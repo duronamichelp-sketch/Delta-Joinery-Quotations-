@@ -118,8 +118,8 @@ function FrontOperation({unit,size,kind,onChange,onPreview}:{unit:ReferenceDesig
    {!door&&<><label>3D drawer runners<select value={box.runner} onChange={event=>{
     const id=event.currentTarget.value;
     onChange(current=>({...current,hardwareModels:{...current.hardwareModels,drawers:{...current.hardwareModels?.drawers,[p.id]:id}},motion:id&&current.motion?.drawers?.[p.id]?.runner==='none'?{...current.motion,drawers:{...current.motion.drawers,[p.id]:{...current.motion.drawers[p.id],runner:'full'}}}:current.motion}));onPreview();
-   }}><option value="">Standard working runners</option><option value={blumRunnerPair.id}>Blum telescopic runners — CAD reference ({shelfMm(box.boxD)} mm)</option></select></label>
-   {box.runner===blumRunnerPair.id&&<small>Working telescopic guides match the selected drawer depth. Imported runner files are original-scale CAD references; the moving guide profiles are modeled previews. <a href={blumRunnerNegative.url} download>CAD 44449735</a> · <a href={blumRunnerPositive.url} download>CAD 44182964</a></small>}
+   }}><option value="">Standard working runners</option><option value={blumRunnerPair.id}>Blum runner pair — original CAD ({shelfMm(box.boxD)} mm drawer)</option></select></label>
+   {box.runner===blumRunnerPair.id&&<small>{box.realRunner?'Original left and right Blum CAD models are mounted in the cabinet. Supplemental telescopic guides move with the drawer at its configured depth.':'The original imported CAD is too large for this drawer. A compact working guide is shown until the drawer is large enough.'} <a href={blumRunnerNegative.url} download>CAD 44449735</a> · <a href={blumRunnerPositive.url} download>CAD 44182964</a></small>}
    <label className="dj-reference-check"><input type="checkbox" checked={box.lock===blumDrawerLock.id} onChange={event=>{
     const id=event.currentTarget.checked?blumDrawerLock.id:'';
     onChange(current=>({...current,hardwareModels:{...current.hardwareModels,locks:{...current.hardwareModels?.locks,[p.id]:id}}}));onPreview();

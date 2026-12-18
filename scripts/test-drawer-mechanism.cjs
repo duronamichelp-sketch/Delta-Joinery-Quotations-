@@ -17,6 +17,7 @@ for(const depth of [60,250,300,350,400,450,500,550]){
  assert.ok(baseline.underslung);
  assert.equal(baseline.box.runner,blumRunnerPair.id);assert.equal(baseline.box.lock,blumDrawerLock.id);
  eq(baseline.length,depth);
+ assert.equal(Boolean(baseline.sides[0].native),depth>=250);
  for(const percent of [0,5,25,50,75,100]){
   unit=updateMotion(unit,parts,p,percent);const m=drawerRunnerMechanism(unit,size,p);
   eq(m.travel,depth*percent/100);
@@ -36,6 +37,7 @@ for(const depth of [60,250,300,350,400,450,500,550]){
    // Each clip's footprint reaches the top moving rail, and its bracket
    // contacts the drawer underside. Left/right mounting faces are genuine.
    eq(rail.face,index===0?size.thickness+35:size.width-size.thickness-42);
+   if(rail.native){eq(rail.native.x,rail.face);eq(rail.native.y,rail.baseY);eq(rail.native.z,rail.fixed.z);eq(rail.native.length,blumRunnerPair.depth);eq(rail.native.continuation,Math.max(0,depth-blumRunnerPair.depth));eq(rail.track,rail.face+rail.hand*60);}
    assert.ok(Math.abs(rail.track-rail.clip.x)<=rail.clip.width+1e-8);
    assert.ok(rail.clip.depth<=depth);
    assert.ok(rail.fixed.end<=size.depth-size.backThickness);
@@ -54,7 +56,7 @@ assert.equal(drawerRunnerMechanism(change('none'),size,part),null);
 const partial=drawerRunnerMechanism(change('standard'),size,part);eq(partial.travel,300);
 assert.equal(drawerBoxGeometry(change('hettich-actro-5d'),size,part).lock,'');
 for(const system of ['blum-legrabox','blum-merivobox','blum-tandembox']){
- const model=drawerRunnerMechanism(change('full',system),size,part);assert.ok(model.underslung);eq(model.travel,400);assert.equal(model.box.lock,'');
+ const model=drawerRunnerMechanism(change('full',system),size,part);assert.ok(model.underslung);eq(model.travel,400);assert.equal(model.box.runner,blumRunnerPair.id);assert.equal(model.box.lock,blumDrawerLock.id);assert.ok(model.sides.every(rail=>rail.native));
 }
 const ext={...fixture,doors:'0',drawers:'2',drawerMode:'external',drawerBoxDepth:400};
 const es=unitDimensions(ext),ed=movingParts(ext,es).filter(p=>p.kind==='drawer');

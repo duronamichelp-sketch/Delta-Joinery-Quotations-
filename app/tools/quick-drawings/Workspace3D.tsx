@@ -26,7 +26,7 @@ import {roomDoorMachining} from '../../../lib/quickDrawRoomDoorMachining';
 import {floorThickness,roomHasGeometry,roomObjectPose,roomWallBlocks} from '../../../lib/quickDrawRoom';
 import {fixingPoints,panelFixingPoints,panelFixingFrame,screwHeadPosition,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
 import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,drawerRunnerMechanism,hingeCupOffset,doorSwingPose} from '../../../lib/quickDrawMotion';
-import {blumHingeCad,blumDrawerLock,blumHingePreviewGeometry} from '../../../lib/blumHardware';
+import {blumHingeCad,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,blumHingePreviewGeometry} from '../../../lib/blumHardware';
 import {machiningPanels,type MachiningPanel} from '../../../lib/quickDrawMachining';
 import {drawerStackPlacement,drawerStackHeight,type StagedDrawerStack} from '../../../lib/quickDrawDrawerBank';
 import {assemblyMembers} from '../../../lib/quickDrawGroups';
@@ -1008,14 +1008,34 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
         if(inner)mounted(parent,-w/2+lip,h-lip,0,w-2*lip,lip,l,mat);
         else if(l>12)mounted(parent,-w/2+lip,lip,3,w-2*lip,Math.min(2,h-lip),l-6,bearing);
        };
-       profile(fixed,rail.fixed,steel);profile(carriage,rail.carriage,slide);profile(moving,rail.moving,slide,true);
-       // Fixed mounting angle touches the real gable/filler face and
-       // spans to the stationary guide. The drawer can never drag it out.
+       profile(carriage,rail.carriage,slide);profile(moving,rail.moving,slide,true);
+       // Preserve the supplied native CAD pair, including both handed
+       // mounting housings, at its original 250.495 mm envelope. The
+       // supplemental telescopic members move independently of the mount.
+       // Only the uncovered rear guide is modeled for longer drawers.
+       const stationary=new THREE.Group();fixed.add(stationary);
        const mountX=rail.face-rail.track,flange=Math.min(2,rail.fixed.height/3);
        const plateX=rail.hand===1?mountX:mountX-flange;
-       mounted(fixed,plateX,0,0,flange,rail.fixed.height+rail.carriage.height,rail.fixed.length,steel);
        const start=Math.min(mountX,-rail.fixed.width/2),end=Math.max(mountX,rail.fixed.width/2);
-       mounted(fixed,start,0,0,end-start,flange,rail.fixed.length,steel);
+       const fixedProfile=(from:number,length:number)=>{
+        if(length<=0)return;
+        const segment=new THREE.Group();segment.position.z=from;stationary.add(segment);
+        profile(segment,{...rail.fixed,length},steel);
+        mounted(segment,plateX,0,0,flange,rail.fixed.height+rail.carriage.height,length,steel);
+        mounted(segment,start,0,0,end-start,flange,length,steel);
+       };
+       fixedProfile(0,rail.fixed.length);
+       if(rail.native){
+        const native=rail.native,model=rail.hand===1?blumRunnerPositive:blumRunnerNegative;
+        withBlum(model.url,(root,synchronous)=>{
+         if(disposed||(!synchronous&&(!group.parent||!fixed.parent||!stationary.parent)))return;
+         const actual=cadAssembly(root,[0,model.boundsMax[1],model.boundsMax[2]],false,undefined,hardwareVisible);
+         if(!actual)return;
+         actual.name=model.label;actual.position.set(native.x-rail.track,native.y-rail.fixed.y,native.z-rail.fixed.z);
+         stationary.clear();stationary.add(actual);
+         fixedProfile(native.length,native.continuation);scheduleFinishRender();
+        });
+       }
        // The upper guide sits directly against the drawer bottom. At full
        // extension the intermediate rail still overlaps both other members.
        if(lock===blumDrawerLock.id){

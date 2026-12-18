@@ -57,11 +57,13 @@ export function drawerHardwareModels(unit:ReferenceDesign,part:MovingPart){
  const bank=unit.drawerMode==='internal'&&!unit.custom&&!!unit.internalDrawers;
  const settings=unit.motion?.drawers?.[part.id],system=settings?.system,choice=settings?.runner;
  const enabled=Boolean(system)||choice!=='none';
- // A selected metal-sided system or another manufacturer's runner must not
- // silently inherit the timber drawer's imported Blum clips and guides.
- const timberBlum=bank&&!system&&(!choice||['standard','full','soft-close','blum-movento','blum-tandem-full'].includes(choice));
- const runner=enabled?(unit.hardwareModels?.drawers?.[part.id]??(timberBlum?blumRunnerPair.id:'')):'';
- const lock=enabled?(unit.hardwareModels?.locks?.[part.id]??(timberBlum?blumDrawerLock.id:'')):'';
+ // Keep the existing imported Blum pair and clips when a Blum system is
+ // selected, including saved internal banks and named Blum choices.
+ // A different manufacturer's named system does not inherit the Blum CAD.
+ const selectedBlum=Boolean(system?.startsWith('blum-')||(!system&&choice?.startsWith('blum-')));
+ const defaultBlum=selectedBlum||(bank&&!system&&(!choice||['standard','full','soft-close'].includes(choice)));
+ const runner=enabled?(unit.hardwareModels?.drawers?.[part.id]??(defaultBlum?blumRunnerPair.id:'')):'';
+ const lock=enabled?(unit.hardwareModels?.locks?.[part.id]??(defaultBlum?blumDrawerLock.id:'')):'';
  const underslung=runner===blumRunnerPair.id||lock===blumDrawerLock.id||Boolean(choice?.startsWith('blum-')||system?.startsWith('blum-'));
  return {runner,lock,bank,enabled,underslung};
 }
@@ -78,15 +80,16 @@ export function drawerBoxGeometry(unit:ReferenceDesign,size:UnitDimensions,part:
  const boxH=Math.max(0,Math.min(part.height-base-4,part.height*.8));
  const sideT=Math.min(12,boxW/4,boxH/2,boxD/4);
  const left=(part.width-boxW)/2;
- const realRunner=pair&&runnerCadFits(boxW,base,boxD)&&boxH>0;
+ const realRunner=pair&&runnerCadFits(boxW,base,boxD+0.5)&&boxH>0;
  const realLock=lock&&boxW>=blumDrawerLock.width*2&&boxD>=blumDrawerLock.depth&&base>=blumDrawerLock.height&&boxH>0;
  return {boxW,boxD,boxH,base,sideT,left,realRunner,realLock,...models};
 }
 /**
  * Functional three-member telescopic preview, in cabinet-local millimetres.
- * The existing imported CAD is a closed-pose reference (no separable
- * manufacturer kinematics). Never stretch it or pretend it contains a
- * verified moving guide. Generated railway profiles match the drawer depth.
+ * Keep the original-scale imported Blum CAD mounted to the cabinet.
+ * Its merged closed-pose geometry does not identify individual metal
+ * slider components; supplemental telescopic profiles provide movement.
+ * The native mounting envelope is never rescaled to a different depth.
  * Each adjoining member retains at least half its length in engagement
  * through the entire full-extension stroke.
  */
@@ -109,14 +112,18 @@ export function drawerRunnerMechanism(unit:ReferenceDesign,size:UnitDimensions,p
   const wall=left?t+(bank?.left??0):size.width-t-(bank?.right??0);
   // A custom drawer may mount to a divider, not a remote outside gable.
   const face=unit.custom?edge-hand*12:wall;
-  const track=under?edge+hand*trackInset:(edge+face)/2;
+  // The supplied positive/negative CAD has its longitudinal track near
+  // 60 mm inward from the mounting face. Register the moving profiles
+  // to that track when the native hardware fits, not to an arbitrary box edge.
+  const native=box.realRunner?{x:face,y:baseY,z:front,length:blumRunnerPair.depth,continuation:Math.max(0,length-blumRunnerPair.depth)}:null;
+  const track=native?face+hand*60:under?edge+hand*trackInset:(edge+face)/2;
   const width=under?railWidth:Math.min(railWidth,Math.max(2,Math.abs(edge-face)*.9));
   const fixed=stage(front,railBottom,railHeight*.4,width);
   const carriage=stage(centreFront,railBottom+railHeight*.36,railHeight*.36,width*.76);
   const moving=stage(drawerFront,railBottom+railHeight*.68,railHeight*.32,width*.55);
   const clipWidth=Math.min(blumDrawerLock.width,box.boxW/2),clipDepth=Math.min(blumDrawerLock.depth,length),clipHeight=Math.min(blumDrawerLock.height,box.base);
   const clip={x:edge,y:baseY,z:drawerFront,width:clipWidth,depth:clipDepth,height:clipHeight};
-  return {hand,face,edge,track,baseY,under,fixed,carriage,moving,clip,
+  return {hand,face,edge,track,baseY,under,fixed,carriage,moving,clip,native,
    // Rail stops and overlap are physical invariants, not visual offsets.
    overlap:Math.max(0,length-travel/2)};
  });

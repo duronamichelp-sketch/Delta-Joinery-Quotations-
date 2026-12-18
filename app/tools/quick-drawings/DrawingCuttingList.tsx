@@ -3,14 +3,15 @@ import {useMemo,useRef,useState} from 'react';
 import SheetDrawing from '../cutting-list/SheetDrawing';
 import PieceNameField from './PieceNameField';
 import {canTurnPlacement,fmt,partEdges,partEdgeLabels,positionFromCorner,startCorners,turnPlacement,type Placement,type Position,type StartCorner} from '../../../lib/cuttingList';
-import {panelLabels,printDrawingStickers,stickerEdging,workshopLabelLayout,validateLabelLayout,type LabelLayout} from '../../../lib/panelLabels';
+import {panelLabels,stickerEdging,workshopLabelLayout,validateLabelLayout,type LabelLayout,type WorkshopSticker} from '../../../lib/panelLabels';
 import {drawingCutResult,drawingCutSignature,type DrawingCutBatch,type DrawingCutPreferences,type DrawingCutResult,type DrawingCutSetup} from '../../../lib/drawingCuttingList';
 import {printDrawingCutReport} from '../../../lib/drawingCutPrint';
 
 const stockSizes=[['2440','1220'],['2500','1250'],['2800','2070'],['3050','1220'],['3050','1525']];
 const mm=(value:string|number)=>String(Number(value));
-export default function DrawingCuttingList({project,batches,setup,onChange,onRename}:{project:string;batches:DrawingCutBatch[];setup:DrawingCutSetup;onChange:(setup:DrawingCutSetup)=>void;onRename:(unitIndex:number,panelKey:string,name:string)=>void}){
+export default function DrawingCuttingList({project,batches,setup,onChange,onRename,onPrintStickers}:{project:string;batches:DrawingCutBatch[];setup:DrawingCutSetup;onChange:(setup:DrawingCutSetup)=>void;onRename:(unitIndex:number,panelKey:string,name:string)=>void;onPrintStickers:(labels:WorkshopSticker[],layout:LabelLayout)=>Promise<void>}){
  const [batchIndex,setBatchIndex]=useState(0),[sheetIndex,setSheetIndex]=useState(0),[selectedId,setSelectedId]=useState(''),[notice,setNotice]=useState(''),[query,setQuery]=useState('');
+ const [printing,setPrinting]=useState(false);
  const [customSheet,setCustomSheet]=useState(false),[labelLayout,setLabelLayout]=useState<LabelLayout>(workshopLabelLayout),[showLabelLayout,setShowLabelLayout]=useState(false);
  const cache=useRef(new Map<string,DrawingCutResult>());
  const results=useMemo(()=>batches.map(batch=>{const result=drawingCutResult(batch,project,setup[batch.id],cache.current.get(batch.id));cache.current.set(batch.id,result);return result;}),[batches,project,setup]);
@@ -46,12 +47,13 @@ export default function DrawingCuttingList({project,batches,setup,onChange,onRen
   const rotated=turnPlacement(selected,sheet,bounds);
   if(rotated)recordPlacement(rotated,rotated);else setNotice('Not enough clear space to rotate this panel. Move it first.');
  }
- function labels(all:boolean){
+ async function labels(all:boolean){
+  if(printing)return;setPrinting(true);
   try{
    const chosen=all?results:[result];
    if(chosen.some(r=>r.automatic.missing.length))throw new Error('Resolve unplaced panels before printing stickers.');
-   printDrawingStickers(chosen.flatMap(r=>panelLabels(r.settings,r.sheets)),labelLayout);setNotice('Sticker print preview opened.');
-  }catch(e){setNotice(e instanceof Error?e.message:'Could not open stickers.');}
+   await onPrintStickers(chosen.flatMap(r=>panelLabels(r.settings,r.sheets)),labelLayout);setNotice('Sticker print preview opened.');
+  }catch(e){setNotice(e instanceof Error?e.message:'Could not open stickers.');}finally{setPrinting(false);}
  }
  function report(){
   try{printDrawingCutReport(project,results);setNotice('Cutting plan print preview opened.');}catch(e){setNotice(e instanceof Error?e.message:'Could not open the cutting plan.');}
@@ -60,7 +62,7 @@ export default function DrawingCuttingList({project,batches,setup,onChange,onRen
  return <div className="dj-drawing-cutting">
   <div className="dj-drawing-cut-top">
    <div className="dj-drawing-cut-summary"><div><small>Project</small><strong>{project}</strong></div><div><small>Panels</small><strong>{totalParts}</strong></div><div><small>Sheets</small><strong>{totalSheets}</strong></div><div><small>Materials</small><strong>{batches.length}</strong></div>{totalUnplaced>0&&<div className="dj-drawing-cut-alert"><small>Unplaced</small><strong>{totalUnplaced}</strong></div>}</div>
-   <div className="dj-drawing-cut-actions"><button type="button" onClick={()=>setShowLabelLayout(v=>!v)} aria-expanded={showLabelLayout}>Sticker layout</button><button type="button" disabled={totalUnplaced>0||!validateLabelLayout(labelLayout)} onClick={()=>labels(true)}>Print all stickers</button><button type="button" className="dj-reference-primary" onClick={report}>Print / Save PDF</button></div>
+   <div className="dj-drawing-cut-actions"><button type="button" onClick={()=>setShowLabelLayout(v=>!v)} aria-expanded={showLabelLayout}>Sticker layout</button><button type="button" disabled={printing||totalUnplaced>0||!validateLabelLayout(labelLayout)} onClick={()=>labels(true)}>Print all stickers</button><button type="button" className="dj-reference-primary" onClick={report}>Print / Save PDF</button></div>
   </div>
   {showLabelLayout&&<div className="dj-drawing-cut-calibration">
    {([['columns','Columns'],['rows','Rows'],['width','Width (mm)'],['height','Height (mm)'],['left','Left margin'],['top','Top margin'],['gapX','X gap'],['gapY','Y gap'],['start','First position']] as const).map(([key,title])=><label key={key}>{title}<input type="number" step={['columns','rows','start'].includes(key)?1:.05} value={Number.isFinite(labelLayout[key])?labelLayout[key]:''} onChange={e=>setLabelLayout(l=>({...l,[key]:e.target.value===''?NaN:Number(e.target.value)}))}/></label>)}
@@ -81,7 +83,7 @@ export default function DrawingCuttingList({project,batches,setup,onChange,onRen
      {visibleParts.map(part=>{const sides=stickerEdging(partEdges.filter(e=>part.edgingSides?.includes(e)),part.edgingSizes);return <tr key={part.id} className={selectedPart?.id===part.id?'is-selected':''}><td><button type="button" aria-label={'Locate '+part.assemblyRef+' '+part.name} onClick={()=>selectPart(part.id)}>{part.assemblyRef}</button></td><td><button type="button" className="dj-drawing-cut-name" onClick={()=>selectPart(part.id)}>{part.name}</button><small>{partEdges.filter(e=>sides[e]).map(e=>partEdgeLabels[e]+': '+sides[e]).join(' · ')||'No edging'}{part.grain?' · Grain '+(part.grainAxis==='width'?'width':'length'):''}</small></td><td>{mm(part.length)}</td><td>{mm(part.width)}</td></tr>;})}
      {!visibleParts.length&&<tr><td colSpan={4}>No matching panels.</td></tr>}
     </tbody></table></div>
-    <div className="dj-drawing-cut-foot"><small>Dimensions in mm · taken from the drawing. Edit panels and edging in Dissect.</small><button type="button" disabled={!sheets.length||automatic.missing.length>0||!validateLabelLayout(labelLayout)} onClick={()=>labels(false)}>Print batch stickers</button></div>
+    <div className="dj-drawing-cut-foot"><small>Dimensions in mm · taken from the drawing. Edit panels and edging in Dissect.</small><button type="button" disabled={printing||!sheets.length||automatic.missing.length>0||!validateLabelLayout(labelLayout)} onClick={()=>labels(false)}>Print batch stickers</button></div>
    </section>
    <section className="dj-drawing-cut-stage">
     <div className="dj-drawing-cut-section-head"><div><strong>Sheet layout</strong><small>{batch.title} · {result.waste.toFixed(1)}% estimated waste</small></div><div className="dj-drawing-cut-actions">

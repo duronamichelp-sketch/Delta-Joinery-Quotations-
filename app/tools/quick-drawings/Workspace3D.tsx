@@ -10,6 +10,7 @@ import {floorPlan,panelProfile,plinthGeometry,doorFrameParts,drawerFronts,intern
 
 import {createCornerMeasure,type CornerDistance,type MeasureMode} from './cornerMeasure';
 import {drivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
+import {visualPanelKey,type PieceFocus} from '../../../lib/stickerAssembly';
 import {createAssemblyView,type AssemblyView,type AssemblyComponent} from './assemblyView';
 import {drawingFinish,polyHavenMapUrl,type PolyHavenMap} from '../../../lib/quickDrawFinishes';
 import {finishImageUV,isFinishImage,type FinishImage} from '../../../lib/quickDrawTexture';
@@ -82,6 +83,7 @@ type Props={
  onToggleUnitAxes:()=>void;
  editable:boolean;
  assemblyView?:AssemblyView;
+ pieceFocus?:PieceFocus;
  cameraAngle?:WorkspaceCameraAngle;
  cameraRequest?:number;
  hiddenIndices?:number[];
@@ -250,7 +252,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   outer.scale.set(flipX?-1000:1000,1000,-1000);source.position.set(-anchor[0]/1000,-anchor[1]/1000,-anchor[2]/1000);
   if(names){for(const name of names){const part=model.getObjectByName(name);if(!part)return undefined;source.add(part.clone(true));}}
   else source.add(model.clone(true));
-  if(highlight)source.traverse(o=>{if(o instanceof THREE.Mesh){o.material=fixingMaterial;o.renderOrder=101;}});
+  if(highlight)source.traverse(o=>{if(o instanceof THREE.Mesh){o.material=events.current.pieceFocus?fixingHighlight:fixingMaterial;o.renderOrder=101;}});
   return outer;
  }
  function disposeRoomModel(root:THREE.Object3D){
@@ -626,8 +628,12 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const group=new THREE.Group();
   const {width:w,depth:d,height:h,thickness:t,backThickness:bt,shelfDepth:sd}=size;
   const outline=selected?activeLines:lines;
-  const xray=index>=0&&events.current.showFixings&&(events.current.fixingsAllUnits||selected);
+  const xray=index>=0&&(Boolean(events.current.pieceFocus)||events.current.showFixings&&(events.current.fixingsAllUnits||selected));
   group.rotation.y=-angle*Math.PI/2;
+  const focus=events.current.pieceFocus;
+  const focusedKey=focus?.unitIndex===index?focus.panelKey:undefined;
+  const highlight=(part:string)=>Boolean(focusedKey&&visualPanelKey(unit,size,part)===focusedKey);
+  const pieceColor=material('#ff9c32');
   const bodyImage=unit.finishImages?.body;
   const frontImage=unit.finishImages?.front??(unit.finishes?.front?undefined:bodyImage);
   const customShelves=new Set(unit.custom?unit.pieces?.filter(piece=>piece.type==='shelf').map(piece=>piece.id):[]);
@@ -667,7 +673,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     machining=buildMachinedBoard(ref.panel,ref.aHigh);geometry=mapGeometry(machining.geometry,project,grainAcross);
     if(texture){const source=geometry;geometry=imageGeometry(source,texture,(position,normal,i)=>{const x=(position.getX(i)+.5)*width,y=(position.getY(i)+.5)*height,z=(position.getZ(i)+.5)*depth;const face:[number,number]=Math.abs(normal.getX(i))>.5?[z,y]:Math.abs(normal.getY(i))>.5?[x,z]:[x,y];return grainAcross?[face[1],-face[0]]:face;});source.dispose();}
    }}
-   const faceMaterial=xray?xrayMaterial:texture?imageSurface(texture,finishId):surface(color,finishId);
+   const faceMaterial=highlight(part)?pieceColor:xray?xrayMaterial:texture?imageSurface(texture,finishId):surface(color,finishId);
    const body=new THREE.Mesh(geometry,machining&&ref?[faceMaterial,xray||ref.panel.core==='same'?faceMaterial:coreSurface(ref.panel.core)]:faceMaterial);
    const finishRole=part.startsWith('door-handle-')||part.startsWith('handle-')?'handle':color==='#ffffff'?(doorIds.includes(part)||drawerIds.includes(part)||part==='plinth'||part==='cornice'||part==='cornice-cap'||part.startsWith('door-frame-')?'front':'body'):undefined;
    body.userData={measureUnit:index,measurePart:part,motionPart,finishRole,finishColor:color,grainAcross};
@@ -678,7 +684,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    parent.add(body);
   };
   function addFixingHardware(){
-   if(!xray)return;
+   if(!xray||!events.current.showFixings)return;
    const hardware=new THREE.Group();
    hardware.name='Orange fixing assemblies';
    let assembly=hardware;
@@ -694,9 +700,10 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const up=new THREE.Vector3(0,1,0);
    const sceneItems=events.current.plan.items,item=sceneItems.find(i=>i.index===index);
    for(const p of size.solid?panelFixingPoints(unit,size,item,sceneItems):fixingPoints(unit,size)){
+    if(focus&&(!focusedKey||!(size.solid?focusedKey==='solid:1':p.panelKeys?.includes(focusedKey))))continue;
     assembly=size.solid?new THREE.Group():hardware;
     const origin=new THREE.Vector3(...p.position),axis=new THREE.Vector3(...p.direction),f=p.spec;
-    const bodyMaterial=p.zone===events.current.fixingFocus?fixingHighlight:fixingMaterial;
+    const bodyMaterial=focus||p.zone===events.current.fixingFocus?fixingHighlight:fixingMaterial;
     if(f.kind==='screw'){
      // The wide face of every screw head is recessed 2 mm into its entry board.
      const head=new THREE.Vector3(...screwHeadPosition(p,p.outerThickness??0));
@@ -742,7 +749,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     let geometry=bend?mapGeometry(bendBlank(made.geometry,w,t,bend.radius,Boolean(bend.reverse)),p=>p):mapGeometry(made.geometry,project);
     const textured=!xray&&isFinishImage(bodyImage);
     if(textured){const source=geometry;geometry=imageGeometry(source,bodyImage,(p,_,i)=>{const x=p.getX(i),y=p.getY(i),z=p.getZ(i);if(bend){const dir=bend.reverse?-1:1;return [bend.radius*Math.atan2(x,dir*(t/2+dir*bend.radius-z)),y];}return [x,floor?z:y];});source.dispose();}
-    const faceMaterial=xray?xrayMaterial:textured?imageSurface(bodyImage,unit.finishes?.body):surface('#ffffff',unit.finishes?.body);
+    const faceMaterial=focusedKey==='solid:1'?pieceColor:xray?xrayMaterial:textured?imageSurface(bodyImage,unit.finishes?.body):surface('#ffffff',unit.finishes?.body);
     const mesh=new THREE.Mesh(geometry,[faceMaterial,xray||manual.core==='same'?faceMaterial:coreSurface(manual.core)]);
     const profile=panelProfile(unit,size);const vertices=profile?[0,profile.thickness].flatMap(level=>profile.corners.map(i=>{const [x,y]=profile.points[i];return profile.plane==='floor'?new THREE.Vector3(x,level,y):new THREE.Vector3(x,y,level);})): [0,w].flatMap(x=>[0,h].flatMap(y=>[0,d].map(z=>new THREE.Vector3(x,y,z))));
     mesh.userData={measureUnit:index,measurePart:unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:vertices,...(!unit.panelShape?{measureBoxSize:[w,h,d]}:{})};
@@ -790,7 +797,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     }
     return [x,profile.plane==='floor'?z:y];
    }):shape.geometry;
-   const mesh=new THREE.Mesh(geometry,xray?xrayMaterial:textured?imageSurface(bodyImage,unit.finishes?.body):surface('#ffffff',unit.finishes?.body));
+   const mesh=new THREE.Mesh(geometry,focusedKey==='solid:1'?pieceColor:xray?xrayMaterial:textured?imageSurface(bodyImage,unit.finishes?.body):surface('#ffffff',unit.finishes?.body));
    mesh.userData={measureUnit:index,measurePart:unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:shape.vertices,...(!unit.panelShape?{measureBoxSize:[w,h,d]}:{})};
    mesh.add(new THREE.LineSegments(shape.outline,outline));
    group.add(mesh);
@@ -840,7 +847,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const rail=hangingRailLayout(unit,size);
    if(rail){
     const hanger=new THREE.Group();hanger.name='Hanging rail';
-    const chrome=surface('#bac3cd','polished-chrome'),mount=surface('#a5adb0','stainless-steel');
+    const chrome=focus?xrayMaterial:surface('#bac3cd','polished-chrome'),mount=focus?xrayMaterial:surface('#a5adb0','stainless-steel');
     const cylinder=(x:number,length:number,radius:number,mat:THREE.Material,y=rail.y,z=rail.fromFront)=>{
      const mesh=new THREE.Mesh(fixingCylinder,mat);
      mesh.rotation.z=Math.PI/2;mesh.scale.set(radius,length,radius);mesh.position.set(x,y,z);
@@ -850,9 +857,10 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     cylinder(w/2,rail.length,rail.diameter/2,chrome);
     for(const direction of [1,-1]){
      const inner=direction===1?t:w-t;
-     cylinder(inner+direction*plate/2,plate,rail.mountRadius,mount);
-     cylinder(inner+direction*(plate+4),8,rail.diameter/2+2,mount);
-     for(const zOff of [-16,16])cylinder(inner+direction*(plate+.15),.3,1.8,material('#505962'),rail.y,rail.fromFront+zOff);
+     const railMount=events.current.showFixings&&focusedKey==='gable:'+(direction===1?1:2)?fixingHighlight:mount;
+     cylinder(inner+direction*plate/2,plate,rail.mountRadius,railMount);
+     cylinder(inner+direction*(plate+4),8,rail.diameter/2+2,railMount);
+     for(const zOff of [-16,16])cylinder(inner+direction*(plate+.15),.3,1.8,focus?railMount:material('#505962'),rail.y,rail.fromFront+zOff);
     }
     group.add(hanger);
    }
@@ -864,15 +872,20 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    for(const f of doorFrameParts(size))panel(f.x,f.y,f.z,f.width,f.height,f.depth,'#ffffff',f.id,group,undefined,unit.finishes?.front??unit.finishes?.body,frontImage);
    const bank=internalDrawerBank(unit,size);
    if(bank?.valid)for(const f of bank.fillers)panel(f.x,h-f.y-f.height,f.z,f.width,f.height,f.depth,'#ffffff',f.side+'-drawer-hinge-filler');
-   const hardwareVisible=xray;
-   const hardwareMaterial=hardwareVisible?fixingMaterial:material('#969ca1');
-   const hardwareBox=(parent:THREE.Group,x:number,y:number,z:number,width:number,height:number,depth:number,mat=hardwareMaterial)=>{
+   for(const p of movingParts(unit,size)){
+    const panelKey=visualPanelKey(unit,size,p.id);
+    const side=p.hingeSide==='right'?'right':'left';
+    const mountingKey=size.doorLayout?.frame?'door-frame-'+side+'-jamb:1':'gable:'+(side==='left'?1:2);
+    const related=Boolean(focusedKey&&(focusedKey===panelKey||p.kind==='door'&&focusedKey===mountingKey||p.kind==='drawer'&&(['gable:1','gable:2','left-drawer-hinge-filler:1','right-drawer-hinge-filler:1'].includes(focusedKey))));
+    const hardwareVisible=xray&&events.current.showFixings&&(!focus||related);
+    const hideHardware=Boolean(focus&&(!related||!events.current.showFixings));
+    const hardwareMaterial=hardwareVisible?(focus?fixingHighlight:fixingMaterial):hideHardware?xrayMaterial:material('#969ca1');
+    const hardwareBox=(parent:THREE.Group,x:number,y:number,z:number,width:number,height:number,depth:number,mat=hardwareMaterial)=>{
     if(Math.min(width,height,depth)<=0)return;
     const mesh=new THREE.Mesh(box,mat);mesh.position.set(x+width/2,y+height/2,z+depth/2);mesh.scale.set(width,height,depth);
     if(hardwareVisible)mesh.renderOrder=101;
     parent.add(mesh);
    };
-   for(const p of movingParts(unit,size)){
     if(!events.current.showDoors&&p.kind==='door')continue;
     if(!events.current.showDoors&&p.kind==='drawer'&&unit.drawerMode!=='internal')continue;
     if(p.kind==='door'){
@@ -903,7 +916,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
       const hw=horizontal?span:handleHalf*2,hh=horizontal?handleHalf*2:span;
       panel(handleX-hw/2,hy-hh/2,leafZ-12,hw,hh,12,'#353535','door-handle-'+p.id.replace(/^door-/,''),leaf,p.id,unit.finishes?.handle);
      }
-     for(const y of m.positions){
+     for(const y of hideHardware?[]:m.positions){
       const offset=hingeCupOffset(p),cupX=right?-offset:offset;
       const visual=new THREE.Group(),mount=new THREE.Group();leaf.add(visual);group.add(mount);
       const cup=new THREE.Mesh(fixingCylinder,hardwareMaterial);
@@ -925,7 +938,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
        const side=right?Math.min(w-t-2,pivotX-10):Math.max(t-2,pivotX+3);
        hardwareBox(mount,side,p.y+y-12,p.frontZ+t+8,4,24,40);
       }
-      if(!frame&&unit.hardwareModels?.doors?.[p.id]===blumHingeCad.id){
+      if(!hideHardware&&!frame&&unit.hardwareModels?.doors?.[p.id]===blumHingeCad.id){
        // Do not transform individual unverified CAD links around different
        // guessed pivots. That separated the arm and caused intersecting faces.
        const pose=blumHingePreviewGeometry({width:w,thickness:t,pivotX,cupX,leafX:leaf.position.x,frontZ:p.frontZ+t,angle:m.angle,right});
@@ -971,14 +984,14 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
       panel(left+boxW-sideT,base+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-right',drawer,p.id,unit.finishes?.body,bodyImage);
       panel(left+sideT,base+sideT,z+boxD-sideT,boxW-2*sideT,boxH-sideT,sideT,'#ffffff',p.id+'-back',drawer,p.id,unit.finishes?.body,bodyImage);
      }
-     if((runner===blumRunnerPair.id||m.system||m.runner!=='none')&&boxD>0&&boxW>0&&boxH>0){
+     if(!hideHardware&&(runner===blumRunnerPair.id||m.system||m.runner!=='none')&&boxD>0&&boxW>0&&boxH>0){
       const railY=bank?Math.max(0,base-12):4+Math.min(20,boxH/2),railH=Math.min(12,boxH/2);
       const real=realRunner;
       for(const [index,x] of Array.from((bank?[t+bank.left,w-t-bank.right-4]:[p.x+left-5,p.x+left+boxW]).entries())){
        const fixed=new THREE.Group(),moving=new THREE.Group();group.add(fixed);drawer.add(moving);
        hardwareBox(fixed,x,p.y+railY,p.frontZ+t,4,railH,boxD);
        if(m.extension>0)hardwareBox(moving,index===0?left-3:left+boxW,railY+2,t,3,railH*.7,boxD);
-       if(real){
+       if(real&&!hideHardware){
         // Native left/right CAD pair, kept at actual length and width. Rails
         // are static visual references while the drawer uses its normal travel.
         const model=index===0?blumRunnerPositive:blumRunnerNegative;
@@ -991,15 +1004,15 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
        }
       }
      }
-     if(lock===blumDrawerLock.id&&boxW>0&&boxD>0&&boxH>0){
-      const lockMaterial=xray?fixingMaterial:material('#f58426');
+     if(!hideHardware&&lock===blumDrawerLock.id&&boxW>0&&boxD>0&&boxH>0){
+      const lockMaterial=hardwareVisible?hardwareMaterial:material('#f58426');
       const sides=bank?['left','right'] as const:['right'] as const;
       for(const side of sides){
        const leftHand=side==='left',mount=new THREE.Group();
        mount.name='Blum '+side+' drawer locking device';drawer.add(mount);
        const lockW=Math.min(blumDrawerLock.width,boxW/(bank?2:1)),lockD=Math.min(blumDrawerLock.depth,boxD),lockH=Math.min(blumDrawerLock.height,base);
        if(bank)hardwareBox(mount,leftHand?left:left+boxW-lockW,base-lockH,t,lockW,lockH,lockD,lockMaterial);
-       if(realLock)withBlum(blumDrawerLock.url,(root,synchronous)=>{
+       if(realLock&&!hideHardware)withBlum(blumDrawerLock.url,(root,synchronous)=>{
         if(disposed||(!synchronous&&(!group.parent||!drawer.parent)))return;
         // Only one handed locking-device CAD was supplied. The opposite hand
         // is reflected for preview; never infer ordering numbers or drilling.
@@ -1113,7 +1126,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const project=(p:[number,number,number]):[number,number,number]=>{const [x,y,z]=boardPoint('back',...p,f.thickness);return [x/f.width-.5,y/f.height-.5,z/f.thickness-.5];};
    const made=manual?buildMachinedBoard(manual,true):undefined;
    if(made){if(geometry.userData.finishUV)geometry.dispose();geometry=mapGeometry(made.geometry,project);if(textured){const source=geometry;geometry=imageGeometry(source,image,(pos,n,i)=>{const x=(pos.getX(i)+.5)*f.width,y=(pos.getY(i)+.5)*f.height,z=(pos.getZ(i)+.5)*f.thickness;return Math.abs(n.getX(i))>.5?[z,y]:Math.abs(n.getY(i))>.5?[x,z]:[x,y];});source.dispose();}}
-   const faceMaterial=textured?imageSurface(image,finish):surface('#ffffff',finish);
+   const focused=events.current.pieceFocus;
+   const faceMaterial=focused?(focused.unitIndex===f.owner&&focused.panelKey==='corner-filler:'+(part+1)?material('#ff9c32'):xrayMaterial):textured?imageSurface(image,finish):surface('#ffffff',finish);
    const mesh=new THREE.Mesh(geometry,made&&manual?[faceMaterial,manual.core==='same'?faceMaterial:coreSurface(manual.core)]:faceMaterial);
    mesh.userData={measureUnit:f.owner,measurePart:'filler-'+part,finishRole:'front',finishColor:'#ffffff',grainAcross:false};
    mesh.scale.set(f.width,f.height,f.thickness);
@@ -1814,7 +1828,7 @@ export default function Workspace3D(props:Props){
    runtime.current=null;
   };
  },[captureRef]);
- useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.transparentWalls,props.showUnitAxes,props.measurements,props.room,props.roomSelection,props.showFixings,props.fixingFocus,props.fixingsAllUnits,props.assemblyView,props.hiddenIndices]);
+ useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.transparentWalls,props.showUnitAxes,props.measurements,props.room,props.roomSelection,props.showFixings,props.fixingFocus,props.fixingsAllUnits,props.assemblyView,props.hiddenIndices,props.pieceFocus]);
  useEffect(()=>{if(!props.drawerStage)runtime.current?.cancelDrawerStack();},[props.drawerStage]);
  useEffect(()=>{if(props.assemblyView)runtime.current?.fit();},[props.assemblyView]);
  useEffect(()=>{if(props.cameraAngle)runtime.current?.fit(props.cameraAngle);},[props.cameraAngle,props.cameraRequest]);

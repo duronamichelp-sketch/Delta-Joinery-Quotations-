@@ -29,7 +29,9 @@ import FinishPicker from './FinishPicker';
 import EdgingPicker from './EdgingPicker';
 import RoomBuilder from './RoomBuilder';
 import AssemblyShare from './AssemblyShare';
-import {printDrawingStickers,stickerEdging,stickerStock,type WorkshopSticker} from '../../../lib/panelLabels';
+import {printDrawingStickers,stickerEdging,stickerStock,workshopLabelLayout,type LabelLayout,type WorkshopSticker} from '../../../lib/panelLabels';
+import {stickerSnapshots,stickerUrl} from '../../../lib/stickerAssembly';
+import StickerLinkManager from './StickerLinkManager';
 import {drawingPanelFinish,drawingPanelName,drawingCutBatches,type DrawingCutBatch,type DrawingCutSetup} from '../../../lib/drawingCuttingList';
 import DrawingCuttingList from './DrawingCuttingList';
 import {emptyRoom,moveRoomPart,roomHasGeometry,scaledRoomPlan,roundRoomMm,wallEnd} from '../../../lib/quickDrawRoom';
@@ -364,6 +366,7 @@ export default function QuickDrawings(){
  const [saved,setSaved]=useState<Record<string,SavedDrawing>>({});
  const [savedSearch,setSavedSearch]=useState('');
  const [shareProject,setShareProject]=useState<SavedDrawing|null>(null);
+ const [manageStickerLinks,setManageStickerLinks]=useState(false);
  const [savedNotice,setSavedNotice]=useState('');
  const [projectPrompt,setProjectPrompt]=useState<'initial'|'new'|null>('initial');
  const [projectName,setProjectName]=useState('');
@@ -938,7 +941,20 @@ export default function QuickDrawings(){
    setSavedNotice('Could not delete the drawing. '+(error instanceof Error?error.message:'Please try again.'));
   }finally{setBusy(false);}
  }
- function printStickers(){
+ async function printLinkedStickers(stickers:WorkshopSticker[],layout:LabelLayout=workshopLabelLayout){
+  if(!account||!plan)throw new Error('Sign in before printing model QR stickers.');
+  const snapshots=stickerSnapshots(plan,design.name.trim()||'Quick drawing',stickers);
+  const preview=window.open('','_blank');if(!preview)throw new Error('Allow pop-ups to preview labels.');
+  preview.document.title='Preparing QR stickers';preview.document.body.textContent='Preparing read-only assembly links…';
+  setBusy(true);
+  try{
+   const rows=await account.createStickerShares(design.id||'unsaved',snapshots);
+   const ids=new Map(rows.map(r=>[r.assembly_ref,r.id]));
+   const linked=stickers.map(label=>{const ref=label.assemblyRef!,id=ids.get(ref.replace(/\d+$/,''));if(!id)throw new Error('Missing assembly link for '+ref);return {...label,qrUrl:stickerUrl(window.location.origin,id,ref)};});
+   printDrawingStickers(linked,layout,preview);
+  }catch(e){if(!preview.closed)preview.close();throw e;}finally{setBusy(false);}
+ }
+ async function printStickers(){
   if(busy||emptyLayout||!plan||!validWall||invalidPiece)return;
   try{
    if(draft&&!window.confirm('Print stickers for placed units only? The unplaced draft will not be included.'))return;
@@ -950,7 +966,7 @@ export default function QuickDrawings(){
       ...stickerStock(part.thickness+' mm '+(unit.material?.trim()||'board'),drawingPanelFinish(unit,part.name)),
       edging:stickerEdging(partEdges.filter(side=>Boolean(part.edgingSizes?.[side])),part.edgingSizes)};
    });
-   printDrawingStickers(stickers);
+   await printLinkedStickers(stickers);
    setNotice('Sticker print preview opened.');
   }catch(e){setNotice(e instanceof Error?e.message:'Could not print stickers.');}
  }
@@ -1048,7 +1064,7 @@ export default function QuickDrawings(){
  function openSavedProjects(){
   setSavedSearch('');
   setSavedNotice('');
-  setShareProject(null);
+  setShareProject(null);setManageStickerLinks(false);
   setWorkspacePanel('saved');
  }
  function contextTool(index:number,id:string){
@@ -1139,8 +1155,8 @@ export default function QuickDrawings(){
      <QuickDrawTool icon="cut" label="Cutting List" disabled={busy} onClick={openCuttingList} aria-label="Open drawing cutting list"/>
      <QuickDrawTool icon="file" label="Stickers" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={printStickers} aria-label="Print panel stickers"/>
     </section>
-   {workspacePanel==='room-door-dissect'&&selectedRoomDoor?.roomDoor?<ProjectDialog key={'room-door-dissect:'+selectedRoomDoor.id} title="Dissect — Door & frame" onClose={()=>setWorkspacePanel('build')}><RoomDoorDissect spec={selectedRoomDoor.roomDoor}/></ProjectDialog>:workspacePanel==='door-designer'&&plan?.items[activeUnit]?<ProjectDialog key={'door-designer:'+activeUnit} title="Door designer" onClose={()=>setWorkspacePanel(null)}><DoorDesigner item={plan.items[activeUnit]} fillers={plan.fillers.filter(f=>f.owner===activeUnit)} onInstall={installDoorDesign} onCancel={()=>setWorkspacePanel(null)}/></ProjectDialog>:workspacePanel==='drawer-designer'&&drawerDesigner?<ProjectDialog key={'drawer-designer:'+drawerDesigner.index} title="Drawer stack designer" onClose={()=>setWorkspacePanel(null)}><DrawerDesigner items={plan?.items??[]} initialIndex={drawerDesigner.index} sourceIndex={drawerDesigner.sourceIndex} initialDraft={drawerDesigner.draft} onCancel={()=>setWorkspacePanel(null)} onStage={stageDrawerStack} onInstall={placeDrawerStack}/></ProjectDialog>:workspacePanel==='cutting'?<ProjectDialog key="cutting" title="Drawing Cutting List" onClose={closeCuttingList}><DrawingCuttingList project={design.name.trim()||'Quick drawing'} batches={cuttingBatches} setup={cuttingDraft} onChange={setCuttingDraft} onRename={renamePiece}/></ProjectDialog>:workspacePanel==='report'&&plan?<ProjectDialog key="report" title="Sections & 3D workshop PDF" onClose={()=>setWorkspacePanel(null)}><ReportComposer design={design} plan={plan} activeUnit={activeUnit} hiddenIndices={hiddenIndices} captureRef={captureRef} showDoors={showDoors} onShowDoors={setShowDoors} transparentWalls={transparentWalls} onAssign={assignReportSection} onClose={()=>setWorkspacePanel(null)}/></ProjectDialog>:workspacePanel==='context-options'?<ProjectDialog key="context-options" title="Edit right-click options" onClose={()=>setWorkspacePanel(null)}><ContextOptions items={contextItems} onCancel={()=>setWorkspacePanel(null)} onSave={ids=>{setContextItems(ids);try{localStorage.setItem(menuStorageKey,JSON.stringify(ids));}catch{setNotice('Menu updated for this session; browser storage is unavailable.');}setWorkspacePanel(null);}}/></ProjectDialog>:workspacePanel==='dissect'&&plan?.items[dissectIndex]?<ProjectDialog key={'dissect-'+dissectIndex} title={'Dissect — Unit '+(dissectIndex+1)} onClose={()=>{setWorkspacePanel(null);setView('isometric');}}><DissectUnit unit={plan.items[dissectIndex].unit} size={plan.items[dissectIndex].size} fillers={plan.fillers.filter(f=>f.owner===dissectIndex)} onChange={changeDissect} onEdgingChange={changeDissectEdging} onRename={(key,name)=>renamePiece(dissectIndex,key,name)}/></ProjectDialog>:workspacePanel==='cnc-xml'?<ProjectDialog key="cnc-xml" title="CNC XML — Processor" onClose={()=>setWorkspacePanel('file')}><CncXmlExport design={design}/></ProjectDialog>:workspacePanel==='bpp'?<ProjectDialog key="bpp" title="Biesse BPP export" onClose={()=>setWorkspacePanel('file')}><BppExport design={design}/></ProjectDialog>:workspacePanel==='saved'?<ProjectDialog key="saved" title={shareProject?'Share assembly':'Saved projects'} onClose={()=>{setShareProject(null);setWorkspacePanel(null);}}>
-    {shareProject?.reference?<AssemblyShare project={{id:shareProject.id,name:shareProject.name,reference:shareProject.reference,roomOnly:Boolean(shareProject.display?.roomOnly)}} onBack={()=>setShareProject(null)}/>:<><label>{tr("Search projects")}<input value={savedSearch} onChange={event=>setSavedSearch(event.target.value)} placeholder="Project name"/></label>
+   {workspacePanel==='room-door-dissect'&&selectedRoomDoor?.roomDoor?<ProjectDialog key={'room-door-dissect:'+selectedRoomDoor.id} title="Dissect — Door & frame" onClose={()=>setWorkspacePanel('build')}><RoomDoorDissect spec={selectedRoomDoor.roomDoor}/></ProjectDialog>:workspacePanel==='door-designer'&&plan?.items[activeUnit]?<ProjectDialog key={'door-designer:'+activeUnit} title="Door designer" onClose={()=>setWorkspacePanel(null)}><DoorDesigner item={plan.items[activeUnit]} fillers={plan.fillers.filter(f=>f.owner===activeUnit)} onInstall={installDoorDesign} onCancel={()=>setWorkspacePanel(null)}/></ProjectDialog>:workspacePanel==='drawer-designer'&&drawerDesigner?<ProjectDialog key={'drawer-designer:'+drawerDesigner.index} title="Drawer stack designer" onClose={()=>setWorkspacePanel(null)}><DrawerDesigner items={plan?.items??[]} initialIndex={drawerDesigner.index} sourceIndex={drawerDesigner.sourceIndex} initialDraft={drawerDesigner.draft} onCancel={()=>setWorkspacePanel(null)} onStage={stageDrawerStack} onInstall={placeDrawerStack}/></ProjectDialog>:workspacePanel==='cutting'?<ProjectDialog key="cutting" title="Drawing Cutting List" onClose={closeCuttingList}><DrawingCuttingList project={design.name.trim()||'Quick drawing'} batches={cuttingBatches} setup={cuttingDraft} onChange={setCuttingDraft} onRename={renamePiece} onPrintStickers={printLinkedStickers}/></ProjectDialog>:workspacePanel==='report'&&plan?<ProjectDialog key="report" title="Sections & 3D workshop PDF" onClose={()=>setWorkspacePanel(null)}><ReportComposer design={design} plan={plan} activeUnit={activeUnit} hiddenIndices={hiddenIndices} captureRef={captureRef} showDoors={showDoors} onShowDoors={setShowDoors} transparentWalls={transparentWalls} onAssign={assignReportSection} onClose={()=>setWorkspacePanel(null)}/></ProjectDialog>:workspacePanel==='context-options'?<ProjectDialog key="context-options" title="Edit right-click options" onClose={()=>setWorkspacePanel(null)}><ContextOptions items={contextItems} onCancel={()=>setWorkspacePanel(null)} onSave={ids=>{setContextItems(ids);try{localStorage.setItem(menuStorageKey,JSON.stringify(ids));}catch{setNotice('Menu updated for this session; browser storage is unavailable.');}setWorkspacePanel(null);}}/></ProjectDialog>:workspacePanel==='dissect'&&plan?.items[dissectIndex]?<ProjectDialog key={'dissect-'+dissectIndex} title={'Dissect — Unit '+(dissectIndex+1)} onClose={()=>{setWorkspacePanel(null);setView('isometric');}}><DissectUnit unit={plan.items[dissectIndex].unit} size={plan.items[dissectIndex].size} fillers={plan.fillers.filter(f=>f.owner===dissectIndex)} onChange={changeDissect} onEdgingChange={changeDissectEdging} onRename={(key,name)=>renamePiece(dissectIndex,key,name)}/></ProjectDialog>:workspacePanel==='cnc-xml'?<ProjectDialog key="cnc-xml" title="CNC XML — Processor" onClose={()=>setWorkspacePanel('file')}><CncXmlExport design={design}/></ProjectDialog>:workspacePanel==='bpp'?<ProjectDialog key="bpp" title="Biesse BPP export" onClose={()=>setWorkspacePanel('file')}><BppExport design={design}/></ProjectDialog>:workspacePanel==='saved'?<ProjectDialog key="saved" title={manageStickerLinks?'Sticker QR links':shareProject?'Share assembly':'Saved projects'} onClose={()=>{setManageStickerLinks(false);setShareProject(null);setWorkspacePanel(null);}}>
+    {manageStickerLinks?<StickerLinkManager onBack={()=>setManageStickerLinks(false)}/>:shareProject?.reference?<AssemblyShare project={{id:shareProject.id,name:shareProject.name,reference:shareProject.reference,roomOnly:Boolean(shareProject.display?.roomOnly)}} onBack={()=>setShareProject(null)}/>:<><button type="button" disabled={!account} onClick={()=>setManageStickerLinks(true)}>Manage sticker QR links</button><label>{tr("Search projects")}<input value={savedSearch} onChange={event=>setSavedSearch(event.target.value)} placeholder="Project name"/></label>
     {savedProjects.length?<ul className="dj-quick-project-list">{savedProjects.map(item=><li key={item.id}>
      <QuickDrawTool icon="files" label={item.name} title={item.name} disabled={busy} onClick={()=>open({...item.reference!,name:item.name},false,item.display)}/>
      <button type="button" disabled={busy||!account} onClick={()=>setShareProject(item)}>{tr("Assembly QR")}</button>

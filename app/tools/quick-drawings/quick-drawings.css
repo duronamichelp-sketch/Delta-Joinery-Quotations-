@@ -1380,3 +1380,7 @@ body main.dj-reference.dj-quick-workspace .dj-quick-project-dialog:has(.dj-door-
  .dj-door-dissect-layout>.dj-tech-properties{grid-column:1;grid-row:3;max-height:430px}
  .dj-door-dissect-layout .dj-tech-stage-head small{white-space:normal}
 }
+/* The public workshop QR is a standalone phone view, not the signed-in shell. */
+body:has(.dj-sticker-viewer){padding:0!important}
+body:has(.dj-sticker-viewer)>.volkryn-credit{display:none!important}
+.dj-sticker-viewer .dj-reference-3d-host{touch-action:none}

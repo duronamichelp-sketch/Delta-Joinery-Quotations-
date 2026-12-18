@@ -4,6 +4,7 @@ import {useState,useEffect,useRef} from 'react';
 import Link from 'next/link';
 import {usePathname} from 'next/navigation';
 import {useDeltaAccount} from './CloudSync';
+import {stickerPathPattern} from '../lib/stickerRoutes';
 import {TEAM_HOME, isTeamRoute, teamHref} from '../lib/workspaceRoutes';
 const links=[{href:'/',label:'Home',icon:'⌂'},{href:'/hours',label:'My Hours',icon:'◷'},{href:'/tools',label:'Tools',icon:'⚒'}];
 function NavIcon({name}:{name:string}){
@@ -20,7 +21,8 @@ function NavIcon({name}:{name:string}){
  };
  return <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
 }
-export default function MobileNavigation(){
+export default function MobileNavigation(){const path=usePathname()||'/';return stickerPathPattern.test(path)?null:<AccountNavigation/>;}
+function AccountNavigation(){
  const tr=useStaffTranslation();
 
  const path=usePathname()||'/';

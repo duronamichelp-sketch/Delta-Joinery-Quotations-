@@ -1,3 +1,4 @@
+import {assemblyQrMatrix} from './assemblyQr';
 import {fmt,partEdges,type EdgeBanding,type PartEdge,type Placement,type Settings} from './cuttingList';
 
 export type LabelLayout={columns:number;rows:number;width:number;height:number;left:number;top:number;gapX:number;gapY:number;start:number};
@@ -9,7 +10,7 @@ export function validateLabelLayout(l:LabelLayout){
  return l.left+l.columns*l.width+(l.columns-1)*l.gapX<=210.0001&&l.top+l.rows*l.height+(l.rows-1)*l.gapY<=297.0001;
 }
 export type StickerEdging=Partial<Record<PartEdge,string>>;
-export type WorkshopSticker={name:string;length:number;width:number;project:string;reference:string;material:string;finish?:string;assemblyRef?:string;edging?:StickerEdging};
+export type WorkshopSticker={name:string;length:number;width:number;project:string;reference:string;material:string;finish?:string;assemblyRef?:string;qrUrl?:string;edging?:StickerEdging};
 // Keep the label in the panel's original length/width orientation, not its rotated nesting orientation.
 export function stickerEdging(sides:readonly PartEdge[],sizes?:EdgeBanding):StickerEdging{
  const edges:StickerEdging={};
@@ -37,9 +38,9 @@ export function panelLabels(settings:Settings,sheets:Placement[][]):WorkshopStic
    length:Number(fmt(turned?p.h:p.w)),width:Number(fmt(turned?p.w:p.h)),edging:stickerEdging(p.edgingSides,p.edgingSizes)};
  }));
 }
-export function printDrawingStickers(labels:WorkshopSticker[],layout:LabelLayout=workshopLabelLayout){
+export function printDrawingStickers(labels:WorkshopSticker[],layout:LabelLayout=workshopLabelLayout,preview?:Window){
  if(labels.some(p=>!p.name.trim()||![p.length,p.width].every(n=>Number.isFinite(n)&&n>0)))throw new Error('Check panel names and dimensions before printing.');
- printStickerRows(labels,layout,'Panel stickers');
+ printStickerRows(labels,layout,'Panel stickers',preview);
 }
 export function printPanelLabels(settings:Settings,sheets:Placement[][],layout:LabelLayout){
  printDrawingStickers(panelLabels(settings,sheets),layout);
@@ -72,6 +73,19 @@ export function renderWorkshopSticker(d:Document,label:WorkshopSticker){
  if(e.bottom){line(66,203,294,203);text(e.bottom,180,217,11,245);}
  if(e.left){line(28,38,28,192);text(e.left,0,0,11,174,false,'translate(19 115) rotate(-90)');}
  if(e.right){line(332,38,332,192);text(e.right,0,0,11,174,false,'translate(341 115) rotate(90)');}
+ if(label.qrUrl){
+  // 156 x 156 SVG units (27.3 mm on the standard 63 mm label), with four quiet modules.
+  const matrix=assemblyQrMatrix(label.qrUrl),qr=d.createElementNS(svgNS,'svg');
+  for(const [key,value] of Object.entries({x:171,y:37,width:156,height:156,viewBox:'-4 -4 57 57','shape-rendering':'crispEdges'}))qr.setAttribute(key,String(value));
+  const white=d.createElementNS(svgNS,'rect');for(const [k,v] of Object.entries({x:-4,y:-4,width:57,height:57,fill:'#fff'}))white.setAttribute(k,String(v));qr.append(white);
+  const path=d.createElementNS(svgNS,'path');path.setAttribute('d',matrix.flatMap((row,y)=>row.map((dark,x)=>dark?'M'+x+' '+y+'h1v1h-1z':'')).join(''));path.setAttribute('fill','#000');qr.append(path);svg.append(qr);
+  text(label.material,99,51,14,132);if(label.finish)text(label.finish,99,67,11,132);
+  text(label.reference,99,85,12,132);
+  text(label.name,99,108,17,132,true);
+  text(mm(label.length)+' × '+mm(label.width)+' mm',99,132,17,132,true);
+  text(label.project,99,153,13,132);
+  text(label.assemblyRef||'',99,183,25,132,true);
+ }else{
  text(label.material,180,label.finish?49:61,15,254);
  if(label.finish)text(label.finish,180,65,11,254);
  text(label.reference,180,85,14,244);
@@ -83,6 +97,7 @@ export function renderWorkshopSticker(d:Document,label:WorkshopSticker){
  svg.append(box);
  // Assembly letter plus physical panel number; keep the individual machining reference above.
  text(label.assemblyRef||'A1',306.5,145,20,25,true);
+ }
  return {svg,fitText(){
   // Measure the actual print font, shrinking only long text as needed without clipping.
   for(const {el,max,size} of textNodes){
@@ -91,11 +106,12 @@ export function renderWorkshopSticker(d:Document,label:WorkshopSticker){
   }
  }};
 }
-function printStickerRows(labels:WorkshopSticker[],layout:LabelLayout,title:string){
+function printStickerRows(labels:WorkshopSticker[],layout:LabelLayout,title:string,preview?:Window){
  if(!validateLabelLayout(layout))throw new Error('Label layout does not fit A4.');
  if(!labels.length)throw new Error('No panels to print.');
- const win=window.open('','_blank');if(!win)throw new Error('Allow pop-ups to preview labels.');
- const d=win.document;d.title=title;
+ if(labels.some(l=>l.qrUrl)&&Math.min(layout.width/360,layout.height/230)*156<20)throw new Error('Choose a larger sticker layout: the QR must be at least 20 mm wide.');
+ const win=preview??window.open('','_blank');if(!win)throw new Error('Allow pop-ups to preview labels.');
+ const d=win.document;d.body.replaceChildren();d.title=title;
  const style=d.createElement('style');style.textContent='@page{size:A4 portrait;margin:0}body{margin:0;color:#000;font-family:Arial,Helvetica,sans-serif}.page{position:relative;width:210mm;height:297mm;break-after:page;box-sizing:border-box}.page:last-child{break-after:auto}.label{position:absolute;box-sizing:border-box;overflow:hidden;text-align:center}.label>svg{display:block;width:100%;height:100%}@media screen{.page{outline:1px solid #aaa;margin:8px auto}.label{outline:1px dashed #ccc}}';d.head.append(style);
  const cap=layout.columns*layout.rows;
  for(let page=0;page<Math.ceil((labels.length+layout.start-1)/cap);page++){

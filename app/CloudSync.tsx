@@ -5,15 +5,22 @@ import DesktopWelcome from './DesktopWelcome';
 import {StaffLanguageContext} from './staffLanguage';
 import {usePathname,useRouter} from 'next/navigation';
 import {isTeamRoute,teamHref,TEAM_HOME} from '../lib/workspaceRoutes';
+import {stickerPathPattern} from '../lib/stickerRoutes';
+import type {StickerAssemblySnapshot,StickerShare} from '../lib/stickerAssembly';
 import type {AssemblySnapshot,AssemblyShareMeta,AssemblyShareRecord} from '../lib/assemblyShares';
 const KEYS=['dj_units','dj_hardware','dj_labour','dj_electrics','dj_finishes','dj_door_rates','dj_quote','dj_saved_quotes','dj_bulk_quotes','dj_quotation_tasks','dj_timesheets','dj_tool_addresses','dj_cutting_projects','dj_joinery_drawings','dj_machining_presets','dj_worktop_rates','dj_timber_rates','dj_fillers','dj_skoda_installations','dj_van_inspections','dj_material_collections','dj_accepted_jobs'];
 const STAFF_TOOL_KEYS=['dj_tool_addresses','dj_cutting_projects','dj_joinery_drawings','dj_machining_presets','dj_van_inspections','dj_material_collections'];
 const STAFF_KEYS=['dj_timesheets',...STAFF_TOOL_KEYS];
 const isToolPath=(path:string)=>path==='/hours'||path==='/tools'||path.startsWith('/tools/');
 type Profile={id:string;email?:string;canAccessQuotations:boolean;showWelcome:boolean};
-export const DeltaAccountContext=createContext<{email:string;message:string;signOut:()=>void;loadHours:()=>Promise<Record<string,unknown>|null>;saveHours:(hours:Record<string,unknown>)=>Promise<void>;saveTool:(key:'dj_tool_addresses'|'dj_cutting_projects'|'dj_joinery_drawings'|'dj_machining_presets'|'dj_skoda_installations'|'dj_quotation_tasks'|'dj_saved_quotes'|'dj_bulk_quotes'|'dj_quote'|'dj_van_inspections'|'dj_material_collections'|'dj_accepted_jobs',payload:unknown)=>Promise<void>;uploadQuotationImages:(quotationId:string,files:File[])=>Promise<{path:string;name:string}[]>;removeQuotationImages:(paths:string[])=>Promise<void>;getQuotationImageUrl:(path:string)=>Promise<string>;createAssemblyShare:(drawingId:string,email:string,drawing:AssemblySnapshot)=>Promise<AssemblyShareMeta>;listAssemblyShares:(drawingId:string)=>Promise<AssemblyShareMeta[]>;loadAssemblyShare:(id:string)=>Promise<AssemblyShareRecord|null>;revokeAssemblyShare:(id:string)=>Promise<void>}|null>(null);
+export const DeltaAccountContext=createContext<{email:string;message:string;signOut:()=>void;loadHours:()=>Promise<Record<string,unknown>|null>;saveHours:(hours:Record<string,unknown>)=>Promise<void>;saveTool:(key:'dj_tool_addresses'|'dj_cutting_projects'|'dj_joinery_drawings'|'dj_machining_presets'|'dj_skoda_installations'|'dj_quotation_tasks'|'dj_saved_quotes'|'dj_bulk_quotes'|'dj_quote'|'dj_van_inspections'|'dj_material_collections'|'dj_accepted_jobs',payload:unknown)=>Promise<void>;uploadQuotationImages:(quotationId:string,files:File[])=>Promise<{path:string;name:string}[]>;removeQuotationImages:(paths:string[])=>Promise<void>;getQuotationImageUrl:(path:string)=>Promise<string>;createAssemblyShare:(drawingId:string,email:string,drawing:AssemblySnapshot)=>Promise<AssemblyShareMeta>;listAssemblyShares:(drawingId:string)=>Promise<AssemblyShareMeta[]>;loadAssemblyShare:(id:string)=>Promise<AssemblyShareRecord|null>;revokeAssemblyShare:(id:string)=>Promise<void>;createStickerShares:(drawingId:string,snapshots:StickerAssemblySnapshot[])=>Promise<StickerShare[]>;listStickerShares:()=>Promise<StickerShare[]>;revokeStickerShare:(id:string)=>Promise<void>}|null>(null);
 export const useDeltaAccount=()=>useContext(DeltaAccountContext);
 export default function CloudSync({children}:{children:React.ReactNode}){
+ const path=usePathname()||'/';
+ // Only the exact tokenized, read-only sticker route bypasses the account gate.
+ return stickerPathPattern.test(path)?<>{children}</>:<AuthenticatedCloudSync>{children}</AuthenticatedCloudSync>;
+}
+function AuthenticatedCloudSync({children}:{children:React.ReactNode}){
  const path=usePathname()||'/';
  const router=useRouter();
  const team=isTeamRoute(path);
@@ -338,6 +345,23 @@ export default function CloudSync({children}:{children:React.ReactNode}){
   const {data,error}=await sb.from('dj_assembly_shares').delete().eq('id',id).eq('owner_id',user.id).select('id').maybeSingle();
   if(error||!data)throw new Error(error?.message||'The link could not be revoked.');
  }
+ async function createStickerShares(drawingId:string,snapshots:StickerAssemblySnapshot[]):Promise<StickerShare[]>{
+  const sb=clientRef.current,user=personRef.current;if(!sb||!user)throw new Error('Sign in before printing model QR stickers.');
+  const rows=snapshots.map(snapshot=>({owner_id:user.id,drawing_id:drawingId,assembly_ref:snapshot.assembly,project:snapshot.project,snapshot}));
+  const {data,error}=await sb.from('dj_sticker_assemblies').insert(rows).select('id,assembly_ref,project,created_at');
+  if(error||data?.length!==rows.length)throw new Error(error?.message||'QR assembly links could not be created.');
+  return data as StickerShare[];
+ }
+ async function listStickerShares():Promise<StickerShare[]>{
+  const sb=clientRef.current,user=personRef.current;if(!sb||!user)throw new Error('Sign in to manage sticker links.');
+  const {data,error}=await sb.from('dj_sticker_assemblies').select('id,assembly_ref,project,created_at').eq('owner_id',user.id).order('created_at',{ascending:false});
+  if(error)throw new Error(error.message);return (data??[]) as StickerShare[];
+ }
+ async function revokeStickerShare(id:string){
+  const sb=clientRef.current,user=personRef.current;if(!sb||!user)throw new Error('Sign in to manage sticker links.');
+  const {data,error}=await sb.from('dj_sticker_assemblies').delete().eq('owner_id',user.id).eq('id',id).select('id').maybeSingle();
+  if(error||!data)throw new Error(error?.message||'QR link could not be revoked.');
+ }
  async function uploadQuotationImages(quotationId:string,files:File[]){
   const sb=clientRef.current,user=personRef.current;
   if(!sb||!user)throw new Error('Cloud account not ready');
@@ -392,5 +416,5 @@ export default function CloudSync({children}:{children:React.ReactNode}){
  if(person&&!person.canAccessQuotations&&(languageAccount!==person.id||!language)){
   return <main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">DJ</div><p className="dj-auth-eyebrow">DELTA JOINERY</p><h1>Work Station</h1><p>Select your language / Alegeți limba / Выберите язык</p><div style={{display:'grid',gap:12}}><button type="button" onClick={()=>chooseLanguage('en')}>English</button><button type="button" onClick={()=>chooseLanguage('ro')}>Română</button><button type="button" onClick={()=>chooseLanguage('ru')}>Русский</button></div></div></main>;
  }
- return <>{person? <DeltaAccountContext.Provider value={{email:person.email||'Signed in',message,signOut:()=>{void client?.auth.signOut()},loadHours,saveHours,saveTool,uploadQuotationImages,removeQuotationImages,getQuotationImageUrl,createAssemblyShare,listAssemblyShares,loadAssemblyShare,revokeAssemblyShare}}>{!team&&person.canAccessQuotations&&person.showWelcome&&<DesktopWelcome/>}<StaffLanguageContext.Provider value={person.canAccessQuotations?'en':language||'en'}>{children}</StaffLanguageContext.Provider>{!person.canAccessQuotations&&<div style={{padding:12,textAlign:'center'}}><label>{language==='ro'?'Limba':language==='ru'?'Язык':'Language'} <select aria-label="Language / Limba / Язык" value={language||'en'} onChange={e=>chooseLanguage(e.target.value as 'en'|'ro'|'ru')}><option value="en">English</option><option value="ro">Română</option><option value="ru">Русский</option></select></label></div>}</DeltaAccountContext.Provider>:<main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">DJ</div><p className="dj-auth-eyebrow">DELTA JOINERY</p><h1>Work Station</h1><p>{team?'Sign in to use the workshop tools and record your hours.':'Sign in with your business email to access your quotations, prices and saved jobs on any device.'}</p>{checking?<p>Checking your account...</p>:<><form onSubmit={e=>{e.preventDefault();void login(false)}}><label>Business email<input type="email" required autoComplete="email" placeholder="you@yourbusiness.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" required minLength={6} autoComplete="current-password" placeholder="Enter password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button type="submit">Sign in</button></form>{path!=='/office'&&<button type="button" className="dj-auth-register" onClick={()=>void login(true)}>First time here? Create account</button>}<p role="status" className="dj-auth-message">{message}</p></>}</div></main>}</>;
+ return <>{person? <DeltaAccountContext.Provider value={{email:person.email||'Signed in',message,signOut:()=>{void client?.auth.signOut()},loadHours,saveHours,saveTool,uploadQuotationImages,removeQuotationImages,getQuotationImageUrl,createAssemblyShare,listAssemblyShares,loadAssemblyShare,revokeAssemblyShare,createStickerShares,listStickerShares,revokeStickerShare}}>{!team&&person.canAccessQuotations&&person.showWelcome&&<DesktopWelcome/>}<StaffLanguageContext.Provider value={person.canAccessQuotations?'en':language||'en'}>{children}</StaffLanguageContext.Provider>{!person.canAccessQuotations&&<div style={{padding:12,textAlign:'center'}}><label>{language==='ro'?'Limba':language==='ru'?'Язык':'Language'} <select aria-label="Language / Limba / Язык" value={language||'en'} onChange={e=>chooseLanguage(e.target.value as 'en'|'ro'|'ru')}><option value="en">English</option><option value="ro">Română</option><option value="ru">Русский</option></select></label></div>}</DeltaAccountContext.Provider>:<main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">DJ</div><p className="dj-auth-eyebrow">DELTA JOINERY</p><h1>Work Station</h1><p>{team?'Sign in to use the workshop tools and record your hours.':'Sign in with your business email to access your quotations, prices and saved jobs on any device.'}</p>{checking?<p>Checking your account...</p>:<><form onSubmit={e=>{e.preventDefault();void login(false)}}><label>Business email<input type="email" required autoComplete="email" placeholder="you@yourbusiness.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" required minLength={6} autoComplete="current-password" placeholder="Enter password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button type="submit">Sign in</button></form>{path!=='/office'&&<button type="button" className="dj-auth-register" onClick={()=>void login(true)}>First time here? Create account</button>}<p role="status" className="dj-auth-message">{message}</p></>}</div></main>}</>;
 }

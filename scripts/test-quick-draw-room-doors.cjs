@@ -63,4 +63,40 @@ for(const preset of lockPresets){
 }
 for(const h of handleStyles){const s={...base,handleSpec:{...defaultHandle,style:h.id}};assert.equal(roomDoorIssue(s),undefined);const obj=hardwareOBJ(hardwarePrimitives(s,roomDoorGeometry(s)));assert.ok(obj.includes('v ')&&obj.includes('f '));}
 assert.ok(roomDoorIssue({...base,hingeHardware:{...hingeHardware(base),positions:[10,500,700]}}));assert.ok(roomDoorIssue({...base,lockSpec:{...base.lockSpec,caseDepth:5}}));
+const {roomDoorMachining,doorCutPosition}=require('../lib/quickDrawRoomDoorMachining.ts');
+const {roomDoorPartGeometry}=require('../app/tools/quick-drawings/roomDoorLeafGeometry.ts');
+const {roomDoorSwingPoint}=require('../lib/quickDrawRoomDoor.ts');
+const hitDepth=(mesh,cut,sample)=>{
+ const axis=cut.axis==='x'?0:2,dir=[0,0,0],point=sample??cut.centre.slice();
+ dir[axis]=-cut.sign;point[axis]+=cut.sign*10;
+ const hits=new THREE.Raycaster(new THREE.Vector3(...point),new THREE.Vector3(...dir)).intersectObject(mesh);
+ return hits.length?hits[0].distance-10:Infinity;
+};
+for(const hinges of ['left','right'])for(const swing of ['in','out']){
+ const spec={...base,hinges,swing,angle:73},g=roomDoorGeometry(spec),parts=roomDoorMachining(spec);
+ const hinge=parts.find(p=>p.name===(hinges==='left'?'Left jamb':'Right jamb'));
+ const latch=parts.find(p=>p.name===(hinges==='left'?'Right jamb':'Left jamb'));
+ const hw=hardwarePrimitives(spec,g),moving=hw.find(p=>p.name==='Hinge 1 moving knuckle'),pin=roomDoorSwingPoint(spec,moving.x,moving.z);
+ assert.ok(Math.hypot(pin[0]-g.pivotX,pin[1]-g.pivotZ)<1e-8,'moving and fixed knuckles must share the pivot at all angles');
+ assert.equal(hinge.cuts.filter(c=>c.id.endsWith('rebate')).length,spec.hingeCount);
+ assert.equal(hinge.cuts.filter(c=>c.fixing).length,spec.hingeCount*hingeHardware(spec).screwCount);
+ assert.ok(latch.cuts.some(c=>c.id==='bolt-keep'));
+ for(const part of [parts[0],hinge,latch]){
+  const geom=roomDoorPartGeometry(part);
+  assert.ok(geom.attributes.position.count>0&&Array.from(geom.attributes.position.array).every(Number.isFinite));
+  const mesh=new THREE.Mesh(geom,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));mesh.updateMatrixWorld(true);
+  for(const id of part===parts[0]?['hinge-1-rebate','mortice','face-hole-0','forend-screw-0']:part===hinge?['hinge-1-rebate','hinge-1-screw-0']:['latch-keep','bolt-keep','strike-screw-0']){
+   const cut=part.cuts.find(c=>c.id===id);assert.ok(cut,id);
+   const p=cut.centre.slice();
+   // Sample rebate near its end to avoid overlapping screw / lock pockets.
+   if(id.endsWith('rebate'))p[1]+=cut.height*.42;
+   if(id==='mortice')p[1]+=cut.height*.3;
+   const depth=hitDepth(mesh,cut,p);
+   assert.ok(depth>=cut.depth-.02,hinges+' '+swing+' '+part.name+' '+id+' depth '+depth+' expected '+cut.depth);
+   const datum=doorCutPosition(part,cut);assert.ok(datum.up>=0&&datum.across>=0);
+  }
+  geom.dispose();mesh.material.dispose();
+ }
+}
+console.log('Door Dissect passed: hinge axis, actual door and jamb rebates, bores, mortice, latch and deadbolt pockets for four hinge/swing variants.');
 (async()=>{const {makeRoomDoorPdf}=require('../lib/quickDrawRoomDoorPdf.ts');const doc=await makeRoomDoorPdf([roomDoorObject('test',base,{x:0,z:0,elevation:0,angle:0})],'Workshop test');assert.equal(doc.getNumberOfPages(),4);const bytes=Buffer.from(doc.output('arraybuffer'));assert.ok(bytes.length>10000);if(process.env.ROOM_DOOR_TEST_PDF)fs.writeFileSync(process.env.ROOM_DOOR_TEST_PDF,bytes);console.log('Advanced room doors passed: independent architrave/frame, asymmetric swing clearances, all lock presets, actual mortice openings, hardware meshes, screws and four-page workshop PDF.');})().catch(err=>{console.error(err);process.exit(1);});

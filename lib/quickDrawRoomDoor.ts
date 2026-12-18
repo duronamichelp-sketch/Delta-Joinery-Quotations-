@@ -33,7 +33,7 @@ export function roomDoorGeometry(s:RoomDoorSpec){
   add(label+' Architrave right',w/2+a.right/2,h/2,z,a.right,h,a.depth,a.finish);
   add(label+' Architrave head',(a.right-a.left)/2,h+a.head/2,z,w+a.left+a.right,a.head,a.depth,a.finish);
  }
- const hingeLocalX=-side*lw/2,pivotX=leafX+hingeLocalX,pivotZ=face,rotation=-side*dir*s.angle*Math.PI/180,latchJambX=leafX+side*(lw/2+gap);
+ const hingeLocalX=-side*lw/2,pivotX=leafX+hingeLocalX-side*gap/2,pivotZ=face+dir*hingeHardware(s).pinDiameter/2,rotation=-side*dir*s.angle*Math.PI/180,latchJambX=leafX+side*(lw/2+gap);
  const handleX=side*(lw/2-s.backset);
  const holes=[{name:'Handle spindle',x:handleX,y:s.handleHeight,diameter:s.spindleDiameter},...(s.lockDiameter>0?[{name:'Lock / cylinder',x:handleX,y:s.handleHeight-s.lockDrop,diameter:s.lockDiameter}]:[])].filter(h=>h.diameter>0);
  const hingeCentres=s.hingeHardware?.positions??Array.from({length:s.hingeCount},(_,i)=>s.hingeCount===1?lh/2:s.hingeOffset+i*(lh-2*s.hingeOffset)/(s.hingeCount-1));
@@ -48,7 +48,7 @@ export function roomDoorIssue(s:RoomDoorSpec):string|undefined{
  if(!Number.isInteger(s.hingeCount)||s.hingeCount<2||s.hingeCount>5||s.hingeHeight<20||s.hingeWidth<5||s.hingeWidth>s.thickness||s.hingeThickness<=0||s.hingeThickness>s.sideGap||s.hingeOffset<s.hingeHeight/2||s.leafHeight-2*s.hingeOffset<(s.hingeCount-1)*s.hingeHeight)return 'Hinges must fit the leaf and be spaced without overlap.';
  const g=roomDoorGeometry(s),hh=hingeHardware(s),ha=s.handleSpec??defaultHandle;
  const validColor=(v:string)=>/^#[0-9a-f]{6}$/i.test(v);
- if(![hh.pinDiameter,hh.screwCount,hh.screwDiameter,hh.screwLength,hh.rebateDepth,hh.screwFromEdge,hh.screwInset].every(n=>Number.isFinite(n)&&n>0)||!Number.isInteger(hh.screwCount)||hh.screwCount<2||hh.screwCount>6||hh.pinDiameter>30||hh.rebateDepth>s.thickness/2||hh.screwFromEdge>=s.hingeWidth||hh.screwInset>=s.hingeHeight/2||!validColor(hh.finish))return 'Check hinge pin, rebate and fixing dimensions.';
+ if(![hh.pinDiameter,hh.screwCount,hh.screwDiameter,hh.screwLength,hh.rebateDepth,hh.screwFromEdge,hh.screwInset].every(n=>Number.isFinite(n)&&n>0)||!Number.isInteger(hh.screwCount)||hh.screwCount<2||hh.screwCount>6||hh.pinDiameter>30||hh.rebateDepth>Math.min(s.thickness/2,(s.hinges==='left'?f.left:f.right)-1)||hh.screwFromEdge<hh.screwDiameter/2||hh.screwFromEdge>s.hingeWidth-hh.screwDiameter/2||hh.screwInset<hh.screwDiameter/2||hh.screwInset>=s.hingeHeight/2||!validColor(hh.finish))return 'Check hinge pin, rebate and fixing dimensions.';
  if(g.hingeCentres.length!==s.hingeCount||g.hingeCentres.some((n,i)=>!Number.isFinite(n)||n<s.hingeHeight/2||n>s.leafHeight-s.hingeHeight/2||(i>0&&n-g.hingeCentres[i-1]<s.hingeHeight)))return 'Individual hinge centres must be ascending and clear each other and the door ends.';
  if(!handleStyles.some(x=>x.id===ha.style)||![ha.length,ha.projection,ha.roseWidth,ha.grip,ha.screwPitch,ha.screwDiameter,ha.screwLength].every(n=>Number.isFinite(n)&&n>0)||ha.length>400||ha.projection>150||ha.roseWidth>120||ha.screwPitch>=ha.roseWidth||!validColor(ha.finish))return 'Check the handle size and mounting pattern.';
  if(!validColor(f.front.finish)||!validColor(f.back.finish))return 'Choose valid architrave colours.';

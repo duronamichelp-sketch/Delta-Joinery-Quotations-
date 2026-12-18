@@ -20,7 +20,8 @@ import {contextTools,defaultContextTools,normalizeContextTools} from '../../../l
 import {useStaffTranslation} from '../../staffLanguage';
 import {roomDoorGeometry,roomDoorIssue} from '../../../lib/quickDrawRoomDoor';
 import {hardwarePrimitives} from '../../../lib/quickDrawRoomDoorHardware';
-import {roomDoorLeafGeometry} from './roomDoorLeafGeometry';
+import {roomDoorPartGeometry} from './roomDoorLeafGeometry';
+import {roomDoorMachining} from '../../../lib/quickDrawRoomDoorMachining';
 import {floorThickness,roomHasGeometry,roomObjectPose,roomWallBlocks} from '../../../lib/quickDrawRoom';
 import {fixingPoints,panelFixingPoints,panelFixingFrame,screwHeadPosition,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
 import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,hingeCupOffset,doorSwingPose} from '../../../lib/quickDrawMotion';
@@ -1229,18 +1230,18 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      block(0,h/2,0,w,h,d,'#a8a095');
     }else if(o.kind==='door'&&o.roomDoor&&!roomDoorIssue(o.roomDoor)){
      const spec=o.roomDoor,door=roomDoorGeometry(spec),xray=Boolean(spec.xray||events.current.showFixings);
-     for(const f of door.frame)block(f.x,f.y,f.z,f.width,f.height,f.depth,f.finish??spec.frameFinish,false,xray);
      const pivot=new THREE.Group();pivot.position.set(door.pivotX,door.bottom,door.pivotZ);pivot.rotation.y=door.rotation;g.add(pivot);
      const leaf=new THREE.Group();leaf.position.set(door.leafX-door.pivotX,0,door.leafZ-door.pivotZ);pivot.add(leaf);
-     const key='room-door:'+JSON.stringify([spec.leafWidth,spec.leafHeight,spec.thickness,door.holes.map(h=>[h.x,h.y,h.diameter]),spec.lockSpec,door.side,door.dir,spec.hingeHeight,spec.hingeWidth,spec.hingeThickness,spec.hingeHardware,door.hingeCentres]);
-     let cached=shapes.get(key);
-     if(!cached){
-      const geometry=roomDoorLeafGeometry(spec);
-      cached={geometry,outline:new THREE.EdgesGeometry(geometry),vertices:[]};shapes.set(key,cached);
+     for(const part of roomDoorMachining(spec)){
+      const key='room-door-machining:'+JSON.stringify([part.centre,part.size,part.cuts]);
+      let cached=shapes.get(key);
+      if(!cached){const geometry=roomDoorPartGeometry(part);cached={geometry,outline:part.cuts.length?new THREE.EdgesGeometry():new THREE.EdgesGeometry(geometry,25),vertices:[]};shapes.set(key,cached);}
+      const cutColour='#'+new THREE.Color(part.finish).lerp(new THREE.Color('#725638'),.45).getHexString();
+      const mesh=new THREE.Mesh(cached.geometry,xray?xrayMaterial:part.cuts.length?[material(part.finish),material(cutColour)]:material(part.finish));
+      mesh.userData={measureUnit:-1,measurePart:'room-object:'+o.id+':'+part.id,measureSurfaceOnly:true,roomObjectId:o.id};
+      if(!part.cuts.length)mesh.add(new THREE.LineSegments(cached.outline,events.current.roomSelection===o.id?activeLines:lines));
+      (part.parent==='leaf'?leaf:g).add(mesh);
      }
-     const slab=new THREE.Mesh(cached.geometry,xray?xrayMaterial:material(spec.finish));
-     slab.userData={measureUnit:-1,measurePart:'room-object:'+o.id+':leaf',measureSurfaceOnly:true,roomObjectId:o.id};
-     slab.add(new THREE.LineSegments(cached.outline,events.current.roomSelection===o.id?activeLines:lines));leaf.add(slab);
      for(const part of hardwarePrimitives(spec,door)){
       if(part.internal&&!xray)continue;
       const cyl=part.shape==='cylinder',m=new THREE.Mesh(cyl?fixingCylinder:box,material(part.color));

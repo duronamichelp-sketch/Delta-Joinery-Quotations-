@@ -55,25 +55,33 @@ export function hardwarePrimitives(s:RoomDoorSpec,g:DoorHardwareDatum):HardwareP
  const add=(name:string,parent:HardwarePrimitive['parent'],shape:HardwarePrimitive['shape'],x:number,y:number,z:number,w:number,ht:number,d:number,color:string,axis?:HardwarePrimitive['axis'],internal=false)=>{if(Math.min(w,ht,d)>0)out.push({name,parent,shape,x,y,z,w,h:ht,d,color,axis,internal});};
  const b=(name:string,p:HardwarePrimitive['parent'],x:number,y:number,z:number,w:number,ht:number,d:number,c:string,inside=false)=>add(name,p,'box',x,y,z,w,ht,d,c,undefined,inside);
  const c=(name:string,p:HardwarePrimitive['parent'],x:number,y:number,z:number,diam:number,length:number,axis:HardwarePrimitive['axis'],color:string,inside=false)=>add(name,p,'cylinder',x,y,z,axis==='x'?length:diam,axis==='y'?length:diam,axis==='z'?length:diam,color,axis,inside);
- const screw=(name:string,p:HardwarePrimitive['parent'],x:number,y:number,z:number,diam:number,len:number,axis:'x'|'z',direction:number)=>{
+ const screw=(name:string,p:HardwarePrimitive['parent'],x:number,y:number,z:number,diam:number,len:number,axis:'x'|'z',direction:number,headOffset=0)=>{
   c(name+' shaft',p,x+(axis==='x'?direction*len/2:0),y,z+(axis==='z'?direction*len/2:0),diam,len,axis,orange,true);
-  c(name+' head',p,x,y,z,diam*1.8,1.8,axis,metal);
+  c(name+' head',p,x-(axis==='x'?direction*headOffset:0),y,z-(axis==='z'?direction*headOffset:0),diam*1.8,1.2,axis,metal);
  };
  for(const [i,y] of Array.from(g.hingeCentres.entries())){
-  const name='Hinge '+(i+1),fX=g.pivotX-side*(s.sideGap+h.rebateDepth/2),lX=g.hingeLocalX+side*h.rebateDepth/2;
-  b(name+' frame leaf','frame',fX,g.bottom+y,g.pivotZ-dir*s.hingeWidth/2,s.hingeThickness,s.hingeHeight,s.hingeWidth,metal);
-  b(name+' door leaf','leaf',lX,y,dir*(t-s.hingeWidth)/2,s.hingeThickness,s.hingeHeight,s.hingeWidth,metal);
+  const name='Hinge '+(i+1),leafEdge=g.hingeLocalX,jambEdge=g.leafX+leafEdge-side*s.sideGap,
+   fX=jambEdge-side*(h.rebateDepth-s.hingeThickness/2),lX=leafEdge+side*(h.rebateDepth-s.hingeThickness/2),
+   face=dir*t/2,leafPinX=g.pivotX-g.leafX,leafPinZ=g.pivotZ-g.leafZ,r=h.pinDiameter/2;
+  b(name+' frame leaf','frame',fX,g.bottom+y,g.leafZ+face-dir*s.hingeWidth/2,s.hingeThickness,s.hingeHeight,s.hingeWidth,metal);
+  b(name+' door leaf','leaf',lX,y,face-dir*s.hingeWidth/2,s.hingeThickness,s.hingeHeight,s.hingeWidth,metal);
   const seg=s.hingeHeight/5;
   for(let n=0;n<5;n++){
-   const cy=y-s.hingeHeight/2+(n+.5)*seg;
-   if(n%2===0)c(name+' frame knuckle','frame',g.pivotX,g.bottom+cy,g.pivotZ,h.pinDiameter,seg-.6,'y',metal);
-   else c(name+' moving knuckle','leaf',g.hingeLocalX,cy,dir*t/2,h.pinDiameter,seg-.6,'y',metal);
+   const cy=y-s.hingeHeight/2+(n+.5)*seg,stationary=n%2===0;
+   // Alternating knuckles share one fixed pivot axis at every swing angle.
+   if(stationary){
+    c(name+' frame knuckle','frame',g.pivotX,g.bottom+cy,g.pivotZ,h.pinDiameter,seg-.6,'y',metal);
+    b(name+' frame knuckle neck','frame',(fX+g.pivotX)/2,g.bottom+cy,g.leafZ+face+dir*r/2,Math.abs(fX-g.pivotX)+s.hingeThickness,seg-.6,r+1,metal);
+   }else{
+    c(name+' moving knuckle','leaf',leafPinX,cy,leafPinZ,h.pinDiameter,seg-.6,'y',metal);
+    b(name+' moving knuckle neck','leaf',(lX+leafPinX)/2,cy,face+dir*r/2,Math.abs(lX-leafPinX)+s.hingeThickness,seg-.6,r+1,metal);
+   }
   }
   c(name+' pin','frame',g.pivotX,g.bottom+y,g.pivotZ,h.pinDiameter*.45,s.hingeHeight+2,'y','#737d83');
   for(const [j,dy] of Array.from(hingeScrewOffsets(s).entries())){
-   const z=dir*(t/2-h.screwFromEdge);
-   screw(name+' door screw '+(j+1),'leaf',g.hingeLocalX+side*h.rebateDepth,y+dy,z,h.screwDiameter,h.screwLength,'x',side);
-   screw(name+' jamb screw '+(j+1),'frame',g.pivotX-side*s.sideGap,g.bottom+y+dy,g.leafZ+z,h.screwDiameter,h.screwLength,'x',-side);
+   const z=face-dir*h.screwFromEdge;
+   screw(name+' door screw '+(j+1),'leaf',leafEdge+side*h.rebateDepth,y+dy,z,h.screwDiameter,h.screwLength,'x',side,s.hingeThickness-.6);
+   screw(name+' jamb screw '+(j+1),'frame',jambEdge-side*h.rebateDepth,g.bottom+y+dy,g.leafZ+z,h.screwDiameter,h.screwLength,'x',-side,s.hingeThickness-.6);
   }
  }
  if(s.handleVisible){
@@ -100,15 +108,14 @@ export function hardwarePrimitives(s:RoomDoorSpec,g:DoorHardwareDatum):HardwareP
   b('Mortice lock body','leaf',caseX,k.centre,0,l.caseDepth,l.caseHeight,l.caseWidth,'#66879b',true);
   b('Lock forend plate','leaf',plateX,k.centre,0,l.forendDepth,l.forendHeight,l.forendWidth,ha.finish);
   c('Spindle follower','leaf',g.handleX,k.latchY,0,17,l.caseWidth+2,'z','#c8b279',true);
-  for(const y of [k.forendBottom+8,k.forendTop-8])screw('Lock forend screw','leaf',edge,y,0,4,l.screwLength,'x',-side);
+  for(const y of [k.forendBottom+8,k.forendTop-8])screw('Lock forend screw','leaf',edge-side*l.forendDepth,y,0,4,l.screwLength,'x',-side,l.forendDepth-.6);
   b('Latch tongue','leaf',edge+side*(l.boltThrow/2),k.latchY,0,l.boltThrow,Math.min(14,l.caseHeight*.65),Math.min(12,l.caseWidth),'#b2a06f');
   if(l.kind!=='latch'){
    b('Lock bolt (retracted)','leaf',edge-side*5,k.deadboltY,0,10,12,Math.min(12,l.caseWidth),'#baaa80',true);
    c('Lock turn/key aperture insert','leaf',g.handleX,k.deadboltY,0,Math.max(4,s.lockDiameter*.8),l.caseWidth+1,'z','#8d9496',true);
   }
-  b('Strike keep','frame',g.latchJambX+side*(l.strikeDepth/2-.4),g.bottom+k.centre,g.leafZ,l.strikeDepth,l.strikeHeight,l.strikeWidth,ha.finish);
-  b('Strike receiver cavity reference','frame',g.latchJambX+side*(l.keepDepth/2),g.bottom+k.latchY,g.leafZ,l.keepDepth,Math.min(18,l.caseHeight),Math.min(l.strikeWidth-4,l.caseWidth+4),'#385a72',true);
-  for(const y of [k.strikeBottom+8,k.strikeTop-8])screw('Keep fixing screw','frame',g.latchJambX,g.bottom+y,g.leafZ,4,l.screwLength,'x',side);
+  b('Strike keep','frame',g.latchJambX+side*l.strikeDepth/2,g.bottom+k.centre,g.leafZ,l.strikeDepth,l.strikeHeight,l.strikeWidth,ha.finish);
+  for(const y of [k.strikeBottom+8,k.strikeTop-8])screw('Keep fixing screw','frame',g.latchJambX+side*l.strikeDepth,g.bottom+y,g.leafZ,4,l.screwLength,'x',side,l.strikeDepth-.6);
  }
  return out;
 }

@@ -7,8 +7,8 @@ import {downloadRoomDoorPdf} from '../../../lib/quickDrawRoomDoorPdf';
 import RoomDoorHardwareEditor from './RoomDoorHardwareEditor';
 import {roomObjectPose,roomOpening} from '../../../lib/quickDrawRoom';
 const mm=(n:number)=>String(Math.round(n*20)/20);
-type Props={room:RoomLayout;selection:string|null;onSelect:(id:string|null)=>void;onChange:(update:(r:RoomLayout)=>RoomLayout)=>void;onView:(view:'front'|'top'|'isometric')=>void;startX:number};
-export default function RoomDoorDesigner({room,selection,onSelect,onChange,onView,startX}:Props){
+type Props={room:RoomLayout;selection:string|null;onSelect:(id:string|null)=>void;onChange:(update:(r:RoomLayout)=>RoomLayout)=>void;onView:(view:'front'|'top'|'isometric')=>void;onDissect:()=>void;startX:number};
+export default function RoomDoorDesigner({room,selection,onSelect,onChange,onView,onDissect,startX}:Props){
  const doors=(room.objects??[]).filter(o=>o.kind==='door'&&o.roomDoor);
  const selected=doors.find(o=>o.id===selection);
  function add(use:RoomDoorSpec['use']){
@@ -21,10 +21,10 @@ export default function RoomDoorDesigner({room,selection,onSelect,onChange,onVie
   <small>Full-size architectural doors, independent of cabinets. Add a door and frame anywhere, or attach it to a room wall.</small>
   <div className="dj-reference-actions"><button type="button" onClick={()=>add('internal')}>Add internal door</button><button type="button" onClick={()=>add('external')}>Add entrance door</button></div>
   {doors.map((o,i)=><button type="button" key={o.id} aria-pressed={o.id===selection} onClick={()=>onSelect(o.id)}>{i+1}. {o.label} · {mm(o.roomDoor!.leafWidth)} × {mm(o.roomDoor!.leafHeight)} mm</button>)}
-  {selected&&<Editor key={selected.id} object={selected} room={room} onChange={onChange} onView={onView} onDelete={()=>{onChange(r=>({...r,objects:r.objects?.filter(o=>o.id!==selected.id)}));onSelect(null);}}/>}
+  {selected&&<Editor key={selected.id} object={selected} room={room} onChange={onChange} onView={onView} onDissect={onDissect} onDelete={()=>{onChange(r=>({...r,objects:r.objects?.filter(o=>o.id!==selected.id)}));onSelect(null);}}/>}
  </div>;
 }
-function Editor({object,room,onChange,onView,onDelete}:{object:RoomObject;room:RoomLayout;onChange:Props['onChange'];onView:Props['onView'];onDelete:()=>void}){
+function Editor({object,room,onChange,onView,onDissect,onDelete}:{object:RoomObject;room:RoomLayout;onChange:Props['onChange'];onView:Props['onView'];onDissect:()=>void;onDelete:()=>void}){
  const s=object.roomDoor!,g=roomDoorGeometry(s),size=roomDoorSize(s),f=roomDoorFrame(s),lock=lockLayout(s),[error,setError]=useState(''),[preview,setPreview]=useState<'front'|'swing'>('front');
  const commit=(patch:Partial<RoomDoorSpec>)=>{
   const result=updateRoomDoor(room,object.id,{...s,...patch});if(!result.room){setError(result.error??'Invalid door dimensions.');return;}
@@ -63,8 +63,8 @@ function Editor({object,room,onChange,onView,onDelete}:{object:RoomObject;room:R
   </svg>
   <div className="dj-reference-actions"><button type="button" onClick={()=>{commit({angle:0});setPreview('swing');onView('isometric');}}>Close door</button><button type="button" onClick={()=>{commit({angle:90});setPreview('swing');onView('isometric');}}>Open door</button></div>
   <label>Open angle: {s.angle}°<input type="range" min="0" max="90" value={s.angle} onChange={e=>{commit({angle:Number(e.target.value)});setPreview('swing');}}/></label>
-  <div className="dj-reference-actions"><button type="button" aria-pressed={Boolean(s.xray)} onClick={()=>{commit({xray:!s.xray});onView('isometric');}}>{s.xray?'Exit X-ray':'X-ray hardware'}</button><button type="button" onClick={()=>downloadRoomDoorPdf([object],object.label??'Room door').catch(e=>setError(String(e.message??e)))}>Workshop PDF</button></div>
-  {s.xray&&<small>Orange screw shafts, blue lock case and receiver, transparent door and linings. Double-click the 3D door to test the swing.</small>}
+  <div className="dj-reference-actions"><button type="button" aria-pressed={Boolean(s.xray)} onClick={()=>{commit({xray:!s.xray});onView('isometric');}}>{s.xray?'Exit X-ray':'X-ray hardware'}</button><button type="button" onClick={()=>downloadRoomDoorPdf([object],object.label??'Room door').catch(e=>setError(String(e.message??e)))}>Workshop PDF</button><button type="button" onClick={onDissect}>Dissect door & frame</button></div>
+  {s.xray&&<small>Orange screw shafts, blue lock case, machined receiver pockets, transparent door and linings. Double-click the 3D door to test the swing.</small>}
   {error&&<p role="alert" className="dj-reference-error">{error}</p>}
   <details open><summary>Door dimensions (mm)</summary><div className="dj-reference-dimensions">{field('Leaf width', 'leafWidth',300)}{field('Leaf height','leafHeight',800)}{field('Leaf thickness','thickness',20)}{field('Side gap per edge','sideGap',.5)}{field('Head gap','headGap',.5)}{field('Bottom gap','bottomGap')}</div><small>Frame outside: {mm(size.width)} × {mm(size.height)} × {mm(size.depth)} mm</small></details>
   <RoomDoorHardwareEditor s={s} commit={commit}/>

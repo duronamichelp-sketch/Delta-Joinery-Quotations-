@@ -1,7 +1,9 @@
+import {generateSectionFlight} from './stairSections';
 import {fromTemplate,unitDimensions,type ReferenceDesign} from './quickDrawings';
 import {rakeMetrics} from './rakeGeometry';
 export type UnderstairsSpec={high:number;low:number;width:number;depth:number;thickness:number;back:number;legs:number;clearance:number;maxBay:number;shelves:number;doors:boolean;highSide:'left'|'right'};
-export type StairSpec={rise:number;run:number;width:number;steps:number;tread:number;nosing:number;riser:number;closed:boolean;stringers:boolean;stringerThickness:number;stringerHeight:number;landing:number;direction:'left'|'right'};
+export type StairSection={kind:'straight'|'curve';length:number;steps:number;radius:number;sweep:number};
+export type StairSpec={sections?:StairSection[];materials?:{tread?:string;riser?:string;stringer?:string;baluster?:string;rail?:string};balusters?:{style:'none'|'square'|'round';side:'left'|'right'|'both';height:number;size:number;spacing:number;rail:number};rise:number;run:number;width:number;steps:number;tread:number;nosing:number;riser:number;closed:boolean;stringers:boolean;stringerThickness:number;stringerHeight:number;landing:number;direction:'left'|'right'};
 export type ConstructionSpec={kind:'stairs';values:StairSpec}|{kind:'under-stairs';values:UnderstairsSpec};
 export const defaultUnderstairs:UnderstairsSpec={high:2400,low:400,width:3000,depth:550,thickness:18.5,back:18.5,legs:0,clearance:10,maxBay:600,shelves:1,doors:true,highSide:'right'};
 export const defaultStairs:StairSpec={rise:2800,run:3600,width:900,steps:15,tread:32,nosing:20,riser:18.5,closed:true,stringers:true,stringerThickness:38,stringerHeight:240,landing:0,direction:'right'};
@@ -10,7 +12,7 @@ const number=(n:number)=>Number.isFinite(n);
 export function constructionComponents(spec:ConstructionSpec,id:()=>string):{units:ReferenceDesign[];message:string}{
  const group={id:id(),name:spec.kind==='stairs'?'Stair flight':'Under-stairs cabinets'};
  const out:ReferenceDesign[]=[];
- const add=(unit:ReferenceDesign,label:string)=>out.push({...unit,id:id(),name:label,componentName:label,assemblyGroup:group,constructionKind:spec.kind});
+ const add=(unit:ReferenceDesign,label:string)=>{const materials=spec.kind==='stairs'?spec.values.materials:undefined;const body=unit.finishes?.body??(label.startsWith('Tread')||label==='Top landing'?materials?.tread:label.startsWith('Riser')?materials?.riser:label.toLowerCase().includes('stringer')?materials?.stringer:undefined);out.push({...unit,finishes:body?{...unit.finishes,body}:unit.finishes,id:id(),name:label,componentName:label,assemblyGroup:group,constructionKind:spec.kind});};
  if(spec.kind==='under-stairs'){
   const p=spec.values,{high,low,width,depth,thickness:t,legs,clearance,maxBay,shelves}=p;
   if(![high,low,width,depth,t,p.back,legs,clearance,maxBay,shelves].every(number)||high<=low||low<0||high>10000||width<150||width>10000||t<6||t>60||depth<=p.back+5||depth>3000||p.back<3||legs<0||clearance<0||maxBay<150||maxBay>1200||shelves<0||shelves>12||!Number.isInteger(shelves))throw Error('Check all cabinet dimensions, board thicknesses and shelf count.');
@@ -34,6 +36,7 @@ export function constructionComponents(spec:ConstructionSpec,id:()=>string):{uni
   return {units:out,message:count+' fitted cabinet'+(count===1?'':'s')+' · '+mm(Math.atan(slope)*180/Math.PI)+'° incline'+(omit?' · '+mm(omit)+' mm low-end wedge left clear':'')};
  }
  const p=spec.values,{rise,run,width,steps,tread,nosing,riser,landing}=p;
+ if(p.sections?.length||p.balusters?.style&&p.balusters.style!=='none'){const r=generateSectionFlight(p,add);if(out.length>195)throw Error('Use fewer components per assembly (maximum 195). Split into separate flights if needed.');out[0].constructionSpec=spec;return {units:out,message:r.count+' treads / '+(r.count+1)+' risers · '+mm(r.r)+' mm uniform rise · '+mm(r.distance)+' mm centreline run'};}
  if(![rise,run,width,steps,tread,nosing,riser,landing,p.stringerThickness,p.stringerHeight].every(number)||!Number.isInteger(steps)||steps<2||steps>40||rise<=0||rise>10000||run<=0||run>10000||width<150||width>3000||landing<0||run+landing>10000||tread<10||riser<3||nosing<0||p.stringerThickness<10||p.stringerHeight<40)throw Error('Check the stair dimensions and step count.');
  const r=rise/steps,g=run/(steps-1);
  if(tread>=r||riser>=g||nosing>=g||p.stringers&&(p.stringerThickness*2>=width||p.stringerHeight>=rise||p.stringerThickness>1000))throw Error('Tread, riser, nosing or stringer dimensions exceed the stair geometry.');
@@ -60,5 +63,5 @@ export function constructionComponents(spec:ConstructionSpec,id:()=>string):{uni
  out[0].constructionSpec=spec;
  return {units:out,message:steps+' risers / '+(steps-1)+' treads · '+mm(r)+' mm rise · '+mm(g)+' mm going · '+mm(Math.atan2(r,g)*180/Math.PI)+'° pitch'};
 }
-export function constructionHasSpecial(design:ReferenceDesign){return [design,...(design.adjacentUnits??[])].some(u=>u.rakedTop||u.profileOutline||u.constructionKind==='stairs');}
+export function constructionHasSpecial(design:ReferenceDesign){return [design,...(design.adjacentUnits??[])].some(u=>u.rakedTop||u.profileOutline||u.floorOutline||u.constructionKind==='stairs');}
 export function constructionFitSummary(p:UnderstairsSpec){const m=rakeMetrics(p.width,p.low,p.high,p.thickness);return Number.isFinite(m.angle)?mm(m.angle):0;}

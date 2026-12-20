@@ -1,4 +1,5 @@
 'use client';
+import {allFloors,activeWalls,activeObjects,powerPreview} from '../../../lib/roomArchitect';
 import {rakedBoards} from '../../../lib/rakeGeometry';
 
 import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
@@ -150,10 +151,11 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  function reflectMetal(){if(!metalEnvironment){const room=new RoomEnvironment();metalEnvironment=pmrem.fromScene(room,.04);room.dispose();}return metalEnvironment.texture;}
  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
  const canvas=renderer.domElement;
- canvas.setAttribute('aria-label','Interactive 3D layout');
+ canvas.setAttribute('aria-label','Interactive 3D layout. Focus for W A S D and arrow navigation.');canvas.tabIndex=0;
  host.appendChild(canvas);
  const camera=new THREE.PerspectiveCamera(42,1,1,10000000);
  const controls=new OrbitControls(camera,canvas);
+ controls.enablePan=true;controls.screenSpacePanning=true;controls.panSpeed=1.5;controls.zoomSpeed=1.15;
  const touchDevice=window.matchMedia('(pointer: coarse)').matches;
  if(touchDevice){canvas.style.touchAction='none';canvas.style.setProperty('-webkit-touch-callout','none');}
  controls.maxPolarAngle=Math.PI-.004;
@@ -369,6 +371,22 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   }
   renderer.render(scene,camera);
  }
+ function navigate(direction:'forward'|'back'|'left'|'right'|'up'|'down',distance=300){
+  const front=new THREE.Vector3();camera.getWorldDirection(front);front.y=0;if(front.lengthSq()<.001)front.set(0,0,-1);front.normalize();
+  const side=new THREE.Vector3().crossVectors(front,new THREE.Vector3(0,1,0)).normalize();
+  const delta=direction==='forward'?front:direction==='back'?front.negate():direction==='right'?side:direction==='left'?side.negate():new THREE.Vector3(0,direction==='up'?1:-1,0);
+  camera.position.addScaledVector(delta,distance);controls.target.addScaledVector(delta,distance);controls.update();render();
+ }
+ function enterRoom(){
+  const f=events.current.room?.floor;if(!f)return;
+  const x=f.x+f.width*.5,z=f.z+f.depth*.75,y=(f.elevation??0)+1600;
+  camera.position.set(x,y,z);controls.target.set(x,y,z-Math.max(300,f.depth*.5));controls.update();render();canvas.focus({preventScroll:true});
+ }
+ function navigationKey(event:KeyboardEvent){
+  const keys:Record<string,'forward'|'back'|'left'|'right'|'up'|'down'>={w:'forward',ArrowUp:'forward',s:'back',ArrowDown:'back',a:'left',ArrowLeft:'left',d:'right',ArrowRight:'right',q:'down',e:'up'};
+  const dir=keys[event.key]??keys[event.key.toLowerCase()];if(!dir||event.ctrlKey||event.metaKey||!events.current.room?.visible)return;event.preventDefault();event.stopPropagation();navigate(dir,event.shiftKey?600:180);
+ }
+ canvas.addEventListener('keydown',navigationKey);
  function resize(){
   const {clientWidth:width,clientHeight:height}=host;
   if(!width||!height)return;
@@ -763,13 +781,13 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     const faceMaterial=focusedKey==='solid:1'?pieceColor:xray?xrayMaterial:textured?imageSurface(bodyImage,unit.finishes?.body):surface('#ffffff',unit.finishes?.body);
     const mesh=new THREE.Mesh(geometry,[faceMaterial,xray||manual.core==='same'?faceMaterial:coreSurface(manual.core)]);
     const profile=panelProfile(unit,size);const vertices=profile?[0,profile.thickness].flatMap(level=>profile.corners.map(i=>{const [x,y]=profile.points[i];return profile.plane==='floor'?new THREE.Vector3(x,level,y):new THREE.Vector3(x,y,level);})): [0,w].flatMap(x=>[0,h].flatMap(y=>[0,d].map(z=>new THREE.Vector3(x,y,z))));
-    mesh.userData={measureUnit:index,measurePart:unit.profileOutline?'profile':unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:vertices,...(!unit.panelShape?{measureBoxSize:[w,h,d]}:{})};
+    mesh.userData={measureUnit:index,measurePart:(unit.profileOutline||unit.floorOutline)?'profile':unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:vertices,...(!unit.panelShape?{measureBoxSize:[w,h,d]}:{})};
     mesh.add(machiningEdges(geometry,outline));addMachiningReferences(mesh,made.references,project);group.add(mesh);addFixingHardware();return group;
    }
    const holes=unit.panelHoles??[];
    const profile=panelProfile(unit,size)??(holes.length?{plane:unit.type==='worktop'?'floor' as const:'front' as const,points:[[0,0],[w,0],[w,unit.type==='worktop'?d:h],[0,unit.type==='worktop'?d:h]] as [number,number][],corners:[0,1,2,3],thickness:t}:null);
    if(!profile){panel(0,0,0,w,h,d,'#ffffff','solid');addFixingHardware();return group;}
-   const key=JSON.stringify([unit.type,unit.panelShape,unit.profileOutline,holes,w,h,d,t]);
+   const key=JSON.stringify([unit.type,unit.panelShape,unit.profileOutline,unit.floorOutline,holes,w,h,d,t]);
    let shape=shapes.get(key);
    if(!shape){
     const bent=unit.panelShape?.type==='bend'&&holes.length>0;
@@ -809,9 +827,10 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     return [x,profile.plane==='floor'?z:y];
    }):shape.geometry;
    const mesh=new THREE.Mesh(geometry,focusedKey==='solid:1'?pieceColor:xray?xrayMaterial:textured?imageSurface(bodyImage,unit.finishes?.body):surface('#ffffff',unit.finishes?.body));
-   mesh.userData={measureUnit:index,measurePart:unit.profileOutline?'profile':unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:shape.vertices,...(!unit.panelShape&&!unit.profileOutline?{measureBoxSize:[w,h,d]}:{})};
+   mesh.userData={measureUnit:index,measurePart:(unit.profileOutline||unit.floorOutline)?'profile':unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:shape.vertices,...(!unit.panelShape&&!unit.profileOutline&&!unit.floorOutline?{measureBoxSize:[w,h,d]}:{})};
    mesh.add(new THREE.LineSegments(shape.outline,outline));
    group.add(mesh);
+   if(unit.stairRailTo){const start=new THREE.Vector3(w/2,h,d/2),end=start.clone().add(new THREE.Vector3(...unit.stairRailTo)),vector=end.clone().sub(start),radius=(unit.stairRailDiameter??55)/2;const rail=new THREE.Mesh(fixingCylinder,surface('#ffffff',unit.stairRailMaterial));rail.scale.set(radius,vector.length(),radius);rail.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),vector.normalize());rail.position.copy(start).lerp(end,.5);group.add(rail);}
    addFixingHardware();return group;
   }
   const plinth=plinthGeometry(unit,size);
@@ -1135,7 +1154,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const {size,unit,index,angle,origin}=item;
    const group=cabinet(unit,size,angle,!events.current.assemblyView&&highlighted.has(index),index);
    group.position.set(origin[0],size.elevation,origin[1]);
-   const shaped=(unit.panelShape||unit.panelHoles?.length||size.solid&&Object.keys(unit.panelMachining??{}).length>0)&&group.children[0] instanceof THREE.Mesh;
+   const shaped=(unit.panelShape||unit.profileOutline||unit.floorOutline||unit.panelHoles?.length||size.solid&&Object.keys(unit.panelMachining??{}).length>0)&&group.children[0] instanceof THREE.Mesh;
    if(shaped){
     const surface=group.children[0] as THREE.Mesh;
     surface.userData.index=index;
@@ -1208,7 +1227,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   for(const group of groups)group.traverse(object=>{if(object instanceof THREE.Mesh&&object.userData.motionPart)bounds.union(new THREE.Box3().setFromObject(object));});
   if(room?.visible){
    const roomGroup=new THREE.Group();
-   for(const wall of room.walls){
+   const isolate=room.isolateLevel??Boolean(room.otherFloors?.length);
+   for(const wall of isolate?activeWalls(room):room.walls){
     const a=wall.angle*Math.PI/180;
     const wallBlocks=roomWallBlocks(room,wall);
     for(const [blockIndex,block] of Array.from(wallBlocks.entries())){
@@ -1219,7 +1239,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
       geometry=new THREE.ExtrudeGeometry(shape,{depth:block.height,bevelEnabled:false});
       geometry.rotateX(Math.PI/2);geometry.userData.machiningOwned=true;
      }
-     const mesh=new THREE.Mesh(geometry,room.transparentWalls?transparentRoomMaterial:material('#78838c'));
+     const mesh=new THREE.Mesh(geometry,room.transparentWalls||room.power?.xray?transparentRoomMaterial:material('#78838c'));
      mesh.userData={measureUnit:-1,measurePart:'room-wall:'+wall.id+':'+blockIndex};
      if(curved)mesh.position.y=(wall.elevation??0)+block.y+block.height/2;
      else{mesh.scale.set(block.width,block.height,wall.thickness);mesh.rotation.y=-a;mesh.position.set(wall.x+Math.cos(a)*block.x,(wall.elevation??0)+block.y,wall.z+Math.sin(a)*block.x);}
@@ -1230,21 +1250,21 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      roomGroup.add(mesh);
     }
    }
-   if(room.floor){
-    const f=room.floor;
+   for(const f of isolate?(room.floor?[room.floor]:[]):allFloors(room)){
     const thickness=floorThickness(f);
     let geometry:THREE.BufferGeometry=box;
-    if(f.outline?.length){const shape=new THREE.Shape(floorCorners(f).map(([x,z])=>new THREE.Vector2(x,z)));geometry=new THREE.ExtrudeGeometry(shape,{depth:thickness,bevelEnabled:false});geometry.rotateX(Math.PI/2);geometry.userData.machiningOwned=true;}
+    const shaped=Boolean(f.outline?.length||f.holes?.length);
+    if(shaped){const shape=new THREE.Shape(floorCorners(f).map(([x,z])=>new THREE.Vector2(x,z)));for(const h of f.holes??[]){const x=f.x+h.x,z=f.z+h.z;shape.holes.push(new THREE.Path([[x,z],[x,z+h.depth],[x+h.width,z+h.depth],[x+h.width,z]].map(([a,b])=>new THREE.Vector2(a,b))));}geometry=new THREE.ExtrudeGeometry(shape,{depth:thickness,bevelEnabled:false});geometry.rotateX(Math.PI/2);geometry.userData.machiningOwned=true;}
     const mesh=new THREE.Mesh(geometry,material('#454b50'));
     mesh.userData={measureUnit:-1,measurePart:'room-floor'};
-    roomFloorMesh=mesh;
-    if(f.outline?.length)mesh.position.y=f.elevation??0;
+    if(f===room.floor)roomFloorMesh=mesh;
+    if(shaped)mesh.position.y=f.elevation??0;
     else{mesh.scale.set(f.width,thickness,f.depth);mesh.position.set(f.x+f.width/2,(f.elevation??0)-thickness/2,f.z+f.depth/2);}
-    const outline=f.outline?.length?new THREE.EdgesGeometry(geometry,25):edges;if(f.outline?.length)outline.userData.machiningOwned=true;
+    const outline=shaped?new THREE.EdgesGeometry(geometry,25):edges;if(shaped)outline.userData.machiningOwned=true;
     mesh.add(new THREE.LineSegments(outline,events.current.roomSelection==='floor'?activeLines:lines));
     roomGroup.add(mesh);
    }
-   for(const o of room.objects??[]){
+   for(const o of isolate?activeObjects(room):(room.objects??[])){
     if(![o.width,o.height,o.depth,o.elevation,o.x,o.z,o.angle].every(Number.isFinite)||Math.min(o.width,o.height,o.depth)<=0)continue;
     const pose=roomObjectPose(room,o),g=new THREE.Group();
     g.position.set(pose.x,pose.elevation,pose.z);g.rotation.y=-pose.angle*Math.PI/180;
@@ -1345,6 +1365,19 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     }else block(0,o.height/2,0,o.width,o.height,o.depth,o.kind==='pillar'?'#a1a8ad':'#ae9778');
     roomGroup.add(g);
    }
+   if(room.power?.xray){
+    const p=room.power,sim=powerPreview(p),floorY=room.floor?.elevation??0,nextLevel=allFloors(room).map(f=>f.elevation??0).filter(y=>y>floorY+.1).sort((a,b)=>a-b)[0]??Infinity;
+    for(const l of p.links){const a=p.nodes.find(n=>n.id===l.from),b=p.nodes.find(n=>n.id===l.to);if(!a||!b)continue;if(isolate&&![a,b,...l.via].some(n=>n.y>=floorY&&n.y<nextLevel))continue;
+     const geometry=new THREE.BufferGeometry().setFromPoints([a,...l.via,b].map(n=>new THREE.Vector3(n.x,n.y,n.z)));geometry.userData.machiningOwned=true;
+     const color=sim.invalid.has(l.id)?'#e34f4f':sim.active.has(b.id)?'#ffc247':'#55b6da';
+     const route=new THREE.Line(geometry,new THREE.LineBasicMaterial({color,depthTest:false,transparent:true,opacity:.9}));route.renderOrder=90;route.material.userData.machiningOwned=true;roomGroup.add(route);
+    }
+    for(const n of p.nodes){if(isolate&&(n.y<floorY||n.y>=nextLevel))continue;
+     const on=sim.active.has(n.id),size=n.kind==='board'?140:n.kind==='switch'?65:85,m=new THREE.Mesh(box,material(on?'#ffbf35':n.kind==='board'?'#6a9abc':'#a7c7d7'));
+     m.scale.set(size,n.kind==='board'?size*1.3:size,size*.55);m.position.set(n.x,n.y,n.z);roomGroup.add(m);
+     if(n.kind==='lamp'&&on){const glow=new THREE.PointLight('#ffe3a3',14000,1000,1.7);glow.position.copy(m.position);roomGroup.add(glow);}
+    }
+   }
    build.add(roomGroup);
    if(roomGroup.children.length){roomGroup.updateMatrixWorld(true);bounds.union(new THREE.Box3().setFromObject(roomGroup));}
   }
@@ -1381,6 +1414,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    build.updateMatrixWorld(true);bounds.union(new THREE.Box3().setFromObject(build));
   }
   const hidden=new Set(events.current.hiddenIndices??[]);
+  if(room?.floor&&(room.isolateLevel??Boolean(room.otherFloors?.length))){const y=room.floor.elevation??0,upper=allFloors(room).map(f=>f.elevation??0).filter(v=>v>y+.1).sort((a,b)=>a-b)[0]??Infinity;for(const item of plan.items)if(item.size.elevation<y-.1||item.size.elevation>=upper)hidden.add(item.index);}
   if(hidden.size){
    groups.forEach((group,index)=>{group.visible=!hidden.has(index);});
    for(const child of build.children){
@@ -1747,7 +1781,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  resize();
  refresh();
  fit();
- return {refresh,fit,insert,cancelInsert,insertDrawerStack,cancelDrawerStack,capture,visibleCornerOrder,clearMeasure(){
+ return {refresh,fit,navigate,enterRoom,insert,cancelInsert,insertDrawerStack,cancelDrawerStack,capture,visibleCornerOrder,clearMeasure(){
   measure.clear();
   render();
  },setMeasureCursor(enabled:boolean){
@@ -1756,7 +1790,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   disposed=true;
   if(finishFrame)cancelAnimationFrame(finishFrame);
   veneerDetails.forEach(entry=>{if(entry.timer!==undefined)window.clearTimeout(entry.timer);entry.preview?.dispose();entry.textures.forEach(t=>t.dispose());});veneerDetails.clear();
-  observer.disconnect();
+  observer.disconnect();canvas.removeEventListener('keydown',navigationKey);
   clearHold();
   assemblyController?.dispose();assemblyController=undefined;
   disposeImageGeometry(build);
@@ -1935,6 +1969,7 @@ export default function Workspace3D(props:Props){
    <button type="button" disabled={!size||!props.editable} onClick={onPlaceBeside}>Place beside layout</button>
   </div>}
   {unavailable?<><p>Interactive 3D isn’t available on this device. Enable WebGL to use the 3D camera views.</p>{(plan.items.length>0?props.fallback:null)}</>:<div className="dj-reference-3d-frame">
+   {props.room?.visible&&<div className="dj-reference-actions" style={{position:'absolute',top:8,left:8,zIndex:4,flexWrap:'wrap',maxWidth:'70%',background:'#19242ddd',padding:5,borderRadius:6}} aria-label="Room navigation"><button type="button" onClick={()=>runtime.current?.enterRoom()}>Walk inside</button>{([['↑','forward'],['←','left'],['→','right'],['↓','back'],['+Y','up'],['−Y','down']] as const).map(([label,dir])=><button type="button" aria-label={'Move camera '+dir} key={dir} onClick={()=>runtime.current?.navigate(dir)}>{label}</button>)}</div>}
    {props.toolbarHost&&createPortal(<div className="dj-reference-actions dj-reference-3d-tools" role="group" aria-label="Precision tools">
     <QuickDrawTool icon="fit" label="Fit" onClick={()=>runtime.current?.fit()}/>
     <QuickDrawTool icon="measure" label="Measure" aria-label="Measure any two points" disabled={!plan.items.length&&!props.room?.visible} aria-pressed={measuring} onClick={toggleMeasure}/>

@@ -13,6 +13,7 @@ import {panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit
 import {QuickDrawTool,type QuickIcon} from './QuickDrawTool';
 import CabtrixStart,{type ProjectCategory} from './CabtrixStart';
 import StairBuilder from './StairBuilder';
+import {activeWalls,activeObjects,allFloors,powerPreview} from '../../../lib/roomArchitect';
 import {constructionComponents,constructionHasSpecial,type ConstructionSpec} from '../../../lib/cabtrixStairs';
 import {toolAllowed,contextAllowed,productionAllowed,furnitureEligible,insertFurniture} from '../../../lib/cabtrixWorkspace';
 import PrecisionCalculator from './PrecisionCalculator';
@@ -143,7 +144,10 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
 }){
  const baseImage=wallView(design,view,showDoors,transparentWalls)??{...unitView(size,view,showDoors,pieces,transparentWalls),wallWidth:size.width,wallHeight:size.height,wallDepth:size.depth};
  const plan=layout??floorPlan(design);
- const top=view==='top'?scaledRoomPlan(design.room,plan?.items??[],plan?.fillers??[]):null;
+ const level=design.room?.floor?.elevation??0,upper=design.room?allFloors(design.room).map(f=>f.elevation??0).filter(y=>y>level+.1).sort((a,b)=>a-b)[0]??Infinity:Infinity;
+ const planItems=(plan?.items??[]).filter(i=>!design.room?.floor||i.size.elevation>=level-.1&&i.size.elevation<upper);
+ const top=view==='top'?scaledRoomPlan(design.room,planItems,plan?.fillers.filter(f=>f.elevation>=level-.1&&f.elevation<upper)??[]):null;
+ const [planZoom,setPlanZoom]=useState(1),[planPan,setPlanPan]=useState({x:0,y:0});
  const image=top?{...baseImage,width:top.width,height:top.depth,wallWidth:top.width,wallDepth:top.depth}:baseImage;
  const minX=top?.minX??plan?.minX??0,minZ=top?.minZ??plan?.minZ??0;
  const roomDrag=useRef<{id:string;pointer:number;start:DrawingPoint;clientX:number;clientY:number}|null>(null);
@@ -192,7 +196,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   gesture.current={origin,pointer:event.pointerId,clientX:event.clientX,clientY:event.clientY};
   setFeedback('');
  }
- function startRoom(event:PointerEvent<SVGPolygonElement>,id:string){
+ function startRoom(event:PointerEvent<SVGElement>,id:string){
   if(roomPencil||event.button!==0||unitDrag.current||roomDrag.current)return;
   onSelectRoom(id);
   const svg=event.currentTarget.ownerSVGElement,matrix=svg?.getScreenCTM();
@@ -276,6 +280,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
  const gutter=Math.max(image.width,image.height)*0.13;
  const font=gutter*0.26;
  return <>
+  {top&&<div className="dj-reference-actions" aria-label="Plan navigation"><button type="button" onClick={()=>setPlanZoom(z=>Math.min(8,z*1.25))}>Zoom +</button><button type="button" onClick={()=>setPlanZoom(z=>Math.max(.5,z/1.25))}>Zoom −</button>{([['←',-1,0],['↑',0,-1],['↓',0,1],['→',1,0]] as const).map(([label,x,y])=><button type="button" key={label} aria-label={'Pan '+label} onClick={()=>setPlanPan(p=>({x:p.x+x*image.width*.15/planZoom,y:p.y+y*image.height*.15/planZoom}))}>{label}</button>)}<button type="button" onClick={()=>{setPlanZoom(1);setPlanPan({x:0,y:0});}}>Fit plan</button></div>}
   {drawing&&<div className="dj-reference-draw-status">
    <p role="status">{feedback||(anchor?'Choose the end point inside the unit.':`Draw a ${layoutTools[tool].toLowerCase()} by dragging inside the unit, or click or tap a start and end point.`)}</p>
    {anchor&&<button type="button" onClick={cancelPoint}>Cancel point</button>}
@@ -284,17 +289,21 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   tabIndex={drawing?0:undefined} onKeyDown={event=>{if(event.key==='Escape'){cancelPoint();unitDrag.current=null;setUnitDraft(null);roomDrag.current=null;setRoomDraft(null);pencilPointer.current=null;setPencilStart(null);setPencilEnd(null);}}}
   onPointerDown={start} onPointerMove={update}
   onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} aria-label={views[view]+' drawing with dimensions'}
-  viewBox={`${-gutter} ${-gutter*0.5} ${image.width+2*gutter} ${image.height+gutter*1.6}`}>
+  viewBox={`${-gutter+(top?planPan.x:0)} ${-gutter*0.5+(top?planPan.y:0)} ${(image.width+2*gutter)/(top?planZoom:1)} ${(image.height+gutter*1.6)/(top?planZoom:1)}`}>
+  {top&&<><defs><pattern id="cbx-plan-grid" width="500" height="500" patternUnits="userSpaceOnUse"><path d="M500 0H0V500" fill="none" stroke="#c8d0d5" strokeWidth="4"/></pattern></defs><rect x={-gutter} y={-gutter} width={image.width+2*gutter} height={image.height+2*gutter} fill="#f6f7f5"/><rect x={-gutter} y={-gutter} width={image.width+2*gutter} height={image.height+2*gutter} fill="url(#cbx-plan-grid)"/></>}
   {top?.parts.map(part=>{
    const selected=roomSelection===part.id,moved=roomDraft?.id===part.id?roomDraft:null;
    const points=part.corners.map(([x,z])=>[x-minX,z-minZ]);
    const centre=points.reduce(([x,z],p)=>[x+p[0]/points.length,z+p[1]/points.length],[0,0]);
+   const obj=design.room?.objects?.find(o=>o.id===part.id),path=(ps:number[][])=>'M'+ps.map(p=>p.join(',')).join('L')+'Z';
    return <g key={part.id} transform={moved?`translate(${moved.x} ${moved.y})`:undefined}>
-    <polygon points={points.map(p=>p.join(',')).join(' ')} fill={part.kind==='floor'?'#dce2e5':part.kind==='object'?'#c7a77b':'#82909a'} stroke={selected?'#168ac2':'#4a5964'} strokeWidth={selected?2.5:1.35} vectorEffect="non-scaling-stroke" onPointerDown={e=>startRoom(e,part.id)} style={{cursor:onMoveRoom?'move':undefined}}/>
+    <path d={path(points)+(part.holes??[]).map(h=>path(h.map(([x,z])=>[x-minX,z-minZ]))).join('')} fillRule="evenodd" fill={part.kind==='floor'?'#f8f6f0':obj?.kind==='window'?'#b9dbe9':obj?.kind==='door'?'#fff':part.kind==='object'?'#e1cfad':'#46535b'} stroke={selected?'#168ac2':'#27353e'} strokeWidth={selected?2.5:1.35} vectorEffect="non-scaling-stroke" onPointerDown={e=>startRoom(e,part.id)} style={{cursor:onMoveRoom?'move':undefined}}/>
+    {obj?.kind==='window'&&<path d={`M${(points[0][0]+points[3][0])/2},${(points[0][1]+points[3][1])/2}L${(points[1][0]+points[2][0])/2},${(points[1][1]+points[2][1])/2}`} stroke="#287b9b" strokeWidth="2" vectorEffect="non-scaling-stroke" pointerEvents="none"/>}
     <text x={centre[0]} y={centre[1]} textAnchor="middle" dominantBaseline="central" fontSize={Math.min(font,part.kind==='floor'?140:100)} fill="#263a48" paintOrder="stroke" stroke={part.kind==='wall'?'#e7edf0':'none'} strokeWidth={part.kind==='wall'?9:0} pointerEvents="none">{part.label}</text>
    </g>;
   })}
-  {view==='top'&&plan?[...plan.items.filter(item=>item.index!==unitDraft?.index),...plan.items.filter(item=>item.index===unitDraft?.index)].map(item=>{
+  {view==='top'&&design.room?.power?.xray&&(()=>{const p=design.room.power!,sim=powerPreview(p);return <g pointerEvents="none">{p.links.map(l=>{const a=p.nodes.find(n=>n.id===l.from),b=p.nodes.find(n=>n.id===l.to);if(!a||!b)return null;return <polyline key={l.id} points={[a,...l.via,b].map(n=>[n.x-minX,n.z-minZ].join(',')).join(' ')} fill="none" stroke={sim.invalid.has(l.id)?'#d73434':sim.active.has(b.id)?'#e59b16':'#257ca3'} strokeWidth="2.5" strokeDasharray="6 4" vectorEffect="non-scaling-stroke"/>;})}{p.nodes.filter(n=>n.y>=level&&n.y<upper).map(n=><g key={n.id}><circle cx={n.x-minX} cy={n.z-minZ} r={Math.max(28,font*.4)} fill={sim.active.has(n.id)?'#fbbf24':'#d5e5ec'} stroke="#28738c" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/><text x={n.x-minX} y={n.z-minZ-font*.6} textAnchor="middle" fontSize={Math.min(90,font*.7)} fill="#254151">{n.label}</text></g>)}</g>;})()}
+  {view==='top'&&plan?[...planItems.filter(item=>item.index!==unitDraft?.index),...planItems.filter(item=>item.index===unitDraft?.index)].map(item=>{
    const {index,corners,size}=item;
    const highlighted=activeUnit===index;
    const moved=unitDraft?.index===index?unitDraft:null;
@@ -532,10 +541,10 @@ export default function QuickDrawings(){
  function drawRoomWall(a:DrawingPoint,b:DrawingPoint){
   const id=crypto.randomUUID();
   editRoom(r=>{
-   const ends=r.walls.flatMap(w=>[{x:w.x,y:w.z},{x:wallEnd(w).x,y:wallEnd(w).z}]);
+   const walls=activeWalls(r),ends=walls.flatMap(w=>[{x:w.x,y:w.z},{x:wallEnd(w).x,y:wallEnd(w).z}]);
    const snap=(p:DrawingPoint)=>{let nearest=p,best=50;for(const q of ends){const distance=Math.hypot(q.x-p.x,q.y-p.y);if(distance<best){nearest=q;best=distance;}}return nearest;};
    const start=snap(a),end=snap(b),dx=end.x-start.x,dz=end.y-start.y,length=roundRoomMm(Math.hypot(dx,dz));if(length<5)return r;
-   const previous=r.walls[r.walls.length-1];
+   const previous=walls[walls.length-1];
    return {...r,visible:true,walls:[...r.walls,{id,x:roundRoomMm(start.x),z:roundRoomMm(start.y),length,height:previous?.height??2400,thickness:previous?.thickness??100,angle:roundRoomMm(Math.atan2(dz,dx)*180/Math.PI),elevation:previous?.elevation??r.floor?.elevation??0}]};
   });
   setRoomSelection(id);
@@ -835,7 +844,7 @@ export default function QuickDrawings(){
   setActiveUnit(i=>editingDraft?units.length-1:Math.max(0,Math.min(i>index?i-1:i,units.length-2)));setDirty(true);
  }
  function buildUnit(){
-  if(!draft||draft.type==='panel'||draft.type==='worktop')setDraft({...fromTemplate('cabinet'),id:crypto.randomUUID()});
+  if(!draft||draft.type==='panel'||draft.type==='worktop')setDraft({...fromTemplate('cabinet'),id:crypto.randomUUID(),elevation:String(room.floor?.elevation??0)});
   setActiveUnit(units.length);
   setView('isometric');
  }
@@ -1103,7 +1112,8 @@ export default function QuickDrawings(){
    const priorSpec=source.find(u=>u.constructionSpec)?.constructionSpec;
    const anchor=priorSpec?constructionComponents(priorSpec,()=>'' ).units[0].placement:undefined;
    const dx=prior?.placement?prior.placement.x-(anchor?(anchor.x*c-anchor.y*si):0):(current.length?(plan?.maxX??0)+100:0),dz=prior?.placement?prior.placement.y-(anchor?(anchor.x*si+anchor.y*c):0):(current.length?(plan?.minZ??0):0);
-   const generated=result.units.map(u=>{const p=u.placement!;return {...u,placement:{x:dx+p.x*c-p.y*si,y:dz+p.x*si+p.y*c,angle:(p.angle+oldAngle)%4}};});
+   const baseHeight=source.length?Math.min(...source.map(u=>Number(u.elevation??0))):room.floor?.elevation??0;
+   const generated=result.units.map(u=>{const p=u.placement!;return {...u,elevation:String(roundRoomMm(Number(u.elevation??0)+baseHeight)),placement:{x:dx+p.x*c-p.y*si,y:dz+p.x*si+p.y*c,angle:(p.angle+oldAngle)%4}};});
    const kept=replace?current.filter(u=>u.assemblyGroup?.id!==group):current;
    const all=[...kept,...generated];const first=all[0];
    const clean=({adjacentUnits,room,measurements,cuttingSetup,workspaceCategory,workspaceEmpty,...u}:ReferenceDesign)=>u;

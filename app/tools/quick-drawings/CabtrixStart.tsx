@@ -25,53 +25,38 @@ function Blueprint({kind,animated=false}:{kind?:ProjectCategory;animated?:boolea
    const box=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2);
    const w=Math.max(1,Math.round(box.width*dpr)),h=Math.max(1,Math.round(box.height*dpr));
    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
-   ctx.setTransform(w/400,0,0,h/330,0,0);ctx.clearRect(0,0,400,330);
-   const t=animated&&!motion.matches?(1-Math.cos(time/1250))/2:0.35;
-   const line=(points:number[][],color='#6faad1',weight=1.5,close=false)=>{
-    if(!points.length)return;
-    ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);points.slice(1).forEach(p=>ctx.lineTo(p[0],p[1]));if(close)ctx.closePath();
-    ctx.strokeStyle=color;ctx.lineWidth=weight;ctx.stroke();
-   };
-   const rect=(x:number,y:number,a:number,b:number,color='#6faad1')=>line([[x,y],[x+a,y],[x+a,y+b],[x,y+b]],color,1.5,true);
-   const iso=(x:number,y:number,a:number,b:number,d:number)=>{
-    rect(x,y,a,b);line([[x,y],[x+d,y-d*.64],[x+a+d,y-d*.64],[x+a+d,y+b-d*.64],[x+a,y+b]]);
-    line([[x+a,y],[x+a+d,y-d*.64]]);line([[x+a,y+b],[x+a+d,y+b-d*.64]]);
-   };
-   const dim=(x:number,y:number,x2:number,y2:number,label:string)=>{
-    const c='#477999';line([[x,y],[x2,y2]],c,1);line([[x-4,y-4],[x+4,y+4]],c,1);line([[x2-4,y2-4],[x2+4,y2+4]],c,1);
-    ctx.font='9px monospace';ctx.fillStyle=c;ctx.textAlign='center';ctx.fillText(label,(x+x2)/2,(y+y2)/2-5);
-   };
-   function cabinet(){
-    iso(75,62,170,219,55);rect(85,72,150,198);line([[160,72],[160,270]]);line([[85,148],[235,148]]);
-    const open=52*t;line([[85,72],[85-open,85],[85-open,270],[85,270]],'#b2def2',2);
-    line([[160,72],[235+open*.8,84],[235+open*.8,145],[160,148]],'#82c9f0',1.8);
-    const ex=40*t;iso(98-ex*.38,165+ex*.45,122,35,34);iso(98-ex*.38,222+ex*.45,122,35,34);
-    dim(75,298,245,298,'1200');dim(53,62,53,281,'2100');
+   const scale=Math.min(w/400,h/330);ctx.setTransform(scale,0,0,scale,(w-400*scale)/2,(h-330*scale)/2);ctx.clearRect(-400,-330,1200,990);
+   const t=animated&&!motion.matches?(1-Math.cos(time/1450))/2:.15;
+   const ink='#0e2230',front='#c9e6ef',side='#739db3',top='#e5f4f6',accent='#f0bd73';
+   const polygon=(points:number[][],fill:string,stroke=ink,width=2.5)=>{ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);points.slice(1).forEach(p=>ctx.lineTo(p[0],p[1]));ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke();};
+   const rect=(x:number,y:number,a:number,b:number,fill:string,stroke=ink)=>polygon([[x,y],[x+a,y],[x+a,y+b],[x,y+b]],fill,stroke);
+   const line=(points:number[][],stroke='#91bbcf',width=2.5)=>{ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);points.slice(1).forEach(p=>ctx.lineTo(p[0],p[1]));ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke();};
+   const iso=(x:number,y:number,a:number,b:number,d:number,fill=front)=>{polygon([[x,y],[x+d,y-d*.58],[x+a+d,y-d*.58],[x+a,y]],top);polygon([[x+a,y],[x+a+d,y-d*.58],[x+a+d,y+b-d*.58],[x+a,y+b]],side);rect(x,y,a,b,fill);};
+   const handle=(x:number,y:number)=>rect(x,y,5,24,'#36566b');
+   const label=(txt:string,x:number,y:number)=>{if(!animated)return;ctx.font='13px monospace';ctx.fillStyle='#bad6e6';ctx.textAlign='center';ctx.fillText(txt,x,y);};
+   if(kind==='floor-plan'){
+    rect(53,53,294,225,'#e6edf0');rect(66,66,268,199,'#f8f6ec','#f8f6ec');
+    rect(53,53,294,12,'#293c47');rect(53,266,294,12,'#293c47');rect(53,53,12,225,'#293c47');rect(335,53,12,225,'#293c47');
+    rect(201,66,11,91,'#293c47');rect(201,206,11,60,'#293c47');rect(65,171,91,10,'#293c47');
+    rect(92,53,74,12,'#81b5cf');line([[92,59],[166,59]],'#f5fbff',3);rect(251,266,64,12,'#81b5cf');line([[251,272],[315,272]],'#f5fbff',3);
+    rect(65,218,58,47,'#d7ad71');rect(80,82,69,55,'#adc6ce');rect(93,92,42,35,'#e7e4dc');rect(239+t*14,81,68,69,'#d7ad71');rect(243,174,79,63,'#aac3cf');
+    ctx.strokeStyle='#4b6774';ctx.lineWidth=2;ctx.beginPath();ctx.arc(207,206,49,Math.PI,Math.PI*1.5);ctx.stroke();line([[207,206],[158,206]],'#4b6774',3);
+    label('ARCHITECTURAL FLOOR PLAN',200,310);
+   }else if(kind==='under-stairs'){
+    polygon([[55,269],[55,244],[333,54],[333,269]],side);polygon([[55,244],[333,54],[353,67],[75,257]],top);
+    for(let i=0;i<4;i++){const x=55+i*69.5,y=244-i*47.5;polygon([[x,269],[x,y],[x+69.5,y-47.5],[x+69.5,269]],i%2?'#b8d5df':front);handle(x+57,242-i*18);}
+    line([[51,237],[334,44]],accent,5);label('FITTED SLOPING CABINETS',200,308);
+   }else if(kind==='stairs'){
+    const x=38,y=269;for(let i=0;i<6;i++){const xx=x+48*i,yy=y-33*i;iso(xx,yy,49,28,44,i%2?'#b6d2de':front);rect(xx+44,yy-42,6,42,'#d8eaf0');}
+    line([[83,218],[323,53]],accent,8);label('TREADS · RISERS · BALUSTERS',200,310);
+   }else if(kind==='doors'){
+    iso(110,49,142,239,24,side);rect(121,60,120,216,'#244454');polygon([[121,60],[239-54*t,66+20*t],[239-54*t,276-12*t],[121,276]],front);rect(128,70,42,190,'#b4d2df','#8caebd');handle(222-54*t,166);label('DOOR · FRAME · HARDWARE',200,310);
+   }else if(kind==='furniture'){
+    iso(65,86,215,34,48,front);rect(73,119,15,144,side);rect(263,119,15,144,side);rect(91,124,170,54,'#8baebb');iso(94,128+18*t,164,45,20,front);handle(237,141+18*t);rect(95,197,164,12,side);label('CUSTOM FURNITURE',200,307);
+   }else{
+    iso(72,59,201,222,41,side);rect(80,68,185,203,'#1f3b4b');rect(80,68,94,203,front);rect(178,68,87,104,front);
+    polygon([[80,68],[80-36*t,78],[80-36*t,260],[80,271]],'#d2e8ef');handle(154,159);handle(188,108);iso(180-8*t,177+14*t,82,43,23,front);iso(180-8*t,225+14*t,82,43,23,front);line([[205,198+14*t],[234,198+14*t]],ink,3);line([[205,246+14*t],[234,246+14*t]],ink,3);label('CABINET · DOORS · DRAWERS',200,311);
    }
-   function furniture(){
-    iso(70,80,170,42,50);line([[78,122],[78,273],[91,273],[91,122]]);line([[224,122],[224,273],[237,273],[237,122]]);
-    line([[128,48],[128,235],[141,235],[141,123]]);line([[281,48],[281,235],[294,235],[294,48]]);
-    const ex=25*t;iso(89-ex,132+ex,133,44,40);dim(70,290,240,290,'1400');dim(310,48,310,273,'760');
-   }
-   function stairs(){
-    const x=45,y=267;
-    for(let i=0;i<7;i++){
-     const off=animated?Math.sin(t*Math.PI)*(i%2?7:2):0;
-     const a=x+i*38,b=y-i*28-off;iso(a,b,39,9,38);
-     if(i<6)line([[a+39,b+9],[a+39,b-28]]);
-    }
-    line([[45,276],[311,80],[349,57]],'#83c9e6',2);line([[45,288],[311,92]]);
-    dim(45,305,311,305,'RUN');dim(370,71,370,276,'RISE');
-   }
-   function doors(){
-    iso(126,47,126,238,24);rect(136,58,106,217);const sweep=90*t;
-    line([[136,58],[242-sweep,72+sweep*.14],[242-sweep,276+sweep*.09],[136,275]],'#bbe4f3',2,true);
-    line([[227-sweep,169+sweep*.1],[217-sweep,169+sweep*.1]],'#bbe4f3',2.4);
-    [91,242].forEach(y=>rect(132,y,8,17,'#91d5f1'));
-    dim(126,302,252,302,'900');dim(106,47,106,285,'2100');
-   }
-   if(!animated){ctx.setTransform(w/400,0,0,h/330,0,0);}
-   if(kind==='floor-plan'){rect(46,45,300,235);rect(55,54,282,217);line([[55,155],[190,155],[190,54]],'#b2def2',2);line([[265,271],[265,224],[307,224]],'#b2def2',2);rect(72+35*t,69,105,47,'#8bd4f5');rect(211,72+25*t,75,92,'#8bd4f5');dim(46,298,346,298,'4000');dim(365,45,365,280,'3000');}else if(kind==='furniture')furniture();else if(kind==='stairs')stairs();else if(kind==='under-stairs'){line([[42,255],[348,65]],'#b2def2',2);for(let i=0;i<4;i++){const x=55+i*70,h=42+i*44;line([[x,255],[x,255-h],[x+65,255-h-40],[x+65,255],[x,255]],'#8bd4f5',2);line([[x+7,255-h/2],[x+58,255-h/2]],'#b2def2',1);}}else if(kind==='doors')doors();else cabinet();
    if(animated&&!motion.matches)frame=requestAnimationFrame(paint);
   }
   const restart=()=>{cancelAnimationFrame(frame);paint(performance.now());};

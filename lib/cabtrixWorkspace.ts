@@ -3,11 +3,11 @@ import {pointInFloor,roundRoomMm,roomHasGeometry} from './quickDrawRoom';
 import type {BuildTool} from './quickDrawTools';
 const base:BuildTool[]=['objects','group','position','view','details'];
 const parts:BuildTool[]=['panel','worktop','finishes','edging','holes','fixings','production'];
-const furniture:BuildTool[]=['dimensions','doors','drawers','shelves','hanging-rail','legs','trim','handles',...parts,...base];
+const furniture:BuildTool[]=['dimensions','doors','drawers','shelves','hanging-rail','legs','trim','handles','room','insert',...parts,...base];
 const groups:Record<CabtrixCategory,BuildTool[]>={
  cabinets:furniture,furniture,
- stairs:['stairs-builder','under-stairs','panel','worktop','finishes','position','objects','group','view','details'],
- 'under-stairs':['under-stairs','stairs-builder','shelves','finishes','position','objects','group','view','details'],
+ stairs:['stairs-builder','under-stairs','room','insert','panel','worktop','finishes','position','objects','group','view','details'],
+ 'under-stairs':['under-stairs','stairs-builder','room','insert','shelves','finishes','position','objects','group','view','details'],
  doors:['room-door','room','objects','view','details'],
  'floor-plan':['room','room-door','insert',...base],
 };
@@ -23,7 +23,7 @@ export function contextAllowed(category:CabtrixCategory|undefined,id:string){
  return universal.includes(id)||((category==='stairs'||category==='under-stairs')?stairNative.includes(id):category==='cabinets'||category==='furniture'?cabinetNative.includes(id):false);
 }
 export function furnitureEligible(source:ReferenceDesign,roomOnly=false){
- return !roomOnly&&!source.workspaceEmpty&&source.workspaceCategory!=='doors'&&source.workspaceCategory!=='floor-plan'&&(!source.room||!roomHasGeometry(source.room))&&Boolean(floorPlan(source)?.items.length);
+ return !roomOnly&&!source.workspaceEmpty&&source.workspaceCategory!=='doors'&&source.workspaceCategory!=='floor-plan'&&Boolean(floorPlan(source)?.items.length);
 }
 /** Clone a saved furniture assembly into a room. Both the original and the
  * room retain their own storage identities; source-local part geometry stays editable. */

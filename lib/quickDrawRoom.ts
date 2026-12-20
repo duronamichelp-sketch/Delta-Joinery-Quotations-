@@ -1,10 +1,11 @@
+import {activeWalls,activeObjects,allFloors} from './roomArchitect';
 import type {RoomWall,RoomFloor,RoomLayout,RoomObject} from './quickDrawings';
 
 type Point=[number,number];
 type Footprint={corners:Point[]};
-export type RoomPart={id:string;kind:'wall'|'floor'|'object';corners:Point[];label:string};
+export type RoomPart={id:string;kind:'wall'|'floor'|'object';corners:Point[];label:string;holes?:Point[][]};
 export const roundRoomMm=(n:number)=>Math.round(n*20)/20;
-export const roomHasGeometry=(room?:RoomLayout)=>Boolean(room?.floor||room?.walls?.length||room?.objects?.length);
+export const roomHasGeometry=(room?:RoomLayout)=>Boolean(room?.floor||room?.otherFloors?.length||room?.walls?.length||room?.objects?.length);
 export const emptyRoom=():RoomLayout=>({walls:[],visible:true});
 export const floorThickness=(floor:RoomFloor)=>Number.isFinite(floor.thickness)&&floor.thickness!>0?floor.thickness!:20;
 // A wall is defined by centreline length, start tangent, thickness and signed sweep.
@@ -36,12 +37,12 @@ export function floorCorners(f:RoomFloor):Point[]{
 export function pointInFloor(f:RoomFloor,x:number,z:number){
  const pts=floorCorners(f);let inside=false;
  for(let i=0,j=pts.length-1;i<pts.length;j=i++){const [a,b]=pts[i],[c,d]=pts[j];if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)inside=!inside;}
- return inside;
+ return inside&&!(f.holes??[]).some(h=>x>f.x+h.x&&x<f.x+h.x+h.width&&z>f.z+h.z&&z<f.z+h.z+h.depth);
 }
 // A custom slab follows a single closed, ordered wall centreline. Rectangular
 // rooms retain their exact internal-size floor. Reject open/self-crossing loops.
 export function floorFromWalls(room:RoomLayout):RoomFloor|undefined{
- const walls=room.walls;
+ const walls=activeWalls(room);
  if(walls.length<2||walls.some(w=>!wallCurveValid(w)))return;
  for(let i=0;i<walls.length;i++){const end=wallEnd(walls[i]),next=walls[(i+1)%walls.length];if(Math.hypot(end.x-next.x,end.z-next.z)>5)return;}
  const pts=walls.flatMap(w=>wallArcPoints(w).slice(0,-1));
@@ -86,9 +87,9 @@ export function roomObjectCorners(room:RoomLayout,o:RoomObject):Point[]{
 export function roomParts(room?:RoomLayout):RoomPart[]{
  if(!room?.visible)return [];
  const parts:RoomPart[]=[];
- if(room.floor)parts.push({id:'floor',kind:'floor',corners:floorCorners(room.floor),label:'Floor '+roundRoomMm(room.floor.width)+' × '+roundRoomMm(room.floor.depth)+' mm'});
- room.walls.forEach((w,i)=>parts.push({id:w.id,kind:'wall',corners:wallCorners(w),label:'W'+(i+1)+' · '+roundRoomMm(w.length)+' mm'}));
- (room.objects??[]).forEach(o=>parts.push({id:o.id,kind:'object',corners:roomObjectCorners(room,o),label:o.kind+' '+roundRoomMm(o.width)+' mm'}));
+ if(room.floor){const f=room.floor;parts.push({id:'floor',kind:'floor',corners:floorCorners(f),holes:(f.holes??[]).map(h=>[[f.x+h.x,f.z+h.z],[f.x+h.x+h.width,f.z+h.z],[f.x+h.x+h.width,f.z+h.z+h.depth],[f.x+h.x,f.z+h.z+h.depth]] as Point[]),label:(f.name??'Floor')+' '+roundRoomMm(f.width)+' × '+roundRoomMm(f.depth)+' mm'});}
+ activeWalls(room).forEach((w,i)=>parts.push({id:w.id,kind:'wall',corners:wallCorners(w),label:'W'+(i+1)+' · '+roundRoomMm(w.length)+' mm'}));
+ activeObjects(room).forEach(o=>parts.push({id:o.id,kind:'object',corners:roomObjectCorners(room,o),label:o.kind+' '+roundRoomMm(o.width)+' mm'}));
  return parts;
 }
 export function scaledRoomPlan(room:RoomLayout|undefined,items:Footprint[]=[],fillers:Footprint[]=[]){
@@ -112,7 +113,7 @@ export function rectangularRoom(spec:RectangleRoom,id:()=>string):RoomLayout{
  return {visible:true,walls,floor:{width:w,depth:d,x,z,elevation,thickness:20},transparentWalls:true};
 }
 export function nextRoomWall(room:RoomLayout,id:string,after?:string):RoomWall{
- const previous=room.walls.find(w=>w.id===after)??room.walls[room.walls.length-1];
+ const walls=activeWalls(room),previous=walls.find(w=>w.id===after)??walls[walls.length-1];
  if(previous){
   const end=wallEnd(previous);
   return {...previous,id,x:roundRoomMm(end.x),z:roundRoomMm(end.z),curveSweep:undefined,angle:((previous.angle+(previous.curveSweep??0)+90)%360+360)%360};

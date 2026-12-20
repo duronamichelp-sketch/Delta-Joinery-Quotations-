@@ -1,3 +1,4 @@
+import type {FloorOpening,PowerPlan} from './roomArchitect';
 import {rakeMetrics,rakedBoards,rakeDoorHeights} from './rakeGeometry';
 import type {ConstructionSpec} from './cabtrixStairs';
 import type {RoomDoorSpec} from './quickDrawRoomDoor';
@@ -38,14 +39,19 @@ export type PanelShape={type:'bend';radius:number;reverse?:boolean}|{type:'round
 export type PanelHole={id:string;x:number;y:number;diameter:number};
 export type CabtrixCategory='cabinets'|'furniture'|'stairs'|'under-stairs'|'doors'|'floor-plan';
 export type RoomWall={curveSweep?:number;id:string;x:number;z:number;length:number;height:number;thickness:number;angle:number;elevation?:number};
-export type RoomFloor={outline?:[number,number][];width:number;depth:number;x:number;z:number;elevation?:number;thickness?:number};
+export type RoomFloor={id?:string;name?:string;holes?:FloorOpening[];outline?:[number,number][];width:number;depth:number;x:number;z:number;elevation?:number;thickness?:number};
 export type RoomObjectKind='door'|'window'|'light'|'lampshade'|'beam'|'stud'|'pillar'|'person'|'chair'|'table'|'sofa'|'plant'|'tv'|'rug'|'polyhaven';
 export type RoomObject={id:string;kind:RoomObjectKind;x:number;z:number;elevation:number;width:number;height:number;depth:number;angle:number;wallId?:string;offset?:number;asset?:string;label?:string;roomDoor?:RoomDoorSpec};
-export type RoomLayout={autoFillers?:boolean;maxFillerGap?:number;objects?:RoomObject[];walls:RoomWall[];floor?:RoomFloor;visible:boolean;transparentWalls?:boolean};
+export type RoomLayout={otherFloors?:RoomFloor[];isolateLevel?:boolean;power?:PowerPlan;autoFillers?:boolean;maxFillerGap?:number;objects?:RoomObject[];walls:RoomWall[];floor?:RoomFloor;visible:boolean;transparentWalls?:boolean};
 export type ReferenceDesign = {
   workspaceCategory?:CabtrixCategory;
   rakedTop?:boolean;
   profileOutline?:[number,number][];
+  floorOutline?:[number,number][];
+  referenceCut?:{length:number;width:number;thickness:number;note:string};
+  stairRailTo?:[number,number,number];
+  stairRailDiameter?:number;
+  stairRailMaterial?:string;
   constructionKind?:ConstructionSpec['kind'];
   constructionSpec?:ConstructionSpec;
   workspaceEmpty?:boolean;
@@ -130,6 +136,7 @@ export function unitDimensions(design: ReferenceDesign) {
    const elevation=Number(design.elevation??0);
    if(!Number.isFinite(elevation)||elevation<0)return null;
    const faceHeight=design.type==='worktop'?d:h;
+   if(design.floorOutline&&(design.type!=='worktop'||design.floorOutline.length<3||design.floorOutline.length>128||design.floorOutline.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)||p[0]<-.001||p[0]>width+.051||p[1]<-.001||p[1]>d+.051)))return null;
    if(design.profileOutline&&(design.type!=='panel'||design.profileOutline.length<3||design.profileOutline.length>64||design.profileOutline.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)||p[0]<0||p[0]>width+.01||p[1]<0||p[1]>h+.01)))return null;
    if(design.panelShape&&(!validPanelShape(design.panelShape,width,faceHeight,thickness)||design.type==='worktop'&&design.panelShape.type==='bend'))return null;
    if(design.panelHoles?.length&&!panelHolesFit(design.panelHoles,width,faceHeight,design.panelShape))return null;
@@ -249,6 +256,7 @@ function validPanelShape(shape:PanelShape,width:number,height:number,thickness:n
 
 export function panelProfile(unit:ReferenceDesign,size:UnitDimensions){
  const {width:w,thickness:t}=size,h=unit.type==='worktop'?size.depth:size.height,shape=size.solid?unit.panelShape:undefined;
+ if(size.solid&&unit.floorOutline?.length)return {plane:'floor' as const,points:unit.floorOutline,corners:unit.floorOutline.map((_,i)=>i),thickness:t};
  if(size.solid&&unit.profileOutline?.length)return {plane:'front' as const,points:unit.profileOutline,corners:unit.profileOutline.map((_,i)=>i),thickness:t};
  if(!shape||!validPanelShape(shape,w,h,t))return null;
  const r=shape.radius;
@@ -419,7 +427,9 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
   return parts;
  }
  if(size.solid){
+  if(unit.referenceCut){const c=unit.referenceCut;add(unit.componentName||'Reference component',1,c.length,c.width,c.note,c.thickness,'width');return parts;}
   const shape=unit.panelShape;
+  if(unit.floorOutline){add(unit.componentName||'Profiled tread / component',1,width,depth,'Plan profile, X/Z mm: '+unit.floorOutline.map(p=>p.join(',')).join(' / '),thickness,'width');return parts;}
   if(unit.profileOutline){add(unit.componentName||'Profiled panel',1,width,height,'Profile cut; outline (X,Y mm) '+unit.profileOutline.map(p=>p.join(',')).join(' / '),thickness,'width');return parts;}
 
   const note=(shape?.type==='round'?'Round '+(shape.corners?.length?shape.corners:[shape.corner]).join(', ')+' R'+shape.radius+' mm'

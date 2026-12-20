@@ -6,20 +6,21 @@ const parts:BuildTool[]=['panel','worktop','finishes','edging','holes','fixings'
 const furniture:BuildTool[]=['dimensions','doors','drawers','shelves','hanging-rail','legs','trim','handles',...parts,...base];
 const groups:Record<CabtrixCategory,BuildTool[]>={
  cabinets:furniture,furniture,
- stairs:[...parts,...base],
+ stairs:['stairs-builder','under-stairs','panel','worktop','finishes','position','objects','group','view','details'],
+ 'under-stairs':['under-stairs','stairs-builder','shelves','finishes','position','objects','group','view','details'],
  doors:['room-door','room','objects','view','details'],
  'floor-plan':['room','room-door','insert',...base],
 };
 export const toolAllowed=(category:CabtrixCategory|undefined,tool:BuildTool)=>!category||groups[category].includes(tool);
-export const productionAllowed=(category:CabtrixCategory|undefined)=>category!=='floor-plan'&&category!=='doors';
+export const productionAllowed=(category:CabtrixCategory|undefined)=>category!=='floor-plan'&&category!=='doors'&&category!=='stairs'&&category!=='under-stairs';
 const universal=['lock','duplicate','delete','move','rotate-left','rotate-right','measure','fit','axis'];
 const cabinetNative=['part-motion','part-edit','dimensions','legs','resize','round','bend','lay-flat','place-top','upside-down','flip-shape','flip-handles','dissect'];
-const stairNative=['resize','round','bend','lay-flat','place-top','upside-down','flip-shape','dissect'];
+const stairNative=['part-motion'];
 export function contextAllowed(category:CabtrixCategory|undefined,id:string){
  if(!category)return true;
  if(id.startsWith('build:'))return toolAllowed(category,id.slice(6) as BuildTool);
  if(id.startsWith('project:'))return !['pdf','dxf','xml','bpp','cutting','stickers'].includes(id.slice(8))||productionAllowed(category)||id==='project:pdf'&&category==='doors';
- return universal.includes(id)||(category==='stairs'?stairNative.includes(id):category==='cabinets'||category==='furniture'?cabinetNative.includes(id):false);
+ return universal.includes(id)||((category==='stairs'||category==='under-stairs')?stairNative.includes(id):category==='cabinets'||category==='furniture'?cabinetNative.includes(id):false);
 }
 export function furnitureEligible(source:ReferenceDesign,roomOnly=false){
  return !roomOnly&&!source.workspaceEmpty&&source.workspaceCategory!=='doors'&&source.workspaceCategory!=='floor-plan'&&(!source.room||!roomHasGeometry(source.room))&&Boolean(floorPlan(source)?.items.length);

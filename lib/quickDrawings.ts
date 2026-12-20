@@ -1,3 +1,5 @@
+import {rakeMetrics,rakedBoards,rakeDoorHeights} from './rakeGeometry';
+import type {ConstructionSpec} from './cabtrixStairs';
 import type {RoomDoorSpec} from './quickDrawRoomDoor';
 import {isFinishImage,type FinishImages} from './quickDrawTexture';
 import type {EdgeBanding} from './cuttingList';
@@ -34,7 +36,7 @@ export type DrawingMeasure={id:string;from:CornerAnchor;to:CornerAnchor};
 export type PanelCorner='top-left'|'top-right'|'bottom-left'|'bottom-right';
 export type PanelShape={type:'bend';radius:number;reverse?:boolean}|{type:'round';radius:number;corner:PanelCorner;corners?:PanelCorner[]};
 export type PanelHole={id:string;x:number;y:number;diameter:number};
-export type CabtrixCategory='cabinets'|'furniture'|'stairs'|'doors'|'floor-plan';
+export type CabtrixCategory='cabinets'|'furniture'|'stairs'|'under-stairs'|'doors'|'floor-plan';
 export type RoomWall={curveSweep?:number;id:string;x:number;z:number;length:number;height:number;thickness:number;angle:number;elevation?:number};
 export type RoomFloor={outline?:[number,number][];width:number;depth:number;x:number;z:number;elevation?:number;thickness?:number};
 export type RoomObjectKind='door'|'window'|'light'|'lampshade'|'beam'|'stud'|'pillar'|'person'|'chair'|'table'|'sofa'|'plant'|'tv'|'rug'|'polyhaven';
@@ -42,6 +44,10 @@ export type RoomObject={id:string;kind:RoomObjectKind;x:number;z:number;elevatio
 export type RoomLayout={autoFillers?:boolean;maxFillerGap?:number;objects?:RoomObject[];walls:RoomWall[];floor?:RoomFloor;visible:boolean;transparentWalls?:boolean};
 export type ReferenceDesign = {
   workspaceCategory?:CabtrixCategory;
+  rakedTop?:boolean;
+  profileOutline?:[number,number][];
+  constructionKind?:ConstructionSpec['kind'];
+  constructionSpec?:ConstructionSpec;
   workspaceEmpty?:boolean;
   room?:RoomLayout;
   trim?:{plinth?:boolean;continuousPlinth?:boolean;setback?:number;plinthThickness?:number;cornice?:number;corniceProjection?:number;corniceProfile?:'square'|'stepped'|'cove'|'round'|'ogee';led?:boolean;grooveWidth?:number;grooveDepth?:number;grooveOffset?:number;temperature?:number;doorStyle?:'flat'|'shaker'|'framed'};
@@ -124,9 +130,10 @@ export function unitDimensions(design: ReferenceDesign) {
    const elevation=Number(design.elevation??0);
    if(!Number.isFinite(elevation)||elevation<0)return null;
    const faceHeight=design.type==='worktop'?d:h;
+   if(design.profileOutline&&(design.type!=='panel'||design.profileOutline.length<3||design.profileOutline.length>64||design.profileOutline.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)||p[0]<0||p[0]>width+.01||p[1]<0||p[1]>h+.01)))return null;
    if(design.panelShape&&(!validPanelShape(design.panelShape,width,faceHeight,thickness)||design.type==='worktop'&&design.panelShape.type==='bend'))return null;
    if(design.panelHoles?.length&&!panelHolesFit(design.panelHoles,width,faceHeight,design.panelShape))return null;
-   return {width,height:h,depth:d,thickness,backThickness:0,shelfDepth:d,shelves:0,doors:0,legHeight:0,totalHeight:h+elevation,doorHandles:design.doorHandles,doorLayout:undefined,doorHardware:undefined,shelfLevels:[] as number[],solid:true,elevation,leftHeight:h,rightHeight:h};
+   return {width,height:h,depth:d,thickness,backThickness:0,shelfDepth:d,shelves:0,doors:0,legHeight:0,totalHeight:h+elevation,doorHandles:design.doorHandles,doorLayout:undefined,doorHardware:undefined,shelfLevels:[] as number[],solid:true,raked:false,elevation,leftHeight:h,rightHeight:h};
   }
   if (!design.custom && (!design.shelves.trim() || !Number.isInteger(shelves) || shelves < 0 || shelves > 20 || ![0, 1, 2].includes(doors))) return null;
   if (!design.custom && doors>0 && (width/doors<=5||height<=5)) return null;
@@ -144,6 +151,11 @@ export function unitDimensions(design: ReferenceDesign) {
   const shelfDepth=depth-backThickness-shelfRecess;
   if(shelfDepth<=0)return null;
   const count=design.custom?0:shelves;
+  const leftHeight=Number(design.sideHeights?.left||height),rightHeight=Number(design.sideHeights?.right||height);
+  if(![leftHeight,rightHeight].every(value=>Number.isFinite(value)&&value>=thickness&&value<=10000))return null;
+  const raked=Boolean(design.rakedTop),rk=rakeMetrics(width,leftHeight,rightHeight,thickness);
+  const usableTop=raked?Math.min(rk.at(thickness),rk.at(width-thickness))-rk.vertical:height-thickness;
+  if(raked&&(Math.abs(height-Math.max(leftHeight,rightHeight))>.06||design.custom||design.doorLayout?.frame||design.doorLayout?.mode==='internal'||Number(design.drawers)>0||usableTop<=(count+1)*thickness||doors>0&&Math.min(leftHeight,rightHeight)<25))return null;
   // Stored heights reference the top face, in top-to-bottom order.
   // Manual positions are anchors. Equal clear gaps fill every span between anchors.
   const anchors:{i:number;centre:number}[]=[{i:-1,centre:thickness/2}];
@@ -151,7 +163,7 @@ export function unitDimensions(design: ReferenceDesign) {
    const stored=design.shelfHeights?.[count-1-i]?.trim();
    if(stored)anchors.push({i,centre:Number(stored)-thickness/2});
   }
-  anchors.push({i:count,centre:height-thickness/2});
+  anchors.push({i:count,centre:usableTop+thickness/2});
   const centres:number[]=[];
   for(let k=1;k<anchors.length;k++){
    const low=anchors[k-1],high=anchors[k],step=(high.centre-low.centre)/(high.i-low.i);
@@ -161,9 +173,7 @@ export function unitDimensions(design: ReferenceDesign) {
   const legHeight=Math.max(0,Math.min(1000,Number(design.legHeight)||0));
   const elevation=Number(design.elevation??0);
   if(!Number.isFinite(elevation)||elevation<0)return null;
- const leftHeight=Number(design.sideHeights?.left||height),rightHeight=Number(design.sideHeights?.right||height);
- if(![leftHeight,rightHeight].every(value=>Number.isFinite(value)&&value>=thickness&&value<=10000))return null;
- return {solid:false,elevation,width,height,leftHeight,rightHeight,legHeight,totalHeight:Math.max(height,leftHeight,rightHeight)+legHeight+elevation,depth,thickness,backThickness,shelfDepth,shelves:count,doors:design.custom?0:doors,doorHandles:design.doorHandles,doorLayout,doorHardware:design.doorHardware,shelfLevels:centres.map(c=>height-c-thickness/2).reverse()};
+ return {solid:false,raked,elevation,width,height,leftHeight,rightHeight,legHeight,totalHeight:Math.max(height,leftHeight,rightHeight)+legHeight+elevation,depth,thickness,backThickness,shelfDepth,shelves:count,doors:design.custom?0:doors,doorHandles:design.doorHandles,doorLayout,doorHardware:design.doorHardware,shelfLevels:centres.map(c=>height-c-thickness/2).reverse()};
 }
 
 type PlinthGeometry={start:number;length:number;height:number;thickness:number;setback:number;draw:boolean};
@@ -239,6 +249,7 @@ function validPanelShape(shape:PanelShape,width:number,height:number,thickness:n
 
 export function panelProfile(unit:ReferenceDesign,size:UnitDimensions){
  const {width:w,thickness:t}=size,h=unit.type==='worktop'?size.depth:size.height,shape=size.solid?unit.panelShape:undefined;
+ if(size.solid&&unit.profileOutline?.length)return {plane:'front' as const,points:unit.profileOutline,corners:unit.profileOutline.map((_,i)=>i),thickness:t};
  if(!shape||!validPanelShape(shape,w,h,t))return null;
  const r=shape.radius;
  if(shape.type==='bend'){
@@ -358,16 +369,18 @@ export function doorFronts(size:UnitDimensions) {
  const bottomEdge=inside?(frame?.bottomWidth??size.thickness):0,topEdge=inside?(frame?.headWidth??size.thickness):0;
  const clearanceX=layout?.widthClearance??5,clearanceY=layout?.heightClearance??5;
  const openingW=size.width-2*edge,openingH=size.height-bottomEdge-topEdge;
- const width=openingW/size.doors-clearanceX,height=openingH-clearanceY;
- if(width<=0||height<=0)return [];
+ const width=openingW/size.doors-clearanceX,normalHeight=openingH-clearanceY;
+ if(width<=0||normalHeight<=0)return [];
  const bottom=bottomEdge+clearanceY/2,frontZ=-(frame?.depth??0)+(inside?layout.setback:-size.thickness);
  return Array.from({length:size.doors},(_,index)=>{
   const left=edge+openingW*index/size.doors+clearanceX/2;
+  const rakeHeights=size.raked?rakeDoorHeights(size,left,width,bottom,clearanceY):undefined;
+  const height=rakeHeights?Math.max(...rakeHeights):normalHeight,safeHeight=rakeHeights?Math.min(...rakeHeights):height;
   const side=doorHandleSide(size,index),handle=size.doorHardware?.['door-'+index]?.handle;
   const centre=left+(handle?.count?(side==='left'?handle.edgeOffset:width-handle.edgeOffset):width*(side==='left'?.13:.87));
-  const half=Math.min(9,width*.08),horizontal=handle?.orientation==='horizontal',span=handle?.count===2?handle.pitch+half*2:handle?.count===1?half*2:height*.14;
-  const hw=horizontal?span:half*2,hh=horizontal?half*2:span,cy=handle?.centreY??height/2;
-  return {left,right:left+width,width,height,bottom,frontZ,handleLeft:centre-hw/2,handleRight:centre+hw/2,handleBottom:bottom+cy-hh/2,handleTop:bottom+cy+hh/2,hasHandle:handle?.count!==0};
+  const half=Math.min(9,width*.08),horizontal=handle?.orientation==='horizontal',span=handle?.count===2?handle.pitch+half*2:handle?.count===1?half*2:safeHeight*.14;
+  const hw=horizontal?span:half*2,hh=horizontal?half*2:span,cy=Math.min(safeHeight-hh/2,handle?.centreY??safeHeight/2);
+  return {left,right:left+width,width,height,rakeHeights,bottom,frontZ,handleLeft:centre-hw/2,handleRight:centre+hw/2,handleBottom:bottom+cy-hh/2,handleTop:bottom+cy+hh/2,hasHandle:handle?.count!==0};
  });
 }
 export type DoorFramePart={id:string;name:string;x:number;y:number;z:number;width:number;height:number;depth:number};
@@ -400,8 +413,15 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
    :drawingFinish(finish)?.pattern==='wood'?axis:undefined;
   if(quantity)parts.push({name,quantity,length,width,thickness:boardThickness,note,edgeKey,edgingSizes:unit.edging?.[edgeKey],grainAxis});
  };
+ if(size.raked){
+  for(const p of rakedBoards(size))add(p.label,1,p.blankLength,p.blankWidth,p.note,p.thickness);
+  for(const p of doorFronts(size))add('Sloping door',1,p.width,p.height,'Trapezoid; left '+shelfMm(p.rakeHeights?.[0]??p.height)+' / right '+shelfMm(p.rakeHeights?.[1]??p.height)+' mm',thickness,'width',true);
+  return parts;
+ }
  if(size.solid){
   const shape=unit.panelShape;
+  if(unit.profileOutline){add(unit.componentName||'Profiled panel',1,width,height,'Profile cut; outline (X,Y mm) '+unit.profileOutline.map(p=>p.join(',')).join(' / '),thickness,'width');return parts;}
+
   const note=(shape?.type==='round'?'Round '+(shape.corners?.length?shape.corners:[shape.corner]).join(', ')+' R'+shape.radius+' mm'
    :shape?.type==='bend'?'Developed width; centreline R'+shape.radius+' mm':'Solid component')+(unit.panelHoles?.length?'; '+unit.panelHoles.length+' through hole(s); see drilling schedule':'');
   add(unit.type==='worktop'?'Worktop':shape?.type==='bend'?'Bent panel blank':shape?.type==='round'?'Rounded panel blank':'Single panel',1,width,unit.type==='worktop'?depth:height,note,thickness,'width');
@@ -509,6 +529,18 @@ export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pi
    front(0,0,w,h,'#bed6cb');
    if(view==='isometric'){face('#d4e5e0',[[0,0,0],[w,0,0],[w,0,d],[0,0,d]]);face('#9bbab7',[[w,0,0],[w,0,d],[w,h,d],[w,h,0]]);}
    if(view==='side'){faces.length=0;face('#bed6cb',[[0,0,0],[0,0,d],[0,h,d],[0,h,0]]);}
+   return {faces,width:view==='side'?d:view==='isometric'?(w+d)*diagonal:w,height:view==='isometric'?size.totalHeight+(w+d)/2:size.totalHeight};
+  }
+  if(size.raked){
+   const parts=rakedBoards(size);
+   const prism=(p:[number,number][],z:number,depth:number,fill:string)=>{
+    const pts=(zz:number)=>p.map(([x,y]):[number,number,number]=>[x,h-y,zz]);
+    if(view==='side'){const ys=p.map(v=>v[1]);face(fill,[[0,h-Math.max(...ys),z],[0,h-Math.max(...ys),z+depth],[0,h-Math.min(...ys),z+depth],[0,h-Math.min(...ys),z]]);return;}
+    face(fill,pts(z));
+    if(view==='isometric')for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length];face('#b9cdd2',[[a[0],h-a[1],z],[b[0],h-b[1],z],[b[0],h-b[1],z+depth],[a[0],h-a[1],z+depth]]);}
+   };
+   for(const p of [...parts].sort((a,b)=>b.z-a.z)){if(transparentWalls&&['left','right'].includes(p.key))continue;prism(p.outline,p.z,p.depth,'#c7dde1');}
+   if(showDoors)for(const p of doorFronts(size)){const [l,r]=p.rakeHeights??[p.height,p.height];prism([[p.left,p.bottom],[p.right,p.bottom],[p.right,p.bottom+r],[p.left,p.bottom+l]],p.frontZ,t,'#d7e5df');}
    return {faces,width:view==='side'?d:view==='isometric'?(w+d)*diagonal:w,height:view==='isometric'?size.totalHeight+(w+d)/2:size.totalHeight};
   }
   const gap = (h - (2 + shelves)*t) / (shelves+1);
@@ -729,6 +761,7 @@ export function floorPlan(design:ReferenceDesign){
  }));
  const collisions:string[]=[];
  items.forEach((a,i)=>items.slice(i+1).forEach(c=>{
+  if(a.unit.constructionKind==='stairs'&&c.unit.constructionKind==='stairs'&&a.unit.assemblyGroup?.id&&a.unit.assemblyGroup.id===c.unit.assemblyGroup?.id)return;
   const x=bounds(a.corners),z=bounds(c.corners);
   if(Math.min(a.size.totalHeight,c.size.totalHeight)<=Math.max(a.size.elevation,c.size.elevation))return;
   if(Math.min(x.maxX,z.maxX)-Math.max(x.minX,z.minX)<=1e-6||Math.min(x.maxZ,z.maxZ)-Math.max(x.minZ,z.minZ)<=1e-6)return;
@@ -888,6 +921,16 @@ function cornerIsometric(plan:NonNullable<ReturnType<typeof floorPlan>>,showDoor
    continue;
   }
   if(s.solid){panel(0,0,0,w,h,d,'#bed6cb');continue;}
+  if(s.raked){
+   const p3=(p:[number,number],z:number):WorldPoint=>[origin[0]+u[0]*p[0]+item.v[0]*z,height-s.totalHeight+h-p[1],origin[1]+u[1]*p[0]+item.v[1]*z];
+   const prism=(p:[number,number][],z:number,depth:number,fill:string)=>{
+    surfaces.push({points:p.map(v=>p3(v,z)),fill,unitIndex:item.index});
+    for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length];surfaces.push({points:[p3(a,z),p3(b,z),p3(b,z+depth),p3(a,z+depth)],fill:'#c2d7db',unitIndex:item.index});}
+   };
+   for(const p of rakedBoards(s)){if(transparentWalls&&['left','right'].includes(p.key))continue;prism(p.outline,p.z,p.depth,'#c7dde1');}
+   if(showDoors)for(const p of doorFronts(s)){const [l,r]=p.rakeHeights??[p.height,p.height];prism([[p.left,p.bottom],[p.right,p.bottom],[p.right,p.bottom+r],[p.left,p.bottom+l]],p.frontZ,t,'#d7e5df');}
+   continue;
+  }
   const plinth=plinthGeometry(unit,s);
   if(s.legHeight){const inset=Math.min(65,w/4,d/4),front=plinth?Math.max(inset,plinth.setback+plinth.thickness+30):inset;for(const x of [inset,w-inset])for(const z of Array.from(new Set([front,Math.max(front,d-inset)]))){panel(x-18,h,z-18,36,s.legHeight*.9,36,'#292929');panel(x-30,h+s.legHeight*.9,z-30,60,s.legHeight*.1,60,'#292929');}}
   if(plinth?.draw)panel(plinth.start,h,plinth.setback,plinth.length,plinth.height,plinth.thickness,'#c7dde1');

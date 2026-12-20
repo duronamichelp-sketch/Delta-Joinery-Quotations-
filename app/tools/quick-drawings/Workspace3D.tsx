@@ -1,4 +1,5 @@
 'use client';
+import {rakedBoards} from '../../../lib/rakeGeometry';
 
 import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
 import * as THREE from 'three';
@@ -683,7 +684,17 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    if(machining)addMachiningReferences(body,machining.references,project);
    parent.add(body);
   };
+  function rakePrism(points:[number,number][],z:number,depth:number,part:string,parent:THREE.Group=group,motionPart?:string,finishId=unit.finishes?.body){
+   const shape=new THREE.Shape(points.map(([x,y])=>new THREE.Vector2(x,y)));
+   const geometry=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false,steps:1});geometry.userData.machiningOwned=true;
+   const chosenImage=motionPart?frontImage:bodyImage,texture=!xray&&isFinishImage(chosenImage)?chosenImage:undefined;
+   const mapped=texture?imageGeometry(geometry,texture,(p,_,i)=>[p.getX(i),p.getY(i)]):geometry;if(mapped!==geometry){geometry.dispose();mapped.userData.machiningOwned=true;}
+   const mesh=new THREE.Mesh(mapped,xray?xrayMaterial:texture?imageSurface(texture,finishId):surface('#ffffff',finishId));mesh.position.z=z;
+   mesh.userData={measureUnit:index,measurePart:part,finishRole:motionPart?'front':'body',finishColor:'#ffffff',measureVertices:[0,depth].flatMap(zz=>points.map(([x,y])=>new THREE.Vector3(x,y,zz))),...(motionPart?{motionPart}: {})};
+   mesh.add(machiningEdges(mapped,outline));parent.add(mesh);
+  }
   function addFixingHardware(){
+   if(unit.rakedTop||unit.profileOutline||unit.constructionKind==='stairs')return;
    if(!xray||!events.current.showFixings)return;
    const hardware=new THREE.Group();
    hardware.name='Orange fixing assemblies';
@@ -752,13 +763,13 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     const faceMaterial=focusedKey==='solid:1'?pieceColor:xray?xrayMaterial:textured?imageSurface(bodyImage,unit.finishes?.body):surface('#ffffff',unit.finishes?.body);
     const mesh=new THREE.Mesh(geometry,[faceMaterial,xray||manual.core==='same'?faceMaterial:coreSurface(manual.core)]);
     const profile=panelProfile(unit,size);const vertices=profile?[0,profile.thickness].flatMap(level=>profile.corners.map(i=>{const [x,y]=profile.points[i];return profile.plane==='floor'?new THREE.Vector3(x,level,y):new THREE.Vector3(x,y,level);})): [0,w].flatMap(x=>[0,h].flatMap(y=>[0,d].map(z=>new THREE.Vector3(x,y,z))));
-    mesh.userData={measureUnit:index,measurePart:unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:vertices,...(!unit.panelShape?{measureBoxSize:[w,h,d]}:{})};
+    mesh.userData={measureUnit:index,measurePart:unit.profileOutline?'profile':unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:vertices,...(!unit.panelShape?{measureBoxSize:[w,h,d]}:{})};
     mesh.add(machiningEdges(geometry,outline));addMachiningReferences(mesh,made.references,project);group.add(mesh);addFixingHardware();return group;
    }
    const holes=unit.panelHoles??[];
    const profile=panelProfile(unit,size)??(holes.length?{plane:unit.type==='worktop'?'floor' as const:'front' as const,points:[[0,0],[w,0],[w,unit.type==='worktop'?d:h],[0,unit.type==='worktop'?d:h]] as [number,number][],corners:[0,1,2,3],thickness:t}:null);
    if(!profile){panel(0,0,0,w,h,d,'#ffffff','solid');addFixingHardware();return group;}
-   const key=JSON.stringify([unit.type,unit.panelShape,holes,w,h,d,t]);
+   const key=JSON.stringify([unit.type,unit.panelShape,unit.profileOutline,holes,w,h,d,t]);
    let shape=shapes.get(key);
    if(!shape){
     const bent=unit.panelShape?.type==='bend'&&holes.length>0;
@@ -798,7 +809,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     return [x,profile.plane==='floor'?z:y];
    }):shape.geometry;
    const mesh=new THREE.Mesh(geometry,focusedKey==='solid:1'?pieceColor:xray?xrayMaterial:textured?imageSurface(bodyImage,unit.finishes?.body):surface('#ffffff',unit.finishes?.body));
-   mesh.userData={measureUnit:index,measurePart:unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:shape.vertices,...(!unit.panelShape?{measureBoxSize:[w,h,d]}:{})};
+   mesh.userData={measureUnit:index,measurePart:unit.profileOutline?'profile':unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:shape.vertices,...(!unit.panelShape&&!unit.profileOutline?{measureBoxSize:[w,h,d]}:{})};
    mesh.add(new THREE.LineSegments(shape.outline,outline));
    group.add(mesh);
    addFixingHardware();return group;
@@ -812,6 +823,9 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    }
    for(const child of group.children)child.position.y-=l;
   }
+  if(size.raked){
+   for(const part of rakedBoards(size)){if(events.current.transparentWalls&&!xray&&['left','right'].includes(part.key))continue;rakePrism(part.outline,part.z,part.depth,part.key);}
+  }else{
   if(!events.current.transparentWalls||xray){
    panel(0,0,0,t,size.leftHeight,d,'#ffffff','left');
    panel(w-t,0,0,t,size.rightHeight,d,'#ffffff','right');
@@ -844,6 +858,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   }
   panel(t,t,d-bt,w-2*t,h-2*t,bt,'#ffffff','back');
   size.shelfLevels.forEach((shelf,i)=>panel(t,h-shelf-t,d-bt-sd,w-2*t,t,sd,'#ffffff','shelf-'+i));
+  }
    const rail=hangingRailLayout(unit,size);
    if(rail){
     const hanger=new THREE.Group();hanger.name='Hanging rail';
@@ -893,7 +908,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      const leaf=new THREE.Group();leaf.name=p.id;leaf.position.set(pose.x,p.y,pose.z);leaf.rotation.y=pose.rotation;
      const localX=pose.localX,leafZ=pose.localZ,handleX=localX+(p.handleX??p.width*.87);
      const style=unit.trim?.doorStyle??'flat';
-     if(style==='flat')panel(localX,0,leafZ,p.width,p.height,t,'#ffffff',p.id,leaf,p.id,unit.finishes?.front??unit.finishes?.body,frontImage);
+     if(p.rakeHeights)rakePrism([[localX,0],[localX+p.width,0],[localX+p.width,p.rakeHeights[1]],[localX,p.rakeHeights[0]]],leafZ,t,p.id,leaf,p.id,unit.finishes?.front??unit.finishes?.body);
+     else if(style==='flat')panel(localX,0,leafZ,p.width,p.height,t,'#ffffff',p.id,leaf,p.id,unit.finishes?.front??unit.finishes?.body,frontImage);
      else {
       const rail=Math.min(65,p.width*.22,p.height*.22),recess=Math.min(t*.35,6),finish=unit.finishes?.front??unit.finishes?.body;
       referenceOverlay(p.id,leaf,localX,0,-t);

@@ -7,7 +7,8 @@ export type ProjectCategory=CabtrixCategory;
 const types:{id:ProjectCategory;title:string;description:string}[]=[
  {id:'cabinets',title:'Cabinets',description:'Cabinets and wardrobes'},
  {id:'furniture',title:'Home furniture',description:'Shelving and custom furniture'},
- {id:'stairs',title:'Stairs',description:'Custom panel and tread layout'},
+ {id:'stairs',title:'Stairs',description:'Design stair flights and components'},
+ {id:'under-stairs',title:'Under-stairs',description:'Fitted sloping cabinets'},
  {id:'doors',title:'Doors',description:'Room doors and frames'},
  {id:'floor-plan',title:'Floor plan',description:'Build a room and place furniture'},
 ];
@@ -70,7 +71,7 @@ function Blueprint({kind,animated=false}:{kind?:ProjectCategory;animated?:boolea
     dim(126,302,252,302,'900');dim(106,47,106,285,'2100');
    }
    if(!animated){ctx.setTransform(w/400,0,0,h/330,0,0);}
-   if(kind==='floor-plan'){rect(46,45,300,235);rect(55,54,282,217);line([[55,155],[190,155],[190,54]],'#b2def2',2);line([[265,271],[265,224],[307,224]],'#b2def2',2);rect(72+35*t,69,105,47,'#8bd4f5');rect(211,72+25*t,75,92,'#8bd4f5');dim(46,298,346,298,'4000');dim(365,45,365,280,'3000');}else if(kind==='furniture')furniture();else if(kind==='stairs')stairs();else if(kind==='doors')doors();else cabinet();
+   if(kind==='floor-plan'){rect(46,45,300,235);rect(55,54,282,217);line([[55,155],[190,155],[190,54]],'#b2def2',2);line([[265,271],[265,224],[307,224]],'#b2def2',2);rect(72+35*t,69,105,47,'#8bd4f5');rect(211,72+25*t,75,92,'#8bd4f5');dim(46,298,346,298,'4000');dim(365,45,365,280,'3000');}else if(kind==='furniture')furniture();else if(kind==='stairs')stairs();else if(kind==='under-stairs'){line([[42,255],[348,65]],'#b2def2',2);for(let i=0;i<4;i++){const x=55+i*70,h=42+i*44;line([[x,255],[x,255-h],[x+65,255-h-40],[x+65,255],[x,255]],'#8bd4f5',2);line([[x+7,255-h/2],[x+58,255-h/2]],'#b2def2',1);}}else if(kind==='doors')doors();else cabinet();
    if(animated&&!motion.matches)frame=requestAnimationFrame(paint);
   }
   const restart=()=>{cancelAnimationFrame(frame);paint(performance.now());};

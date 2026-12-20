@@ -49,7 +49,7 @@ export const hardwareDocuments:Record<string,{name:string;url:string}>={
 export const hardwareDocumentation=(id:string)=>hardwareDocuments[id.split('-')[0]];
 
 export type MotionSettings={doors?:Record<string,{angle?:number;hinge?:HingeType;count?:number;inset?:number}>;drawers?:Record<string,{extension?:number;runner?:RunnerType;system?:DrawerSystem}>};
-export type MovingPart={id:string;kind:'door'|'drawer';label:string;x:number;y:number;width:number;height:number;frontZ:number;hingeSide?:'left'|'right';handleX?:number;handleY?:number;handlePitch?:number;handleOrientation?:'vertical'|'horizontal';handleCount?:number;cupOffset?:number;cupDiameter?:number;boxDepth?:number};
+export type MovingPart={id:string;kind:'door'|'drawer';label:string;x:number;y:number;width:number;height:number;rakeHeights?:[number,number];frontZ:number;hingeSide?:'left'|'right';handleX?:number;handleY?:number;handlePitch?:number;handleOrientation?:'vertical'|'horizontal';handleCount?:number;cupOffset?:number;cupDiameter?:number;boxDepth?:number};
 const finite=(value:unknown,fallback:number)=>typeof value==='number'&&Number.isFinite(value)?value:fallback;
 const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
 
@@ -138,7 +138,7 @@ export function movingParts(unit:ReferenceDesign,size:UnitDimensions):MovingPart
  const depth=(z:number)=>{const available=Math.max(0,d-bt-z-t-5);return Math.min(available,Math.max(0,unit.drawerBoxDepth??available));};
  doorFronts(size).forEach((door,i)=>{
   const id='door-'+i,side=doorHandleSide(unit,i),hardware=unit.doorHardware?.[id],handle=hardware?.handle;
-  parts.push({id,kind:'door',label:size.doors===1?'Door':'Door '+(i+1),x:door.left,y:door.bottom,width:door.width,height:door.height,frontZ:door.frontZ,hingeSide:side==='left'?'right':'left',handleX:handle&&handle.count?(side==='left'?handle.edgeOffset:door.width-handle.edgeOffset):(door.handleLeft+door.handleRight)/2-door.left,handleY:handle?.centreY,handlePitch:handle?.pitch,handleOrientation:handle?.orientation,handleCount:handle?.count,cupOffset:hardware?.hinge.cupOffset,cupDiameter:hardware?.hinge.enabled?hardware.hinge.cupDiameter:undefined});
+  parts.push({id,kind:'door',label:size.doors===1?'Door':'Door '+(i+1),x:door.left,y:door.bottom,width:door.width,height:door.height,rakeHeights:door.rakeHeights,frontZ:door.frontZ,hingeSide:side==='left'?'right':'left',handleX:handle&&handle.count?(side==='left'?handle.edgeOffset:door.width-handle.edgeOffset):(door.handleLeft+door.handleRight)/2-door.left,handleY:door.rakeHeights?Math.min(...door.rakeHeights)/2:handle?.centreY,handlePitch:handle?.pitch,handleOrientation:handle?.orientation,handleCount:handle?.count,cupOffset:hardware?.hinge.cupOffset,cupDiameter:hardware?.hinge.enabled?hardware.hinge.cupDiameter:undefined});
  });
  drawerFronts(unit,size).forEach((p,i)=>parts.push({id:p.id,kind:'drawer',label:'Drawer '+(i+1),x:p.x,y:h-p.y-p.height,width:p.width,height:p.height,frontZ:drawerZ,boxDepth:depth(drawerZ)}));
  if(unit.custom)for(const p of unit.pieces??[]){
@@ -150,9 +150,10 @@ export function movingParts(unit:ReferenceDesign,size:UnitDimensions):MovingPart
 }
 export function doorMotion(unit:ReferenceDesign,part:MovingPart){
  const settings=unit.motion?.doors?.[part.id],hinge=hingeTypes.find(item=>item.id===settings?.hinge)??hingeTypes[1];
- const count=hinge.id==='none'?0:clamp(Math.round(finite(settings?.count,Math.max(2,Math.ceil(part.height/600)))),1,8);
- const inset=clamp(finite(settings?.inset,100),0,part.height/2);
- const positions=count===0?[]:count===1?[part.height/2]:Array.from({length:count},(_,i)=>inset+(part.height-2*inset)*i/(count-1));
+ const height=part.rakeHeights?Math.max(0,part.rakeHeights[part.hingeSide==='right'?1:0]-Math.abs(part.rakeHeights[1]-part.rakeHeights[0])*hingeCupOffset(part)/part.width):part.height;
+ const count=hinge.id==='none'?0:clamp(Math.round(finite(settings?.count,Math.max(2,Math.ceil(height/600)))),1,8);
+ const inset=clamp(finite(settings?.inset,100),0,height/2);
+ const positions=count===0?[]:count===1?[height/2]:Array.from({length:count},(_,i)=>inset+(height-2*inset)*i/(count-1));
  const maxAngle=Math.min(90,hinge.angle);
  return {hinge:hinge.id,maxAngle,angle:clamp(finite(settings?.angle,0),0,maxAngle),count,inset,positions};
 }

@@ -3,6 +3,17 @@ import {createContext,useContext} from 'react';
 export type StaffLanguage='en'|'ro'|'ru';
 export const StaffLanguageContext=createContext<StaffLanguage>('en');
 const dictionary:Record<string,[string,string]>={
+  "What are we building today?": ["Ce construim astăzi?", "Что мы сегодня создаём?"],
+  "Project type": ["Tip de proiect", "Тип проекта"],
+  "Cabinets": ["Dulapuri", "Шкафы"],
+  "Cabinets and wardrobes": ["Dulapuri și șifoniere", "Кухонные шкафы и гардеробы"],
+  "Home furniture": ["Mobilier pentru casă", "Мебель для дома"],
+  "Shelving and custom furniture": ["Rafturi și mobilier personalizat", "Стеллажи и мебель на заказ"],
+  "Stairs": ["Scări", "Лестницы"],
+  "Custom panel and tread layout": ["Configurare de panouri și trepte", "Компоновка панелей и ступеней"],
+  "Room doors and frames": ["Uși de interior și tocuri", "Межкомнатные двери и коробки"],
+  "3D joinery design": ["Proiectare 3D de tâmplărie", "3D-проектирование столярных изделий"],
+
   "Additional tools": ["Instrumente suplimentare","Дополнительные инструменты"],
   "Drag calculator to move it": ["Trageți calculatorul pentru a-l muta","Перетащите калькулятор, чтобы переместить его"],
   "Move calculator with arrow keys or drag": ["Mutați calculatorul cu săgețile sau prin glisare","Перемещайте калькулятор стрелками или перетаскиванием"],

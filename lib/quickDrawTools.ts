@@ -6,7 +6,7 @@ export const buildToolGroups=[
  {title:'Finishes',tools:[['finishes','finish','Materials'],['handles','finish','Handles'],['edging','edging','Edging']]},
  {title:'Rotations & position',tools:[['position','position','Height & position']]},
  {title:'Machining',tools:[['holes','hole','Panel holes']]},
- {title:'Workspace',tools:[['objects','objects','Objects'],['group','objects','Group'],['room','room','Room'],['view','view','View options']]},
+ {title:'Workspace',tools:[['objects','objects','Objects'],['group','objects','Group'],['room','room','Room'],['insert','unit','Insert furniture'],['view','view','View options']]},
  {title:'Production',tools:[['production','file','Material take-off'],['details','file','Details']]},
 ] as const;
 export type BuildTool=(typeof buildToolGroups)[number]['tools'][number][0];

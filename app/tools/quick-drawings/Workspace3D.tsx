@@ -23,7 +23,7 @@ import {roomDoorGeometry,roomDoorIssue} from '../../../lib/quickDrawRoomDoor';
 import {hardwarePrimitives} from '../../../lib/quickDrawRoomDoorHardware';
 import {roomDoorPartGeometry} from './roomDoorLeafGeometry';
 import {roomDoorMachining} from '../../../lib/quickDrawRoomDoorMachining';
-import {floorThickness,roomHasGeometry,roomObjectPose,roomWallBlocks} from '../../../lib/quickDrawRoom';
+import {floorThickness,roomHasGeometry,roomObjectPose,roomWallBlocks,wallCorners,floorCorners} from '../../../lib/quickDrawRoom';
 import {fixingPoints,panelFixingPoints,panelFixingFrame,screwHeadPosition,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
 import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,drawerRunnerMechanism,hingeCupOffset,doorSwingPose} from '../../../lib/quickDrawMotion';
 import {blumHingeCad,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,blumHingePreviewGeometry} from '../../../lib/blumHardware';
@@ -1196,25 +1196,36 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     const a=wall.angle*Math.PI/180;
     const wallBlocks=roomWallBlocks(room,wall);
     for(const [blockIndex,block] of Array.from(wallBlocks.entries())){
-     const mesh=new THREE.Mesh(box,room.transparentWalls?transparentRoomMaterial:material('#78838c'));
+     const curved=Boolean(wall.curveSweep);
+     let geometry:THREE.BufferGeometry=box;
+     if(curved){
+      const shape=new THREE.Shape(wallCorners(wall,block.x-block.width/2,block.x+block.width/2).map(([x,z])=>new THREE.Vector2(x,z)));
+      geometry=new THREE.ExtrudeGeometry(shape,{depth:block.height,bevelEnabled:false});
+      geometry.rotateX(Math.PI/2);geometry.userData.machiningOwned=true;
+     }
+     const mesh=new THREE.Mesh(geometry,room.transparentWalls?transparentRoomMaterial:material('#78838c'));
      mesh.userData={measureUnit:-1,measurePart:'room-wall:'+wall.id+':'+blockIndex};
-     mesh.scale.set(block.width,block.height,wall.thickness);
-     mesh.rotation.y=-a;
-     mesh.position.set(wall.x+Math.cos(a)*block.x,(wall.elevation??0)+block.y,wall.z+Math.sin(a)*block.x);
-     // Keep a continuous surface around openings without showing artificial construction joints.
-     if(wallBlocks.length===1||events.current.roomSelection===wall.id)mesh.add(new THREE.LineSegments(edges,events.current.roomSelection===wall.id?activeLines:lines));
+     if(curved)mesh.position.y=(wall.elevation??0)+block.y+block.height/2;
+     else{mesh.scale.set(block.width,block.height,wall.thickness);mesh.rotation.y=-a;mesh.position.set(wall.x+Math.cos(a)*block.x,(wall.elevation??0)+block.y,wall.z+Math.sin(a)*block.x);}
+     if(wallBlocks.length===1||events.current.roomSelection===wall.id){
+      const outline=curved?new THREE.EdgesGeometry(geometry,25):edges;if(curved)outline.userData.machiningOwned=true;
+      mesh.add(new THREE.LineSegments(outline,events.current.roomSelection===wall.id?activeLines:lines));
+     }
      roomGroup.add(mesh);
     }
    }
    if(room.floor){
     const f=room.floor;
-    const mesh=new THREE.Mesh(box,material('#454b50'));
     const thickness=floorThickness(f);
+    let geometry:THREE.BufferGeometry=box;
+    if(f.outline?.length){const shape=new THREE.Shape(floorCorners(f).map(([x,z])=>new THREE.Vector2(x,z)));geometry=new THREE.ExtrudeGeometry(shape,{depth:thickness,bevelEnabled:false});geometry.rotateX(Math.PI/2);geometry.userData.machiningOwned=true;}
+    const mesh=new THREE.Mesh(geometry,material('#454b50'));
     mesh.userData={measureUnit:-1,measurePart:'room-floor'};
     roomFloorMesh=mesh;
-    mesh.scale.set(f.width,thickness,f.depth);
-    mesh.position.set(f.x+f.width/2,(f.elevation??0)-thickness/2,f.z+f.depth/2);
-    mesh.add(new THREE.LineSegments(edges,events.current.roomSelection==='floor'?activeLines:lines));
+    if(f.outline?.length)mesh.position.y=f.elevation??0;
+    else{mesh.scale.set(f.width,thickness,f.depth);mesh.position.set(f.x+f.width/2,(f.elevation??0)-thickness/2,f.z+f.depth/2);}
+    const outline=f.outline?.length?new THREE.EdgesGeometry(geometry,25):edges;if(f.outline?.length)outline.userData.machiningOwned=true;
+    mesh.add(new THREE.LineSegments(outline,events.current.roomSelection==='floor'?activeLines:lines));
     roomGroup.add(mesh);
    }
    for(const o of room.objects??[]){

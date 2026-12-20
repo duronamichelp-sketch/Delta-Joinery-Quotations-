@@ -34,12 +34,15 @@ export type DrawingMeasure={id:string;from:CornerAnchor;to:CornerAnchor};
 export type PanelCorner='top-left'|'top-right'|'bottom-left'|'bottom-right';
 export type PanelShape={type:'bend';radius:number;reverse?:boolean}|{type:'round';radius:number;corner:PanelCorner;corners?:PanelCorner[]};
 export type PanelHole={id:string;x:number;y:number;diameter:number};
-export type RoomWall={id:string;x:number;z:number;length:number;height:number;thickness:number;angle:number;elevation?:number};
-export type RoomFloor={width:number;depth:number;x:number;z:number;elevation?:number;thickness?:number};
+export type CabtrixCategory='cabinets'|'furniture'|'stairs'|'doors'|'floor-plan';
+export type RoomWall={curveSweep?:number;id:string;x:number;z:number;length:number;height:number;thickness:number;angle:number;elevation?:number};
+export type RoomFloor={outline?:[number,number][];width:number;depth:number;x:number;z:number;elevation?:number;thickness?:number};
 export type RoomObjectKind='door'|'window'|'light'|'lampshade'|'beam'|'stud'|'pillar'|'person'|'chair'|'table'|'sofa'|'plant'|'tv'|'rug'|'polyhaven';
 export type RoomObject={id:string;kind:RoomObjectKind;x:number;z:number;elevation:number;width:number;height:number;depth:number;angle:number;wallId?:string;offset?:number;asset?:string;label?:string;roomDoor?:RoomDoorSpec};
 export type RoomLayout={autoFillers?:boolean;maxFillerGap?:number;objects?:RoomObject[];walls:RoomWall[];floor?:RoomFloor;visible:boolean;transparentWalls?:boolean};
 export type ReferenceDesign = {
+  workspaceCategory?:CabtrixCategory;
+  workspaceEmpty?:boolean;
   room?:RoomLayout;
   trim?:{plinth?:boolean;continuousPlinth?:boolean;setback?:number;plinthThickness?:number;cornice?:number;corniceProjection?:number;corniceProfile?:'square'|'stepped'|'cove'|'round'|'ogee';led?:boolean;grooveWidth?:number;grooveDepth?:number;grooveOffset?:number;temperature?:number;doorStyle?:'flat'|'shaker'|'framed'};
   id: string;
@@ -629,7 +632,7 @@ export function floorPlan(design:ReferenceDesign){
   if(!w1||!w2)continue;
   let best:{a:PlanUnit;pa:Point;pb:Point;da:Point;db:Point;target:Point;score:number}|undefined;
   for(const a of items.slice(0,i)){
-   if(a.size.solid||Math.abs(dot(a.u,b.u))>.1)continue;
+   if(a.size.solid||Math.abs(dot(a.u,b.u))>.1||design.workspaceCategory==='floor-plan'&&a.unit.assemblyGroup?.id!==b.unit.assemblyGroup?.id)continue;
    for(const ae of [0,1])for(const be of [0,1]){
     const pa=move(a.origin,a.u,ae*a.size.width),pb=move(b.origin,b.u,be*b.size.width);
     const da:Point=ae?a.u:[-a.u[0],-a.u[1]],db:Point=be?b.u:[-b.u[0],-b.u[1]];
@@ -684,6 +687,7 @@ export function floorPlan(design:ReferenceDesign){
      if(distance>=.05&&distance<=maxGap)gap=Math.min(gap,distance);
     }
     for(const wall of design.room.walls){
+     if(wall.curveSweep)continue;
      const a=wall.angle*Math.PI/180,axis:Point=[Math.cos(a),Math.sin(a)];
      if(Math.abs(dot(axis,v))<.999999)continue;
      const start:Point=[wall.x,wall.z],end=move(start,axis,wall.length),w0=dot(start,v),w1=dot(end,v),low=wall.elevation??0;
@@ -769,6 +773,7 @@ export function placeUnit(design:ReferenceDesign,plan:NonNullable<ReturnType<typ
    let best=75, correction=0;
    const start=dot(x,y,ux,uy),back=dot(x,y,vx,vy)+item.size.depth;
    for(const wall of design.room?.walls??[]){
+    if(wall.curveSweep)continue;
     const rad=wall.angle*Math.PI/180,wx=Math.cos(rad),wy=Math.sin(rad);
     if(Math.abs(dot(wx,wy,ux,uy))<.999999)continue;
     const low=(wall.elevation??0),high=low+wall.height;

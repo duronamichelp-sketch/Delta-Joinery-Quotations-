@@ -7,28 +7,60 @@ export const roundRoomMm=(n:number)=>Math.round(n*20)/20;
 export const roomHasGeometry=(room?:RoomLayout)=>Boolean(room?.floor||room?.walls?.length||room?.objects?.length);
 export const emptyRoom=():RoomLayout=>({walls:[],visible:true});
 export const floorThickness=(floor:RoomFloor)=>Number.isFinite(floor.thickness)&&floor.thickness!>0?floor.thickness!:20;
-export function wallEnd(wall:RoomWall){
- const a=wall.angle*Math.PI/180;
- return {x:wall.x+Math.cos(a)*wall.length,z:wall.z+Math.sin(a)*wall.length};
+// A wall is defined by centreline length, start tangent, thickness and signed sweep.
+export function wallCurveValid(wall:RoomWall){
+ const sweep=wall.curveSweep??0;
+ return Number.isFinite(sweep)&&Math.abs(sweep)<=270&&Number.isFinite(wall.length)&&wall.length>0&&Number.isFinite(wall.thickness)&&wall.thickness>0&&(!sweep||wall.length/(Math.abs(sweep)*Math.PI/180)>wall.thickness/2+.05);
 }
-export function wallCorners(wall:RoomWall):Point[]{
- const a=wall.angle*Math.PI/180,dx=-Math.sin(a)*wall.thickness/2,dz=Math.cos(a)*wall.thickness/2;
- const e=wallEnd(wall);
- return [[wall.x+dx,wall.z+dz],[e.x+dx,e.z+dz],[e.x-dx,e.z-dz],[wall.x-dx,wall.z-dz]];
+export function wallRadius(wall:RoomWall){return wall.curveSweep?wall.length/(Math.abs(wall.curveSweep)*Math.PI/180):Infinity;}
+export function wallPoint(wall:RoomWall,distance:number,offset=0){
+ const a=wall.angle*Math.PI/180,k=wallCurveValid(wall)?(wall.curveSweep??0)*Math.PI/180/wall.length:0,t=a+k*distance;
+ const x=wall.x+(Math.abs(k)<1e-10?Math.cos(a)*distance:(Math.sin(t)-Math.sin(a))/k);
+ const z=wall.z+(Math.abs(k)<1e-10?Math.sin(a)*distance:(Math.cos(a)-Math.cos(t))/k);
+ return {x:x-Math.sin(t)*offset,z:z+Math.cos(t)*offset,angle:t*180/Math.PI};
+}
+export function wallEnd(wall:RoomWall){const {x,z}=wallPoint(wall,wall.length);return {x,z};}
+export function wallArcPoints(wall:RoomWall,from=0,to=wall.length,offset=0):Point[]{
+ const sweep=wallCurveValid(wall)?Math.abs(wall.curveSweep??0):0;
+ const fraction=Math.abs(to-from)/Math.max(wall.length,1);
+ const count=sweep?Math.min(360,Math.max(1,Math.ceil(sweep*fraction/1.5),Math.ceil(Math.abs(to-from)/100))):1;
+ return Array.from({length:count+1},(_,i):Point=>{const a=wallPoint(wall,from+(to-from)*i/count,offset);return [a.x,a.z];});
+}
+export function wallCorners(wall:RoomWall,from=0,to=wall.length):Point[]{
+ return [...wallArcPoints(wall,from,to,wall.thickness/2),...wallArcPoints(wall,to,from,-wall.thickness/2)];
 }
 export function floorCorners(f:RoomFloor):Point[]{
+ if(f.outline?.length&&f.outline.length>=3)return f.outline.map(([x,z])=>[f.x+x*f.width,f.z+z*f.depth]);
  return [[f.x,f.z],[f.x+f.width,f.z],[f.x+f.width,f.z+f.depth],[f.x,f.z+f.depth]];
 }
-
+export function pointInFloor(f:RoomFloor,x:number,z:number){
+ const pts=floorCorners(f);let inside=false;
+ for(let i=0,j=pts.length-1;i<pts.length;j=i++){const [a,b]=pts[i],[c,d]=pts[j];if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)inside=!inside;}
+ return inside;
+}
+// A custom slab follows a single closed, ordered wall centreline. Rectangular
+// rooms retain their exact internal-size floor. Reject open/self-crossing loops.
+export function floorFromWalls(room:RoomLayout):RoomFloor|undefined{
+ const walls=room.walls;
+ if(walls.length<2||walls.some(w=>!wallCurveValid(w)))return;
+ for(let i=0;i<walls.length;i++){const end=wallEnd(walls[i]),next=walls[(i+1)%walls.length];if(Math.hypot(end.x-next.x,end.z-next.z)>5)return;}
+ const pts=walls.flatMap(w=>wallArcPoints(w).slice(0,-1));
+ if(pts.length<3||pts.length>2000)return;
+ const cross=(a:Point,b:Point,c:Point)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ for(let i=0;i<pts.length;i++)for(let j=i+2;j<pts.length;j++){if(i===0&&j===pts.length-1)continue;const a=pts[i],b=pts[(i+1)%pts.length],c=pts[j],d=pts[(j+1)%pts.length];if(cross(a,b,c)*cross(a,b,d)<-1e-6&&cross(c,d,a)*cross(c,d,b)<-1e-6)return;}
+ const x=Math.min(...pts.map(v=>v[0])),z=Math.min(...pts.map(v=>v[1])),width=Math.max(...pts.map(v=>v[0]))-x,depth=Math.max(...pts.map(v=>v[1]))-z;
+ if(width<1||depth<1)return;
+ return {x,z,width,depth,outline:pts.map(([a,b])=>[(a-x)/width,(b-z)/depth]),elevation:room.floor?.elevation??walls[0].elevation??0,thickness:floorThickness(room.floor??{x,z,width,depth})};
+}
 // Wall-attached openings are positioned by their centre along the wall and their absolute base elevation.
 export function roomObjectPose(room:RoomLayout,o:RoomObject){
  const wall=room.walls.find(w=>w.id===o.wallId);
  if(!wall||!Number.isFinite(o.offset))return {x:o.x,z:o.z,angle:o.angle,elevation:o.elevation};
- const a=wall.angle*Math.PI/180;
- return {x:wall.x+Math.cos(a)*o.offset!,z:wall.z+Math.sin(a)*o.offset!,angle:wall.angle,elevation:o.elevation};
+ const pose=wallPoint(wall,o.offset!);
+ return {...pose,elevation:o.elevation};
 }
 export function roomOpening(wall:RoomWall,o:RoomObject){
- if(o.wallId!==wall.id||(o.kind!=='door'&&o.kind!=='window')||!Number.isFinite(o.offset))return undefined;
+ if(wall.curveSweep||o.wallId!==wall.id||(o.kind!=='door'&&o.kind!=='window')||!Number.isFinite(o.offset))return undefined;
  const x0=o.offset!-o.width/2,x1=o.offset!+o.width/2,y0=o.elevation-(wall.elevation??0),y1=y0+o.height;
  if(![x0,x1,y0,y1].every(Number.isFinite)||x0<0||x1>wall.length||y0<0||y1>wall.height||x1<=x0||y1<=y0)return undefined;
  return {x0,x1,y0,y1};
@@ -83,7 +115,7 @@ export function nextRoomWall(room:RoomLayout,id:string,after?:string):RoomWall{
  const previous=room.walls.find(w=>w.id===after)??room.walls[room.walls.length-1];
  if(previous){
   const end=wallEnd(previous);
-  return {...previous,id,x:roundRoomMm(end.x),z:roundRoomMm(end.z),angle:(previous.angle+90)%360};
+  return {...previous,id,x:roundRoomMm(end.x),z:roundRoomMm(end.z),curveSweep:undefined,angle:((previous.angle+(previous.curveSweep??0)+90)%360+360)%360};
  }
  return {id,x:room.floor?.x??0,z:room.floor?.z??0,length:room.floor?.width??3000,height:2400,thickness:100,angle:0,elevation:room.floor?.elevation??0};
 }

@@ -12,6 +12,7 @@ import {drawingsKey,type JoineryDrawing} from '../../../lib/joineryDrawings';
 import {panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,hangingRailLayout,defaultHangingRail,HANGING_RAIL_DIAMETER,HANGING_RAIL_MOUNT_PITCH,HANGING_RAIL_PILOT_DIAMETER,HANGING_RAIL_PILOT_DEPTH,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import {QuickDrawTool,type QuickIcon} from './QuickDrawTool';
 import CabtrixStart,{type ProjectCategory} from './CabtrixStart';
+import {toolAllowed,contextAllowed,productionAllowed,furnitureEligible,insertFurniture} from '../../../lib/cabtrixWorkspace';
 import PrecisionCalculator from './PrecisionCalculator';
 import {applyDrivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
 import {buildToolGroups,defaultContextTools,normalizeContextTools,ribbonOverflowGroups,type BuildTool} from '../../../lib/quickDrawTools';
@@ -316,7 +317,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
      vectorEffect="non-scaling-stroke" onPointerDown={event=>startUnit(event,index)}/>
     <line x1={start[0]} y1={start[1]} x2={end[0]} y2={end[1]} stroke="#176747" strokeWidth="2.5" vectorEffect="non-scaling-stroke" pointerEvents="none"/>
     <text x={centre[0]} y={centre[1]} fill="#174936" textAnchor="middle" dominantBaseline="central"
-     fontSize={Math.min(font,size.width/6,size.depth/4)} fontWeight={highlighted?700:400} pointerEvents="none">Unit {index+1}</text>
+     fontSize={Math.min(font,size.width/6,size.depth/4)} fontWeight={highlighted?700:400} pointerEvents="none">{item.unit.componentName||item.unit.assemblyGroup?.name||'Unit '+(index+1)}</text>
    </g>;
   }):image.faces.map((face,index)=>{
    const highlighted='unitIndex' in face&&face.unitIndex===activeUnit;
@@ -361,7 +362,11 @@ export default function QuickDrawings(){
  const pathname=usePathname();
  const [history,setHistory]=useState(()=>({past:[] as ReferenceDesign[],present:fromTemplate('cabinet'),future:[] as ReferenceDesign[]}));
  const design=history.present;
- function setDesign(action:ReferenceDesign|((current:ReferenceDesign)=>ReferenceDesign)){setHistory(h=>{const next=typeof action==='function'?action(h.present):action;return next===h.present?h:{past:[...h.past.slice(-49),h.present],present:next,future:[]};});}
+ const category=design.workspaceCategory;
+ const availableGroups=buildToolGroups.filter(g=>g.tools.some(([tool])=>toolAllowed(category,tool)));
+ const [insertId,setInsertId]=useState('');
+ const [insertX,setInsertX]=useState('');const [insertZ,setInsertZ]=useState('');
+ function setDesign(action:ReferenceDesign|((current:ReferenceDesign)=>ReferenceDesign)){setHistory(h=>{const result=typeof action==='function'?action(h.present):action;const next=result===h.present?result:{...result,workspaceCategory:result.workspaceCategory??h.present.workspaceCategory,workspaceEmpty:result.workspaceEmpty??h.present.workspaceEmpty};return next===h.present?h:{past:[...h.past.slice(-49),h.present],present:next,future:[]};});}
  function undo(){setHiddenIndices([]);setHistory(h=>h.past.length?{past:h.past.slice(0,-1),present:h.past[h.past.length-1],future:[h.present,...h.future]}:h);setActiveUnit(0);setDirty(true);}
  function redo(){setHiddenIndices([]);setHistory(h=>h.future.length?{past:[...h.past,h.present],present:h.future[0],future:h.future.slice(1)}:h);setActiveUnit(0);setDirty(true);}
  const [saved,setSaved]=useState<Record<string,SavedDrawing>>({});
@@ -401,7 +406,7 @@ export default function QuickDrawings(){
   const root=workspace.current,header=ribbonRef.current,rail=railRef.current,shell=header?.parentElement;
   if(!root||!header||!rail||!shell)return;
   let frame=0,stopped=false;
-  const ids=[...buildToolGroups.map(g=>g.title),'Project','Precision'];
+  const ids=[...availableGroups.map(g=>g.title),'Project','Precision'];
   const measure=()=>{
    if(stopped||!header.clientWidth)return;
    // Measure each real group's intrinsic top-ribbon width, including its
@@ -451,7 +456,7 @@ export default function QuickDrawings(){
   document.fonts?.ready.then(schedule);
   measure();
   return()=>{stopped=true;if(frame)cancelAnimationFrame(frame);observer?.disconnect();mutations.disconnect();window.removeEventListener('resize',schedule);shell.style.removeProperty('--quick-panel-top');};
- },[]);
+ },[category]);
  const [expanded,setExpanded]=useState(false);
  useEffect(()=>{
   const mobile=window.matchMedia('(pointer: coarse) and (max-width: 1024px), (pointer: coarse) and (max-height: 600px)');
@@ -481,7 +486,7 @@ export default function QuickDrawings(){
  const [groupSelection,setGroupSelection]=useState<number[]>([]);
  const [groupName,setGroupName]=useState('');
  const [draft,setDraft]=useState<ReferenceDesign|null>(null);
- const [emptyLayout,setEmptyLayout]=useState(false);
+ const emptyLayout=Boolean(design.workspaceEmpty);
  async function toggleFullscreen(){
   if(expanded){
    if(document.fullscreenElement===workspace.current)await document.exitFullscreen().catch(()=>{});
@@ -822,7 +827,7 @@ export default function QuickDrawings(){
   if(!window.confirm('Delete '+name+' from the drawing?'))return;
   setHiddenIndices(current=>current.filter(i=>i!==index).map(i=>i>index?i-1:i));
   if(index===0)setShowUnitAxes(false);
-  if(units.length===1){setDesign(current=>({...fromTemplate('cabinet'),id:current.id,name:current.name,notes:current.notes,room:current.room}));setEmptyLayout(true);setDraft(null);setActiveUnit(0);setView('isometric');setDirty(true);return;}
+  if(units.length===1){setDesign(current=>({...fromTemplate('cabinet'),id:current.id,name:current.name,notes:current.notes,room:current.room,workspaceEmpty:true}));setDraft(null);setActiveUnit(0);setView('isometric');setDirty(true);return;}
   setDesign(current=>{const layout=floorPlan(current);if(!layout)return current;const anchored=placeUnit(current,layout,-1,{x:0,y:0},undefined,false);const remaining=[anchored,...(anchored.adjacentUnits??[])].filter((_,i)=>i!==index);const measurements=current.measurements?.filter(row=>row.from.unit!==index&&row.to.unit!==index).map(row=>{const shift=(point:CornerAnchor)=>({...point,unit:point.unit>index?point.unit-1:point.unit});return {...row,from:shift(row.from),to:shift(row.to)};});return {...remaining[0],room:current.room,cuttingSetup:current.cuttingSetup,measurements,id:current.id,name:current.name,notes:current.notes,turn:undefined,cornerClearance:undefined,adjacentUnits:remaining.slice(1).map(unit=>({...unit,adjacentUnits:undefined}))};});
   setActiveUnit(i=>editingDraft?units.length-1:Math.max(0,Math.min(i>index?i-1:i,units.length-2)));setDirty(true);
  }
@@ -840,8 +845,7 @@ export default function QuickDrawings(){
   if(!draft||!unitDimensions(draft)||busy)return;
   setWorkspacePanel(null);
   if(emptyLayout){
-   setDesign({...draft,room:design.room,id:design.id,name:design.name,notes:design.notes,placement:{...position,angle:0}});
-   setEmptyLayout(false);
+   setDesign({...draft,room:design.room,id:design.id,name:design.name,notes:design.notes,workspaceCategory:category,workspaceEmpty:false,placement:{...position,angle:0}});
    setDraft(null);
    setActiveUnit(0);
    setDirty(true);
@@ -877,9 +881,11 @@ export default function QuickDrawings(){
 
  function startCabtrix(category:ProjectCategory,name:string){
   const type:UnitType=category==='furniture'?'shelving':category==='stairs'?'worktop':'cabinet';
-  const empty=category==='doors'||category==='stairs'||projectPrompt==='new';
-  if(!open({...fromTemplate(type),name},empty))return;
-  if(category==='doors'){
+  const empty=category==='floor-plan'||category==='doors'||category==='stairs'||projectPrompt==='new';
+  if(!open({...fromTemplate(type),name,workspaceCategory:category},empty))return;
+  if(category==='floor-plan'){
+   setDraft(null);setBuildTool('room');setWorkspacePanel('build');openRoomView('top');
+  }else if(category==='doors'){
    setDraft(null);setBuildTool('room-door');setWorkspacePanel('build');chooseView('isometric');
   }else if(category==='stairs'){
    setBuildTool('worktop');setWorkspacePanel('build');
@@ -890,8 +896,7 @@ export default function QuickDrawings(){
   if((dirty||draft||pendingDrawerStack)&&!window.confirm('Discard the unsaved changes to this drawing?'))return false;
   setPendingDrawerStack(null);setDrawerDesigner(null);
   setHiddenIndices([]);
-  setHistory({past:[],present:next,future:[]});
-  setEmptyLayout(startEmpty||Boolean(display?.roomOnly));
+  setHistory({past:[],present:{...next,workspaceEmpty:startEmpty||Boolean(display?.roomOnly??next.workspaceEmpty)},future:[]});
   setRoomSelection(null);
   setDraft(startEmpty?next:null);
   setActiveUnit(0);
@@ -903,12 +908,14 @@ export default function QuickDrawings(){
   setFixingFocus('all');
   setFixingsAllUnits(true);
   setProjectPrompt(null);
+  setInsertId('');setInsertX('');setInsertZ('');
   setSavedSearch('');
   setWorkspacePanel(null);
   setSelected('');
   chooseView(next.custom?'front':'isometric');
   setNotice('');
   setDirty(false);
+  if(next.workspaceCategory==='floor-plan'&&!startEmpty){setDraft(null);setBuildTool('room');setWorkspacePanel('build');openRoomView('top');}
   return true;
  }
  async function save(){
@@ -1057,7 +1064,7 @@ export default function QuickDrawings(){
   if(window.confirm('Remove this complete drawer stack?')){editActive(removeDrawerStack);setNotice('Drawer stack removed.');}
  }
  function openDrawingTool(tool:BuildTool){
-  if(busy)return;
+  if(busy||!toolAllowed(category,tool))return;
   if(tool==='doors'){openDoorDesigner(activeUnit);return;}
   if(tool==='room-door'){setRoomPlan(false);chooseView('isometric');setBuildTool(tool);setWorkspacePanel('build');return;}
   if(tool==='drawers'){openDrawerDesigner(activeUnit);return;}
@@ -1075,6 +1082,15 @@ export default function QuickDrawings(){
   if(tool==='fixings')previewFixings('all');
   setBuildTool(tool);setWorkspacePanel('build');
  }
+ function placeSavedFurniture(){
+  const item=saved[insertId];
+  if(!item?.reference||!furnitureEligible(item.reference,Boolean(item.display?.roomOnly))){setNotice('Choose a saved cabinet or furniture drawing.');return;}
+  if(draft||pendingDrawerStack){setNotice('Place or cancel the unfinished component before inserting furniture.');return;}
+  const result=insertFurniture(design,item.reference,emptyLayout,()=>crypto.randomUUID(),insertX.trim()?Number(insertX):undefined,insertZ.trim()?Number(insertZ):undefined);
+  if(!result.design){setNotice(result.error??'Could not insert furniture.');return;}
+  setDesign(result.design);setActiveUnit(result.index??0);setRoomSelection(null);setDirty(true);setWorkspacePanel(null);openRoomView('top');
+  setNotice('Furniture inserted as a movable assembly. '+(result.warnings??[]).join(' '));
+ }
  function openSavedProjects(){
   setSavedSearch('');
   setSavedNotice('');
@@ -1082,7 +1098,7 @@ export default function QuickDrawings(){
   setWorkspacePanel('saved');
  }
  function contextTool(index:number,id:string){
-  if(busy||!units[index]||draft)return;
+  if(busy||!units[index]||draft||!contextAllowed(category,id))return;
   setActiveUnit(index);setRoomSelection(null);
   if(id.startsWith('build:')){
    const tool=id.slice(6) as BuildTool;
@@ -1114,13 +1130,13 @@ export default function QuickDrawings(){
   }
  }
  function drawingTools(entries:readonly (readonly [BuildTool,QuickIcon,string])[]){
-  return entries.map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={label}
+  return entries.filter(([tool])=>toolAllowed(category,tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={label}
    disabled={busy} aria-expanded={workspacePanel==='build'&&buildTool===tool}
    aria-pressed={tool==='fixings'?showFixings:undefined} aria-controls="quick-draw-build" onClick={()=>openDrawingTool(tool)}/>);
  }
  function ribbonGroup(group:(typeof buildToolGroups)[number]){return <div key={group.title} className="dj-quick-dock dj-ribbon-group" data-ribbon-group={group.title} role="group" aria-label={group.title}><span className="dj-ribbon-title">{tr(group.title)}</span><div className="dj-ribbon-buttons">{drawingTools(group.tools)}{group.title==='Construct'&&<QuickDrawTool icon="copy" label="Duplicate" title="Duplicate selected object (Ctrl+D)" disabled={busy||emptyLayout||!units[activeUnit]||!!roomSelection} onClick={()=>duplicateObject(activeUnit)}/>} {group.title==='Machining'&&<QuickDrawTool icon="hole" label="Dissect" disabled={busy||(!selectedRoomDoor&&(emptyLayout||!!draft||!units[activeUnit]))} onClick={()=>selectedRoomDoor?openRoomDoorDissect():openDissect(activeUnit)}/>} {group.title==='Rotations & position'&&<div className="dj-ribbon-transform" ref={setTransformHost}/>}</div></div>;}
- const topGroups=buildToolGroups.filter(g=>!leftRibbonGroups.includes(g.title));
- const leftGroups=buildToolGroups.filter(g=>leftRibbonGroups.includes(g.title));
+ const topGroups=availableGroups.filter(g=>!leftRibbonGroups.includes(g.title));
+ const leftGroups=availableGroups.filter(g=>leftRibbonGroups.includes(g.title));
  const projectOnLeft=leftRibbonGroups.includes('Project');
  const projectControls=<div className="dj-quick-dock dj-quick-file-dock dj-ribbon-group" data-ribbon-group="Project" role="group" aria-label="Workspace controls"><span className="dj-ribbon-title">{tr("Project")}</span><div className="dj-ribbon-buttons">
      <button type="button" className="dj-quick-icon" disabled={busy||(emptyLayout&&!hasRoom)||!!draft&&!hasRoom||!history.past.length} onClick={undo} aria-label="Undo">↶<span>{tr("Undo")}</span></button>
@@ -1145,7 +1161,7 @@ export default function QuickDrawings(){
     {!projectOnLeft&&projectControls}
     {!leftRibbonGroups.includes('Precision')&&precisionControls}
     <div className="dj-glass-view-cube" role="group" aria-label="View navigation">
-    <button type="button" className="dj-cube-top" aria-pressed={view==='top'&&!roomPlan} disabled={emptyLayout&&!hasRoom} onClick={()=>chooseView('top')}>{tr("TOP")}</button>
+    <button type="button" className="dj-cube-top" aria-pressed={view==='top'} disabled={category!=='floor-plan'&&emptyLayout&&!hasRoom} onClick={()=>category==='floor-plan'?openRoomView('top'):chooseView('top')}>{tr("TOP")}</button>
     <button type="button" className="dj-cube-front" aria-pressed={view==='front'&&!roomPlan} disabled={emptyLayout&&!hasRoom} onClick={()=>chooseView('front')}>{tr("FRONT")}</button>
     <button type="button" className="dj-cube-side" aria-pressed={view==='side'&&!roomPlan} disabled={emptyLayout&&!hasRoom} onClick={()=>chooseView('side')}>{tr("SIDE")}</button>
     <button type="button" className="dj-cube-bottom" aria-pressed={view==='bottom'&&!roomPlan} disabled={emptyLayout&&!hasRoom} onClick={()=>chooseView('bottom')}>{tr("BOTTOM")}</button>
@@ -1162,12 +1178,12 @@ export default function QuickDrawings(){
     <section id="quick-draw-file" className="dj-reference-card dj-quick-panel dj-quick-file" hidden={workspacePanel!=='file'} aria-label="Drawing file actions">
      <QuickDrawTool icon="new" label="New" disabled={busy} onClick={()=>{setWorkspacePanel(null);setProjectName('');setProjectPrompt('new');}} aria-label="New drawing"/>
      <QuickDrawTool icon="save" label="Save" disabled={busy||(emptyLayout&&!hasRoom)||!size||!validWall||invalidPiece||!account} onClick={save} aria-label="Save drawing"/>
-     <QuickDrawTool icon="pdf" label="Workshop PDF" disabled={busy||(emptyLayout&&!room.objects?.some(o=>o.roomDoor))||!size||!validWall||invalidPiece} onClick={download} aria-label="Download PDF"/>
-     <QuickDrawTool icon="file" label="Download DXF" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={()=>{try{downloadDxf(design);}catch(e){setNotice(e instanceof Error?e.message:'Could not download DXF.');}}} aria-label="Download DXF"/>
-     <QuickDrawTool icon="file" label="XML Processor" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={()=>setWorkspacePanel('cnc-xml')} aria-label="Export CNC XML for processor"/>
-     <QuickDrawTool icon="file" label="BPP Geometry" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={()=>setWorkspacePanel('bpp')} aria-label="Download BPP geometry only"/>
-     <QuickDrawTool icon="cut" label="Cutting List" disabled={busy} onClick={openCuttingList} aria-label="Open drawing cutting list"/>
-     <QuickDrawTool icon="file" label="Stickers" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={printStickers} aria-label="Print panel stickers"/>
+     {(productionAllowed(category)||category==="doors")&&<QuickDrawTool icon="pdf" label="Workshop PDF" disabled={busy||(emptyLayout&&!room.objects?.some(o=>o.roomDoor))||!size||!validWall||invalidPiece} onClick={download} aria-label="Download PDF"/>}
+     {productionAllowed(category)&&<QuickDrawTool icon="file" label="Download DXF" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={()=>{try{downloadDxf(design);}catch(e){setNotice(e instanceof Error?e.message:'Could not download DXF.');}}} aria-label="Download DXF"/>}
+     {productionAllowed(category)&&<QuickDrawTool icon="file" label="XML Processor" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={()=>setWorkspacePanel('cnc-xml')} aria-label="Export CNC XML for processor"/>}
+     {productionAllowed(category)&&<QuickDrawTool icon="file" label="BPP Geometry" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={()=>setWorkspacePanel('bpp')} aria-label="Download BPP geometry only"/>}
+     {productionAllowed(category)&&<QuickDrawTool icon="cut" label="Cutting List" disabled={busy} onClick={openCuttingList} aria-label="Open drawing cutting list"/>}
+     {productionAllowed(category)&&<QuickDrawTool icon="file" label="Stickers" disabled={busy||emptyLayout||!size||!validWall||invalidPiece} onClick={printStickers} aria-label="Print panel stickers"/>}
     </section>
    {workspacePanel==='room-door-dissect'&&selectedRoomDoor?.roomDoor?<ProjectDialog key={'room-door-dissect:'+selectedRoomDoor.id} title="Dissect — Door & frame" onClose={()=>setWorkspacePanel('build')}><RoomDoorDissect spec={selectedRoomDoor.roomDoor}/></ProjectDialog>:workspacePanel==='door-designer'&&plan?.items[activeUnit]?<ProjectDialog key={'door-designer:'+activeUnit} title="Door designer" onClose={()=>setWorkspacePanel(null)}><DoorDesigner item={plan.items[activeUnit]} fillers={plan.fillers.filter(f=>f.owner===activeUnit)} onInstall={installDoorDesign} onCancel={()=>setWorkspacePanel(null)}/></ProjectDialog>:workspacePanel==='drawer-designer'&&drawerDesigner?<ProjectDialog key={'drawer-designer:'+drawerDesigner.index} title="Drawer stack designer" onClose={()=>setWorkspacePanel(null)}><DrawerDesigner items={plan?.items??[]} initialIndex={drawerDesigner.index} sourceIndex={drawerDesigner.sourceIndex} initialDraft={drawerDesigner.draft} onCancel={()=>setWorkspacePanel(null)} onStage={stageDrawerStack} onInstall={placeDrawerStack}/></ProjectDialog>:workspacePanel==='cutting'?<ProjectDialog key="cutting" title="Drawing Cutting List" onClose={closeCuttingList}><DrawingCuttingList project={design.name.trim()||'CABTRIX'} batches={cuttingBatches} setup={cuttingDraft} onChange={setCuttingDraft} onRename={renamePiece} onPrintStickers={printLinkedStickers}/></ProjectDialog>:workspacePanel==='report'&&plan?<ProjectDialog key="report" title="Sections & 3D workshop PDF" onClose={()=>setWorkspacePanel(null)}><ReportComposer design={design} plan={plan} activeUnit={activeUnit} hiddenIndices={hiddenIndices} captureRef={captureRef} showDoors={showDoors} onShowDoors={setShowDoors} transparentWalls={transparentWalls} onAssign={assignReportSection} onClose={()=>setWorkspacePanel(null)}/></ProjectDialog>:workspacePanel==='context-options'?<ProjectDialog key="context-options" title="Edit right-click options" onClose={()=>setWorkspacePanel(null)}><ContextOptions items={contextItems} onCancel={()=>setWorkspacePanel(null)} onSave={ids=>{setContextItems(ids);try{localStorage.setItem(menuStorageKey,JSON.stringify(ids));}catch{setNotice('Menu updated for this session; browser storage is unavailable.');}setWorkspacePanel(null);}}/></ProjectDialog>:workspacePanel==='dissect'&&plan?.items[dissectIndex]?<ProjectDialog key={'dissect-'+dissectIndex} title={'Dissect — Unit '+(dissectIndex+1)} onClose={()=>{setWorkspacePanel(null);setView('isometric');}}><DissectUnit unit={plan.items[dissectIndex].unit} size={plan.items[dissectIndex].size} fillers={plan.fillers.filter(f=>f.owner===dissectIndex)} onChange={changeDissect} onEdgingChange={changeDissectEdging} onRename={(key,name)=>renamePiece(dissectIndex,key,name)}/></ProjectDialog>:workspacePanel==='cnc-xml'?<ProjectDialog key="cnc-xml" title="CNC XML — Processor" onClose={()=>setWorkspacePanel('file')}><CncXmlExport design={design}/></ProjectDialog>:workspacePanel==='bpp'?<ProjectDialog key="bpp" title="Biesse BPP export" onClose={()=>setWorkspacePanel('file')}><BppExport design={design}/></ProjectDialog>:workspacePanel==='saved'?<ProjectDialog key="saved" title={manageStickerLinks?'Sticker QR links':shareProject?'Share assembly':'Saved projects'} onClose={()=>{setManageStickerLinks(false);setShareProject(null);setWorkspacePanel(null);}}>
     {manageStickerLinks?<StickerLinkManager onBack={()=>setManageStickerLinks(false)}/>:shareProject?.reference?<AssemblyShare project={{id:shareProject.id,name:shareProject.name,reference:shareProject.reference,roomOnly:Boolean(shareProject.display?.roomOnly)}} onBack={()=>setShareProject(null)}/>:<><button type="button" disabled={!account} onClick={()=>setManageStickerLinks(true)}>Manage sticker QR links</button><label>{tr("Search projects")}<input value={savedSearch} onChange={event=>setSavedSearch(event.target.value)} placeholder="Project name"/></label>
@@ -1186,6 +1202,14 @@ export default function QuickDrawings(){
       {hasDoors&&<label className="dj-reference-check dj-animated-switch"><input type="checkbox" role="switch" checked={showDoors} onChange={event=>setShowDoors(event.target.checked)}/> {tr("Show doors / drawers")}</label>}
      </section>
      {buildTool==='room-door'&&workspacePanel==='build'&&<RoomDoorDesigner room={room} selection={roomSelection} onSelect={setRoomSelection} onDissect={openRoomDoorDissect} onChange={editRoom} onView={v=>{setRoomPlan(false);chooseView(v);}} startX={emptyLayout?0:(plan?.maxX??0)+200}/>}
+     {buildTool==='insert'&&workspacePanel==='build'&&<section className="dj-quick-fields">
+      <small>{tr("Design and save your furniture separately, then insert a copy into this room. The original drawing stays unchanged.")}</small>
+      <label>{tr("Saved furniture")}<select value={insertId} onChange={event=>setInsertId(event.target.value)}><option value="">{tr("Choose a saved project")}</option>{Object.values(saved).filter(item=>item.id!==design.id&&item.reference&&furnitureEligible(item.reference,Boolean(item.display?.roomOnly))).sort((a,b)=>a.name.localeCompare(b.name)).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <div className="dj-reference-dimensions"><label>{tr("Start X (mm)")}<input type="number" step=".05" value={insertX} placeholder="Auto" onChange={event=>setInsertX(event.target.value)}/></label><label>{tr("Start Z (mm)")}<input type="number" step=".05" value={insertZ} placeholder="Auto" onChange={event=>setInsertZ(event.target.value)}/></label></div>
+      <button type="button" className="dj-reference-primary" disabled={!insertId||!hasRoom||busy} onClick={placeSavedFurniture}>{tr("Insert furniture")}</button>
+      {!hasRoom&&<small>{tr("Build a room first.")}</small>}
+      <small>{tr("Leave coordinates blank to centre the assembly on the floor. Drag it into position or rotate it using the existing controls.")}</small>
+     </section>}
      <section className="dj-quick-fields" hidden={buildTool!=='room'}>
       {buildTool==='room'&&<RoomBuilder room={room} selection={roomSelection} onSelect={setRoomSelection} onChange={editRoom} onView={openRoomView} onEditRoomDoor={()=>{setBuildTool('room-door');setRoomPlan(false);chooseView('isometric');}}/>}
      </section>
@@ -1467,10 +1491,10 @@ export default function QuickDrawings(){
       const {size,plan,design:visibleDesign}=displayGeometry;
       const preview=<Preview design={visibleDesign} key={`room-plan:${tool}:${size.width}:${size.height}:${size.thickness}`} size={size} view="top" showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
       activeUnit={activeUnit} onSelectUnit={index=>{setActiveUnit(index);setRoomSelection(null);}} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} layout={plan} roomPencil={view==='top'&&roomPencil&&!busy} onDrawWall={drawRoomWall} roomSelection={roomSelection} onSelectRoom={selectRoomPart} onMoveRoom={view==='top'&&!busy?moveRoom:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
-      return (!roomPlan||pendingDrawerStack)?<Workspace3D drawerStage={pendingDrawerStack} onPlaceDrawerStack={(index,offset)=>{if(pendingDrawerStack)placeDrawerStack(pendingDrawerStack,index,offset);}} onDrawerStageError={setNotice} onCancelDrawerStage={()=>{setPendingDrawerStack(null);setNotice('Drawer placement cancelled.');}} onEditDrawerStage={()=>{if(pendingDrawerStack){setDrawerDesigner({index:activeUnit,sourceIndex:pendingDrawerStack.sourceIndex,draft:pendingDrawerStack.design});setWorkspacePanel('drawer-designer');}}} onPlaceDrawerStackSelected={()=>{if(pendingDrawerStack)placeDrawerStack(pendingDrawerStack,activeUnit);}} cameraAngle={view} cameraRequest={cameraRequest} hiddenIndices={hiddenIndices} toolbarHost={toolbarHost} transformHost={transformHost} contextMenuItems={contextItems} onEditOptions={()=>setWorkspacePanel('context-options')} onContextTool={contextTool} onToggleLock={toggleLock} onDuplicateObject={duplicateObject} onDeleteObject={removeObject} room={design.room} roomSelection={roomSelection} onSelectRoomDoor={selectRoomPart} onToggleRoomDoor={id=>{editRoom(r=>({...r,objects:r.objects?.map(o=>o.id===id&&o.roomDoor?{...o,roomDoor:{...o.roomDoor,angle:o.roomDoor.angle>0?0:90}}:o)}));}} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={buildTool==='room-door'||room.objects?.some(o=>o.id===roomSelection&&o.roomDoor)?null:draft} showDoors={pendingDrawerStack?false:showDoors} transparentWalls={transparentWalls} showFixings={showFixings} fixingFocus={fixingFocus} fixingsAllUnits={fixingsAllUnits} editable={!busy&&validWall}
+      return (!roomPlan||pendingDrawerStack)?<Workspace3D drawerStage={pendingDrawerStack} onPlaceDrawerStack={(index,offset)=>{if(pendingDrawerStack)placeDrawerStack(pendingDrawerStack,index,offset);}} onDrawerStageError={setNotice} onCancelDrawerStage={()=>{setPendingDrawerStack(null);setNotice('Drawer placement cancelled.');}} onEditDrawerStage={()=>{if(pendingDrawerStack){setDrawerDesigner({index:activeUnit,sourceIndex:pendingDrawerStack.sourceIndex,draft:pendingDrawerStack.design});setWorkspacePanel('drawer-designer');}}} onPlaceDrawerStackSelected={()=>{if(pendingDrawerStack)placeDrawerStack(pendingDrawerStack,activeUnit);}} cameraAngle={view} cameraRequest={cameraRequest} hiddenIndices={hiddenIndices} toolbarHost={toolbarHost} transformHost={transformHost} contextMenuItems={contextItems.filter(id=>contextAllowed(category,id))} onEditOptions={()=>setWorkspacePanel('context-options')} onContextTool={contextTool} onToggleLock={toggleLock} onDuplicateObject={duplicateObject} onDeleteObject={removeObject} room={design.room} roomSelection={roomSelection} onSelectRoomDoor={selectRoomPart} onToggleRoomDoor={id=>{editRoom(r=>({...r,objects:r.objects?.map(o=>o.id===id&&o.roomDoor?{...o,roomDoor:{...o.roomDoor,angle:o.roomDoor.angle>0?0:90}}:o)}));}} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={buildTool==='room-door'||room.objects?.some(o=>o.id===roomSelection&&o.roomDoor)?null:draft} showDoors={pendingDrawerStack?false:showDoors} transparentWalls={transparentWalls} showFixings={showFixings} fixingFocus={fixingFocus} fixingsAllUnits={fixingsAllUnits} editable={!busy&&validWall}
        showUnitAxes={showUnitAxes} onToggleUnitAxes={()=>{setShowUnitAxes(value=>!value);setDirty(true);}}
        measurements={design.measurements??[]} onAddMeasurement={addMeasurement} onDeleteMeasurement={deleteMeasurement} onEditMeasurement={editMeasuredDimension}
-       onResize={resizeUnit} onEditDimensions={editDimensions} onFlip={flipUnit} onElevate={elevateUnit} onPlaceOnTop={placeOnTop} onUpsideDown={flipUpsideDown} onRadius={changeRadius} onSelect={index=>{setActiveUnit(index);setRoomSelection(null);}} onMove={moveUnit} onOpenLegs={index=>{setActiveUnit(index);setBuildTool('legs');setWorkspacePanel('build');}} onToggleMovingPart={toggleMovingPart} onDissect={openDissect} onOpenMovingFittings={(index,kind)=>{setActiveUnit(index);setBuildTool(kind==='door'?'doors':'drawers');setWorkspacePanel('build');}}
+       onResize={resizeUnit} onEditDimensions={editDimensions} onFlip={flipUnit} onElevate={elevateUnit} onPlaceOnTop={placeOnTop} onUpsideDown={flipUpsideDown} onRadius={changeRadius} onSelect={index=>{setActiveUnit(index);setRoomSelection(null);}} onMove={moveUnit} onOpenLegs={index=>{if(!toolAllowed(category,'legs'))return;setActiveUnit(index);setBuildTool('legs');setWorkspacePanel('build');}} onToggleMovingPart={toggleMovingPart} onDissect={openDissect} onOpenMovingFittings={(index,kind)=>{if(!toolAllowed(category,kind==='door'?'doors':'drawers'))return;setActiveUnit(index);setBuildTool(kind==='door'?'doors':'drawers');setWorkspacePanel('build');}}
        onRotate={(index,delta)=>{const selected=plan.items[index];if(selected)moveUnit(index,{x:0,y:0},(selected.angle+delta+4)%4);}}
        onPlace={placeDraft} onPlaceBeside={placeDraftBeside} fallback={null}/>:preview;
      })()}

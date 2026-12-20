@@ -72,7 +72,7 @@ export function updateRoomDoor(room:RoomLayout,id:string,spec:RoomDoorSpec):{roo
  const existing=room.objects?.find(o=>o.id===id);if(!existing)return {error:'Select a room door.'};
  const next={...existing,...roomDoorSize(spec),roomDoor:{...spec},label:spec.use==='internal'?'Internal room door':'External entrance door'};
  const wall=room.walls.find(w=>w.id===next.wallId);
- if(wall&&(next.offset===undefined||next.offset-next.width/2<0||next.offset+next.width/2>wall.length||next.elevation<(wall.elevation??0)||next.elevation+next.height>(wall.elevation??0)+wall.height))return {error:'The frame does not fit the selected wall opening. Move or detach it first.'};
+ if(wall&&(wall.curveSweep||next.offset===undefined||next.offset-next.width/2<0||next.offset+next.width/2>wall.length||next.elevation<(wall.elevation??0)||next.elevation+next.height>(wall.elevation??0)+wall.height))return {error:'The frame does not fit the selected wall opening. Move or detach it first.'};
  return {room:{...room,visible:true,objects:room.objects?.map(o=>o.id===id?next:o)}};
 }
 /** Position of leaf-local X/Z in the frame coordinates, including its out-of-plane opening. */

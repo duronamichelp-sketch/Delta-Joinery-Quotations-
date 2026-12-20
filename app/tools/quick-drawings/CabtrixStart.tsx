@@ -2,12 +2,14 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {useStaffTranslation} from '../../staffLanguage';
 
-export type ProjectCategory='cabinets'|'furniture'|'stairs'|'doors';
+import type {CabtrixCategory} from '../../../lib/quickDrawings';
+export type ProjectCategory=CabtrixCategory;
 const types:{id:ProjectCategory;title:string;description:string}[]=[
  {id:'cabinets',title:'Cabinets',description:'Cabinets and wardrobes'},
  {id:'furniture',title:'Home furniture',description:'Shelving and custom furniture'},
  {id:'stairs',title:'Stairs',description:'Custom panel and tread layout'},
  {id:'doors',title:'Doors',description:'Room doors and frames'},
+ {id:'floor-plan',title:'Floor plan',description:'Build a room and place furniture'},
 ];
 
 function Blueprint({kind,animated=false}:{kind?:ProjectCategory;animated?:boolean}){
@@ -68,7 +70,7 @@ function Blueprint({kind,animated=false}:{kind?:ProjectCategory;animated?:boolea
     dim(126,302,252,302,'900');dim(106,47,106,285,'2100');
    }
    if(!animated){ctx.setTransform(w/400,0,0,h/330,0,0);}
-   if(kind==='furniture')furniture();else if(kind==='stairs')stairs();else if(kind==='doors')doors();else cabinet();
+   if(kind==='floor-plan'){rect(46,45,300,235);rect(55,54,282,217);line([[55,155],[190,155],[190,54]],'#b2def2',2);line([[265,271],[265,224],[307,224]],'#b2def2',2);rect(72+35*t,69,105,47,'#8bd4f5');rect(211,72+25*t,75,92,'#8bd4f5');dim(46,298,346,298,'4000');dim(365,45,365,280,'3000');}else if(kind==='furniture')furniture();else if(kind==='stairs')stairs();else if(kind==='doors')doors();else cabinet();
    if(animated&&!motion.matches)frame=requestAnimationFrame(paint);
   }
   const restart=()=>{cancelAnimationFrame(frame);paint(performance.now());};
@@ -132,7 +134,7 @@ body .cbx-start::backdrop{background:#040b15dc;backdrop-filter:blur(12px)}
 .cbx-start .cbx-choice:focus-within{outline:2px solid #9edcf5;outline-offset:2px}
 .cbx-start .cbx-choice input{position:absolute;opacity:0;width:1px;height:1px;left:12px;top:12px}
 .cbx-start .cbx-type-drawing{width:80px;height:66px;display:block;margin:auto;max-width:90%}
-.cbx-start .cbx-choice strong{display:block;color:#e9f2f7;font-size:14px;font-weight:650;line-height:1.3}
+.cbx-start .cbx-choice:last-child{grid-column:1/-1;min-height:84px;flex-direction:row;align-items:center;gap:12px}.cbx-start .cbx-choice:last-child .cbx-type-drawing{margin:0;width:74px;height:61px}.cbx-start .cbx-choice strong{display:block;color:#e9f2f7;font-size:14px;font-weight:650;line-height:1.3}
 .cbx-start .cbx-choice small{font-size:11px;line-height:1.3;color:#b1c2d2;display:block;margin-top:3px}
 .cbx-start .cbx-radio{position:absolute;border:1px solid #587b92;width:13px;height:13px;top:10px;right:10px;border-radius:50%}
 .cbx-start .cbx-selected .cbx-radio{background:#7dd3fc;border-color:#7dd3fc;box-shadow:inset 0 0 0 3px #18384c}

@@ -155,7 +155,18 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  host.appendChild(canvas);
  const camera=new THREE.PerspectiveCamera(42,1,1,10000000);
  const controls=new OrbitControls(camera,canvas);
- controls.enablePan=true;controls.screenSpacePanning=true;controls.panSpeed=1.5;controls.zoomSpeed=1.15;
+ controls.enablePan=true;controls.enableZoom=true;controls.screenSpacePanning=true;controls.panSpeed=1.5;controls.zoomSpeed=1.15;
+ controls.zoomToCursor=true;canvas.style.touchAction='none';
+ let roomCameraMode:'orbit'|'pan'='orbit';
+ function setRoomCameraMode(mode:'orbit'|'pan'){
+  roomCameraMode=mode;controls.mouseButtons.LEFT=mode==='pan'?THREE.MOUSE.PAN:THREE.MOUSE.ROTATE;
+  controls.mouseButtons.RIGHT=THREE.MOUSE.PAN;controls.mouseButtons.MIDDLE=THREE.MOUSE.DOLLY;
+ }
+ function zoomRoom(factor:number){
+  const offset=camera.position.clone().sub(controls.target);
+  const distance=THREE.MathUtils.clamp(offset.length()/factor,controls.minDistance,controls.maxDistance);
+  camera.position.copy(controls.target).add(offset.setLength(distance));controls.update();render();
+ }
  const touchDevice=window.matchMedia('(pointer: coarse)').matches;
  if(touchDevice){canvas.style.touchAction='none';canvas.style.setProperty('-webkit-touch-callout','none');}
  controls.maxPolarAngle=Math.PI-.004;
@@ -384,7 +395,10 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  }
  function navigationKey(event:KeyboardEvent){
   const keys:Record<string,'forward'|'back'|'left'|'right'|'up'|'down'>={w:'forward',ArrowUp:'forward',s:'back',ArrowDown:'back',a:'left',ArrowLeft:'left',d:'right',ArrowRight:'right',q:'down',e:'up'};
-  const dir=keys[event.key]??keys[event.key.toLowerCase()];if(!dir||event.ctrlKey||event.metaKey||!events.current.room?.visible)return;event.preventDefault();event.stopPropagation();navigate(dir,event.shiftKey?600:180);
+  const dir=keys[event.key]??keys[event.key.toLowerCase()];if(event.ctrlKey||event.metaKey||!events.current.room?.visible)return;
+  if(event.key==='+'||event.key==='='||event.key==='-'){event.preventDefault();event.stopPropagation();zoomRoom(event.key==='-'?1/1.35:1.35);return;}
+  if(event.key==='Home'){event.preventDefault();fit();return;}
+  if(!dir)return;event.preventDefault();event.stopPropagation();navigate(dir,event.shiftKey?600:180);
  }
  canvas.addEventListener('keydown',navigationKey);
  function resize(){
@@ -1526,6 +1540,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const hit=ray.intersectObjects(meshes,false)[0],cabinetHit=ray.intersectObjects(targets,false)[0];
   return hit&&(!cabinetHit||hit.distance<cabinetHit.distance)?hit.object.userData.roomObjectId as string:undefined;
  }
+ let roomSelectionPointer:{id:number;x:number;y:number}|undefined;
  function start(event:globalThis.PointerEvent){
    if(event.pointerType==='touch'&&!measurement.moveMode()&&!measurement.resize())return;
   if(!event.isTrusted||event.button!==0||drag||staged||resizeDrag||!aim(event.clientX,event.clientY))return;
@@ -1536,6 +1551,11 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    return;
   }
   if(!events.current.editable||startResize(event))return;
+  if(events.current.room?.visible&&!measurement.moveMode()&&!measurement.resize()){
+   // Let OrbitControls handle every navigation drag, even when starting over geometry.
+   roomSelectionPointer={id:event.pointerId,x:event.clientX,y:event.clientY};
+   return;
+  }
   const roomDoor=roomDoorHit();if(roomDoor&&events.current.onSelectRoomDoor){events.current.onSelectRoomDoor(roomDoor);return;}
   const hit=ray.intersectObjects(targets,false)[0];
   if(hit)dragPlane.constant=-hit.point.y;
@@ -1583,6 +1603,14 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   render();
  }
  function finish(event:globalThis.PointerEvent){
+  if(roomSelectionPointer?.id===event.pointerId){
+   const initial=roomSelectionPointer;roomSelectionPointer=undefined;
+   if(event.type==='pointerup'&&Math.hypot(event.clientX-initial.x,event.clientY-initial.y)<4&&aim(event.clientX,event.clientY)){
+    const door=roomDoorHit(),hit=ray.intersectObjects(targets,false)[0];
+    if(door&&events.current.onSelectRoomDoor)events.current.onSelectRoomDoor(door);
+    else if(hit)events.current.onSelect(Number(hit.object.userData.index));
+   }
+  }
   if(measurePointer?.id===event.pointerId){
    const start=measurePointer;measurePointer=undefined;
    if(event.type==='pointerup'&&measurement.enabled()&&Math.hypot(event.clientX-start.x,event.clientY-start.y)<5&&aim(event.clientX,event.clientY)){
@@ -1733,6 +1761,11 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
       controls.update();render();
      }
     }
+   }else if(!multiTouch&&!held&&touchMoved&&events.current.room?.visible&&roomCameraMode==='pan'){
+    const scale=2*camera.position.distanceTo(controls.target)*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))/Math.max(1,host.clientHeight);
+    const delta=new THREE.Vector3().setFromMatrixColumn(camera.matrix,0).multiplyScalar(-(p.x-old.x)*scale)
+      .addScaledVector(new THREE.Vector3().setFromMatrixColumn(camera.matrix,1),(p.y-old.y)*scale);
+    camera.position.add(delta);controls.target.add(delta);controls.update();render();
    }else if(!multiTouch&&!held&&touchMoved){
     const offset=camera.position.clone().sub(controls.target);
     const spherical=new THREE.Spherical().setFromVector3(offset);
@@ -1781,7 +1814,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  resize();
  refresh();
  fit();
- return {refresh,fit,navigate,enterRoom,insert,cancelInsert,insertDrawerStack,cancelDrawerStack,capture,visibleCornerOrder,clearMeasure(){
+ return {refresh,fit,navigate,enterRoom,zoomRoom,setRoomCameraMode,insert,cancelInsert,insertDrawerStack,cancelDrawerStack,capture,visibleCornerOrder,clearMeasure(){
   measure.clear();
   render();
  },setMeasureCursor(enabled:boolean){
@@ -1831,6 +1864,7 @@ export default function Workspace3D(props:Props){
  const resizing=useRef(false);
  const moving=useRef(false);
  const [moveEnabled,setMoveEnabled]=useState(false);
+ const [roomCameraMode,setRoomCameraMode]=useState<'orbit'|'pan'>('orbit');
  function setMoveMode(enabled:boolean){moving.current=enabled;setMoveEnabled(enabled);if(enabled){resizing.current=false;setResizeEnabled(false);if(measurementEnabled.current)toggleMeasure();}runtime.current?.render();}
  const [resizeEnabled,setResizeEnabled]=useState(false);
  const [mobileTools,setMobileTools]=useState(false);
@@ -1925,7 +1959,12 @@ export default function Workspace3D(props:Props){
  useEffect(()=>{if(props.assemblyView)runtime.current?.fit();},[props.assemblyView]);
  useEffect(()=>{if(props.cameraAngle)runtime.current?.fit(props.cameraAngle);},[props.cameraAngle,props.cameraRequest]);
  const hasVisibleRoom=Boolean(props.room?.visible&&roomHasGeometry(props.room));
- useEffect(()=>{if(hasVisibleRoom)runtime.current?.fit();},[hasVisibleRoom]);
+ useEffect(()=>{if(hasVisibleRoom)runtime.current?.fit();else{runtime.current?.setRoomCameraMode('orbit');setRoomCameraMode('orbit');}},[hasVisibleRoom]);
+ function chooseRoomCamera(mode:'orbit'|'pan'){
+  setRoomCameraMode(mode);runtime.current?.setRoomCameraMode(mode);setMoveMode(false);
+  if(resizing.current){resizing.current=false;setResizeEnabled(false);}
+  if(measurementEnabled.current)toggleMeasure();
+ }
  function toggleResize(){
   resizing.current=!resizing.current;
   setResizeEnabled(resizing.current);
@@ -1969,7 +2008,16 @@ export default function Workspace3D(props:Props){
    <button type="button" disabled={!size||!props.editable} onClick={onPlaceBeside}>Place beside layout</button>
   </div>}
   {unavailable?<><p>Interactive 3D isn’t available on this device. Enable WebGL to use the 3D camera views.</p>{(plan.items.length>0?props.fallback:null)}</>:<div className="dj-reference-3d-frame">
-   {props.room?.visible&&<div className="dj-reference-actions" style={{position:'absolute',top:8,left:8,zIndex:4,flexWrap:'wrap',maxWidth:'70%',background:'#19242ddd',padding:5,borderRadius:6}} aria-label="Room navigation"><button type="button" onClick={()=>runtime.current?.enterRoom()}>Walk inside</button>{([['↑','forward'],['←','left'],['→','right'],['↓','back'],['+Y','up'],['−Y','down']] as const).map(([label,dir])=><button type="button" aria-label={'Move camera '+dir} key={dir} onClick={()=>runtime.current?.navigate(dir)}>{label}</button>)}</div>}
+   {props.room?.visible&&<div className="dj-reference-actions" style={{position:'absolute',bottom:12,left:12,zIndex:7,display:'flex',flexWrap:'wrap',maxWidth:'min(580px, calc(100% - 85px))',background:'#19242df5',padding:6,borderRadius:8,border:'1px solid #536e80'}} aria-label="Room navigation">
+    <button type="button" aria-pressed={roomCameraMode==='orbit'&&!moveEnabled} onClick={()=>chooseRoomCamera('orbit')}>Orbit</button>
+    <button type="button" aria-pressed={roomCameraMode==='pan'&&!moveEnabled} onClick={()=>chooseRoomCamera('pan')}>Pan</button>
+    <button type="button" aria-pressed={moveEnabled} disabled={!props.editable||!plan.items.length} onClick={()=>setMoveMode(!moving.current)}>Move objects</button>
+    <button type="button" aria-label="Zoom out" onClick={()=>runtime.current?.zoomRoom(1/1.35)}>−</button>
+    <button type="button" aria-label="Zoom in" onClick={()=>runtime.current?.zoomRoom(1.35)}>+</button>
+    <button type="button" onClick={()=>runtime.current?.fit()}>Fit</button>
+    <button type="button" onClick={()=>runtime.current?.enterRoom()}>Walk inside</button>
+    {([['↑','forward'],['←','left'],['→','right'],['↓','back'],['+Y','up'],['−Y','down']] as const).map(([label,dir])=><button type="button" aria-label={'Move camera '+dir} key={dir} onClick={()=>runtime.current?.navigate(dir)}>{label}</button>)}
+   </div>}
    {props.toolbarHost&&createPortal(<div className="dj-reference-actions dj-reference-3d-tools" role="group" aria-label="Precision tools">
     <QuickDrawTool icon="fit" label="Fit" onClick={()=>runtime.current?.fit()}/>
     <QuickDrawTool icon="measure" label="Measure" aria-label="Measure any two points" disabled={!plan.items.length&&!props.room?.visible} aria-pressed={measuring} onClick={toggleMeasure}/>

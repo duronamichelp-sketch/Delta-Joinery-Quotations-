@@ -57,7 +57,7 @@ export function powerPreview(p:PowerPlan){
   if(!a||!b||a.id===b.id||seen.has(key)||!((a.kind==='board'&&b.kind==='switch')||(a.kind==='switch'&&b.kind==='lamp'))||l.via.some(v=>![v.x,v.y,v.z].every(Number.isFinite))){invalid.add(l.id);invalidTargets.add(l.to);continue;}
   seen.add(key);valid.add(l.id);incoming.set(l.to,[...(incoming.get(l.to)??[]),l]);
  }
- for(const list of incoming.values())if(list.length>1)for(const l of list){valid.delete(l.id);invalid.add(l.id);invalidTargets.add(l.to);}
+ for(const list of Array.from(incoming.values()))if(list.length>1)for(const l of list){valid.delete(l.id);invalid.add(l.id);invalidTargets.add(l.to);}
  const linked=(n:PowerNode)=>{if(invalidTargets.has(n.id))return undefined;const l=incoming.get(n.id)?.find(l=>valid.has(l.id));return l?nodes.get(l.from):undefined;};
  const active=new Set<string>();
  for(const n of p.nodes)if(n.kind==='board'&&n.on)active.add(n.id);

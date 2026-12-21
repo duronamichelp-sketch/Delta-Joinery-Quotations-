@@ -1612,7 +1612,7 @@ body:has(.dj-sticker-viewer)>.volkryn-credit{display:none!important}
  .dj-quick-shell[data-cad-layout] .dj-cad-panel-group{margin:1px 0 2px 14px}
 }
 
-/* CABTRIX floating workspace — concept A. Desktop only. */
+/* CABTRIX floating workspace — desktop only. */
 .dj-cad-context-dock{display:none}
 @media(min-width:1050px) and (pointer:fine){
  body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout]{--quick-overlay-left:0px;--cad-status-height:24px;--quick-rail-width:218px;background:#1a1d20;--glass:#1c2024;--glass-edge:#444a50}
@@ -1647,4 +1647,28 @@ body:has(.dj-sticker-viewer)>.volkryn-credit{display:none!important}
  body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-cad-context-dock button.dj-quick-icon:hover{background:#333a41!important}
  .dj-cad-context-dock svg{width:22px;height:22px;flex-shrink:0}
  body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-cad-status{background:#1b1e22;border-color:#383d42}
+}
+
+.dj-cad-icon-rail{display:none}
+@media(min-width:1050px) and (pointer:fine){
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-cad-sidebar{left:77px;top:calc(var(--quick-panel-top) + 15px);max-height:calc(100% - var(--quick-panel-top) - var(--cad-status-height) - 25px)}
+ .dj-quick-shell[data-cad-layout] .dj-cad-sidebar[data-tree-open=false]>.dj-cad-tree{display:none}
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-cad-sidebar>button.dj-cad-overflow-toggle{display:none}
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-cad-icon-rail{position:absolute;z-index:11;display:flex;flex-direction:column;align-items:center;gap:6px;top:calc(var(--quick-panel-top) + 18px);left:14px;padding:8px 7px;background:#1a1e22f5;border:1px solid #44494f;border-radius:13px;box-shadow:0 4px 16px #0003}
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-cad-icon-rail button{display:grid;place-items:center;flex:none;width:38px;min-width:38px!important;height:38px;min-height:38px!important;padding:0!important;margin:0!important;background:transparent!important;color:#e5e9ec!important;border:1px solid transparent!important;box-shadow:none!important;border-radius:7px!important}
+ .dj-cad-icon-rail button span{display:none}
+ .dj-cad-icon-rail button svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-cad-icon-rail button:is(:hover,[aria-pressed=true],[aria-expanded=true]):not(:disabled){background:#233941!important;border-color:#53c3dd!important;color:#eefcff!important}
+ .dj-cad-rail-divider{width:30px;height:1px;background:#41474d;margin:1px 0}
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-cad-inspector.dj-cad-floating-properties{position:absolute;z-index:8;top:calc(var(--quick-panel-top) + (100% - var(--quick-panel-top) - var(--cad-status-height))*0.42);right:clamp(20px,12vw,245px);bottom:auto;width:270px;max-width:28vw;overflow:hidden;background:#1b1f23f5;border:1px solid #555b61;border-radius:13px;box-shadow:0 6px 24px #0004;color:#edf0f3}
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-cad-floating-properties>header{display:flex;align-items:center;justify-content:flex-start;gap:9px;padding:11px 12px;border:0;color:#f2f4f5;font-weight:650;font-size:14px}
+ .dj-cad-floating-properties>header>svg{width:23px;height:23px;flex-shrink:0}
+ .dj-cad-floating-properties>header>strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ body main.dj-reference.dj-quick-workspace .dj-cad-floating-properties button.dj-cad-properties-close{background:transparent!important;color:#e4e9ec!important;min-height:24px!important;min-width:24px!important;padding:0!important;border:0!important;box-shadow:none!important;font-size:21px!important}
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-cad-floating-properties .dj-cad-inspector-content{padding:0 12px 12px;gap:9px}
+ .dj-quick-shell[data-cad-layout] .dj-cad-floating-properties .dj-cad-inspector-content dl{border:0;background:transparent;padding:0;margin:0;gap:6px}
+ .dj-quick-shell[data-cad-layout] .dj-cad-floating-properties .dj-cad-inspector-content dd{min-width:88px;text-align:right;padding:5px 8px;background:#303438;color:#f0f3f5;border-radius:5px;font-size:12px}
+ .dj-cad-property-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:10px;border-top:1px solid #383e43}
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-cad-property-actions button.dj-quick-icon{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;min-height:32px!important;padding:5px 8px!important;background:#30363d!important;border-color:transparent!important;border-radius:6px!important;font-size:12px!important;font-weight:600}
+ .dj-cad-property-actions svg{width:17px;height:17px}
 }

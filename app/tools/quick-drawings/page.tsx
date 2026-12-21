@@ -535,7 +535,7 @@ export default function QuickDrawings(){
  const [dissectIndex,setDissectIndex]=useState(0);
  const [dissectPanelKey,setDissectPanelKey]=useState<string|undefined>();
  const [treeFilter,setTreeFilter]=useState('');
- const [treeExpanded,setTreeExpanded]=useState(true);
+ const [treeExpanded,setTreeExpanded]=useState(false);
  const [treeSearchOpen,setTreeSearchOpen]=useState(false);
  const [contextDockOpen,setContextDockOpen]=useState(true);
  const [expandedTreeUnit,setExpandedTreeUnit]=useState<number|null>(null);
@@ -1040,7 +1040,7 @@ export default function QuickDrawings(){
   if((dirty||draft||pendingDrawerStack)&&!window.confirm('Discard the unsaved changes to this drawing?'))return false;
   setPendingDrawerStack(null);setDrawerDesigner(null);
   setHiddenIndices([]);
-  setTreeExpanded(true);setTreeFilter('');setTreeSearchOpen(false);setContextDockOpen(true);setExpandedTreeUnit(null);setMoreToolsOpen(false);
+  setTreeExpanded(false);setTreeFilter('');setTreeSearchOpen(false);setContextDockOpen(true);setExpandedTreeUnit(null);setMoreToolsOpen(false);
   setHistory({past:[],present:{...next,workspaceEmpty:startEmpty||Boolean(display?.roomOnly??next.workspaceEmpty)},future:[]});
   setRoomSelection(null);
   setDraft(startEmpty?next:null);
@@ -1399,7 +1399,19 @@ export default function QuickDrawings(){
     <button type="button" className="dj-cube-perspective" aria-pressed={view==='isometric'&&!roomPlan} onClick={()=>chooseView('isometric')}>3D</button>
    </div>
    </header>
-   <aside ref={railRef} className="dj-quick-side-toolbar dj-cad-sidebar" aria-label={tr('Project objects and additional tools')}>
+   <nav className="dj-cad-icon-rail" aria-label="Object tools">
+    <button type="button" aria-label="Select objects" title="Select objects" aria-pressed={contextDockOpen} onClick={()=>{setWorkspacePanel(null);setContextDockOpen(true);}}><svg viewBox="0 0 24 24"><path d="m5 3 14 12-7 1-3 6-4-19Z"/></svg></button>
+    <button type="button" aria-label="Project objects" title="Project objects" aria-expanded={treeExpanded} onClick={()=>{setTreeExpanded(v=>!v);setTreeFilter('');setTreeSearchOpen(false);}}><svg viewBox="0 0 24 24" strokeDasharray="3 2"><rect x="4" y="4" width="16" height="16" rx="1"/></svg></button>
+    <QuickDrawTool icon="position" label="Position" title="Height & position" aria-label="Height & position" disabled={!selectionItem||busy} onClick={()=>{setBuildTool('position');setWorkspacePanel('build');}}/>
+    <QuickDrawTool icon="rotate" label="Rotate" title="Rotate 90°" aria-label="Rotate 90°" disabled={!selectionItem||busy||!!roomSelection} onClick={()=>{if(selectionItem)moveUnit(activeUnit,{x:0,y:0},(selectionItem.angle+1)%4);}}/>
+    <div className="dj-cad-rail-divider"/>
+    <QuickDrawTool icon="cube" label="Dimensions" title="Edit dimensions" aria-label="Edit dimensions" disabled={!selectionItem||busy} onClick={()=>selectTreeUnit(activeUnit)}/>
+    <QuickDrawTool icon="panel" label="Dissect" title="Dissect" aria-label="Dissect" disabled={!selectionItem||busy} onClick={()=>openDissect(activeUnit)}/>
+    <button type="button" aria-label="Materials" title="Materials" disabled={!selectionItem||busy} onClick={()=>{setBuildTool('finishes');setWorkspacePanel('build');}}><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></svg></button>
+    <button type="button" aria-label="Fixings" title="Fixings" aria-pressed={showFixings} disabled={busy||!selectionItem} onClick={()=>openDrawingTool('fixings')}><svg viewBox="0 0 24 24"><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="m7 7 10 10M5 7v5h5"/></svg></button>
+    {leftRibbonGroups.length>0&&<button type="button" aria-label="More tools" title="More tools" aria-expanded={moreToolsOpen} onClick={()=>setMoreToolsOpen(v=>!v)}><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>}
+   </nav>
+   <aside ref={railRef} className="dj-quick-side-toolbar dj-cad-sidebar" data-tree-open={treeExpanded} aria-label={tr('Project objects and additional tools')}>
     <section className="dj-cad-tree">
      <header><strong>{tr('Objects')}</strong><div className="dj-cad-tree-actions">{treeExpanded&&<button type="button" className="dj-cad-tree-toggle" aria-label="Search objects" aria-expanded={treeSearchOpen} onClick={()=>{setTreeSearchOpen(v=>!v);setTreeFilter('');}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" width="15" height="15"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg></button>}<button type="button" className="dj-cad-tree-toggle" aria-label={treeExpanded?'Close objects':'Open objects'} aria-expanded={treeExpanded} onClick={()=>{setTreeExpanded(v=>!v);setTreeFilter('');setTreeSearchOpen(false);}}>{treeExpanded?'×':'+'}</button></div></header>
      {treeExpanded&&<>{treeSearchOpen&&<input autoFocus aria-label="Search project objects" value={treeFilter} onChange={e=>setTreeFilter(e.target.value)} placeholder={tr('Search objects')}/>}
@@ -1425,14 +1437,13 @@ export default function QuickDrawings(){
     </div>
    </aside>
    <div className="dj-quick-body">
-    {!workspacePanel&&contextDockOpen&&(selectedRoomPart||selectionItem)&&<nav className="dj-cad-context-dock" aria-label="Selected object actions">
-      {selectedRoomPart?<QuickDrawTool icon="room" label="Edit room" onClick={()=>{setBuildTool('room');setWorkspacePanel('build');}}/>:<>
-       <QuickDrawTool icon="dimensions" label="Dimensions" title={selectionName} onClick={()=>selectTreeUnit(activeUnit)}/>
-       <QuickDrawTool icon="finish" label="Material" onClick={()=>{setBuildTool('finishes');setWorkspacePanel('build');}}/>
-       <QuickDrawTool icon="position" label="Position" onClick={()=>{setBuildTool('position');setWorkspacePanel('build');}}/>
-       <QuickDrawTool icon="cube" label="Dissect" onClick={()=>openDissect(activeUnit)}/>
-      </>}
-    </nav>}
+    {!workspacePanel&&contextDockOpen&&(selectedRoomPart||selectionItem)&&<aside className="dj-cad-inspector dj-cad-floating-properties" aria-label="Selected object properties">
+      <header><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Zm0 9 8-4.5M12 12 4 7.5m8 4.5v9"/></svg><strong>{selectedRoomPart?(roomSelection==='floor'?'Floor':'Room component'):selectionName}</strong><button type="button" className="dj-cad-properties-close" aria-label="Close properties" onClick={()=>setContextDockOpen(false)}>×</button></header>
+      {selectedRoomPart?<div className="dj-cad-inspector-content"><button type="button" onClick={()=>{setBuildTool('room');setWorkspacePanel('build');}}>{tr('Edit room')}</button></div>:selectionItem&&<div className="dj-cad-inspector-content">
+       <dl><div><dt>{tr('Width')}</dt><dd>{selectionItem.size.width} mm</dd></div><div><dt>{tr('Height')}</dt><dd>{selectionItem.size.height} mm</dd></div><div><dt>{tr('Depth')}</dt><dd>{selectionItem.size.depth} mm</dd></div></dl>
+       <div className="dj-cad-property-actions"><QuickDrawTool icon="dimensions" label="Edit" onClick={()=>selectTreeUnit(activeUnit)}/><QuickDrawTool icon="finish" label="Material" onClick={()=>{setBuildTool('finishes');setWorkspacePanel('build');}}/></div>
+      </div>}
+    </aside>}
     <PrecisionCalculator key={calculatorStorageKey} open={calculatorOpen} onClose={closeCalculator} storageKey={calculatorStorageKey} project={design.name}/>
     <section id="quick-draw-file" className="dj-reference-card dj-quick-panel dj-quick-file" hidden={workspacePanel!=='file'} aria-label="Drawing file actions">
      <QuickDrawTool icon="new" label="New" disabled={busy} onClick={()=>{setWorkspacePanel(null);setProjectName('');setProjectPrompt('new');}} aria-label="New drawing"/>

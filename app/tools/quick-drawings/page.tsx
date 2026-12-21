@@ -39,7 +39,7 @@ import {stickerSnapshots,stickerUrl} from '../../../lib/stickerAssembly';
 import StickerLinkManager from './StickerLinkManager';
 import {drawingPanelFinish,drawingPanelName,drawingCutBatches,type DrawingCutBatch,type DrawingCutSetup} from '../../../lib/drawingCuttingList';
 import DrawingCuttingList from './DrawingCuttingList';
-import {emptyRoom,moveRoomPart,roomHasGeometry,scaledRoomPlan,roundRoomMm,wallEnd} from '../../../lib/quickDrawRoom';
+import {emptyRoom,moveRoomPart,roomHasGeometry,scaledRoomPlan,roundRoomMm,wallEnd,wallPoint} from '../../../lib/quickDrawRoom';
 import ProductionTools from './ProductionTools';
 import {downloadDxf} from '../../../lib/quickDrawDxf';
 import BppExport from './BppExport';
@@ -148,7 +148,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
  const planItems=(plan?.items??[]).filter(i=>!design.room?.floor||i.size.elevation>=level-.1&&i.size.elevation<upper);
  const top=view==='top'?scaledRoomPlan(design.room,planItems,plan?.fillers.filter(f=>f.elevation>=level-.1&&f.elevation<upper)??[]):null;
  const [planCamera,setPlanCamera]=useState({zoom:1,x:0,y:0});
- const [planEditing,setPlanEditing]=useState(false);
+ const [planEditing,setPlanEditing]=useState(true);
  const [planDragging,setPlanDragging]=useState(false);
  const planSvg=useRef<SVGSVGElement>(null);
  const planPointers=useRef(new Map<number,DrawingPoint>());
@@ -287,7 +287,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
  const gutter=Math.max(image.width,image.height)*0.13;
  const font=gutter*0.26;
  const fitWidth=image.width+2*gutter,fitHeight=image.height+gutter*1.6;
- const fitX=-gutter,fitY=-gutter*.5;
+ const fitX=-gutter,fitY=-gutter*.8;
  const fitRef=useRef({x:fitX,y:fitY,width:fitWidth,height:fitHeight});
  fitRef.current={x:fitX,y:fitY,width:fitWidth,height:fitHeight};
  const camera=top?planCamera:{zoom:1,x:0,y:0};
@@ -305,7 +305,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
  }
  function zoomPlan(factor:number,anchor?:DrawingPoint,at?:DrawingPoint){
   const c=planCameraRef.current,f=fitRef.current;
-  const zoom=Math.max(.15,Math.min(24,c.zoom*factor)),ratio=c.zoom/zoom;
+  const zoom=Math.max(.25,Math.min(8,c.zoom*factor)),ratio=c.zoom/zoom;
   const centre={x:f.x+f.width/2+c.x,y:f.y+f.height/2+c.y};
   const a=anchor??centre,b=at??a;
   setCamera({zoom,x:c.x+(a.x-centre.x)*(1-ratio)+(a.x-b.x)*ratio,y:c.y+(a.y-centre.y)*(1-ratio)+(a.y-b.y)*ratio});
@@ -316,11 +316,14 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
    e.preventDefault();e.stopPropagation();
    const anchor=planPoint(e.clientX,e.clientY);if(!anchor)return;
    const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?500:1);
-   zoomPlan(Math.exp(-Math.max(-200,Math.min(200,delta))*.003),anchor);
+   zoomPlan(Math.exp(-Math.max(-100,Math.min(100,delta))*.0015),anchor);
   }
   svg.addEventListener('wheel',wheel,{passive:false});
   return ()=>svg.removeEventListener('wheel',wheel);
  },[view]);
+ // Refit when a floor changes or walls are added/removed, not while editing an existing wall.
+ const fitRoomKey=top?[(design.room?.floor?.id??''),level,top.parts.filter(p=>p.kind==='wall'||p.kind==='floor').map(p=>p.id).join(',')].join(':'):'';
+ useEffect(()=>{if(view==='top')setCamera({zoom:1,x:0,y:0});},[view,fitRoomKey]);
  function cancelPlanEdit(){
   roomDrag.current=null;unitDrag.current=null;pencilPointer.current=null;
   setRoomDraft(null);setUnitDraft(null);setPencilStart(null);setPencilEnd(null);
@@ -330,7 +333,7 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   const pts=planPointers.current;
   if(e.pointerType==='touch'||e.button===0||e.button===1||e.button===2)pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
   else return;
-  if(pts.size>1||(!roomPencil&&!planEditing)||e.button!==0||planSpace.current){
+  if(pts.size>1||(!roomPencil&&(!planEditing||e.target===e.currentTarget))||e.button!==0||planSpace.current){
    if(!planNavigating.current&&pts.size>1)cancelPlanEdit();
    planNavigating.current=true;setPlanDragging(true);
    e.preventDefault();e.stopPropagation();e.currentTarget.focus({preventScroll:true});
@@ -361,9 +364,25 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);
   if(planNavigating.current){e.stopPropagation();if(!pts.size){planNavigating.current=false;setPlanDragging(false);}}
  }
- const dockStyle={position:'absolute' as const,bottom:12,left:12,zIndex:7,display:'flex',flexWrap:'wrap' as const,alignItems:'center' as const,maxWidth:'min(580px, calc(100% - 24px))',background:'#19242df5',padding:6,borderRadius:8,border:'1px solid #536e80',color:'#f0f7ff',boxShadow:'0 2px 12px #0005'};
+ const dockStyle={position:'absolute' as const,bottom:12,left:'50%',transform:'translateX(-50%)',zIndex:7,display:'flex',flexWrap:'wrap' as const,justifyContent:'center' as const,alignItems:'center' as const,width:'max-content',maxWidth:'calc(100% - 24px)',gap:5,background:'#19242df5',padding:7,borderRadius:10,border:'1px solid #536e80',color:'#f0f7ff',boxShadow:'0 2px 12px #0003'};
+ const activePlanWalls=top?(design.room?.walls??[]).filter(w=>top.parts.some(p=>p.kind==='wall'&&p.id===w.id)):[];
+ // Fill the outside corner of perpendicular centreline joins in the plan only.
+ const cornerJoins=activePlanWalls.flatMap(a=>activePlanWalls.flatMap(b=>{
+  if(a.id===b.id||a.curveSweep||b.curveSweep)return [];
+  const end=wallEnd(a),u=a.angle*Math.PI/180,v=b.angle*Math.PI/180,turn=Math.sin(v-u);
+  if(Math.abs(Math.cos(v-u))>.001||Math.hypot(end.x-b.x,end.z-b.z)>.1)return [];
+  const sign=-Math.sign(turn),ax=-Math.sin(u)*a.thickness/2*sign,az=Math.cos(u)*a.thickness/2*sign,bx=-Math.sin(v)*b.thickness/2*sign,bz=Math.cos(v)*b.thickness/2*sign;
+  return [{id:a.id+'-'+b.id,points:[[end.x,end.z],[end.x+ax,end.z+az],[end.x+ax+bx,end.z+az+bz],[end.x+bx,end.z+bz]].map(([x,z])=>[x-minX,z-minZ].join(',')).join(' ')}];
+ }));
  return <>
-  {top&&<div className="dj-reference-actions" style={dockStyle} aria-label="Plan navigation">
+  {top&&<style>{`
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-view="top"] .dj-quick-body>.dj-quick-drawing {background:#f6f7f5;top:var(--quick-panel-top);left:var(--quick-overlay-left);right:var(--quick-right);bottom:8px;overflow:hidden}
+@media(min-width:900px){body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-view="top"]:has(#quick-draw-build:not([hidden])) .dj-quick-body>.dj-quick-drawing{right:calc(var(--quick-right) + 350px)}}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-view="top"] .dj-quick-drawing>.dj-reference-svg {width:100%;height:100%;max-width:none;display:block;background:#f6f7f5}
+body main.dj-reference.dj-quick-workspace .dj-room-plan-dock button {min-height:34px!important;white-space:nowrap;color:#eff5fa!important;background:#344454!important;border:1px solid #5b7083!important}
+body main.dj-reference.dj-quick-workspace .dj-room-plan-dock button[aria-pressed=true]{background:#336b99!important;border-color:#a2d4ff!important}
+`}</style>}
+  {top&&<div className="dj-reference-actions dj-room-plan-dock" style={dockStyle} aria-label="Plan navigation">
    <button type="button" aria-pressed={!planEditing&&!roomPencil} onClick={()=>{setPlanEditing(false);if(roomPencil)onTogglePencil?.();}}>Pan</button>
    <button type="button" aria-pressed={planEditing&&!roomPencil} onClick={()=>{setPlanEditing(true);if(roomPencil)onTogglePencil?.();}}>Edit objects</button>
    <button type="button" aria-label="Zoom out" onClick={()=>zoomPlan(1/1.35)}>−</button>
@@ -393,18 +412,22 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
   onPointerDown={start} onPointerMove={update}
   onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={e=>{planEnd(e);finish(e);}} aria-label={views[view]+' drawing with dimensions'}
   viewBox={`${fitX+(fitWidth-fitWidth/camera.zoom)/2+camera.x} ${fitY+(fitHeight-fitHeight/camera.zoom)/2+camera.y} ${fitWidth/camera.zoom} ${fitHeight/camera.zoom}`}>
-  {top&&<><defs><pattern id="cbx-plan-grid" width="500" height="500" patternUnits="userSpaceOnUse"><path d="M500 0H0V500" fill="none" stroke="#c8d0d5" strokeWidth="4"/></pattern></defs><rect x={-gutter} y={-gutter} width={image.width+2*gutter} height={image.height+2*gutter} fill="#f6f7f5"/><rect x={-gutter} y={-gutter} width={image.width+2*gutter} height={image.height+2*gutter} fill="url(#cbx-plan-grid)"/></>}
+  {top&&<><defs><pattern id="cbx-plan-grid" width="500" height="500" patternUnits="userSpaceOnUse"><path d="M500 0H0V500" fill="none" stroke="#d4dce0" strokeWidth="1" vectorEffect="non-scaling-stroke"/></pattern></defs><rect x={fitX+camera.x-fitWidth*20} y={fitY+camera.y-fitHeight*20} width={fitWidth*41} height={fitHeight*41} fill="url(#cbx-plan-grid)" pointerEvents="none"/></>}
   {top?.parts.map(part=>{
    const selected=roomSelection===part.id,moved=roomDraft?.id===part.id?roomDraft:null;
    const points=part.corners.map(([x,z])=>[x-minX,z-minZ]);
    const centre=points.reduce(([x,z],p)=>[x+p[0]/points.length,z+p[1]/points.length],[0,0]);
+   const wall=activePlanWalls.find(w=>w.id===part.id),mid=wall?wallPoint(wall,wall.length/2):null;
+   const wallFont=Math.min(font,100),labelPoint=wall&&mid?wallPoint(wall,wall.length/2,-wall.thickness/2-wallFont*.8):null;
+   const rotation=mid?((mid.angle+90)%180+180)%180-90:0;
    const obj=design.room?.objects?.find(o=>o.id===part.id),path=(ps:number[][])=>'M'+ps.map(p=>p.join(',')).join('L')+'Z';
    return <g key={part.id} transform={moved?`translate(${moved.x} ${moved.y})`:undefined}>
-    <path d={path(points)+(part.holes??[]).map(h=>path(h.map(([x,z])=>[x-minX,z-minZ]))).join('')} fillRule="evenodd" fill={part.kind==='floor'?'#f8f6f0':obj?.kind==='window'?'#b9dbe9':obj?.kind==='door'?'#fff':part.kind==='object'?'#e1cfad':'#46535b'} stroke={selected?'#168ac2':'#27353e'} strokeWidth={selected?2.5:1.35} vectorEffect="non-scaling-stroke" onPointerDown={e=>startRoom(e,part.id)} style={{cursor:planDragging?'grabbing':roomPencil?'crosshair':planEditing&&onMoveRoom?'move':'grab'}}/>
+    <path d={path(points)+(part.holes??[]).map(h=>path(h.map(([x,z])=>[x-minX,z-minZ]))).join('')} fillRule="evenodd" fill={part.kind==='floor'?'#f8f6f0':obj?.kind==='window'?'#b9dbe9':obj?.kind==='door'?'#fff':part.kind==='object'?'#e1cfad':'#46535b'} stroke={selected?'#168ac2':part.kind==='wall'?'none':'#27353e'} strokeWidth={selected?2.5:1.35} vectorEffect="non-scaling-stroke" onPointerDown={e=>startRoom(e,part.id)} style={{cursor:planDragging?'grabbing':roomPencil?'crosshair':planEditing&&onMoveRoom?'move':'grab'}}/>
     {obj?.kind==='window'&&<path d={`M${(points[0][0]+points[3][0])/2},${(points[0][1]+points[3][1])/2}L${(points[1][0]+points[2][0])/2},${(points[1][1]+points[2][1])/2}`} stroke="#287b9b" strokeWidth="2" vectorEffect="non-scaling-stroke" pointerEvents="none"/>}
-    <text x={centre[0]} y={centre[1]} textAnchor="middle" dominantBaseline="central" fontSize={Math.min(font,part.kind==='floor'?140:100)} fill="#263a48" paintOrder="stroke" stroke={part.kind==='wall'?'#e7edf0':'none'} strokeWidth={part.kind==='wall'?9:0} pointerEvents="none">{part.label}</text>
+    <text x={labelPoint?labelPoint.x-minX:centre[0]} y={labelPoint?labelPoint.z-minZ:centre[1]} transform={labelPoint?`rotate(${rotation} ${labelPoint.x-minX} ${labelPoint.z-minZ})`:undefined} textAnchor="middle" dominantBaseline="central" fontSize={Math.min(font,part.kind==='floor'?140:100)} fill="#263a48" paintOrder="stroke" stroke="#f6f7f5" strokeWidth={part.kind==='wall'?8:0} pointerEvents="none">{part.label}</text>
    </g>;
   })}
+  {cornerJoins.map(j=><polygon key={j.id} points={j.points} fill="#46535b" pointerEvents="none"/>)}
   {view==='top'&&design.room?.power?.xray&&(()=>{const p=design.room.power!,sim=powerPreview(p);return <g pointerEvents="none">{p.links.map(l=>{const a=p.nodes.find(n=>n.id===l.from),b=p.nodes.find(n=>n.id===l.to);if(!a||!b)return null;return <polyline key={l.id} points={[a,...l.via,b].map(n=>[n.x-minX,n.z-minZ].join(',')).join(' ')} fill="none" stroke={sim.invalid.has(l.id)?'#d73434':sim.active.has(b.id)?'#e59b16':'#257ca3'} strokeWidth="2.5" strokeDasharray="6 4" vectorEffect="non-scaling-stroke"/>;})}{p.nodes.filter(n=>n.y>=level&&n.y<upper).map(n=><g key={n.id}><circle cx={n.x-minX} cy={n.z-minZ} r={Math.max(28,font*.4)} fill={sim.active.has(n.id)?'#fbbf24':'#d5e5ec'} stroke="#28738c" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/><text x={n.x-minX} y={n.z-minZ-font*.6} textAnchor="middle" fontSize={Math.min(90,font*.7)} fill="#254151">{n.label}</text></g>)}</g>;})()}
   {view==='top'&&plan?[...planItems.filter(item=>item.index!==unitDraft?.index),...planItems.filter(item=>item.index===unitDraft?.index)].map(item=>{
    const {index,corners,size}=item;

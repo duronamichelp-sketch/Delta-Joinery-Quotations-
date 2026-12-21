@@ -23,7 +23,7 @@ export function contextAllowed(category:CabtrixCategory|undefined,id:string){
  return universal.includes(id)||((category==='stairs'||category==='under-stairs')?stairNative.includes(id):category==='cabinets'||category==='furniture'?cabinetNative.includes(id):false);
 }
 export function furnitureEligible(source:ReferenceDesign,roomOnly=false){
- return !roomOnly&&!source.workspaceEmpty&&source.workspaceCategory!=='doors'&&source.workspaceCategory!=='floor-plan'&&Boolean(floorPlan(source)?.items.length);
+ return !source.freeBuildAsset&&!roomOnly&&!source.workspaceEmpty&&source.workspaceCategory!=='doors'&&source.workspaceCategory!=='floor-plan'&&Boolean(floorPlan(source)?.items.length);
 }
 /** Clone a saved furniture assembly into a room. Both the original and the
  * room retain their own storage identities; source-local part geometry stays editable. */

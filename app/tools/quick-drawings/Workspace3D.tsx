@@ -25,6 +25,7 @@ import {roomDoorGeometry,roomDoorIssue} from '../../../lib/quickDrawRoomDoor';
 import {hardwarePrimitives} from '../../../lib/quickDrawRoomDoorHardware';
 import {roomDoorPartGeometry} from './roomDoorLeafGeometry';
 import {roomDoorMachining} from '../../../lib/quickDrawRoomDoorMachining';
+import {placedFreeAsset,type FreeBuildPlacement} from '../../../lib/freeBuild';
 import {floorThickness,roomHasGeometry,roomObjectPose,roomWallBlocks,wallCorners,floorCorners} from '../../../lib/quickDrawRoom';
 import {fixingPoints,panelFixingPoints,panelFixingFrame,screwHeadPosition,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
 import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,drawerRunnerMechanism,hingeCupOffset,doorSwingPose} from '../../../lib/quickDrawMotion';
@@ -620,6 +621,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  function disposeImageGeometry(group:THREE.Object3D){
   group.traverse(object=>{
    if((object instanceof THREE.Mesh||object instanceof THREE.Line)&&object.geometry&&(object.geometry.userData.finishUV||object.geometry.userData.machiningOwned))object.geometry.dispose();
+   if(object instanceof THREE.Mesh||object instanceof THREE.Line)for(const m of Array.isArray(object.material)?object.material:[object.material])if(m.userData.freeBuildOwned)m.dispose();
   });
  }
  // Subdivide the developed drilled blank before wrapping it around the centreline.
@@ -1114,6 +1116,10 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   }
   if(size.legHeight)for(const child of group.children)child.position.y+=size.legHeight;
   addFixingHardware();
+  for(const p of unit.customHardware??[]){
+   const front=fronts.find(f=>f.id===p.driverPart),progress=front?(front.kind==='door'?doorMotion(unit,front).angle/Math.max(1,doorMotion(unit,front).maxAngle):drawerMotion(unit,front).extension/100):p.progress;
+   const hardware=placedFreeAsset(p,progress);hardware.name=p.asset.name;hardware.traverse(o=>{if(o instanceof THREE.Mesh)o.userData={...o.userData,measureUnit:index,measurePart:'custom:'+p.id,measureSurfaceOnly:true};});group.add(hardware);
+  }
   return group;
  }
  let lastSceneProps:Props|undefined;
@@ -1295,7 +1301,10 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      const mesh=new THREE.Mesh(roomModelSphere,material(color));mesh.position.set(x,y,z);mesh.scale.set(rx,ry,rz);
      mesh.userData={measureUnit:-1,measurePart:'room-object:'+o.id+':'+measureBlock++,measureSurfaceOnly:true};g.add(mesh);
     };
-    if(o.kind==='polyhaven'&&o.asset){
+    if(o.freeBuild){
+     const p=o.freeBuild,local:FreeBuildPlacement={...p,position:[0,0,0],rotation:[p.rotation[0],0,p.rotation[2]]};
+     const model=placedFreeAsset(local),bounds=new THREE.Box3().setFromObject(model),center=bounds.getCenter(new THREE.Vector3());model.position.set(-center.x,-bounds.min.y,-center.z);model.traverse(m=>{if(m instanceof THREE.Mesh)m.userData={...m.userData,measureUnit:-1,measurePart:'custom:'+o.id,measureSurfaceOnly:true};});g.add(model);
+    }else if(o.kind==='polyhaven'&&o.asset){
      // Bounding proxy stays until the genuine model has loaded. It is not a cut part.
      const proxy=new THREE.LineSegments(edges,events.current.roomSelection===o.id?activeLines:lines);proxy.scale.set(w,h,d);proxy.position.y=h/2;g.add(proxy);
      void loadRoomModel(o.asset).then(root=>{

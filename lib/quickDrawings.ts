@@ -1,3 +1,4 @@
+import type {FreeBuildAsset,FreeBuildPlacement} from './freeBuild';
 import type {FloorOpening,PowerPlan} from './roomArchitect';
 import {rakeMetrics,rakedBoards,rakeDoorHeights} from './rakeGeometry';
 import type {ConstructionSpec} from './cabtrixStairs';
@@ -41,10 +42,12 @@ export type CabtrixCategory='cabinets'|'furniture'|'stairs'|'under-stairs'|'door
 export type RoomWall={curveSweep?:number;id:string;x:number;z:number;length:number;height:number;thickness:number;angle:number;elevation?:number};
 export type RoomFloor={id?:string;name?:string;holes?:FloorOpening[];outline?:[number,number][];width:number;depth:number;x:number;z:number;elevation?:number;thickness?:number};
 export type RoomObjectKind='door'|'window'|'light'|'lampshade'|'beam'|'stud'|'pillar'|'person'|'chair'|'table'|'sofa'|'plant'|'tv'|'rug'|'polyhaven';
-export type RoomObject={id:string;kind:RoomObjectKind;x:number;z:number;elevation:number;width:number;height:number;depth:number;angle:number;wallId?:string;offset?:number;asset?:string;label?:string;roomDoor?:RoomDoorSpec};
+export type RoomObject={id:string;kind:RoomObjectKind;x:number;z:number;elevation:number;width:number;height:number;depth:number;angle:number;wallId?:string;offset?:number;asset?:string;label?:string;roomDoor?:RoomDoorSpec;freeBuild?:FreeBuildPlacement};
 export type RoomLayout={otherFloors?:RoomFloor[];isolateLevel?:boolean;power?:PowerPlan;autoFillers?:boolean;maxFillerGap?:number;objects?:RoomObject[];walls:RoomWall[];floor?:RoomFloor;visible:boolean;transparentWalls?:boolean};
 export type ReferenceDesign = {
   workspaceCategory?:CabtrixCategory;
+  freeBuildAsset?:FreeBuildAsset;
+  customHardware?:FreeBuildPlacement[];
   rakedTop?:boolean;
   profileOutline?:[number,number][];
   floorOutline?:[number,number][];

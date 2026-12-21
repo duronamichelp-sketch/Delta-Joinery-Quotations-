@@ -3,10 +3,10 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {useStaffTranslation} from '../../staffLanguage';
 
 import type {CabtrixCategory} from '../../../lib/quickDrawings';
-export type ProjectCategory=CabtrixCategory;
+export type ProjectCategory=CabtrixCategory|'free-build';
 const types:{id:ProjectCategory;title:string;description:string}[]=[
- {id:'cabinets',title:'Cabinets',description:'Cabinets and wardrobes'},
- {id:'furniture',title:'Home furniture',description:'Shelving and custom furniture'},
+ {id:'cabinets',title:'Units & furniture',description:'Cabinets, wardrobes, shelving and furniture'},
+ {id:'free-build',title:'Free Build',description:'Custom brackets, mounts, hinges and fixings'},
  {id:'stairs',title:'Stairs',description:'Design stair flights and components'},
  {id:'under-stairs',title:'Under-stairs',description:'Fitted sloping cabinets'},
  {id:'doors',title:'Doors',description:'Room doors and frames'},
@@ -51,8 +51,10 @@ function Blueprint({kind,animated=false}:{kind?:ProjectCategory;animated?:boolea
     line([[83,218],[323,53]],accent,8);label('TREADS · RISERS · BALUSTERS',200,310);
    }else if(kind==='doors'){
     iso(110,49,142,239,24,side);rect(121,60,120,216,'#244454');polygon([[121,60],[239-54*t,66+20*t],[239-54*t,276-12*t],[121,276]],front);rect(128,70,42,190,'#b4d2df','#8caebd');handle(222-54*t,166);label('DOOR · FRAME · HARDWARE',200,310);
-   }else if(kind==='furniture'){
-    iso(65,86,215,34,48,front);rect(73,119,15,144,side);rect(263,119,15,144,side);rect(91,124,170,54,'#8baebb');iso(94,128+18*t,164,45,20,front);handle(237,141+18*t);rect(95,197,164,12,side);label('CUSTOM FURNITURE',200,307);
+   }else if(kind==='free-build'){
+    iso(75,115,157,120,14,'#adc7d7');polygon([[75,235],[232,235],[302,194],[145,194]],side);polygon([[75,235],[232,235],[232,249],[75,249]],front);
+    for(const x of [100,203])for(const y of [143,204]){ctx.beginPath();ctx.arc(x,y,10,0,Math.PI*2);ctx.fillStyle=ink;ctx.fill();ctx.strokeStyle='#e3f0f3';ctx.lineWidth=2;ctx.stroke();}
+    iso(233,135,18,101,15,accent);line([[253,138],[286+20*t,116],[286+20*t,211],[253,236]],'#a4cbd9',5);label('CUSTOM HARDWARE · MECHANISMS',200,307);
    }else{
     iso(72,59,201,222,41,side);rect(80,68,185,203,'#1f3b4b');rect(80,68,94,203,front);rect(178,68,87,104,front);
     polygon([[80,68],[80-36*t,78],[80-36*t,260],[80,271]],'#d2e8ef');handle(154,159);handle(188,108);iso(180-8*t,177+14*t,82,43,23,front);iso(180-8*t,225+14*t,82,43,23,front);line([[205,198+14*t],[234,198+14*t]],ink,3);line([[205,246+14*t],[234,246+14*t]],ink,3);label('CABINET · DOORS · DRAWERS',200,311);

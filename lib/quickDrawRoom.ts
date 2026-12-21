@@ -89,7 +89,7 @@ export function roomParts(room?:RoomLayout):RoomPart[]{
  const parts:RoomPart[]=[];
  if(room.floor){const f=room.floor;parts.push({id:'floor',kind:'floor',corners:floorCorners(f),holes:(f.holes??[]).map(h=>[[f.x+h.x,f.z+h.z],[f.x+h.x+h.width,f.z+h.z],[f.x+h.x+h.width,f.z+h.z+h.depth],[f.x+h.x,f.z+h.z+h.depth]] as Point[]),label:(f.name??'Floor')+' '+roundRoomMm(f.width)+' × '+roundRoomMm(f.depth)+' mm'});}
  activeWalls(room).forEach((w,i)=>parts.push({id:w.id,kind:'wall',corners:wallCorners(w),label:'W'+(i+1)+' · '+roundRoomMm(w.length)+' mm'}));
- activeObjects(room).forEach(o=>parts.push({id:o.id,kind:'object',corners:roomObjectCorners(room,o),label:o.kind+' '+roundRoomMm(o.width)+' mm'}));
+ activeObjects(room).forEach(o=>parts.push({id:o.id,kind:'object',corners:roomObjectCorners(room,o),label:(o.label??o.kind)+' '+roundRoomMm(o.width)+' mm'}));
  return parts;
 }
 export function scaledRoomPlan(room:RoomLayout|undefined,items:Footprint[]=[],fillers:Footprint[]=[]){

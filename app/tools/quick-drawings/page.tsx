@@ -1266,7 +1266,8 @@ export default function QuickDrawings(){
  function addConstruction(spec:ConstructionSpec,replace:boolean){
   if(busy)return;
   try{
-   const matched=spec.kind==='under-stairs'&&spec.values.sourceStairId?stairFits.find(f=>f.id===spec.values.sourceStairId):undefined;
+   const sourceStairId=spec.kind==='under-stairs'?spec.values.sourceStairId:undefined;
+   const matched=sourceStairId?stairFits.find(f=>f.id===sourceStairId):undefined;
    if(spec.kind==='under-stairs'&&spec.values.sourceStairId&&!matched)throw Error('The linked stair flight is missing. Choose another staircase or manual dimensions.');
    if(spec.kind==='under-stairs'&&matched)spec={kind:'under-stairs',values:{...spec.values,high:matched.high,low:matched.low,width:matched.width,highSide:matched.highSide,depth:Math.min(spec.values.depth,matched.depth)}};
    const result=constructionComponents(spec,()=>crypto.randomUUID());

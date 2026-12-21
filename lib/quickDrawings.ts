@@ -52,6 +52,7 @@ export type ReferenceDesign = {
   profileOutline?:[number,number][];
   floorOutline?:[number,number][];
   referenceCut?:{length:number;width:number;thickness:number;note:string};
+  stairHousing?:{depth:number;innerFace:'near'|'far';pockets:{x:number;y:number;width:number;height:number}[]};
   stairRailTo?:[number,number,number];
   stairRailDiameter?:number;
   stairRailMaterial?:string;

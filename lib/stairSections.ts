@@ -31,6 +31,7 @@ export function generateSectionFlight(p:StairSpec,add:(u:ReferenceDesign,label:s
  const {cells,distance,finish}=stairCells(p),count=cells.length,r=p.rise/(count+1),w=p.width;
  if(![p.rise,w,p.tread,p.nosing,p.riser,p.landing,p.stringerThickness,p.stringerHeight].every(Number.isFinite)||p.rise<=0||p.rise>10000||w<150||w>3000||p.tread<10||p.tread>=r||p.nosing<0||p.riser<3||p.landing<0||p.landing>3000||p.stringers&&(p.stringerThickness<10||p.stringerThickness>=w/2||p.stringerHeight<40))throw Error('Review floor rise, tread, riser, stair width and stringer dimensions.');
  const mats=p.materials??{};
+ const innerHalf=w/2-(p.stringers?p.stringerThickness:0),clearWidth=innerHalf*2;
  function solid(poly:P[],bottom:number,height:number,material:string|undefined,label:string,cut?:ReferenceDesign['referenceCut'],rail?:{to:[number,number,number];diameter:number;material?:string}){
   const minX=Math.min(...poly.map(a=>a[0])),minZ=Math.min(...poly.map(a=>a[1])),maxX=Math.max(...poly.map(a=>a[0])),maxZ=Math.max(...poly.map(a=>a[1]));
   const width=Math.max(1,Math.ceil((maxX-minX)*20)/20),depth=Math.max(1,Math.ceil((maxZ-minZ)*20)/20);
@@ -40,13 +41,13 @@ export function generateSectionFlight(p:StairSpec,add:(u:ReferenceDesign,label:s
  }
  function riserAt(cell:Cell,d:number,index:number,bottom:number,height:number){
   const [x,z]=cell.at(d,0),a=cell.heading(d),c=Math.cos(a),s=Math.sin(a),q=(along:number,side:number):P=>[x+c*along-s*side,z+s*along+c*side];
-  solid([q(0,-w/2),q(p.riser,-w/2),q(p.riser,w/2),q(0,w/2)],bottom,height,mats.riser,'Riser '+index,{length:w,width:height,thickness:p.riser,note:'Straight radial riser; reference blank'});
+  solid([q(0,-innerHalf),q(p.riser,-innerHalf),q(p.riser,innerHalf),q(0,innerHalf)],bottom,height,mats.riser,'Riser '+index,{length:clearWidth,width:height,thickness:p.riser,note:'Straight radial riser; reference blank'});
  }
  const bal=p.balusters,positions:{point:P;y:number;side:number}[]=[];
  if(bal&&bal.style!=='none'&&(![bal.size,bal.height,bal.spacing,bal.rail].every(Number.isFinite)||bal.size<10||bal.size>=w/3||bal.height<100||bal.height>2000||bal.spacing<bal.size||bal.spacing>1000||bal.rail<10||bal.rail>160))throw Error('Check spindle size, height, spacing and rail size.');
  cells.forEach((cell,i)=>{
   const top=(i+1)*r;
-  solid(strip(cell,-p.nosing,cell.length,-w/2,w/2),top-p.tread,p.tread,mats.tread,'Tread '+(i+1));
+  solid(strip(cell,-p.nosing,cell.length,-innerHalf,innerHalf),top-p.tread,p.tread,mats.tread,'Tread '+(i+1));
   if(p.closed)riserAt(cell,0,i+1,i*r,r-p.tread);
   if(p.stringers)for(const side of [-1,1]){
    const edge=side*w/2,inner=edge-side*p.stringerThickness;

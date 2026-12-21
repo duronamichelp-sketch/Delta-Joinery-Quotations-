@@ -17,7 +17,7 @@ import FreeBuild,{type Installed} from './FreeBuild';
 import {Box3} from 'three';
 import {placedFreeAsset,disposeFreeAsset,validateFreeBuild,type FreeBuildAsset,type FreeBuildPlacement,type Vec3} from '../../../lib/freeBuild';
 import {activeWalls,activeObjects,allFloors,powerPreview} from '../../../lib/roomArchitect';
-import {constructionComponents,constructionHasSpecial,type ConstructionSpec} from '../../../lib/cabtrixStairs';
+import {constructionComponents,constructionHasSpecial,straightStringerFit,type ConstructionSpec} from '../../../lib/cabtrixStairs';
 import {toolAllowed,contextAllowed,productionAllowed,furnitureEligible,insertFurniture} from '../../../lib/cabtrixWorkspace';
 import PrecisionCalculator from './PrecisionCalculator';
 import {applyDrivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
@@ -1257,9 +1257,18 @@ export default function QuickDrawings(){
   if(tool==='fixings')previewFixings('all');
   setBuildTool(tool);setWorkspacePanel('build');
  }
+ const stairFits=(plan?.items??[]).flatMap(item=>{
+  const fit=straightStringerFit(item.unit),id=item.unit.assemblyGroup?.id;if(!fit||!id)return [];
+  const stair=units.find(u=>u.assemblyGroup?.id===id&&u.constructionSpec?.kind==='stairs')?.constructionSpec;
+  if(stair?.kind!=='stairs'||stair.values.sections?.length)return [];
+  return [{...fit,id,label:(item.unit.assemblyGroup?.name??'Stair flight')+' · '+Math.round(fit.width)+' mm',depth:Math.max(1,stair.values.width-2*Number(item.unit.thickness)),item}];
+ });
  function addConstruction(spec:ConstructionSpec,replace:boolean){
   if(busy)return;
   try{
+   const matched=spec.kind==='under-stairs'&&spec.values.sourceStairId?stairFits.find(f=>f.id===spec.values.sourceStairId):undefined;
+   if(spec.kind==='under-stairs'&&spec.values.sourceStairId&&!matched)throw Error('The linked stair flight is missing. Choose another staircase or manual dimensions.');
+   if(spec.kind==='under-stairs'&&matched)spec={kind:'under-stairs',values:{...spec.values,high:matched.high,low:matched.low,width:matched.width,highSide:matched.highSide,depth:Math.min(spec.values.depth,matched.depth)}};
    const result=constructionComponents(spec,()=>crypto.randomUUID());
    const current=emptyLayout?[]:(plan?.items??[]).map(i=>({...i.unit,placement:{x:i.origin[0],y:i.origin[1],angle:i.angle}}));
    const group=units[activeUnit]?.assemblyGroup?.id;
@@ -1267,13 +1276,15 @@ export default function QuickDrawings(){
    if(replace&&!source.length){setNotice('Select the assembly to replace.');return;}
    if(replace&&!window.confirm('Replace this complete generated assembly? Other objects and saved projects are unchanged.'))return;
    if(draft||pendingDrawerStack){setNotice('Place or discard the unfinished draft first.');return;}
-   const prior=source[0],oldAngle=prior?.placement?.angle??0;
+   const prior=source[0],oldAngle=matched?.item.angle??prior?.placement?.angle??0;
    const rotation=oldAngle*Math.PI/2,c=Math.cos(rotation),si=Math.sin(rotation);
    const priorSpec=source.find(u=>u.constructionSpec)?.constructionSpec;
-   const anchor=priorSpec?constructionComponents(priorSpec,()=>'' ).units[0].placement:undefined;
-   const dx=prior?.placement?prior.placement.x-(anchor?(anchor.x*c-anchor.y*si):0):(current.length?(plan?.maxX??0)+100:0),dz=prior?.placement?prior.placement.y-(anchor?(anchor.x*si+anchor.y*c):0):(current.length?(plan?.minZ??0):0);
-   const baseHeight=source.length?Math.min(...source.map(u=>Number(u.elevation??0))):room.floor?.elevation??0;
-   const generated=result.units.map(u=>{const p=u.placement!;return {...u,elevation:String(roundRoomMm(Number(u.elevation??0)+baseHeight)),placement:{x:dx+p.x*c-p.y*si,y:dz+p.x*si+p.y*c,angle:(p.angle+oldAngle)%4}};});
+   const legacyFlight=priorSpec?.kind==='stairs'&&source.some(u=>u.componentName?.startsWith('Left stringer')&&!u.stairHousing)&&!priorSpec.values.sections?.length;
+   const anchorSpec=legacyFlight&&priorSpec?.kind==='stairs'?{kind:'stairs' as const,values:{...priorSpec.values,stringers:false}}:priorSpec;
+   const anchor=anchorSpec?constructionComponents(anchorSpec,()=>'' ).units[0].placement:undefined;
+   const dx=matched?matched.item.origin[0]+matched.offsetX*c-(spec.kind==='under-stairs'?spec.values.thickness:0)*si:prior?.placement?prior.placement.x-(anchor?(anchor.x*c-anchor.y*si):0):(current.length?(plan?.maxX??0)+100:0),dz=matched?matched.item.origin[1]+matched.offsetX*si+(spec.kind==='under-stairs'?spec.values.thickness:0)*c:prior?.placement?prior.placement.y-(anchor?(anchor.x*si+anchor.y*c):0):(current.length?(plan?.minZ??0):0);
+   const baseHeight=matched?matched.item.size.elevation:source.length?Math.min(...source.map(u=>Number(u.elevation??0))):room.floor?.elevation??0;
+   const generated=result.units.map(u=>{const p=u.placement!;return {...u,...(replace&&prior?.assemblyGroup?{assemblyGroup:prior.assemblyGroup}:{}),elevation:String(roundRoomMm(Number(u.elevation??0)+baseHeight)),placement:{x:dx+p.x*c-p.y*si,y:dz+p.x*si+p.y*c,angle:(p.angle+oldAngle)%4}};});
    const kept=replace?current.filter(u=>u.assemblyGroup?.id!==group):current;
    const all=[...kept,...generated];const first=all[0];
    const clean=({adjacentUnits,room,measurements,cuttingSetup,workspaceCategory,workspaceEmpty,...u}:ReferenceDesign)=>u;
@@ -1434,7 +1445,7 @@ export default function QuickDrawings(){
       <label className="dj-reference-check dj-animated-switch"><input type="checkbox" role="switch" checked={transparentWalls} onChange={event=>setTransparentWalls(event.target.checked)}/> {tr("Transparent walls")}</label>
       {hasDoors&&<label className="dj-reference-check dj-animated-switch"><input type="checkbox" role="switch" checked={showDoors} onChange={event=>setShowDoors(event.target.checked)}/> {tr("Show doors / drawers")}</label>}
      </section>
-     {(buildTool==='stairs-builder'||buildTool==='under-stairs')&&workspacePanel==='build'&&<StairBuilder key={buildTool+':'+(active.assemblyGroup?.id??'new')} kind={buildTool==='stairs-builder'?'stairs':'under-stairs'} initial={units.find(u=>u.assemblyGroup?.id&&u.assemblyGroup.id===active.assemblyGroup?.id&&u.constructionSpec)?.constructionSpec} onPlace={addConstruction}/>}
+     {(buildTool==='stairs-builder'||buildTool==='under-stairs')&&workspacePanel==='build'&&<StairBuilder key={buildTool+':'+(active.assemblyGroup?.id??'new')} kind={buildTool==='stairs-builder'?'stairs':'under-stairs'} initial={units.find(u=>u.assemblyGroup?.id&&u.assemblyGroup.id===active.assemblyGroup?.id&&u.constructionSpec)?.constructionSpec} stairFits={stairFits} onPlace={addConstruction}/>}
      {buildTool==='room-door'&&workspacePanel==='build'&&<RoomDoorDesigner room={room} selection={roomSelection} onSelect={setRoomSelection} onDissect={openRoomDoorDissect} onChange={editRoom} onView={v=>{setRoomPlan(false);chooseView(v);}} startX={emptyLayout?0:(plan?.maxX??0)+200}/>}
      {buildTool==='insert'&&workspacePanel==='build'&&<section className="dj-quick-fields">
       <small>{tr("Design and save your furniture separately, then insert a copy into this room. The original drawing stays unchanged.")}</small>

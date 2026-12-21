@@ -5,6 +5,7 @@ import {rakedBoards} from '../../../lib/rakeGeometry';
 import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
 import * as THREE from 'three';
 import {createPortal} from 'react-dom';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
@@ -788,6 +789,42 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    group.add(hardware);
   }
   if(size.solid){
+   // A housed stringer is one physical board. Extrude its unbroken outer
+   // layer and the remaining inner-face regions around the blind pockets.
+   if(unit.stairHousing&&unit.profileOutline?.length){
+    const {depth,innerFace,pockets}=unit.stairHousing;
+    if(depth>0&&depth<t&&pockets.length<=80){
+     type P=[number,number];
+     const poly=unit.profileOutline;
+     const clip=(input:P[],axis:0|1,value:number,keepGreater:boolean):P[]=>{
+      const output:P[]=[];const inside=(p:P)=>keepGreater?p[axis]>=value-1e-8:p[axis]<=value+1e-8;
+      for(let i=0;i<input.length;i++){const a=input[i],b=input[(i+1)%input.length],ia=inside(a),ib=inside(b);if(ia)output.push(a);if(ia!==ib){const f=(value-a[axis])/(b[axis]-a[axis]);output.push([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]);}}return output;
+     };
+     const slabs:THREE.BufferGeometry[]=[];
+     const layer=(points:P[],z:number,thickness:number)=>{
+      if(points.length<3||Math.abs(points.reduce((sum,p,i)=>{const q=points[(i+1)%points.length];return sum+p[0]*q[1]-q[0]*p[1];},0))<.001)return;
+      const shape=new THREE.Shape(points.map(([x,y])=>new THREE.Vector2(x,y)));
+      const geometry=new THREE.ExtrudeGeometry(shape,{depth:thickness,bevelEnabled:false,steps:1});geometry.translate(0,0,z);slabs.push(geometry);
+     };
+     const innerZ=innerFace==='near'?0:t-depth;
+     layer(poly,innerFace==='near'?depth:0,t-depth);
+     const xs=Array.from(new Set([0,w,...pockets.flatMap(p=>[Math.max(0,Math.min(w,p.x)),Math.max(0,Math.min(w,p.x+p.width))])])).sort((a,b)=>a-b);
+     for(let i=0;i<xs.length-1;i++){
+      const lo=xs[i],hi=xs[i+1];if(hi-lo<.001)continue;
+      const mx=(lo+hi)/2,active=pockets.filter(p=>mx>p.x&&mx<p.x+p.width);
+      const ys=Array.from(new Set([0,h,...active.flatMap(p=>[Math.max(0,Math.min(h,p.y)),Math.max(0,Math.min(h,p.y+p.height))])])).sort((a,b)=>a-b);
+      for(let j=0;j<ys.length-1;j++){
+       const bottom=ys[j],top=ys[j+1],my=(bottom+top)/2;if(top-bottom<.001||active.some(p=>my>p.y&&my<p.y+p.height))continue;
+       layer(clip(clip(clip(clip(poly,0,lo,true),0,hi,false),1,bottom,true),1,top,false),innerZ,depth);
+      }
+     }
+     const geometry=mergeGeometries(slabs,false);slabs.forEach(g=>g.dispose());
+     if(geometry){geometry.userData.machiningOwned=true;const mesh=new THREE.Mesh(geometry,xray?xrayMaterial:surface('#ffffff',unit.finishes?.body));
+      mesh.userData={measureUnit:index,measurePart:'profile',finishRole:'body',finishColor:'#ffffff',measureVertices:[0,t].flatMap(z=>poly.map(([x,y])=>new THREE.Vector3(x,y,z)))};
+      group.add(mesh);return group;
+     }
+    }
+   }
    const manual=machiningMap.get('solid:1');
    if(manual){
     const made=buildMachinedBoard(manual,false),bend=unit.panelShape?.type==='bend'?unit.panelShape:undefined,floor=unit.type==='worktop';
@@ -1108,7 +1145,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      group.add(drawer);
     }
    }
-   if(selected){
+   if(selected&&!size.raked){
    const outlineBox=new THREE.LineSegments(edges,activeLines);
    const overallHeight=Math.max(h,size.leftHeight,size.rightHeight);
    outlineBox.scale.set(w+4,overallHeight+4,d+4);

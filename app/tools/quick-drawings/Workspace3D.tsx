@@ -92,6 +92,7 @@ type Props={
  cameraRequest?:number;
  hiddenIndices?:number[];
  onSelect:(index:number)=>void;
+ onDeselect?:()=>void;
  onMove:(index:number,delta:DrawingPoint)=>void;
  onRotate:(index:number,delta:number)=>void;
  onEditDimensions:(index:number,values:Partial<Record<UnitSizeField,number>>)=>boolean;
@@ -1606,7 +1607,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const roomDoor=roomDoorHit();if(roomDoor&&events.current.onSelectRoomDoor){events.current.onSelectRoomDoor(roomDoor);return;}
   const hit=ray.intersectObjects(targets,false)[0];
   if(hit)dragPlane.constant=-hit.point.y;
-  if(!hit)return;
+  if(!hit){roomSelectionPointer={id:event.pointerId,x:event.clientX,y:event.clientY};return;}
   const point=hit.point.clone();
   event.preventDefault();
   event.stopImmediatePropagation();
@@ -1656,6 +1657,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     const door=roomDoorHit(),hit=ray.intersectObjects(targets,false)[0];
     if(door&&events.current.onSelectRoomDoor)events.current.onSelectRoomDoor(door);
     else if(hit)events.current.onSelect(Number(hit.object.userData.index));
+    else events.current.onDeselect?.();
    }
   }
   if(measurePointer?.id===event.pointerId){

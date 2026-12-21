@@ -536,6 +536,8 @@ export default function QuickDrawings(){
  const [dissectPanelKey,setDissectPanelKey]=useState<string|undefined>();
  const [treeFilter,setTreeFilter]=useState('');
  const [treeExpanded,setTreeExpanded]=useState(true);
+ const [treeSearchOpen,setTreeSearchOpen]=useState(false);
+ const [contextDockOpen,setContextDockOpen]=useState(true);
  const [expandedTreeUnit,setExpandedTreeUnit]=useState<number|null>(null);
  const [moreToolsOpen,setMoreToolsOpen]=useState(false);
  const savedProjects=useMemo(()=>Object.values(saved)
@@ -1038,7 +1040,7 @@ export default function QuickDrawings(){
   if((dirty||draft||pendingDrawerStack)&&!window.confirm('Discard the unsaved changes to this drawing?'))return false;
   setPendingDrawerStack(null);setDrawerDesigner(null);
   setHiddenIndices([]);
-  setTreeExpanded(true);setTreeFilter('');setExpandedTreeUnit(null);setMoreToolsOpen(false);
+  setTreeExpanded(true);setTreeFilter('');setTreeSearchOpen(false);setContextDockOpen(true);setExpandedTreeUnit(null);setMoreToolsOpen(false);
   setHistory({past:[],present:{...next,workspaceEmpty:startEmpty||Boolean(display?.roomOnly??next.workspaceEmpty)},future:[]});
   setRoomSelection(null);
   setDraft(startEmpty?next:null);
@@ -1373,7 +1375,7 @@ export default function QuickDrawings(){
   try{const grouped=new Map<string,ReturnType<typeof machiningPanels>>();for(const panel of machiningPanels(selectionItem.unit,selectionItem.size,plan?.fillers.filter(f=>f.owner===activeUnit)??[])){const name=panel.part.name;const list=grouped.get(name)??[];list.push(panel);grouped.set(name,list);}return Array.from(grouped.entries());}catch{return [];}
  },[selectionItem,plan,activeUnit]);
  function selectTreeUnit(i:number){
-  setActiveUnit(i);setRoomSelection(null);setTreeExpanded(true);
+  setActiveUnit(i);setRoomSelection(null);setContextDockOpen(true);
   setBuildTool(units[i]?.type==='panel'?'panel':units[i]?.type==='worktop'?'worktop':'dimensions');setWorkspacePanel('build');
  }
  return <main ref={workspace} className={'dj-reference dj-quick-workspace'+(expanded?' is-expanded':'')}>
@@ -1399,12 +1401,19 @@ export default function QuickDrawings(){
    </header>
    <aside ref={railRef} className="dj-quick-side-toolbar dj-cad-sidebar" aria-label={tr('Project objects and additional tools')}>
     <section className="dj-cad-tree">
-     <header><strong>{tr('Project objects')}</strong><button type="button" className="dj-cad-tree-toggle" aria-expanded={treeExpanded} onClick={()=>setTreeExpanded(v=>!v)}>{treeExpanded?'−':'+'}</button></header>
-     {treeExpanded&&<><input aria-label="Search project objects" value={treeFilter} onChange={e=>setTreeFilter(e.target.value)} placeholder={tr('Search objects')}/><div className="dj-cad-project-name" title={design.name}>{design.name||tr('Untitled project')}</div>
-      {units.map((u,i)=>{const label=u.componentName?.trim()||((u.type==='panel'?'Panel':u.type==='worktop'?'Worktop':'Unit')+' '+(i+1));const selected=i===activeUnit&&!roomSelection;return (treeMatch(label)||selected&&panelGroups.some(([group,panels])=>treeMatch(group)||panels.some(panel=>treeMatch(panel.label))))&&<div key={u.id||i} className="dj-cad-tree-unit">
-       <div className="dj-cad-unit-row"><button type="button" className="dj-cad-node" aria-pressed={selected} onClick={()=>selectTreeUnit(i)}><span>{label}{hiddenIndices.includes(i)?' · hidden':''}</span></button><button type="button" className="dj-cad-unit-expand" aria-label={(selected&&expandedTreeUnit===i?'Collapse ':'Expand ')+label} aria-expanded={selected&&expandedTreeUnit===i} onClick={()=>{setActiveUnit(i);setRoomSelection(null);setExpandedTreeUnit(v=>selected&&v===i?null:i);}}>{selected&&expandedTreeUnit===i?'▾':'▸'}</button></div>
+     <header><strong>{tr('Objects')}</strong><div className="dj-cad-tree-actions">{treeExpanded&&<button type="button" className="dj-cad-tree-toggle" aria-label="Search objects" aria-expanded={treeSearchOpen} onClick={()=>{setTreeSearchOpen(v=>!v);setTreeFilter('');}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" width="15" height="15"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg></button>}<button type="button" className="dj-cad-tree-toggle" aria-label={treeExpanded?'Close objects':'Open objects'} aria-expanded={treeExpanded} onClick={()=>{setTreeExpanded(v=>!v);setTreeFilter('');setTreeSearchOpen(false);}}>{treeExpanded?'×':'+'}</button></div></header>
+     {treeExpanded&&<>{treeSearchOpen&&<input autoFocus aria-label="Search project objects" value={treeFilter} onChange={e=>setTreeFilter(e.target.value)} placeholder={tr('Search objects')}/>}
+      {(['Staircase','Cabinets','Fillers','Panels','Worktops','Other'] as const).map(folder=>{
+       const members=units.map((u,i)=>({u,i})).filter(({u})=>{
+        const name=u.componentName?.trim()||'';
+        return (/filler|scribe/i.test(name)?'Fillers':u.constructionKind==='stairs'?'Staircase':u.constructionKind==='under-stairs'?'Cabinets':u.type==='panel'?'Panels':u.type==='worktop'?'Worktops':u.constructionKind?'Other':'Cabinets')===folder;
+       });
+       if(!members.length)return null;
+       return <details className="dj-cad-object-folder" key={folder} open={treeFilter.trim()?true:undefined}><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={folder==='Staircase'?'M3 19h18V5h-5v5h-5v5H3z':folder==='Cabinets'?'M4 3h16v18H4zM12 3v18M9 10v4m6-4v4':folder==='Fillers'?'M8 3h8v18H8zM11 6v12':'M4 6h16v14H4zM4 6l3-3h10l3 3'}/></svg>{tr(folder)}</summary>
+      {members.map(({u,i})=>{const label=u.componentName?.trim()||((u.type==='panel'?'Panel':u.type==='worktop'?'Worktop':'Unit')+' '+(i+1));const selected=i===activeUnit&&!roomSelection;return (treeMatch(label)||selected&&panelGroups.some(([group,panels])=>treeMatch(group)||panels.some(panel=>treeMatch(panel.label))))&&<div key={u.id||i} className="dj-cad-tree-unit">
+       <div className="dj-cad-unit-row"><button type="button" className="dj-cad-node" aria-pressed={selected} onClick={()=>{setActiveUnit(i);setRoomSelection(null);setContextDockOpen(true);setWorkspacePanel(null);}}><span>{label}{hiddenIndices.includes(i)?' · hidden':''}</span></button><button type="button" className="dj-cad-unit-expand" aria-label={(selected&&expandedTreeUnit===i?'Collapse ':'Expand ')+label} aria-expanded={selected&&expandedTreeUnit===i} onClick={()=>{setActiveUnit(i);setRoomSelection(null);setContextDockOpen(true);setExpandedTreeUnit(v=>selected&&v===i?null:i);}}>{selected&&expandedTreeUnit===i?'▾':'▸'}</button></div>
        {selected&&(expandedTreeUnit===i||Boolean(treeFilter.trim()))&&panelGroups.map(([group,panels])=>{const visible=panels.filter(panel=>treeMatch(label)||treeMatch(group)||treeMatch(panel.label));return visible.length>0&&<details className="dj-cad-panel-group" key={group} open={treeFilter.trim()?true:undefined}><summary>{group} <span>({visible.length})</span></summary>{visible.map(panel=><button type="button" className="dj-cad-node dj-cad-parts" key={panel.key} onClick={()=>openDissect(i,panel.key)}><span className="dj-cad-node-symbol">□</span><span>{panel.label}</span></button>)}</details>;})}
-      </div>;})}
+      </div>;})}</details>;})}
       {hasRoom&&<details className="dj-cad-room-tree" open={treeFilter.trim()?true:undefined}><summary>{tr('Room')}</summary>{room.floor&&treeMatch('Floor')&&<button type="button" className="dj-cad-node" aria-pressed={roomSelection==='floor'} onClick={()=>{selectRoomPart('floor');openRoomView('top');}}>Floor</button>}{activeWalls(room).map((w,i)=>treeMatch('Wall '+(i+1))&&<button key={w.id} type="button" className="dj-cad-node" aria-pressed={roomSelection===w.id} onClick={()=>{selectRoomPart(w.id);openRoomView('top');}}>Wall {i+1}</button>)}{activeObjects(room).map(o=>treeMatch(o.label??o.kind)&&<button key={o.id} type="button" className="dj-cad-node" aria-pressed={roomSelection===o.id} onClick={()=>selectRoomPart(o.id)}>{o.label??o.kind}</button>)}</details>}
       {!units.length&&!hasRoom&&<small>{tr('Add a unit or room from the toolbar.')}</small>}</>}
     </section>
@@ -1416,9 +1425,14 @@ export default function QuickDrawings(){
     </div>
    </aside>
    <div className="dj-quick-body">
-    {workspacePanel!=='build'&&workspacePanel!=='file'&&<aside className="dj-cad-inspector" aria-label="Properties"><header>{tr('Properties')}</header>
-      {selectedRoomPart?<div className="dj-cad-inspector-content"><strong>{roomSelection==='floor'?'Floor':'Room component'}</strong><button type="button" onClick={()=>{setBuildTool('room');setWorkspacePanel('build');}}>{tr('Edit room')}</button></div>:selectionItem?<div className="dj-cad-inspector-content"><strong>{selectionName}</strong><dl><div><dt>{tr('Width')}</dt><dd>{selectionItem.size.width} mm</dd></div><div><dt>{tr('Height')}</dt><dd>{selectionItem.size.height} mm</dd></div><div><dt>{tr('Depth')}</dt><dd>{selectionItem.size.depth} mm</dd></div><div><dt>{tr('Thickness')}</dt><dd>{selectionItem.size.thickness} mm</dd></div></dl><button type="button" onClick={()=>selectTreeUnit(activeUnit)}>{tr('Edit dimensions')}</button><button type="button" onClick={()=>{setBuildTool('finishes');setWorkspacePanel('build');}}>{tr('Materials')}</button><button type="button" onClick={()=>{setBuildTool('position');setWorkspacePanel('build');}}>{tr('Height & position')}</button><button type="button" onClick={()=>openDissect(activeUnit)}>{tr('Dissect')}</button></div>:<div className="dj-cad-inspector-content"><small>{tr('Select an object to view its properties.')}</small></div>}
-    </aside>}
+    {!workspacePanel&&contextDockOpen&&(selectedRoomPart||selectionItem)&&<nav className="dj-cad-context-dock" aria-label="Selected object actions">
+      {selectedRoomPart?<QuickDrawTool icon="room" label="Edit room" onClick={()=>{setBuildTool('room');setWorkspacePanel('build');}}/>:<>
+       <QuickDrawTool icon="dimensions" label="Dimensions" title={selectionName} onClick={()=>selectTreeUnit(activeUnit)}/>
+       <QuickDrawTool icon="finish" label="Material" onClick={()=>{setBuildTool('finishes');setWorkspacePanel('build');}}/>
+       <QuickDrawTool icon="position" label="Position" onClick={()=>{setBuildTool('position');setWorkspacePanel('build');}}/>
+       <QuickDrawTool icon="cube" label="Dissect" onClick={()=>openDissect(activeUnit)}/>
+      </>}
+    </nav>}
     <PrecisionCalculator key={calculatorStorageKey} open={calculatorOpen} onClose={closeCalculator} storageKey={calculatorStorageKey} project={design.name}/>
     <section id="quick-draw-file" className="dj-reference-card dj-quick-panel dj-quick-file" hidden={workspacePanel!=='file'} aria-label="Drawing file actions">
      <QuickDrawTool icon="new" label="New" disabled={busy} onClick={()=>{setWorkspacePanel(null);setProjectName('');setProjectPrompt('new');}} aria-label="New drawing"/>
@@ -1735,11 +1749,11 @@ export default function QuickDrawings(){
      {displayGeometry&&(()=>{
       const {size,plan,design:visibleDesign}=displayGeometry;
       const preview=<Preview design={visibleDesign} key="room-plan" size={size} view="top" showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
-      activeUnit={activeUnit} onSelectUnit={index=>{setActiveUnit(index);setRoomSelection(null);}} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} layout={plan} roomPencil={view==='top'&&roomPencil&&!busy} onDrawWall={drawRoomWall} onTogglePencil={()=>setRoomPencil(v=>!v)} onReturn3D={()=>chooseView('isometric')} roomSelection={roomSelection} onSelectRoom={selectRoomPart} onMoveRoom={view==='top'&&!busy?moveRoom:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
+      activeUnit={activeUnit} onSelectUnit={index=>{setActiveUnit(index);setRoomSelection(null);setContextDockOpen(true);}} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} layout={plan} roomPencil={view==='top'&&roomPencil&&!busy} onDrawWall={drawRoomWall} onTogglePencil={()=>setRoomPencil(v=>!v)} onReturn3D={()=>chooseView('isometric')} roomSelection={roomSelection} onSelectRoom={selectRoomPart} onMoveRoom={view==='top'&&!busy?moveRoom:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
       return (!roomPlan||pendingDrawerStack)?<Workspace3D drawerStage={pendingDrawerStack} onPlaceDrawerStack={(index,offset)=>{if(pendingDrawerStack)placeDrawerStack(pendingDrawerStack,index,offset);}} onDrawerStageError={setNotice} onCancelDrawerStage={()=>{setPendingDrawerStack(null);setNotice('Drawer placement cancelled.');}} onEditDrawerStage={()=>{if(pendingDrawerStack){setDrawerDesigner({index:activeUnit,sourceIndex:pendingDrawerStack.sourceIndex,draft:pendingDrawerStack.design});setWorkspacePanel('drawer-designer');}}} onPlaceDrawerStackSelected={()=>{if(pendingDrawerStack)placeDrawerStack(pendingDrawerStack,activeUnit);}} cameraAngle={view} cameraRequest={cameraRequest} hiddenIndices={hiddenIndices} toolbarHost={toolbarHost} transformHost={transformHost} contextMenuItems={contextItems.filter(id=>contextAllowed(undefined,id)&&(!specialConstruction||!['project:pdf','project:dxf','project:xml','project:bpp','project:cutting','project:stickers','dissect','build:production','build:holes'].includes(id)))} onEditOptions={()=>setWorkspacePanel('context-options')} onContextTool={contextTool} onToggleLock={toggleLock} onDuplicateObject={duplicateObject} onDeleteObject={removeObject} room={design.room} roomSelection={roomSelection} onSelectRoomDoor={selectRoomPart} onToggleRoomDoor={id=>{editRoom(r=>({...r,objects:r.objects?.map(o=>o.id===id&&o.roomDoor?{...o,roomDoor:{...o.roomDoor,angle:o.roomDoor.angle>0?0:90}}:o)}));}} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={buildTool==='room-door'||room.objects?.some(o=>o.id===roomSelection&&o.roomDoor)?null:draft} showDoors={pendingDrawerStack?false:showDoors} transparentWalls={transparentWalls} showFixings={showFixings} fixingFocus={fixingFocus} fixingsAllUnits={fixingsAllUnits} editable={!busy&&validWall}
        showUnitAxes={showUnitAxes} onToggleUnitAxes={()=>{setShowUnitAxes(value=>!value);setDirty(true);}}
        measurements={design.measurements??[]} onAddMeasurement={addMeasurement} onDeleteMeasurement={deleteMeasurement} onEditMeasurement={editMeasuredDimension}
-       onResize={resizeUnit} onEditDimensions={editDimensions} onFlip={flipUnit} onElevate={elevateUnit} onPlaceOnTop={placeOnTop} onUpsideDown={flipUpsideDown} onRadius={changeRadius} onSelect={index=>{setActiveUnit(index);setRoomSelection(null);}} onMove={moveUnit} onOpenLegs={index=>{if(!toolAllowed(undefined,'legs'))return;setActiveUnit(index);setBuildTool('legs');setWorkspacePanel('build');}} onToggleMovingPart={toggleMovingPart} onDissect={openDissect} onOpenMovingFittings={(index,kind)=>{if(!toolAllowed(undefined,kind==='door'?'doors':'drawers'))return;setActiveUnit(index);setBuildTool(kind==='door'?'doors':'drawers');setWorkspacePanel('build');}}
+       onResize={resizeUnit} onEditDimensions={editDimensions} onFlip={flipUnit} onElevate={elevateUnit} onPlaceOnTop={placeOnTop} onUpsideDown={flipUpsideDown} onRadius={changeRadius} onSelect={index=>{setActiveUnit(index);setRoomSelection(null);setContextDockOpen(true);}} onDeselect={()=>setContextDockOpen(false)} onMove={moveUnit} onOpenLegs={index=>{if(!toolAllowed(undefined,'legs'))return;setActiveUnit(index);setBuildTool('legs');setWorkspacePanel('build');}} onToggleMovingPart={toggleMovingPart} onDissect={openDissect} onOpenMovingFittings={(index,kind)=>{if(!toolAllowed(undefined,kind==='door'?'doors':'drawers'))return;setActiveUnit(index);setBuildTool(kind==='door'?'doors':'drawers');setWorkspacePanel('build');}}
        onRotate={(index,delta)=>{const selected=plan.items[index];if(selected)moveUnit(index,{x:0,y:0},(selected.angle+delta+4)%4);}}
        onPlace={placeDraft} onPlaceBeside={placeDraftBeside} fallback={null}/>:preview;
      })()}

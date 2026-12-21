@@ -536,6 +536,8 @@ export default function QuickDrawings(){
  const [dissectPanelKey,setDissectPanelKey]=useState<string|undefined>();
  const [treeFilter,setTreeFilter]=useState('');
  const [treeExpanded,setTreeExpanded]=useState(true);
+ const [expandedTreeUnit,setExpandedTreeUnit]=useState<number|null>(null);
+ const [moreToolsOpen,setMoreToolsOpen]=useState(false);
  const savedProjects=useMemo(()=>Object.values(saved)
   .filter(item=>item.reference&&item.name.toLowerCase().includes(savedSearch.trim().toLowerCase()))
   .sort((a,b)=>(b.updatedAt??'').localeCompare(a.updatedAt??'')||a.name.localeCompare(b.name)),[saved,savedSearch]);
@@ -1036,6 +1038,7 @@ export default function QuickDrawings(){
   if((dirty||draft||pendingDrawerStack)&&!window.confirm('Discard the unsaved changes to this drawing?'))return false;
   setPendingDrawerStack(null);setDrawerDesigner(null);
   setHiddenIndices([]);
+  setTreeExpanded(true);setTreeFilter('');setExpandedTreeUnit(null);setMoreToolsOpen(false);
   setHistory({past:[],present:{...next,workspaceEmpty:startEmpty||Boolean(display?.roomOnly??next.workspaceEmpty)},future:[]});
   setRoomSelection(null);
   setDraft(startEmpty?next:null);
@@ -1387,16 +1390,18 @@ export default function QuickDrawings(){
      <header><strong>{tr('Project objects')}</strong><button type="button" className="dj-cad-tree-toggle" aria-expanded={treeExpanded} onClick={()=>setTreeExpanded(v=>!v)}>{treeExpanded?'−':'+'}</button></header>
      {treeExpanded&&<><input aria-label="Search project objects" value={treeFilter} onChange={e=>setTreeFilter(e.target.value)} placeholder={tr('Search objects')}/><div className="dj-cad-project-name" title={design.name}>{design.name||tr('Untitled project')}</div>
       {units.map((u,i)=>{const label=u.componentName?.trim()||((u.type==='panel'?'Panel':u.type==='worktop'?'Worktop':'Unit')+' '+(i+1));const selected=i===activeUnit&&!roomSelection;return (treeMatch(label)||selected&&panelGroups.some(([group,panels])=>treeMatch(group)||panels.some(panel=>treeMatch(panel.label))))&&<div key={u.id||i} className="dj-cad-tree-unit">
-       <button type="button" className="dj-cad-node" aria-pressed={selected} onClick={()=>selectTreeUnit(i)}><span className="dj-cad-node-symbol">{selected?'▾':'▸'}</span><span>{label}{hiddenIndices.includes(i)?' · hidden':''}</span></button>
-       {selected&&panelGroups.map(([group,panels])=>{const visible=panels.filter(panel=>treeMatch(label)||treeMatch(group)||treeMatch(panel.label));return visible.length>0&&<details className="dj-cad-panel-group" key={group} open><summary>{group} <span>({visible.length})</span></summary>{visible.map(panel=><button type="button" className="dj-cad-node dj-cad-parts" key={panel.key} onClick={()=>openDissect(i,panel.key)}><span className="dj-cad-node-symbol">□</span><span>{panel.label}</span></button>)}</details>;})}
+       <div className="dj-cad-unit-row"><button type="button" className="dj-cad-node" aria-pressed={selected} onClick={()=>selectTreeUnit(i)}><span>{label}{hiddenIndices.includes(i)?' · hidden':''}</span></button><button type="button" className="dj-cad-unit-expand" aria-label={(selected&&expandedTreeUnit===i?'Collapse ':'Expand ')+label} aria-expanded={selected&&expandedTreeUnit===i} onClick={()=>{setActiveUnit(i);setRoomSelection(null);setExpandedTreeUnit(v=>selected&&v===i?null:i);}}>{selected&&expandedTreeUnit===i?'▾':'▸'}</button></div>
+       {selected&&(expandedTreeUnit===i||Boolean(treeFilter.trim()))&&panelGroups.map(([group,panels])=>{const visible=panels.filter(panel=>treeMatch(label)||treeMatch(group)||treeMatch(panel.label));return visible.length>0&&<details className="dj-cad-panel-group" key={group} open={treeFilter.trim()?true:undefined}><summary>{group} <span>({visible.length})</span></summary>{visible.map(panel=><button type="button" className="dj-cad-node dj-cad-parts" key={panel.key} onClick={()=>openDissect(i,panel.key)}><span className="dj-cad-node-symbol">□</span><span>{panel.label}</span></button>)}</details>;})}
       </div>;})}
-      {hasRoom&&<details className="dj-cad-room-tree" open><summary>{tr('Room')}</summary>{room.floor&&treeMatch('Floor')&&<button type="button" className="dj-cad-node" aria-pressed={roomSelection==='floor'} onClick={()=>{selectRoomPart('floor');openRoomView('top');}}>Floor</button>}{activeWalls(room).map((w,i)=>treeMatch('Wall '+(i+1))&&<button key={w.id} type="button" className="dj-cad-node" aria-pressed={roomSelection===w.id} onClick={()=>{selectRoomPart(w.id);openRoomView('top');}}>Wall {i+1}</button>)}{activeObjects(room).map(o=>treeMatch(o.label??o.kind)&&<button key={o.id} type="button" className="dj-cad-node" aria-pressed={roomSelection===o.id} onClick={()=>selectRoomPart(o.id)}>{o.label??o.kind}</button>)}</details>}
+      {hasRoom&&<details className="dj-cad-room-tree" open={treeFilter.trim()?true:undefined}><summary>{tr('Room')}</summary>{room.floor&&treeMatch('Floor')&&<button type="button" className="dj-cad-node" aria-pressed={roomSelection==='floor'} onClick={()=>{selectRoomPart('floor');openRoomView('top');}}>Floor</button>}{activeWalls(room).map((w,i)=>treeMatch('Wall '+(i+1))&&<button key={w.id} type="button" className="dj-cad-node" aria-pressed={roomSelection===w.id} onClick={()=>{selectRoomPart(w.id);openRoomView('top');}}>Wall {i+1}</button>)}{activeObjects(room).map(o=>treeMatch(o.label??o.kind)&&<button key={o.id} type="button" className="dj-cad-node" aria-pressed={roomSelection===o.id} onClick={()=>selectRoomPart(o.id)}>{o.label??o.kind}</button>)}</details>}
       {!units.length&&!hasRoom&&<small>{tr('Add a unit or room from the toolbar.')}</small>}</>}
     </section>
-    {leftRibbonGroups.length>0&&<div className="dj-cad-overflow-label">{tr('More tools')}</div>}
-    {leftGroups.map(ribbonGroup)}
-    {projectOnLeft&&projectControls}
-    {leftRibbonGroups.includes('Precision')&&precisionControls}
+    {leftRibbonGroups.length>0&&<button type="button" className="dj-cad-overflow-toggle" aria-expanded={moreToolsOpen} onClick={()=>setMoreToolsOpen(v=>!v)}><span>{tr('More tools')}</span><span>{moreToolsOpen?'−':'+'}</span></button>}
+    <div className="dj-cad-overflow-content" data-open={moreToolsOpen}>
+     {leftGroups.map(ribbonGroup)}
+     {projectOnLeft&&projectControls}
+     {leftRibbonGroups.includes('Precision')&&precisionControls}
+    </div>
    </aside>
    <div className="dj-quick-body">
     {workspacePanel!=='build'&&workspacePanel!=='file'&&<aside className="dj-cad-inspector" aria-label="Properties"><header>{tr('Properties')}</header>

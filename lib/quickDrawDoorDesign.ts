@@ -31,7 +31,6 @@ export function applyDoorDesign(unit:ReferenceDesign,design:DoorDesign,fillers:{
   const frame=layout.frame;
   if(![0,1,2].includes(count)||!['external','internal'].includes(layout.mode)||![layout.widthClearance,layout.heightClearance,layout.setback].every(Number.isFinite)||layout.widthClearance<=0||layout.heightClearance<=0||layout.setback<0)throw Error('Enter positive door clearances and a non-negative setback.');
   if(count&&frame&&count===2&&(leaves[0]?.handleSide!=='right'||leaves[1]?.handleSide!=='left'))throw Error('A double door frame needs the hinges on the outer jambs: left door hinged left, right door hinged right.');
-  if(count&&frame&&[Number(unit.sideHeights?.left||unit.height),Number(unit.sideHeights?.right||unit.height)].some(h=>h<Number(unit.height)))throw Error('The frame requires both gables to reach the selected unit height.');
   if(count&&Number(unit.drawers)>0&&unit.drawerMode!=='internal')throw Error('Full-height doors would overlap the external drawer fronts. Remove or convert the external drawers first.');
   const motion={...unit.motion?.doors},hardware:NonNullable<ReferenceDesign['doorHardware']>={},sides:NonNullable<ReferenceDesign['doorHandles']>=[];
   for(let i=0;i<count;i++){

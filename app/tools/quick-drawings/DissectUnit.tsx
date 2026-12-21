@@ -193,9 +193,9 @@ function PanelEditor({panel,references,hardwareSettings,onChange,canUndo,canRedo
   </div>
  </div>;
 }
-export default function DissectUnit({unit,size,fillers,onChange,onEdgingChange,onRename}:{unit:ReferenceDesign;size:UnitDimensions;fillers:{height:number;width:number;thickness:number}[];onChange:(map:PanelMachiningMap)=>void;onEdgingChange:(key:string,edge:PartEdge,size?:EdgeBandSize)=>void;onRename:(key:string,name:string)=>void}){
+export default function DissectUnit({unit,size,fillers,onChange,onEdgingChange,onRename,initialPanel}:{initialPanel?:string;unit:ReferenceDesign;size:UnitDimensions;fillers:{height:number;width:number;thickness:number}[];onChange:(map:PanelMachiningMap)=>void;onEdgingChange:(key:string,edge:PartEdge,size?:EdgeBandSize)=>void;onRename:(key:string,name:string)=>void}){
  const panels=machiningPanels(unit,size,fillers),hardware=hardwareReferencePositions(unit,size,panels);
- const [selection,setSelection]=useState(panels.find(p=>p.part.name==='Doors'&&(p.operations.length||hardware[p.key]?.length))?.key??panels.find(p=>p.operations.length||hardware[p.key]?.length)?.key??panels[0]?.key??'');
+ const [selection,setSelection]=useState(panels.find(p=>p.key===initialPanel)?.key??panels.find(p=>p.part.name==='Doors'&&(p.operations.length||hardware[p.key]?.length))?.key??panels.find(p=>p.operations.length||hardware[p.key]?.length)?.key??panels[0]?.key??'');
  const selected=panels.find(p=>p.key===selection)??panels[0];
  const orphaned=Object.entries(unit.panelMachining??{}).filter(([key,r])=>r.operations.length&&!panels.some(p=>p.key===key));
  const history=useRef<{past:PanelMachiningMap[];future:PanelMachiningMap[]}>({past:[],future:[]});

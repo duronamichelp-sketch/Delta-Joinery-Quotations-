@@ -1384,3 +1384,79 @@ body main.dj-reference.dj-quick-workspace .dj-quick-project-dialog:has(.dj-door-
 body:has(.dj-sticker-viewer){padding:0!important}
 body:has(.dj-sticker-viewer)>.volkryn-credit{display:none!important}
 .dj-sticker-viewer .dj-reference-3d-host{touch-action:none}
+
+/* Docked professional CAD workspace. Mobile retains the compact floating tools. */
+.dj-cad-tree,.dj-cad-inspector,.dj-cad-status,.dj-cad-overflow-label,.dj-cad-wordmark{display:none}
+@media(min-width:1050px) and (pointer:fine){
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout]{
+  --quick-top:0px;--quick-left:0px;--quick-right:0px;--quick-rail-width:210px;--cad-inspector-width:286px;--cad-status-height:32px;
+  --quick-overlay-left:var(--quick-rail-width);--glass:#24272b;--glass-edge:#41464c;background:#202327;color:#e4e9ef;
+ }
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-quick-toolbar:not(.dj-ribbon-measure-probe){
+  background:#232629;border:0;border-bottom:1px solid #52575e;border-radius:0;padding:4px 8px;gap:4px;box-shadow:none;
+  min-height:48px;align-items:center;
+ }
+ .dj-quick-shell[data-cad-layout] .dj-quick-toolbar :is(.dj-quick-title,.dj-quick-dock,.dj-glass-view-cube){
+  background:transparent!important;box-shadow:none;border:0;border-radius:0;gap:2px;padding:2px 6px;border-right:1px solid #41464c;
+ }
+ .dj-quick-shell[data-cad-layout] .dj-quick-title{display:flex;align-items:center;gap:7px}
+ .dj-cad-wordmark{display:block;color:#f1f5f9;font-size:15px!important;letter-spacing:.105em;font-weight:800;white-space:nowrap;margin:0!important;padding:0 6px}
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-quick-toolbar button.dj-quick-icon{
+  min-width:35px;min-height:36px!important;border-radius:4px;padding:3px 5px!important;font-size:10px!important;
+ }
+ .dj-quick-shell[data-cad-layout] .dj-ribbon-group{border-radius:3px}
+ .dj-quick-shell[data-cad-layout] .dj-ribbon-title{font-size:9px;color:#aab5bf;letter-spacing:.015em}
+ .dj-quick-shell[data-cad-layout] .dj-quick-toolbar button.dj-quick-icon:is([aria-expanded=true],[aria-pressed=true]){
+  background:#254d75!important;border:1px solid #5d94cd!important;color:#e8f4ff!important
+ }
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-cad-sidebar{
+  top:var(--quick-panel-top);bottom:var(--cad-status-height);left:0;width:var(--quick-rail-width);padding:0 0 7px;
+  background:#22262a;border:0;border-right:1px solid #4a5056;box-shadow:none;gap:4px
+ }
+ .dj-cad-tree{display:block;flex-shrink:0;padding:0 7px 10px;box-sizing:border-box;border-bottom:1px solid #464c52}
+ .dj-cad-tree header,.dj-cad-inspector>header{display:flex;align-items:center;justify-content:space-between;padding:9px 3px;border-bottom:1px solid #41464c;font-size:12px;color:#f4f7fa}
+ body main.dj-reference .dj-cad-tree button.dj-cad-tree-toggle{min-width:24px!important;padding:1px 5px!important;min-height:25px!important;background:transparent!important;border:0!important;color:#e4edf5!important}
+ body main.dj-reference .dj-cad-tree input{width:100%;margin:7px 0!important;box-sizing:border-box;border-radius:3px!important;min-height:29px!important;background:#2c3035!important;border:1px solid #464c52!important;color:#f3f6fa!important;font-size:12px!important;padding:4px 7px!important}
+ .dj-cad-project-name{font-size:12px;color:#e1e7ee;padding:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+ .dj-cad-tree-unit{display:grid;gap:0;min-width:0}
+ body main.dj-reference .dj-cad-tree .dj-cad-node{box-sizing:border-box;display:flex;align-items:center;gap:6px;text-align:left!important;width:100%;min-height:27px!important;padding:4px 6px!important;margin:0!important;border:1px solid transparent!important;background:transparent!important;color:#d7e0e8!important;border-radius:3px!important;font-size:12px!important;line-height:1.25;white-space:normal!important;overflow-wrap:anywhere;cursor:pointer}
+ body main.dj-reference .dj-cad-tree .dj-cad-node:hover{background:#323941!important}
+ body main.dj-reference .dj-cad-tree .dj-cad-node[aria-pressed=true]{background:#244a74!important;border-color:#376391!important;color:#f6fbff!important}
+ .dj-cad-node-symbol{color:#8aa7bd;flex:0 0 11px;text-align:center}
+ .dj-cad-panel-group,.dj-cad-room-tree{margin:2px 0 2px 9px;border:0;padding:0;color:#d2dbe4}
+ .dj-cad-panel-group summary,.dj-cad-room-tree summary{padding:4px 4px;font-size:12px;cursor:pointer;line-height:1.2}
+ .dj-cad-panel-group summary span{color:#91a1af}
+ body main.dj-reference .dj-cad-tree button.dj-cad-parts{padding-left:12px!important;font-size:11px!important}
+ .dj-cad-tree small{display:block;color:#aab5bf;font-size:11px;padding:6px}
+ .dj-cad-overflow-label{display:block;padding:7px 10px 4px;color:#acb8c2;font-size:11px;font-weight:600}
+ .dj-cad-sidebar .dj-ribbon-group{margin:0 5px;border:#41464c solid 1px;border-radius:3px;background:#282c30}
+ .dj-cad-sidebar .dj-ribbon-buttons{grid-template-columns:repeat(3,minmax(0,1fr))}
+ body main.dj-reference.dj-quick-workspace .dj-cad-sidebar button.dj-quick-icon{min-height:38px!important;font-size:10px!important}
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-quick-body>.dj-quick-drawing{
+  inset:var(--quick-panel-top) var(--cad-inspector-width) var(--cad-status-height) var(--quick-rail-width)!important;overflow:hidden
+ }
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-quick-drawing .dj-reference-3d-surface{background:#24272b}
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-quick-drawing :is(.dj-reference-measure-readout,.dj-quick-resize-hint,.dj-reference-stage){left:8px;max-width:calc(100% - 16px)}
+ .dj-cad-inspector{display:block;position:absolute;z-index:6;top:var(--quick-panel-top);right:0;bottom:var(--cad-status-height);width:var(--cad-inspector-width);box-sizing:border-box;background:#24272b;border-left:1px solid #4a5056;color:#edf2f7;overflow:auto}
+ .dj-cad-inspector>header{padding:13px;font-size:14px;font-weight:650}
+ .dj-cad-inspector-content{display:grid;gap:8px;padding:12px;font-size:13px}
+ .dj-cad-inspector-content dl{display:grid;gap:6px;margin:6px 0 8px;padding:0}
+ .dj-cad-inspector-content dl>div{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#c5d0da}
+ .dj-cad-inspector-content dt,.dj-cad-inspector-content dd{margin:0}.dj-cad-inspector-content dd{font-variant-numeric:tabular-nums;padding:5px 7px;border:1px solid #454c54;background:#30353a;border-radius:3px;color:#f0f3f7}
+ body main.dj-reference .dj-cad-inspector-content button{background:#30353a!important;color:#edf2f7!important;border:1px solid #4c555e!important;border-radius:3px!important;min-height:32px!important;padding:5px 8px!important;text-align:left}
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] #quick-draw-build:not([hidden]){
+  inset:var(--quick-panel-top) 0 var(--cad-status-height) auto;width:var(--cad-inspector-width);max-height:none;min-width:0;padding:10px;
+  background:#24272b;border:0;border-left:1px solid #4a5056;border-radius:0;box-shadow:none;backdrop-filter:none;align-content:start
+ }
+ .dj-quick-shell[data-cad-layout] #quick-draw-build .dj-quick-panel-header{position:sticky;top:-10px;background:#24272b;z-index:2;padding:8px 0;gap:5px;border-bottom:1px solid #4a5056}
+ .dj-quick-shell[data-cad-layout] #quick-draw-build .dj-quick-panel-header h2{font-size:14px}
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] #quick-draw-build :is(input:not([type=checkbox]),select,textarea,button:not(.dj-quick-icon)){border-radius:3px;background:#30353a!important;border-color:#505862!important}
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] #quick-draw-build button[aria-pressed=true]{background:#244a74!important;border-color:#4b85bd!important}
+ .dj-cad-status{position:absolute;display:flex;align-items:center;gap:12px;box-sizing:border-box;left:0;right:0;bottom:0;height:var(--cad-status-height);z-index:18;background:#22262a;border-top:1px solid #4a5056;padding:0 9px;color:#cad3dd;font-size:11px;white-space:nowrap}
+ .dj-cad-status-spacer{flex:1}
+ body main.dj-reference .dj-cad-status button{background:transparent!important;border:0!important;color:#d7e5ef!important;border-radius:3px;min-height:24px!important;padding:3px 7px!important;font-size:11px!important}
+ body main.dj-reference .dj-cad-status button[aria-pressed=true]{color:#87c7ff!important}
+}
+@media(max-width:1049px),(pointer:coarse){
+ .dj-quick-shell[data-cad-layout][data-has-left=false] .dj-cad-sidebar{display:none}
+}

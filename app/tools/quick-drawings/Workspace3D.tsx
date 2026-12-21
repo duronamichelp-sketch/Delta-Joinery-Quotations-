@@ -115,7 +115,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  enabled:()=>boolean; mode:()=>MeasureMode; resize:()=>boolean; moveMode:()=>boolean; openRadius:(index:number,corner:PanelCorner)=>void; menu:(value:PieceMenu|null)=>void; editDimension:(span:MeasuredSpan)=>void; update:(value:CornerDistance|null,started:boolean)=>void;
 }){
  const scene=new THREE.Scene();
- scene.background=new THREE.Color('#10151d');
+ scene.background=new THREE.Color('#24272b');
  const unitAxes=new THREE.Group();
  const axes=new THREE.AxesHelper(1);
  axes.setColors(axisDirections[0].color,axisDirections[1].color,axisDirections[2].color);
@@ -309,10 +309,11 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  const fixingCylinder=new THREE.CylinderGeometry(1,1,1,16);
  const fixingCone=new THREE.ConeGeometry(1,1,16);
  const fixingSphere=new THREE.SphereGeometry(1,12,8);
- scene.add(new THREE.HemisphereLight('#ffffff','#777777',2.0));
- const keyLight=new THREE.DirectionalLight('#ffffff',1.45);
+ scene.add(new THREE.HemisphereLight('#f0f3f7','#6c6460',1.65));
+ const keyLight=new THREE.DirectionalLight('#fff6e9',2.05);
  keyLight.position.set(-3000,6000,-4000);
- scene.add(keyLight);
+ const fillLight=new THREE.DirectionalLight('#d8e6ff',.45);fillLight.position.set(4500,2800,3500);
+ scene.add(keyLight,fillLight);
  const ray=new THREE.Raycaster();
  const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
  const dragPlane=plane.clone();
@@ -1455,7 +1456,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const gridStep=Math.max(100,Math.ceil(span/8000)*100);
   const gridSize=Math.max(4000,Math.ceil(span*2/gridStep)*gridStep);
   if(grid){scene.remove(grid);grid.dispose();}
-  grid=new THREE.GridHelper(gridSize,gridSize/gridStep,'#455365','#222b37');
+  grid=new THREE.GridHelper(gridSize,gridSize/gridStep,'#4c5157','#34383d');
   grid.position.set(sceneCentre.x,-1,sceneCentre.z);
   scene.add(grid);
   measure.refresh(build,events.current.measurements);

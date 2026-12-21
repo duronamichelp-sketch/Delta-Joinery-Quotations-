@@ -50,7 +50,8 @@ export default function StairBuilder({kind,initial,onPlace}:{kind:ConstructionSp
  </>:<>
  {uf('high','Highest height (mm)')}{uf('low','Lowest height (mm)')}{uf('width','Total width (mm)')}{uf('depth','Cabinet depth (mm)')}
  <label>{tr('Highest side')}<select value={under.highSide} onChange={e=>setUnder(p=>({...p,highSide:e.target.value as UnderstairsSpec['highSide']}))}><option value="right">Right</option><option value="left">Left</option></select></label>
- {uf('maxBay','Maximum cabinet width (mm)')}{uf('thickness','Board thickness (mm)')}{uf('back','Back thickness (mm)')}{uf('legs','Leg height (mm)')}{uf('clearance','Top clearance (mm)')}{uf('shelves','Shelves per unit','1')}{toggle('Sloped doors',under.doors,v=>setUnder(p=>({...p,doors:v})))}
+ {uf('maxBay','Maximum cabinet width (mm)')}{uf('thickness','Board thickness (mm)')}{uf('back','Back thickness (mm)')}{uf('legs','Leg height (mm)')}{uf('clearance','Top clearance (mm)')}{toggle('Front plinth',!!under.plinth,v=>setUnder(p=>({...p,plinth:v,legs:v&&p.legs===0?100:p.legs})))}
+ {field('Left scribe filler (mm)',under.leftFiller??0,v=>setUnder(p=>({...p,leftFiller:v})))}{field('Right scribe filler (mm)',under.rightFiller??0,v=>setUnder(p=>({...p,rightFiller:v})))}{toggle('Sloping top filler (uses top clearance)',!!under.topFiller,v=>setUnder(p=>({...p,topFiller:v})))}{uf('shelves','Shelves per unit','1')}{toggle('Sloped doors',under.doors,v=>setUnder(p=>({...p,doors:v})))}
  </>}
  </div>
  {result.error?<p role="alert">{result.error}</p>:<>
@@ -58,7 +59,7 @@ export default function StairBuilder({kind,initial,onPlace}:{kind:ConstructionSp
  <path d="M22 202H328" stroke="#718494" fill="none"/>
  {kind==='under-stairs'?<>
  <path d={`M${x0} ${base-(under.highSide==='left'?under.high:under.low)*scale} L${x0+under.width*scale} ${base-(under.highSide==='left'?under.low:under.high)*scale}`} stroke="#f59e0b" strokeWidth="1.5" strokeDasharray="5 3" fill="none"/>
- {f.map((u,i)=>{const s=unitDimensions(u)!,x=x0+(u.placement?.x??0)*scale,y=base-s.legHeight*scale,w=s.width*scale;return <g key={i}><polygon points={`${x},${y} ${x+w},${y} ${x+w},${y-s.rightHeight*scale} ${x},${y-s.leftHeight*scale}`} fill="#bad6e6" fillOpacity=".22" stroke="#a9d8fa"/>{s.shelfLevels.map((v,j)=><path key={j} d={`M${x} ${y-(s.height-v)*scale}H${x+w}`} stroke="#81a7c3" strokeDasharray="3 3"/>)}<text x={x+w/2} y={base+13} fill="#b9d1e0" fontSize="9" textAnchor="middle">{s.width}</text></g>;})}
+ {f.map((u,i)=>{const s=unitDimensions(u)!,x=x0+(under.width-(u.placement?.x??0)-s.width)*scale,y=base-s.legHeight*scale,w=s.width*scale;if(u.profileOutline)return <polygon key={i} points={u.profileOutline.map(([px,py])=>`${x+w-px*scale},${base-(s.elevation+py)*scale}`).join(' ')} fill="#d9b06a" stroke="#f59e0b"/>;return <g key={i}><polygon points={`${x},${y} ${x+w},${y} ${x+w},${y-s.leftHeight*scale} ${x},${y-s.rightHeight*scale}`} fill="#bad6e6" fillOpacity=".22" stroke="#a9d8fa"/>{s.shelfLevels.map((v,j)=><path key={j} d={`M${x} ${y-(s.height-v)*scale}H${x+w}`} stroke="#81a7c3" strokeDasharray="3 3"/>)}<text x={x+w/2} y={base+13} fill="#b9d1e0" fontSize="9" textAnchor="middle">{s.width}</text></g>;})}
  </>:Array.from({length:stair.steps-1},(_,i)=>{const run=stair.run/(stair.steps-1),r=stair.rise/stair.steps,x=x0+(stair.direction==='right'?i*run:stair.run-(i+1)*run)*scale,y=base-(i+1)*r*scale;return <rect key={i} x={x} y={y} width={run*scale} height={Math.max(1,stair.tread*scale)} fill="#c6dce9" stroke="#8bbcd9"/>;})}
  <text x="22" y="15" fontSize="11" fill="#dbeaf3">{kind==='stairs'?stair.rise:under.high} mm</text>
  <text x="175" y="225" textAnchor="middle" fontSize="11" fill="#dbeaf3">{kind==='stairs'?stair.run:under.width} mm</text>

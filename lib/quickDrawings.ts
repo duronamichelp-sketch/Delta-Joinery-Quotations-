@@ -165,7 +165,7 @@ export function unitDimensions(design: ReferenceDesign) {
   if(![leftHeight,rightHeight].every(value=>Number.isFinite(value)&&value>=thickness&&value<=10000))return null;
   const raked=Boolean(design.rakedTop),rk=rakeMetrics(width,leftHeight,rightHeight,thickness);
   const usableTop=raked?Math.min(rk.at(thickness),rk.at(width-thickness))-rk.vertical:height-thickness;
-  if(raked&&(Math.abs(height-Math.max(leftHeight,rightHeight))>.06||design.custom||design.doorLayout?.frame||design.doorLayout?.mode==='internal'||Number(design.drawers)>0||usableTop<=(count+1)*thickness||doors>0&&Math.min(leftHeight,rightHeight)<25))return null;
+  if(raked&&(Math.abs(height-Math.max(leftHeight,rightHeight))>.06||design.custom||design.doorLayout?.frame||design.doorLayout?.mode==='internal'||usableTop<=(count+1)*thickness||doors>0&&Math.min(leftHeight,rightHeight)<25))return null;
   // Stored heights reference the top face, in top-to-bottom order.
   // Manual positions are anchors. Equal clear gaps fill every span between anchors.
   const anchors:{i:number;centre:number}[]=[{i:-1,centre:thickness/2}];
@@ -338,8 +338,8 @@ export function internalDrawerBank(unit:ReferenceDesign,size:UnitDimensions){
  const {width:w,thickness:t,depth:d,backThickness:bt}=size;
  const {gap,zone,top}=section;
  // 35 mm is an editable allowance, not a Blum installation specification.
- const defaultLeft=size.doors!==1||doorHandleSide(unit,0)==='right'?35:0;
- const defaultRight=size.doors!==1||doorHandleSide(unit,0)==='left'?35:0;
+ const defaultLeft=size.doors>0&&(size.doors!==1||doorHandleSide(unit,0)==='right')?35:0;
+ const defaultRight=size.doors>0&&(size.doors!==1||doorHandleSide(unit,0)==='left')?35:0;
  const left=Math.max(0,Number(unit.internalDrawers.leftFiller??defaultLeft)||0);
  const right=Math.max(0,Number(unit.internalDrawers.rightFiller??defaultRight)||0);
  const requestedSetback=unit.internalDrawers.setback??50;
@@ -348,7 +348,8 @@ export function internalDrawerBank(unit:ReferenceDesign,size:UnitDimensions){
  const frontWidth=w-2*t-left-right-2*gap;
  const exact=unit.drawerHeights;
  const fitsHeights=!exact||(exact.length===section.count&&exact.every(n=>Number.isFinite(n)&&n>=1)&&Math.abs(exact.reduce((sum,n)=>sum+n,0)+(section.count+1)*gap-zone)<.051);
- const valid=Number.isFinite(frontWidth)&&frontWidth>0&&depth>0&&zone>(section.count+1)*gap&&fitsHeights&&Number.isFinite(requestedSetback)&&requestedSetback>=0&&requestedSetback<=d-bt-t-5+1e-8;
+ const rakeClear=!size.raked||section.offset+zone<=Math.min(size.leftHeight,size.rightHeight)-t-t*Math.hypot(1,(size.rightHeight-size.leftHeight)/w)+.051;
+ const valid=rakeClear&&Number.isFinite(frontWidth)&&frontWidth>0&&depth>0&&zone>(section.count+1)*gap&&fitsHeights&&Number.isFinite(requestedSetback)&&requestedSetback>=0&&requestedSetback<=d-bt-t-5+1e-8;
  const fillers=(valid?[
   {side:'left' as const,x:t,width:left},
   {side:'right' as const,x:w-t-right,width:right},
@@ -427,6 +428,10 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
  if(size.raked){
   for(const p of rakedBoards(size))add(p.label,1,p.blankLength,p.blankWidth,p.note,p.thickness);
   for(const p of doorFronts(size))add('Sloping door',1,p.width,p.height,'Trapezoid; left '+shelfMm(p.rakeHeights?.[0]??p.height)+' / right '+shelfMm(p.rakeHeights?.[1]??p.height)+' mm',thickness,'width',true);
+  const bank=internalDrawerBank(unit,size);
+  if(bank?.valid)for(const f of bank.fillers)add(f.side+' drawer hinge filler',1,f.height,f.depth,'Internal drawer runner spacer',f.width);
+  for(const p of drawerFronts(unit,size))add('Drawer front',1,p.width,p.height,unit.drawerMode==='internal'?'Internal':'External',thickness,'width',true);
+  const plinth=plinthGeometry(unit,size);if(plinth?.draw)add('Plinth',1,plinth.length,plinth.height,'Front plinth',plinth.thickness);
   return parts;
  }
  if(size.solid){

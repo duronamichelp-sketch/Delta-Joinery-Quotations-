@@ -10,13 +10,13 @@ const near=(a:number,b:number)=>Math.abs(a-b)<.05;
 const round=(n:number)=>Math.round(n*20)/20;
 export const drawerStackHeight=(draft:DrawerStackDesign)=>round(draft.heights.reduce((a,b)=>a+round(b),0)+(draft.heights.length+(draft.mode==='internal'?1:0))*draft.gap);
 export function drawerOpenings(unit:ReferenceDesign,size:UnitDimensions,mode:DrawerStackDesign['mode']){
- if(mode==='external')return [{start:0,end:size.height}];
- const t=size.thickness,available=Math.min(size.height,size.leftHeight,size.rightHeight)-2*t;
+ if(mode==='external'&&!size.raked)return [{start:0,end:size.height}];
+ const t=size.thickness,base=mode==='internal'?t:0,available=Math.min(size.height,size.leftHeight,size.rightHeight)-(size.raked?t*Math.hypot(1,(size.rightHeight-size.leftHeight)/size.width):t)-base;
  if(available<=0)return [];
  // Coordinates measured up from the top of the bottom carcass panel.
- const occupied=size.shelfLevels.map(y=>({start:size.height-y-t-t,end:size.height-y-t})).filter(s=>s.end>0&&s.start<available).sort((a,b)=>a.start-b.start);
+ const occupied=size.shelfLevels.map(y=>({start:size.height-y-t-base,end:size.height-y-base})).filter(s=>s.end>0&&s.start<available).sort((a,b)=>a.start-b.start);
  // A hanging rail and its end mounts occupy a real vertical interval too.
- if(unit.hangingRail){const axis=size.height-unit.hangingRail.fromTop-t;occupied.push({start:axis-20,end:axis+20});occupied.sort((a,b)=>a.start-b.start);}
+ if(unit.hangingRail){const axis=size.height-unit.hangingRail.fromTop-base;occupied.push({start:axis-20,end:axis+20});occupied.sort((a,b)=>a.start-b.start);}
  const bays:{start:number;end:number}[]=[];let at=0;
  for(const o of occupied){const a=Math.max(0,o.start),b=Math.min(available,o.end);if(a>at)bays.push({start:at,end:a});at=Math.max(at,b);}
  if(at<available)bays.push({start:at,end:available});

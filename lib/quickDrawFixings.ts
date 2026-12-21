@@ -334,14 +334,19 @@ export function fixingPoints(unit:ReferenceDesign,size:UnitDimensions,item?:Plan
  const carcassSpec=fixingSpec(unit,'carcass'),backSpec=fixingSpec(unit,'back');
  const carcassRow=(count:number)=>carcassSpec?.kind==='screw'?cabinetCornerScrewRow(d,count,carcassSpec.diameter):evenly(d,count,insetFor('carcass'));
  for(const z of carcassRow(fixingCount(unit,'bottomCount')))horizontal('carcass',t/2,z,true,true,'bottom-panel:1');
- for(const z of carcassRow(fixingCount(unit,'topCount')))horizontal('carcass',h-t/2,z,size.leftHeight>=h-t/2,size.rightHeight>=h-t/2,'top-panel:1');
+ const slope=(size.rightHeight-size.leftHeight)/w,at=(x:number)=>size.leftHeight+slope*x,vertical=t*Math.hypot(1,slope);
+ for(const z of carcassRow(fixingCount(unit,'topCount'))){
+  if(size.raked){horizontal('carcass',at(t)-vertical/2,z,true,false,'top-panel:1');horizontal('carcass',at(w-t)-vertical/2,z,false,true,'top-panel:1');}
+  else horizontal('carcass',h-t/2,z,size.leftHeight>=h-t/2,size.rightHeight>=h-t/2,'top-panel:1');
+ }
  // Back screws run from both the top and the bottom corners. The reference
  // is the finished cabinet outline, including the surrounding board.
  const backRow=(outside:number,count:number)=>backSpec?.kind==='screw'
   ?cabinetCornerScrewRow(outside,count,backSpec.diameter,t)
   :evenly(Math.max(0,outside-2*t),count,37).map(v=>t+v);
- for(const y of backRow(h,fixingCount(unit,'backUprightCount')))horizontal('back',y,d-bt/2,true,true,'inset-back:1');
- for(const x of backRow(w,fixingCount(unit,'backHorizontalCount'))){add('back',x,0,d-bt/2,[0,1,0],undefined,['inset-back:1','bottom-panel:1']);add('back',x,h,d-bt/2,[0,-1,0],undefined,['inset-back:1','top-panel:1']);}
+ if(size.raked){for(const y of backRow(Math.min(size.leftHeight,at(t)),fixingCount(unit,'backUprightCount')))horizontal('back',y,d-bt/2,true,false,'inset-back:1');for(const y of backRow(Math.min(size.rightHeight,at(w-t)),fixingCount(unit,'backUprightCount')))horizontal('back',y,d-bt/2,false,true,'inset-back:1');}
+ else for(const y of backRow(h,fixingCount(unit,'backUprightCount')))horizontal('back',y,d-bt/2,true,true,'inset-back:1');
+ for(const x of backRow(w,fixingCount(unit,'backHorizontalCount'))){add('back',x,0,d-bt/2,[0,1,0],undefined,['inset-back:1','bottom-panel:1']);add('back',x,size.raked?at(x):h,d-bt/2,[0,-1,0],undefined,['inset-back:1','top-panel:1']);}
  if(l>0){
   const delta=Math.min(10,w/16,d/16);
   const corners=([[-1,-1],[1,1],[-1,1],[1,-1]] as const).slice(0,legs);

@@ -729,7 +729,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    mesh.add(machiningEdges(mapped,outline));parent.add(mesh);
   }
   function addFixingHardware(){
-   if(unit.rakedTop||unit.profileOutline||unit.constructionKind==='stairs')return;
+   if(unit.profileOutline||unit.constructionKind==='stairs')return;
    if(!xray||!events.current.showFixings)return;
    const hardware=new THREE.Group();
    hardware.name='Orange fixing assemblies';
@@ -885,7 +885,6 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const light=new THREE.PointLight(glow,15000,Math.max(w,h),1.5);
    light.position.set(w/2,h-t-10,go+gw/2);group.add(light);
   }else panel(t,h-t,0,w-2*t,t,d,'#ffffff','top');
-  if(plinth?.draw)panel(plinth.start,-plinth.height,plinth.setback,plinth.length,plinth.height,plinth.thickness,'#ffffff','plinth',group,undefined,unit.finishes?.front??unit.finishes?.body,frontImage);
   if(trim?.cornice&&trim.cornice>0){
    const ch=Math.min(200,trim.cornice),cy=Math.max(h,size.leftHeight,size.rightHeight);
    panel(0,cy,-t,w,ch*.65,t,'#ffffff','cornice',group,undefined,unit.finishes?.front??unit.finishes?.body,frontImage,true);
@@ -895,6 +894,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   panel(t,t,d-bt,w-2*t,h-2*t,bt,'#ffffff','back');
   size.shelfLevels.forEach((shelf,i)=>panel(t,h-shelf-t,d-bt-sd,w-2*t,t,sd,'#ffffff','shelf-'+i));
   }
+  if(plinth?.draw)panel(plinth.start,-plinth.height,plinth.setback,plinth.length,plinth.height,plinth.thickness,'#ffffff','plinth',group,undefined,unit.finishes?.front??unit.finishes?.body,frontImage);
    const rail=hangingRailLayout(unit,size);
    if(rail){
     const hanger=new THREE.Group();hanger.name='Hanging rail';

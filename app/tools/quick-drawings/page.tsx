@@ -558,6 +558,13 @@ export default function QuickDrawings(){
   const ids=[...availableGroups.map(g=>g.title),'Project','Precision'];
   const measure=()=>{
    if(stopped||!header.clientWidth)return;
+   // On desktop, every tool belongs to the top ribbon. Let the ribbon
+   // wrap rather than moving any group into the drawing area.
+   if(window.matchMedia('(min-width:1050px) and (pointer:fine)').matches){
+    setLeftRibbonGroups(current=>current.length?[]:current);
+    shell.style.setProperty('--quick-panel-top',Math.ceil(header.offsetTop+header.offsetHeight+8)+'px');
+    return;
+   }
    // Measure each real group's intrinsic top-ribbon width, including its
    // translated labels and any live Three.js controls. Temporary inert DOM
    // clones are laid out under the existing top-ribbon styles. There are no
@@ -1346,8 +1353,11 @@ export default function QuickDrawings(){
  }
  function drawingTools(entries:readonly (readonly [BuildTool,QuickIcon,string])[]){
   return entries.filter(([tool])=>toolAllowed(undefined,tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={label}
-   disabled={busy} aria-expanded={workspacePanel==='build'&&buildTool===tool}
-   aria-pressed={tool==='fixings'?showFixings:undefined} aria-controls="quick-draw-build" onClick={()=>openDrawingTool(tool)}/>);
+   disabled={busy} aria-expanded={tool==='objects'?treeExpanded||workspacePanel==='build'&&buildTool===tool:workspacePanel==='build'&&buildTool===tool}
+   aria-pressed={tool==='fixings'?showFixings:undefined} aria-controls={tool==='objects'?undefined:'quick-draw-build'} onClick={()=>{
+    if(tool==='objects'&&window.matchMedia('(min-width:1050px) and (pointer:fine)').matches){setTreeExpanded(v=>!v);setTreeFilter('');setTreeSearchOpen(false);return;}
+    openDrawingTool(tool);
+   }}/>);
  }
  function ribbonGroup(group:(typeof buildToolGroups)[number]){return <div key={group.title} className="dj-quick-dock dj-ribbon-group" data-ribbon-group={group.title} role="group" aria-label={group.title}><span className="dj-ribbon-title">{tr(group.title)}</span><div className="dj-ribbon-buttons">{drawingTools(group.tools)}{group.title==='Construct'&&<QuickDrawTool icon="copy" label="Duplicate" title="Duplicate selected object (Ctrl+D)" disabled={busy||emptyLayout||!units[activeUnit]||!!roomSelection} onClick={()=>duplicateObject(activeUnit)}/>} {group.title==='Machining'&&<QuickDrawTool icon="hole" label="Dissect" disabled={busy||(!selectedRoomDoor&&(emptyLayout||!!draft||!units[activeUnit]))} onClick={()=>selectedRoomDoor?openRoomDoorDissect():openDissect(activeUnit)}/>} {group.title==='Rotations & position'&&<div className="dj-ribbon-transform" ref={setTransformHost}/>}</div></div>;}
  const topGroups=availableGroups.filter(g=>!leftRibbonGroups.includes(g.title));
@@ -1399,18 +1409,6 @@ export default function QuickDrawings(){
     <button type="button" className="dj-cube-perspective" aria-pressed={view==='isometric'&&!roomPlan} onClick={()=>chooseView('isometric')}>3D</button>
    </div>
    </header>
-   <nav className="dj-cad-icon-rail" aria-label="Object tools">
-    <button type="button" aria-label="Select objects" title="Select objects" aria-pressed={contextDockOpen} onClick={()=>{setWorkspacePanel(null);setContextDockOpen(true);}}><svg viewBox="0 0 24 24"><path d="m5 3 14 12-7 1-3 6-4-19Z"/></svg></button>
-    <button type="button" aria-label="Project objects" title="Project objects" aria-expanded={treeExpanded} onClick={()=>{setTreeExpanded(v=>!v);setTreeFilter('');setTreeSearchOpen(false);}}><svg viewBox="0 0 24 24" strokeDasharray="3 2"><rect x="4" y="4" width="16" height="16" rx="1"/></svg></button>
-    <QuickDrawTool icon="position" label="Position" title="Height & position" aria-label="Height & position" disabled={!selectionItem||busy} onClick={()=>{setBuildTool('position');setWorkspacePanel('build');}}/>
-    <QuickDrawTool icon="rotate" label="Rotate" title="Rotate 90°" aria-label="Rotate 90°" disabled={!selectionItem||busy||!!roomSelection} onClick={()=>{if(selectionItem)moveUnit(activeUnit,{x:0,y:0},(selectionItem.angle+1)%4);}}/>
-    <div className="dj-cad-rail-divider"/>
-    <QuickDrawTool icon="cube" label="Dimensions" title="Edit dimensions" aria-label="Edit dimensions" disabled={!selectionItem||busy} onClick={()=>selectTreeUnit(activeUnit)}/>
-    <QuickDrawTool icon="panel" label="Dissect" title="Dissect" aria-label="Dissect" disabled={!selectionItem||busy} onClick={()=>openDissect(activeUnit)}/>
-    <button type="button" aria-label="Materials" title="Materials" disabled={!selectionItem||busy} onClick={()=>{setBuildTool('finishes');setWorkspacePanel('build');}}><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></svg></button>
-    <button type="button" aria-label="Fixings" title="Fixings" aria-pressed={showFixings} disabled={busy||!selectionItem} onClick={()=>openDrawingTool('fixings')}><svg viewBox="0 0 24 24"><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="m7 7 10 10M5 7v5h5"/></svg></button>
-    {leftRibbonGroups.length>0&&<button type="button" aria-label="More tools" title="More tools" aria-expanded={moreToolsOpen} onClick={()=>setMoreToolsOpen(v=>!v)}><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>}
-   </nav>
    <aside ref={railRef} className="dj-quick-side-toolbar dj-cad-sidebar" data-tree-open={treeExpanded} aria-label={tr('Project objects and additional tools')}>
     <section className="dj-cad-tree">
      <header><strong>{tr('Objects')}</strong><div className="dj-cad-tree-actions">{treeExpanded&&<button type="button" className="dj-cad-tree-toggle" aria-label="Search objects" aria-expanded={treeSearchOpen} onClick={()=>{setTreeSearchOpen(v=>!v);setTreeFilter('');}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" width="15" height="15"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg></button>}<button type="button" className="dj-cad-tree-toggle" aria-label={treeExpanded?'Close objects':'Open objects'} aria-expanded={treeExpanded} onClick={()=>{setTreeExpanded(v=>!v);setTreeFilter('');setTreeSearchOpen(false);}}>{treeExpanded?'×':'+'}</button></div></header>
@@ -1427,7 +1425,7 @@ export default function QuickDrawings(){
        {selected&&(expandedTreeUnit===i||Boolean(treeFilter.trim()))&&panelGroups.map(([group,panels])=>{const visible=panels.filter(panel=>treeMatch(label)||treeMatch(group)||treeMatch(panel.label));return visible.length>0&&<details className="dj-cad-panel-group" key={group} open={treeFilter.trim()?true:undefined}><summary>{group} <span>({visible.length})</span></summary>{visible.map(panel=><button type="button" className="dj-cad-node dj-cad-parts" key={panel.key} onClick={()=>openDissect(i,panel.key)}><span className="dj-cad-node-symbol">□</span><span>{panel.label}</span></button>)}</details>;})}
       </div>;})}</details>;})}
       {hasRoom&&<details className="dj-cad-room-tree" open={treeFilter.trim()?true:undefined}><summary>{tr('Room')}</summary>{room.floor&&treeMatch('Floor')&&<button type="button" className="dj-cad-node" aria-pressed={roomSelection==='floor'} onClick={()=>{selectRoomPart('floor');openRoomView('top');}}>Floor</button>}{activeWalls(room).map((w,i)=>treeMatch('Wall '+(i+1))&&<button key={w.id} type="button" className="dj-cad-node" aria-pressed={roomSelection===w.id} onClick={()=>{selectRoomPart(w.id);openRoomView('top');}}>Wall {i+1}</button>)}{activeObjects(room).map(o=>treeMatch(o.label??o.kind)&&<button key={o.id} type="button" className="dj-cad-node" aria-pressed={roomSelection===o.id} onClick={()=>selectRoomPart(o.id)}>{o.label??o.kind}</button>)}</details>}
-      {!units.length&&!hasRoom&&<small>{tr('Add a unit or room from the toolbar.')}</small>}</>}
+      {!units.length&&!hasRoom&&<small>{tr('Add a unit or room from the toolbar.')}</small>}<button type="button" className="dj-cad-manage-objects" onClick={()=>{setTreeExpanded(false);openDrawingTool('objects');}}>{tr('Manage objects')}</button></>}
     </section>
     {leftRibbonGroups.length>0&&<button type="button" className="dj-cad-overflow-toggle" aria-expanded={moreToolsOpen} onClick={()=>setMoreToolsOpen(v=>!v)}><span>{tr('More tools')}</span><span>{moreToolsOpen?'−':'+'}</span></button>}
     <div className="dj-cad-overflow-content" data-open={moreToolsOpen}>

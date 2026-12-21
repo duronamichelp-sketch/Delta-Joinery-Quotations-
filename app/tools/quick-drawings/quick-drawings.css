@@ -1672,3 +1672,13 @@ body:has(.dj-sticker-viewer)>.volkryn-credit{display:none!important}
  body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-cad-property-actions button.dj-quick-icon{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;min-height:32px!important;padding:5px 8px!important;background:#30363d!important;border-color:transparent!important;border-radius:6px!important;font-size:12px!important;font-weight:600}
  .dj-cad-property-actions svg{width:17px;height:17px}
 }
+
+/* Desktop CABTRIX: one home for every tool, above the drawing. The dark styling stays unchanged. */
+@media(min-width:1050px) and (pointer:fine){
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-quick-toolbar:not(.dj-ribbon-measure-probe){flex-flow:row wrap;align-items:center;justify-content:flex-start;overflow:visible}
+ .dj-quick-shell[data-cad-layout] .dj-quick-toolbar :is(.dj-ribbon-group,.dj-quick-title,.dj-glass-view-cube){flex-shrink:0}
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-cad-sidebar{left:16px;top:calc(var(--quick-panel-top) + 15px)}
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-cad-sidebar[data-tree-open=false]{display:none}
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-cad-sidebar>.dj-cad-overflow-content{display:none}
+ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cad-layout] .dj-cad-tree button.dj-cad-manage-objects{width:100%;margin:7px 0 0!important;min-height:29px!important;background:transparent!important;color:#e3e7eb!important;border:1px solid #44494f!important;border-radius:6px!important;font-size:12px!important}
+}

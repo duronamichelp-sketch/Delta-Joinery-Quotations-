@@ -54,6 +54,7 @@ const axisDirections=[
 ] as const;
 type Props={
  placementSnap?:PlacementSnapMode;
+ seamOffset?:number;
  toolbarHost:HTMLDivElement|null;
  transformHost?:HTMLDivElement|null;
  contextMenuItems?:string[];
@@ -1715,7 +1716,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const round=(n:number)=>Math.round(n*20)/20;
   const delta=drag.vertical?{x:0,y:round(point.y-drag.start.y),z:0}:{x:round(point.x-drag.start.x),y:0,z:round(point.z-drag.start.z)};
   const props=events.current;
-  const d=snapAssemblyTranslation(props.plan,drag.index,delta,props.placementSnap??'off',drag.vertical,props.room,props.hiddenIndices);
+  const d=snapAssemblyTranslation(props.plan,drag.index,delta,props.placementSnap??'off',drag.vertical,props.room,props.hiddenIndices,props.seamOffset);
   for(const member of drag.members)member.group.position.copy(member.origin).add(new THREE.Vector3(d.x,d.y,d.z));
   render();
  }
@@ -1810,7 +1811,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     if(!staged){staged=cabinet(draft,size,0,true);scene.add(staged);}
     const props=events.current,index=props.plan.items.length;
     const candidate:Plan['items'][number]={index,unit:{...draft,assemblyGroup:undefined},size,origin:[x,y],u:[1,0],v:[0,1],angle:0,corners:[[x,y],[x+size.width,y],[x+size.width,y+size.depth],[x,y+size.depth]]};
-    const d=snapAssemblyTranslation({...props.plan,items:[...props.plan.items,candidate]},index,{x:0,y:0,z:0},props.placementSnap??'off',false,props.room,props.hiddenIndices);
+    const d=snapAssemblyTranslation({...props.plan,items:[...props.plan.items,candidate]},index,{x:0,y:0,z:0},props.placementSnap??'off',false,props.room,props.hiddenIndices,props.seamOffset);
     staged.position.set(x+d.x,size.elevation,y+d.z);
     render();
     return;

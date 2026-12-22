@@ -51,7 +51,7 @@ function PanelEditor({panel,appearance,contextPreview,references,hardwareSetting
  useEffect(()=>{setContextImage(previewRef.current?.());},[panel.key]);
  const [values,setValues]=useState<Values>(()=>defaults(defaultFace));
  const [tool,setTool]=useState<Tool>('select'),[editing,setEditing]=useState<string|null>(null),[choice,setChoice]=useState('');
- const [view,setView]=useState<'2d'|'3d'>('2d'),[snap,setSnap]=useState<SnapMode>('smart'),[grid,setGrid]=useState(true),[gridSize,setGridSize]=useState(25),[showRefs,setShowRefs]=useState(true),[showDimensions,setShowDimensions]=useState(true);
+ const [view,setView]=useState<'2d'|'3d'>('2d'),[snap,setSnap]=useState<SnapMode>('off'),[grid,setGrid]=useState(true),[gridSize,setGridSize]=useState(25),[showRefs,setShowRefs]=useState(true),[showDimensions,setShowDimensions]=useState(true);
  const [mode,setMode]=useState<MeasureMode>('distance'),[points,setPoints]=useState<Point2[]>([]),[endpointMode,setEndpointMode]=useState(false),[endpoints,setEndpoints]=useState(['','','','']);
  const [arrayCount,setArrayCount]=useState('1'),[pitchX,setPitchX]=useState('32'),[pitchY,setPitchY]=useState('0');
  const [edgeX,setEdgeX]=useState<'left'|'right'>('left'),[edgeY,setEdgeY]=useState<'near'|'far'>('near');
@@ -76,7 +76,7 @@ function PanelEditor({panel,appearance,contextPreview,references,hardwareSetting
  const centreOptions=[...visible.map((o,i)=>({id:o.id,label:operationTag(o,panel.operations.indexOf(o))+' · '+featureLabel(o),p:toDisplay(panel,[o.x,o.y])})),...panel.legacyHoles.map((o,i)=>({id:'legacy-'+i,label:'Through hole '+(i+1),p:toDisplay(panel,[o.x,o.y])})),...refList.map(p=>({id:p.id,label:p.label.split(' — ')[0]+' (reference)',p:toDisplay(panel,[p.x,p.y])}))];
  const isProfile=values.kind==='rectangle'||values.kind==='groove';
  function set<K extends keyof Values>(key:K,value:Values[K]){setValues(v=>({...v,[key]:value}));setError('');}
- function place(p:Point2){const [x,y]=toDatum(panel,p);setValues(v=>({...v,x:fmt(x),y:fmt(y)}));setError('');}
+ function place(p:Point2){const [x,y]=toDatum(panel,p);setValues(v=>({...v,x:fmt(x),y:fmt(y)}));setXDraft(null);setYDraft(null);setError('');}
  function switchTool(next:Tool){
   setTool(next);setPoints([]);setError('');setEndpointMode(false);
   if(next==='measure'||next==='pan'){setView('2d');return;}
@@ -89,7 +89,6 @@ function PanelEditor({panel,appearance,contextPreview,references,hardwareSetting
    const groove=defaultLEDGroove(panel);
    return {...base,x:fmt(groove.x),y:fmt(groove.y),width:fmt(groove.width),height:fmt(groove.height),depth:fmt(groove.depth),angle:fmt(groove.angle??0)};
   });
-  setView('2d');
  }
  function select(op:MachiningOperation){if(isHangingRailDrilling(op)){setValues(fromOp(op));setEditing(null);setTool('measure');setMeasureId(op.id);setChoice('');setPoints([]);setError('');return;}setValues(fromOp(op));setEditing(op.id);setTool('select');setChoice('existing');setPoints([]);setEndpointMode(false);setArrayCount('1');setError('');}
  function chooseFace(next:MachiningFace){setEditing(null);setValues(defaults(next));setTool('select');setChoice('');setPoints([]);setEndpointMode(false);setError('');}
@@ -131,7 +130,7 @@ function PanelEditor({panel,appearance,contextPreview,references,hardwareSetting
  const chain=points.slice(1).reduce((sum,p,i)=>sum+measurePoints(points[i],p).length,0);
  const grooveStyle=values.roundStart?(values.roundEnd?'both':'start'):(values.roundEnd?'end':'square');
  const clearance=selectedMeasure&&!validateFeature(panel,selectedMeasure)&&selectedMeasure.kind!=='mark'?(()=>{const [a,b,c,d]=featureBounds(selectedMeasure);return Math.min(a,b,panel.part.length-c,panel.part.width-d);})():null;
- const viewport=<TechnicalPanelView appearance={appearance} panel={panel} face={face} references={references} pending={isMachining&&endpointsValid?drafts:[]} centre={isMachining?centre:undefined} selected={editing} interaction={tool==='measure'?'measure':tool==='pan'?'pan':tool==='select'?'select':'place'} snap={snap} grid={grid} gridSize={gridSize} showReferences={showRefs} showDimensions={showDimensions} measureMode={mode} points={tool==='measure'||endpointMode?points:[]} onPoint={clicked} onPick={select}/>;
+ const viewport=<TechnicalPanelView appearance={appearance} panel={panel} face={face} references={references} pending={isMachining&&endpointsValid?drafts:[]} centre={isMachining?centre:undefined} selected={editing} interaction={tool==='measure'?'measure':tool==='pan'?'pan':tool==='select'&&!existing?'select':'place'} snap={snap} grid={grid} gridSize={gridSize} showReferences={showRefs} showDimensions={showDimensions} measureMode={mode} points={tool==='measure'||endpointMode?points:[]} onPoint={clicked} onPick={select}/>;
  return <div className="dj-tech-editor">
   <div className="dj-tech-toolbar" role="toolbar" aria-label="Machining tools">
    {toolbar.map(({id,title,icon:Icon})=><button type="button" className="dj-tech-tool" key={id} aria-pressed={tool===id} title={title} onClick={()=>switchTool(id)}><Icon size={18}/><span>{title}</span></button>)}
@@ -153,7 +152,7 @@ function PanelEditor({panel,appearance,contextPreview,references,hardwareSetting
    </aside>
    <section className="dj-tech-stage">
     <div className="dj-tech-stage-head"><div><strong>{panel.label}</strong><small>{fmt(dw)} × {fmt(dh)} × {fmt(t)} mm</small></div><select aria-label="Machining face" value={face} onChange={e=>chooseFace(e.target.value as MachiningFace)}><option value="A">A — {panel.faceA}</option><option value="B">B — {panel.faceB}</option></select></div>
-    <div className="dj-tech-stage-body">{view==='2d'?viewport:<DissectPanel3D appearance={appearance} panel={panel} hardwarePositions={showRefs?references:[]} face={face} pending={valid&&drafts.length===1?drafts[0]:undefined} onPosition={(x,y)=>clicked(toDisplay(panel,[x,y]))} onPick={select} fallback={viewport}/>}</div>
+    <div className="dj-tech-stage-body">{view==='2d'?viewport:<DissectPanel3D appearance={appearance} panel={panel} hardwarePositions={showRefs?references:[]} face={face} placing={isMachining} pending={valid&&drafts.length===1?drafts[0]:undefined} onPosition={(x,y)=>clicked(toDisplay(panel,[Math.round(x*20)/20,Math.round(y*20)/20]))} onPick={select} fallback={viewport}/>}</div>
     <div className="dj-tech-precision-bar"><button type="button" aria-pressed={grid} onClick={()=>setGrid(v=>!v)}><Grid3X3 size={15}/> Grid</button><select aria-label="Grid spacing" value={gridSize} onChange={e=>setGridSize(Number(e.target.value))}>{[5,10,25,50,100].map(n=><option key={n} value={n}>{n} mm</option>)}</select><Magnet size={15}/><select aria-label="Snap mode" value={snap} onChange={e=>setSnap(e.target.value as SnapMode)}><option value="smart">Smart snap</option><option value="centre">Centres</option><option value="edge">Edges</option><option value="grid">Grid</option><option value="off">Free point</option></select><small>mm · {face==='B'?'Reference face datum; 3D mirrored':'Reference datum'}</small></div>
    </section>
    <aside className="dj-tech-properties">
@@ -170,7 +169,7 @@ function PanelEditor({panel,appearance,contextPreview,references,hardwareSetting
      {selectedMeasure&&selectedMetrics&&<div className="dj-tech-readouts"><div><span>Dimensions</span><b>{featureSize(selectedMeasure)}</b></div><div><span>Depth</span><b>{fmt(featureDepth(selectedMeasure,t))} mm</b></div><div><span>Remaining</span><b>{fmt(t-featureDepth(selectedMeasure,t))} mm</b></div><div><span>Area</span><b>{fmt(selectedMetrics.area)} mm²</b></div><div><span>Perimeter</span><b>{fmt(selectedMetrics.perimeter)} mm</b></div><div><span>Volume</span><b>{fmt(selectedMetrics.area*featureDepth(selectedMeasure,t))} mm³</b></div>{clearance!==null&&<div><span>Blank edge clearance</span><b>{fmt(clearance)} mm</b></div>}</div>}
     </>:isMachining?<>
      <strong className="dj-tech-heading">{existing?'Edit '+operationTag(existing,panel.operations.indexOf(existing)):tool==='bore'?'Bore':tool==='cutout'?'Cut-out':tool==='pocket'?'Pocket':tool==='groove'?'Groove / channel':'Reference'}</strong>
-     <label>Location<select value="" onChange={e=>{const p=centreOptions.find(o=>o.id===e.target.value);if(p)place(p.p);}}><option value="">Click panel or select centre</option>{centreOptions.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select></label>
+     <small>Click the visible panel face to place or reposition the centre, then enter dimensions and confirm. Free point gives 0.05 mm precision.</small><label>Location<select value="" onChange={e=>{const p=centreOptions.find(o=>o.id===e.target.value);if(p)place(p.p);}}><option value="">Click panel or select centre</option>{centreOptions.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select></label>
      {values.kind==='groove'&&<div className="dj-tech-icon-group"><button type="button" aria-pressed={!endpointMode} onClick={()=>{setEndpointMode(false);setPoints([]);}}>Centre / length</button><button type="button" aria-pressed={endpointMode} onClick={useEndpoints}>Start / end</button></div>}
      {endpointMode&&values.kind==='groove'?<><small>Click two extremities of the overall groove length or enter coordinates (reference view).</small><div className="dj-tech-fields">{['Start across','Start height','End across','End height'].map((name,i)=><Field key={name} label={name+' (mm)'} value={endpoints[i]} onChange={v=>setEnds(endpoints.map((s,j)=>i===j?v:s))}/>)}</div></>:<div className="dj-tech-fields">
       <label><select aria-label="Horizontal reference edge" value={edgeX} onChange={e=>{setEdgeX(e.target.value as 'left'|'right');setXDraft(null);}}><option value="left">From {edgeLabels(panel).left.toLowerCase()} (mm)</option><option value="right">From {edgeLabels(panel).right.toLowerCase()} (mm)</option></select><input aria-label="Horizontal centre" type="number" step=".05" inputMode="decimal" value={xDraft??shownX} onFocus={()=>setXDraft(shownX)} onBlur={()=>setXDraft(null)} onChange={e=>{setXDraft(e.target.value);updateCentre('x',e.target.value);}}/></label>

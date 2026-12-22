@@ -54,7 +54,7 @@ export function elevateAssembly(design:ReferenceDesign,plan:Plan,index:number,el
 }
 
 // Snap one real contacting face, rather than independently attracting distant X/Z edges.
-export type PlacementSnapMode='edge'|'centre'|'face'|'off';
+export type PlacementSnapMode='edge'|'centre'|'face'|'seam'|'off';
 type Axis='x'|'y'|'z';
 type Translation=Record<Axis,number>;
 type Bounds=Record<Axis,[number,number]>;
@@ -66,7 +66,7 @@ function rectangularBounds(item:Plan['items'][number]):Bounds|null{
  return {x:[Math.min(...x),Math.max(...x)],y:[item.size.elevation,item.size.totalHeight],z:[Math.min(...z),Math.max(...z)]};
 }
 const overlap=(a:[number,number],b:[number,number])=>Math.min(a[1],b[1])-Math.max(a[0],b[0]);
-export function snapAssemblyTranslation(plan:Plan,index:number,delta:Translation,mode:PlacementSnapMode,vertical=false,room?:ReferenceDesign['room'],hiddenIndices:number[]=[]):Translation{
+export function snapAssemblyTranslation(plan:Plan,index:number,delta:Translation,mode:PlacementSnapMode,vertical=false,room?:ReferenceDesign['room'],hiddenIndices:number[]=[],seamOffset=0):Translation{
  const members=assemblyMembers(plan.items.map(p=>p.unit),index), moving=new Set(members),hidden=new Set(hiddenIndices);
  if(!members.length)return delta;
  const result={...delta};
@@ -74,6 +74,43 @@ export function snapAssemblyTranslation(plan:Plan,index:number,delta:Translation
  if(mode==='off')return result;
  let best:{score:number;correction:Translation}|undefined;
  const consider=(score:number,correction:Translation)=>{if(!best||score<best.score)best={score,correction};};
+ // Cover strip: snap against a shared face of adjoining rectangular solid boards.
+ if(mode==='seam'){
+  if(members.length!==1||!plan.items[index].size.solid)return result;
+  const source=rectangularBounds(plan.items[index]);if(!source)return result;
+  const a=Object.fromEntries(axes.map(k=>[k,source[k].map(v=>v+result[k])])) as Bounds;
+  const neighbours=plan.items.filter(item=>!moving.has(item.index)&&!hidden.has(item.index)&&item.size.solid).map(item=>rectangularBounds(item)).filter((b):b is Bounds=>b!==null);
+  const mid=(b:[number,number])=>(b[0]+b[1])/2;
+  for(let i=0;i<neighbours.length;i++)for(let j=i+1;j<neighbours.length;j++){
+   const first=neighbours[i],second=neighbours[j];
+   for(const across of axes)for(const normal of axes){
+    if(across===normal)continue;
+    const along=axes.find(k=>k!==across&&k!==normal)!;
+    if(overlap(first[along],second[along])<=0||overlap(a[along],[Math.max(first[along][0],second[along][0]),Math.min(first[along][1],second[along][1])])<=0)continue;
+    const [left,right]=mid(first[across])<mid(second[across])?[first,second]:[second,first];
+    const gap=right[across][0]-left[across][1];
+    if(Math.abs(gap)>.1)continue;
+    const joint=(right[across][0]+left[across][1])/2;
+    const half=(a[across][1]-a[across][0])/2;
+    if(!Number.isFinite(seamOffset)||half<=Math.abs(seamOffset)+.05)continue;
+    const shift=joint+seamOffset-mid(a[across]);
+    if(Math.abs(shift)>((vertical?across!=='y':across==='y')?.051:snapDistance)||overlap([a[across][0]+shift,a[across][1]+shift],left[across])<=0||overlap([a[across][0]+shift,a[across][1]+shift],right[across])<=0)continue;
+    for(const side of [0,1] as const){
+     if(Math.abs(left[normal][side]-right[normal][side])>.1)continue;
+     const face=(left[normal][side]+right[normal][side])/2;
+     const contact=face-a[normal][side===0?1:0];
+     if(Math.abs(contact)>((vertical?normal!=='y':normal==='y')?.051:snapDistance))continue;
+     const correction:Translation={x:0,y:0,z:0};
+     if(vertical?across==='y':across!=='y')correction[across]=shift;
+     if(vertical?normal==='y':normal!=='y')correction[normal]=contact;
+     if(result.y+correction.y<-plan.items[index].size.elevation)continue;
+     consider(Math.abs(shift)+Math.abs(contact),correction);
+    }
+   }
+  }
+  if(best)for(const axis of axes)result[axis]+=best.correction[axis];
+  return result;
+ }
  for(const i of members){
   const source=rectangularBounds(plan.items[i]);if(!source)continue;
   const a=Object.fromEntries(axes.map(k=>[k,source[k].map(v=>v+result[k])])) as Bounds;

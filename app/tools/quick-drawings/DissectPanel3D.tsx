@@ -13,7 +13,7 @@ type P=[number,number,number];
 export function uprightDatum(panel:MachiningPanel){
  return isUprightMachiningDatum(panel);
 }
-type Props={appearance?:PanelAppearance;panel:MachiningPanel;face:MachiningFace;pending?:MachiningOperation;hardwarePositions?:HardwarePosition[];onPosition:(x:number,y:number)=>void;onPick:(op:MachiningOperation)=>void;fallback:ReactNode};
+type Props={appearance?:PanelAppearance;panel:MachiningPanel;face:MachiningFace;placing?:boolean;pending?:MachiningOperation;hardwarePositions?:HardwarePosition[];onPosition:(x:number,y:number)=>void;onPick:(op:MachiningOperation)=>void;fallback:ReactNode};
 export default function DissectPanel3D(props:Props){
  const host=useRef<HTMLDivElement>(null),latest=useRef(props);
  latest.current=props;
@@ -101,7 +101,7 @@ export default function DissectPanel3D(props:Props){
   function up(e:globalThis.PointerEvent){
    const beginning=start;const click=beginning!==null&&beginning.id===e.pointerId&&active.size===1&&Math.hypot(e.clientX-beginning.x,e.clientY-beginning.y)<=6;
    cancel(e);if(!click)return;
-   const {panel,face,onPosition,onPick}=latest.current,{vertical,t}=dimensions();
+   const {panel,face,placing,onPosition,onPick}=latest.current,{vertical,t}=dimensions();
    const front=face==='A';if(front?camera.position.z<=t:camera.position.z>=0)return;
    const rect=renderer.domElement.getBoundingClientRect();
    pointer.set((e.clientX-rect.left)/rect.width*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
@@ -115,7 +115,7 @@ export default function DissectPanel3D(props:Props){
     const dx=Math.abs(x-op.x),dy=Math.abs(y-op.y);
     return op.kind==='circle'?Math.hypot(dx,dy)<=Math.max(tol,op.diameter/2):op.kind==='mark'?Math.hypot(dx,dy)<=tol:dx<=op.width/2+tol&&dy<=op.height/2+tol;
    });
-   if(existing)onPick(existing);else onPosition(x,y);
+   if(existing&&!placing)onPick(existing);else if(placing)onPosition(x,y);
   }
   const canvas=renderer.domElement;
   canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',cancel);canvas.addEventListener('lostpointercapture',cancel);

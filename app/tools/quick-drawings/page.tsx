@@ -17,7 +17,7 @@ import FreeBuild,{type Installed} from './FreeBuild';
 import {Box3} from 'three';
 import {placedFreeAsset,disposeFreeAsset,validateFreeBuild,type FreeBuildAsset,type FreeBuildPlacement,type Vec3} from '../../../lib/freeBuild';
 import {activeWalls,activeObjects,allFloors,powerPreview} from '../../../lib/roomArchitect';
-import {constructionComponents,constructionHasSpecial,straightStringerFit,type ConstructionSpec} from '../../../lib/cabtrixStairs';
+import {constructionComponents,constructionHasSpecial,straightStringerFit,upgradeLegacyHousedFlights,type ConstructionSpec} from '../../../lib/cabtrixStairs';
 import {toolAllowed,contextAllowed,productionAllowed,furnitureEligible,insertFurniture} from '../../../lib/cabtrixWorkspace';
 import PrecisionCalculator from './PrecisionCalculator';
 import {applyDrivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
@@ -1048,6 +1048,9 @@ export default function QuickDrawings(){
   setPendingDrawerStack(null);setDrawerDesigner(null);
   setHiddenIndices([]);
   setTreeExpanded(false);setTreeFilter('');setTreeSearchOpen(false);setContextDockOpen(true);setExpandedTreeUnit(null);setMoreToolsOpen(false);
+  const upgraded=startEmpty?next:upgradeLegacyHousedFlights(next);
+  const repaired=upgraded!==next;
+  next=upgraded;
   setHistory({past:[],present:{...next,workspaceEmpty:startEmpty||Boolean(display?.roomOnly??next.workspaceEmpty)},future:[]});
   setRoomSelection(null);
   setDraft(startEmpty?next:null);
@@ -1065,8 +1068,8 @@ export default function QuickDrawings(){
   setWorkspacePanel(null);
   setSelected('');
   chooseView(next.custom?'front':'isometric');
-  setNotice('');
-  setDirty(false);
+  setNotice(repaired?'Saved stair housings corrected. Save the drawing to keep the update.':'');
+  setDirty(repaired);
   if(next.workspaceCategory==='floor-plan'&&!startEmpty){setDraft(null);setBuildTool('room');setWorkspacePanel('build');openRoomView('top');}
   return true;
  }

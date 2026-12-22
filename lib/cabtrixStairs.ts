@@ -114,3 +114,44 @@ export function straightStringerFit(unit:ReferenceDesign){
  if(width<150||high<=low)return null;
  return {offsetX:left[0],width,high:mm(high),low:mm(low),highSide:(right[1]>left[1]?'left':'right') as UnderstairsSpec['highSide']};
 }
+
+/** Upgrade old generated straight flights in place, preserving project and component identity.
+ * Incomplete/customised groups are deliberately left alone rather than silently rebuilding them. */
+export function upgradeLegacyHousedFlights(design:ReferenceDesign):ReferenceDesign{
+ const parts=[design,...(design.adjacentUnits??[])];
+ let updated:ReferenceDesign[]|undefined;
+ for(const source of parts){
+  const spec=source.constructionSpec,group=source.assemblyGroup;
+  if(spec?.kind!=='stairs'||!group||!spec.values.stringers||spec.values.sections?.length||spec.values.balusters?.style&&spec.values.balusters.style!=='none')continue;
+  const members=parts.map((u,i)=>({u,i})).filter(({u})=>u.assemblyGroup?.id===group.id);
+  if(!members.some(({u})=>u.componentName?.startsWith('Left stringer')&&!u.stairHousing))continue;
+  const anchor=members.find(({u})=>u.componentName==='Tread 1')?.u;
+  if(!anchor?.placement)continue;
+  try{
+   const fresh=constructionComponents(spec,()=> '').units;
+   const byName=new Map(fresh.map(u=>[u.componentName,u]));
+   if(members.length!==fresh.length||members.some(({u})=>!u.placement||!byName.has(u.componentName)))continue;
+   const f=byName.get('Tread 1')!;
+   const rotation=anchor.placement.angle,angle=rotation*Math.PI/2,c=Math.cos(angle),si=Math.sin(angle);
+   // Use the centre of the original tread so the stair remains centred even
+   // when the legacy tread ran through both outside stringer faces.
+   const newCentre=f.placement!.y+Number(f.depth)/2;
+   const oldX=anchor.placement.x-si*Number(anchor.depth)/2;
+   const oldZ=anchor.placement.y+c*Number(anchor.depth)/2;
+   const dx=oldX-(f.placement!.x*c-newCentre*si),dz=oldZ-(f.placement!.x*si+newCentre*c);
+   const elev=Number(anchor.elevation??0)-Number(f.elevation??0);
+   if(![dx,dz,elev].every(Number.isFinite))continue;
+   // Reject separately rotated or repositioned parts, instead of moving a
+   // user-edited flight unexpectedly. Horizontal and vertical tolerances
+   // allow the legacy tread and riser widths and old stringer profiles.
+   if(members.some(({u})=>{const n=byName.get(u.componentName)!;const x=dx+n.placement!.x*c-n.placement!.y*si,z=dz+n.placement!.x*si+n.placement!.y*c;return u.placement!.angle!==(n.placement!.angle+rotation)%4||Math.abs(Number(u.elevation??0)-Number(n.elevation??0)-elev)>Math.max(1,spec.values.tread)||!u.componentName?.includes('stringer')&&Math.hypot(u.placement!.x-x,u.placement!.y-z)>spec.values.stringerThickness+1;}))continue;
+   const next=members.map(({u,i})=>{
+    const n=byName.get(u.componentName)!,p=n.placement!;
+    return {i,u:{...u,width:n.width,height:n.height,depth:n.depth,thickness:n.thickness,profileOutline:n.profileOutline,floorOutline:n.floorOutline,stairHousing:n.stairHousing,referenceCut:n.referenceCut,elevation:String(mm(Number(n.elevation??0)+elev)),placement:{x:mm(dx+p.x*c-p.y*si),y:mm(dz+p.x*si+p.y*c),angle:(p.angle+rotation)%4}}};
+   });
+   if(next.some(({u})=>!unitDimensions(u)))continue;
+   updated??=parts.slice();for(const {i,u} of next)updated[i]=u;
+  }catch{/* Leave the saved assembly unchanged if its dimensions no longer fit. */}
+ }
+ return updated?{...updated[0],adjacentUnits:updated.slice(1).map(u=>({...u,adjacentUnits:undefined}))}:design;
+}

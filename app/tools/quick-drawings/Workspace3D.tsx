@@ -156,7 +156,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  const canvas=renderer.domElement;
  canvas.setAttribute('aria-label','Interactive 3D layout. Focus for W A S D and arrow navigation.');canvas.tabIndex=0;
  host.appendChild(canvas);
- const camera=new THREE.PerspectiveCamera(42,1,1,10000000);
+ const camera=new THREE.PerspectiveCamera(42,1,10,300000);
  const controls=new OrbitControls(camera,canvas);
  controls.enablePan=true;controls.enableZoom=true;controls.screenSpacePanning=true;controls.panSpeed=1.5;controls.zoomSpeed=1.15;
  controls.zoomToCursor=true;canvas.style.touchAction='none';
@@ -717,7 +717,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    body.userData={measureUnit:index,measurePart:part,motionPart,finishRole,finishColor:color,grainAcross};
    body.position.set(x+width/2,y+height/2,z+depth/2);
    body.scale.set(width,height,depth);
-   body.add(machining?machiningEdges(geometry,outline):new THREE.LineSegments(edges,outline));
+   if(unit.constructionKind!=='stairs')body.add(machining?machiningEdges(geometry,outline):new THREE.LineSegments(edges,outline));
    if(machining)addMachiningReferences(body,machining.references,project);
    parent.add(body);
   };
@@ -1211,7 +1211,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const highlighted=new Set(assemblyMembers(plan.items.map(item=>item.unit),activeUnit));
   groups=plan.items.map(item=>{
    const {size,unit,index,angle,origin}=item;
-   const group=cabinet(unit,size,angle,!events.current.assemblyView&&highlighted.has(index),index);
+   const group=cabinet(unit,size,angle,!events.current.assemblyView&&(unit.constructionKind==='stairs'?index===activeUnit:highlighted.has(index)),index);
    group.position.set(origin[0],size.elevation,origin[1]);
    const shaped=(unit.panelShape||unit.profileOutline||unit.floorOutline||unit.panelHoles?.length||size.solid&&Object.keys(unit.panelMachining??{}).length>0)&&group.children[0] instanceof THREE.Mesh;
    if(shaped){

@@ -1,7 +1,7 @@
 'use client';
 import {useMemo,useState} from 'react';
 import {useStaffTranslation} from '../../staffLanguage';
-import {constructionComponents,defaultStairs,defaultUnderstairs,type ConstructionSpec,type StairSpec,type StairSection,type UnderstairsSpec} from '../../../lib/cabtrixStairs';
+import {constructionComponents,defaultStairs,defaultUnderstairs,stringerDimensions,type ConstructionSpec,type StairSpec,type StairSection,type UnderstairsSpec} from '../../../lib/cabtrixStairs';
 import {unitDimensions,drawingCutParts,floorPlan} from '../../../lib/quickDrawings';
 type StairFit={id:string;label:string;high:number;low:number;width:number;highSide:UnderstairsSpec['highSide'];depth:number};
 export default function StairBuilder({kind,initial,onPlace,stairFits=[]}:{kind:ConstructionSpec['kind'];initial?:ConstructionSpec;onPlace:(spec:ConstructionSpec,replace:boolean)=>void;stairFits?:StairFit[]}){
@@ -16,6 +16,7 @@ export default function StairBuilder({kind,initial,onPlace,stairFits=[]}:{kind:C
  const uf=(key:keyof UnderstairsSpec,label:string,step?:string)=>field(label,Number(fitted[key]),v=>setUnder(p=>({...p,[key]:v})),step);
  const f=result.data?.units??[];
  const flightPlan=kind==='stairs'&&f.length?floorPlan({...f[0],adjacentUnits:f.slice(1)}):null;
+ const stringer=f.map(stringerDimensions).find(Boolean);
  const customFlight=kind==='stairs'&&Boolean(stair.sections?.length||stair.balusters?.style&&stair.balusters.style!=='none');
  const W=kind==='stairs'?stair.run+stair.landing+stair.nosing:fitted.width,H=kind==='stairs'?stair.rise:fitted.high;
  const scale=Math.min(300/Math.max(W,1),170/Math.max(H,1)),base=202,x0=22;
@@ -27,7 +28,7 @@ export default function StairBuilder({kind,initial,onPlace,stairFits=[]}:{kind:C
  return <section className="dj-quick-fields" aria-label={tr(kind==='stairs'?'Stair designer':'Under-stairs cabinets')}>
  <div className="dj-reference-dimensions">
  {kind==='stairs'?<>
- {sf('rise','Total rise (mm)')}{!stair.sections?.length&&sf('run','Total horizontal run (mm)')}{sf('width','Stair width (mm)')}{!stair.sections?.length&&sf('steps','Number of risers','1')}{sf('tread','Tread thickness (mm)')}{sf('nosing','Nosing (mm)')}{toggle('Closed risers',stair.closed,v=>setStair(p=>({...p,closed:v})))}{stair.closed&&sf('riser','Riser thickness (mm)')}{toggle(customFlight?'Stringer references (sectioned flights)':'Housed stringers',stair.stringers,v=>setStair(p=>({...p,stringers:v})))}{stair.stringers&&<>{sf('stringerThickness','Stringer thickness (mm)')}{sf('stringerHeight','Stringer height (mm)')}{!stair.sections?.length&&(!stair.balusters||stair.balusters.style==='none')&&field('Tread / riser housing depth (mm)',stair.housingDepth??Math.min(12,stair.stringerThickness/3),v=>setStair(p=>({...p,housingDepth:v})))}</>}{sf('landing','Top landing depth (mm)')}
+ {sf('rise','Total rise (mm)')}{!stair.sections?.length&&sf('run','Total horizontal run (mm)')}{sf('width','Stair width (mm)')}{!stair.sections?.length&&sf('steps','Number of risers','1')}{sf('tread','Tread thickness (mm)')}{sf('nosing','Nosing (mm)')}{toggle('Closed risers',stair.closed,v=>setStair(p=>({...p,closed:v})))}{stair.closed&&sf('riser','Riser thickness (mm)')}{toggle(customFlight?'Stringer references (sectioned flights)':'Housed stringers',stair.stringers,v=>setStair(p=>({...p,stringers:v})))}{stair.stringers&&<>{sf('stringerThickness','Stringer thickness (mm)')}{sf('stringerHeight','Stringer vertical height (mm)')}{!stair.sections?.length&&(!stair.balusters||stair.balusters.style==='none')&&field('Tread / riser housing depth (mm)',stair.housingDepth??Math.min(12,stair.stringerThickness/3),v=>setStair(p=>({...p,housingDepth:v})))}</>}{sf('landing','Top landing depth (mm)')}
  <label>{tr('Ascending direction')}<select value={stair.direction} onChange={e=>setStair(p=>({...p,direction:e.target.value as StairSpec['direction']}))}><option value="right">Right</option><option value="left">Left</option></select></label>
  <details open={Boolean(stair.sections?.length)}><summary>Stair sections · curved & straight</summary>
  <div className="dj-quick-fields">
@@ -70,6 +71,13 @@ export default function StairBuilder({kind,initial,onPlace,stairFits=[]}:{kind:C
  <text x="175" y="225" textAnchor="middle" fontSize="11" fill="#dbeaf3">{kind==='stairs'?stair.run:fitted.width} mm</text>
  </svg>}
  <p role="status">{result.data?.message}</p>
+ {kind==='stairs'&&<div className="dj-reference-plan-summary">
+  <strong>Staircase measurements (mm)</strong>
+  <div>{customFlight?'Centreline run':'Horizontal flight run'}: {customFlight?Math.round((stair.sections?.length?stair.sections.reduce((sum,q)=>sum+(q.kind==='curve'?Math.abs(q.sweep)*Math.PI/180*q.radius:q.length),0):stair.run)*20)/20:stair.run} mm</div>
+  {!customFlight&&<div>Full horizontal footprint: {flightPlan?Math.round(flightPlan.width*20)/20:stair.run} mm (including ends / landing)</div>}
+  {stringer&&<><div>Stringer board width (across pitch): {stringer.boardWidth} mm</div><div>Stringer full blank length: {stringer.blankLength} mm</div><div>Sloping edge length: {stringer.slopeLength} mm</div><div>Stringer horizontal run: {stringer.horizontalRun} mm</div><div>Thickness: {stringer.thickness} mm</div></>}
+  {customFlight&&stair.stringers&&<small>Sectioned stringers are segmented references; see individual blank dimensions in the cut schedule.</small>}
+ </div>}
  <div className="dj-reference-actions"><button type="button" onClick={()=>onPlace(spec,false)}>{tr(kind==='stairs'?'Build staircase':'Build fitted cabinets')}</button>{initial?.kind===kind&&<button type="button" onClick={()=>onPlace(spec,true)}>{tr('Replace selected assembly')}</button>}<button type="button" onClick={download}>{tr('Download reference cut schedule')}</button></div>
  </>}
  <small>{kind==='stairs'?'Straight-flight housings are design references. Curved/sectioned flights use segmented stringer references. Verify structure, guarding, headroom and regulatory compliance separately.':'The top, back and doors follow the incline. The cut schedule gives blanks and bevel details, not verified CNC programs.'}</small>

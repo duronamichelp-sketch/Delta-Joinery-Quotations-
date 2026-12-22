@@ -91,7 +91,9 @@ type Props={
  cameraAngle?:WorkspaceCameraAngle;
  cameraRequest?:number;
  hiddenIndices?:number[];
- onSelect:(index:number)=>void;
+ onSelect:(index:number,additive?:boolean)=>void;
+ selectedIndices?:number[];
+ multiSelect?:boolean;
  onDeselect?:()=>void;
  onMove:(index:number,delta:DrawingPoint)=>void;
  onRotate:(index:number,delta:number)=>void;
@@ -717,7 +719,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    body.userData={measureUnit:index,measurePart:part,motionPart,finishRole,finishColor:color,grainAcross};
    body.position.set(x+width/2,y+height/2,z+depth/2);
    body.scale.set(width,height,depth);
-   if(unit.constructionKind!=='stairs')body.add(machining?machiningEdges(geometry,outline):new THREE.LineSegments(edges,outline));
+   if(unit.constructionKind!=='stairs'||events.current.multiSelect&&selected)body.add(machining?machiningEdges(geometry,outline):new THREE.LineSegments(edges,outline));
    if(machining)addMachiningReferences(body,machining.references,project);
    parent.add(body);
   };
@@ -822,7 +824,9 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      const geometry=mergeGeometries(slabs,false);slabs.forEach(g=>g.dispose());
      if(geometry){geometry.userData.machiningOwned=true;const mesh=new THREE.Mesh(geometry,xray?xrayMaterial:surface('#ffffff',unit.finishes?.body));
       mesh.userData={measureUnit:index,measurePart:'profile',finishRole:'body',finishColor:'#ffffff',measureVertices:[0,t].flatMap(z=>poly.map(([x,y])=>new THREE.Vector3(x,y,z)))};
-      group.add(mesh);return group;
+      group.add(mesh);
+      if(events.current.multiSelect&&selected){const z=innerFace==='near'?t+.1:-.1;const border=new THREE.BufferGeometry().setFromPoints(poly.map(([x,y])=>new THREE.Vector3(x,y,z)));border.userData.machiningOwned=true;group.add(new THREE.LineLoop(border,activeLines));}
+      return group;
      }
     }
    }
@@ -1168,7 +1172,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   return Array.from(new Set([...Object.keys(a),...Object.keys(b)])).every(key=>ignore.has(key)||a[key as keyof ReferenceDesign]===b[key as keyof ReferenceDesign]);
  };
  function refreshFinishes(previous:Props,current:Props){
-  if(previous.plan===current.plan||previous.draft!==current.draft||current.draft||previous.activeUnit!==current.activeUnit||previous.showDoors!==current.showDoors||previous.transparentWalls!==current.transparentWalls||previous.showUnitAxes!==current.showUnitAxes||previous.room!==current.room||previous.roomSelection!==current.roomSelection||previous.showFixings||current.showFixings||previous.fixingFocus!==current.fixingFocus||previous.fixingsAllUnits!==current.fixingsAllUnits||previous.hiddenIndices!==current.hiddenIndices||previous.assemblyView||current.assemblyView||JSON.stringify(previous.measurements)!==JSON.stringify(current.measurements))return false;
+  if(previous.selectedIndices!==current.selectedIndices||previous.plan===current.plan||previous.draft!==current.draft||current.draft||previous.activeUnit!==current.activeUnit||previous.showDoors!==current.showDoors||previous.transparentWalls!==current.transparentWalls||previous.showUnitAxes!==current.showUnitAxes||previous.room!==current.room||previous.roomSelection!==current.roomSelection||previous.showFixings||current.showFixings||previous.fixingFocus!==current.fixingFocus||previous.fixingsAllUnits!==current.fixingsAllUnits||previous.hiddenIndices!==current.hiddenIndices||previous.assemblyView||current.assemblyView||JSON.stringify(previous.measurements)!==JSON.stringify(current.measurements))return false;
   const old=previous.plan.items,now=current.plan.items;
   if(old.length!==now.length||JSON.stringify(previous.plan.fillers)!==JSON.stringify(current.plan.fillers))return false;
   const changed=new Set<number>();
@@ -1208,10 +1212,10 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   targets=[];
   const {plan,activeUnit,room,draft}=events.current;
   pruneImageSurfaces([...plan.items.map(item=>item.unit),...(draft?[draft]:[])]);
-  const highlighted=new Set(assemblyMembers(plan.items.map(item=>item.unit),activeUnit));
+  const highlighted=new Set(events.current.selectedIndices??assemblyMembers(plan.items.map(item=>item.unit),activeUnit));
   groups=plan.items.map(item=>{
    const {size,unit,index,angle,origin}=item;
-   const group=cabinet(unit,size,angle,!events.current.assemblyView&&(unit.constructionKind==='stairs'?index===activeUnit:highlighted.has(index)),index);
+   const group=cabinet(unit,size,angle,!events.current.assemblyView&&(events.current.selectedIndices?highlighted.has(index):unit.constructionKind==='stairs'?index===activeUnit:highlighted.has(index)),index);
    group.position.set(origin[0],size.elevation,origin[1]);
    const shaped=(unit.panelShape||unit.profileOutline||unit.floorOutline||unit.panelHoles?.length||size.solid&&Object.keys(unit.panelMachining??{}).length>0)&&group.children[0] instanceof THREE.Mesh;
    if(shaped){
@@ -1598,7 +1602,13 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    if(event.pointerType!=='touch')measurePointer={id:event.pointerId,x:event.clientX,y:event.clientY};
    return;
   }
-  if(!events.current.editable||startResize(event))return;
+  if(!events.current.editable)return;
+  if(events.current.multiSelect||event.ctrlKey||event.metaKey){
+   const hit=ray.intersectObjects(targets,false)[0];
+   if(hit){event.preventDefault();event.stopImmediatePropagation();events.current.onSelect(Number(hit.object.userData.index),true);}
+   return;
+  }
+  if(startResize(event))return;
   if(events.current.room?.visible&&!measurement.moveMode()&&!measurement.resize()){
    // Let OrbitControls handle every navigation drag, even when starting over geometry.
    roomSelectionPointer={id:event.pointerId,x:event.clientX,y:event.clientY};
@@ -2003,7 +2013,7 @@ export default function Workspace3D(props:Props){
    runtime.current=null;
   };
  },[captureRef]);
- useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.showDoors,props.transparentWalls,props.showUnitAxes,props.measurements,props.room,props.roomSelection,props.showFixings,props.fixingFocus,props.fixingsAllUnits,props.assemblyView,props.hiddenIndices,props.pieceFocus]);
+ useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.selectedIndices,props.multiSelect,props.showDoors,props.transparentWalls,props.showUnitAxes,props.measurements,props.room,props.roomSelection,props.showFixings,props.fixingFocus,props.fixingsAllUnits,props.assemblyView,props.hiddenIndices,props.pieceFocus]);
  useEffect(()=>{if(!props.drawerStage)runtime.current?.cancelDrawerStack();},[props.drawerStage]);
  useEffect(()=>{if(props.assemblyView)runtime.current?.fit();},[props.assemblyView]);
  useEffect(()=>{if(props.cameraAngle)runtime.current?.fit(props.cameraAngle);},[props.cameraAngle,props.cameraRequest]);

@@ -12,7 +12,7 @@ const number=(n:number)=>Number.isFinite(n);
 export function constructionComponents(spec:ConstructionSpec,id:()=>string):{units:ReferenceDesign[];message:string}{
  const group={id:id(),name:spec.kind==='stairs'?'Stair flight':'Under-stairs cabinets'};
  const out:ReferenceDesign[]=[];
- const add=(unit:ReferenceDesign,label:string)=>{const materials=spec.kind==='stairs'?spec.values.materials:undefined;const body=unit.finishes?.body??(label.startsWith('Tread')||label==='Top landing'?materials?.tread:label.startsWith('Riser')?materials?.riser:label.toLowerCase().includes('stringer')?materials?.stringer:undefined);out.push({...unit,finishes:body?{...unit.finishes,body}:unit.finishes,id:id(),name:label,componentName:label,assemblyGroup:group,constructionKind:spec.kind});};
+ const add=(unit:ReferenceDesign,label:string)=>{const materials=spec.kind==='stairs'?spec.values.materials:undefined;const body=unit.finishes?.body??(label.startsWith('Tread')||label==='Top landing'?materials?.tread:label.startsWith('Riser')?materials?.riser:label.toLowerCase().includes('stringer')?materials?.stringer:undefined);const part:ReferenceDesign={...unit,finishes:body?{...unit.finishes,body}:unit.finishes,id:id(),name:label,componentName:label,assemblyGroup:group,constructionKind:spec.kind};const dimensions=stringerDimensions(part);if(dimensions&&part.referenceCut)part.referenceCut={...part.referenceCut,length:dimensions.blankLength,width:dimensions.boardWidth};out.push(part);};
  if(spec.kind==='under-stairs'){
   const p=spec.values,{high,low,width,depth,thickness:t,legs,clearance,maxBay,shelves}=p;
   if(![high,low,width,depth,t,p.back,legs,clearance,maxBay,shelves].every(number)||high<=low||low<0||high>10000||width<150||width>10000||t<6||t>60||depth<=p.back+5||depth>3000||p.back<3||legs<0||clearance<0||maxBay<150||maxBay>1200||shelves<0||shelves>12||!Number.isInteger(shelves))throw Error('Check all cabinet dimensions, board thicknesses and shelf count.');
@@ -154,4 +154,17 @@ export function upgradeLegacyHousedFlights(design:ReferenceDesign):ReferenceDesi
   }catch{/* Leave the saved assembly unchanged if its dimensions no longer fit. */}
  }
  return updated?{...updated[0],adjacentUnits:updated.slice(1).map(u=>({...u,adjacentUnits:undefined}))}:design;
+}
+
+/** Actual straight stringer blank measured along and perpendicular to the pitch. */
+export function stringerDimensions(unit:ReferenceDesign){
+ const points=unit.profileOutline;
+ if(unit.constructionKind!=='stairs'||!unit.componentName?.toLowerCase().includes('stringer')||!points?.length)return null;
+ const slopes=points.map((a,i)=>({a,b:points[(i+1)%points.length]})).filter(({a,b})=>Math.abs(a[0]-b[0])>1&&Math.abs(a[1]-b[1])>1);
+ const edge=slopes.sort((a,b)=>Math.hypot(b.b[0]-b.a[0],b.b[1]-b.a[1])-Math.hypot(a.b[0]-a.a[0],a.b[1]-a.a[1]))[0];
+ if(!edge)return null;
+ const dx=edge.b[0]-edge.a[0],dy=edge.b[1]-edge.a[1],length=Math.hypot(dx,dy),c=dx/length,k=dy/length;
+ const along=points.map(([x,y])=>x*c+y*k),across=points.map(([x,y])=>-x*k+y*c);
+ const xs=points.map(p=>p[0]);
+ return {boardWidth:mm(Math.max(...across)-Math.min(...across)),blankLength:mm(Math.max(...along)-Math.min(...along)),slopeLength:mm(length),horizontalRun:mm(Math.max(...xs)-Math.min(...xs)),thickness:Number(unit.thickness)};
 }

@@ -33,7 +33,7 @@ import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,drawerRunnerMechan
 import {blumHingeCad,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,blumHingePreviewGeometry} from '../../../lib/blumHardware';
 import {machiningPanels,type MachiningPanel} from '../../../lib/quickDrawMachining';
 import {drawerStackPlacement,drawerStackHeight,type StagedDrawerStack} from '../../../lib/quickDrawDrawerBank';
-import {assemblyMembers} from '../../../lib/quickDrawGroups';
+import {assemblyMembers,snapAssemblyTranslation,type PlacementSnapMode} from '../../../lib/quickDrawGroups';
 import {buildMachinedBoard,boardPoint,mapGeometry,machiningReferences,createBoardCoreMaterial,applyCoreGroups,coreUV,type BoardFrame,type ReferenceLine} from './machining3D';
 
 type Plan=NonNullable<ReturnType<typeof floorPlan>>;
@@ -42,7 +42,7 @@ export type {ReportAngle} from '../../../lib/quickDrawCamera';
 import {fitCameraDistance,reportCameraDirection,workspaceCameraDirection,orbitReportDirection,reportPanOffset,defaultReportOrbit,type ReportOrbit,type ReportAngle,type WorkspaceCameraAngle} from '../../../lib/quickDrawCamera';
 import {automaticReportSpans} from '../../../lib/quickDrawReportDimensions';
 import {annotateReportImage,annotateExplodedReportImage} from './reportDimensionCanvas';
-export type ReportCaptureOptions={indices?:number[];angle?:ReportAngle;exploded?:boolean;includeRoom?:boolean;dimensionIds?:string[];orbit?:ReportOrbit;manualMeasurements?:DrawingMeasure[];pendingAnchor?:CornerAnchor;pick?:{u:number;v:number;width:number;height:number;mode:MeasureMode};previewSize?:boolean;target?:HTMLCanvasElement};
+export type ReportCaptureOptions={focusPanel?:PieceFocus;indices?:number[];angle?:ReportAngle;exploded?:boolean;includeRoom?:boolean;dimensionIds?:string[];orbit?:ReportOrbit;manualMeasurements?:DrawingMeasure[];pendingAnchor?:CornerAnchor;pick?:{u:number;v:number;width:number;height:number;mode:MeasureMode};previewSize?:boolean;target?:HTMLCanvasElement};
 export type WorkspaceCapture=(options?:ReportCaptureOptions)=>WorkspaceImage|null;
 type ResizeAxis='width'|'height'|'depth';
 type PieceMenu={index:number;corner:PanelCorner;x:number;y:number;touch?:boolean;motionPart?:string};
@@ -53,6 +53,7 @@ const axisDirections=[
  {label:'Z',color:'#72a9ff',direction:new THREE.Vector3(0,0,1)},
 ] as const;
 type Props={
+ placementSnap?:PlacementSnapMode;
  toolbarHost:HTMLDivElement|null;
  transformHost?:HTMLDivElement|null;
  contextMenuItems?:string[];
@@ -432,6 +433,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   if(!selected.size)return null;
   const visibility=build.children.map(child=>({child,visible:child.visible}));
   const moved=new Map<THREE.Object3D,THREE.Vector3>();
+  const focusLines:THREE.LineSegments[]=[];
+  const focusInk=options.focusPanel?new THREE.LineBasicMaterial({color:'#fbbf24',depthTest:false,depthWrite:false}):undefined;
   const move=(object:THREE.Object3D,delta:THREE.Vector3)=>{if(!moved.has(object))moved.set(object,object.position.clone());object.position.add(delta);};
   const background=scene.background,selection=activeLines.color.clone();
   const hadAxes=unitAxes.visible,hadGrid=grid?.visible,hadTools=resizeTools.visible,hadFloor=roomFloorMesh?.visible;
@@ -444,6 +447,20 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     const index=groups.indexOf(child as THREE.Group);
     const filler=child.children.find(o=>typeof o.userData.measurePart==='string'&&o.userData.measurePart.startsWith('filler-'));
     child.visible=index>=0?selected.has(index):filler?selected.has(Number(filler.userData.measureUnit)):visible&&includeRoom&&!exploded;
+   }
+   if(options.focusPanel&&focusInk){
+    const focus=options.focusPanel,item=events.current.plan.items[focus.unitIndex];
+    if(!item)return null;
+    build.traverse(object=>{
+     if(!(object instanceof THREE.Mesh)||object.userData.measureUnit!==focus.unitIndex||typeof object.userData.measurePart!=='string')return;
+     if(visualPanelKey(item.unit,item.size,object.userData.measurePart)!==focus.panelKey)return;
+     const outline=new THREE.LineSegments(new THREE.EdgesGeometry(object.geometry,15),focusInk);
+     outline.renderOrder=500;focusLines.push(outline);
+    });
+    if(!focusLines.length)return null;
+    let n=0;build.traverse(object=>{
+     if(object instanceof THREE.Mesh&&object.userData.measureUnit===focus.unitIndex&&typeof object.userData.measurePart==='string'&&visualPanelKey(item.unit,item.size,object.userData.measurePart)===focus.panelKey)object.add(focusLines[n++]);
+    });
    }
    build.updateMatrixWorld(true);
    // Resolve actual assembled measurements before separating geometry.
@@ -516,6 +533,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    }else data=target?'':canvas.toDataURL('image/png');
    return {data,width,height,missingDimensions,picked};
   }finally{
+   for(const line of focusLines){line.removeFromParent();line.geometry.dispose();}focusInk?.dispose();
    for(const [object,position] of Array.from(moved.entries()))object.position.copy(position);
    for(const {child,visible} of visibility)child.visible=visible;
    scene.background=background;unitAxes.visible=hadAxes;if(grid)grid.visible=Boolean(hadGrid);if(roomFloorMesh)roomFloorMesh.visible=Boolean(hadFloor);
@@ -615,6 +633,30 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   for(let i=0;i<position.count;i++){if(raw?.getX(i)===1&&prior)uv.setXY(i,prior.getX(i),prior.getY(i));else uv.setXY(i,...finishImageUV(...project(position,normal,i),image));}
   geometry.setAttribute('uv',uv);
   return geometry;
+ }
+ // Extruded profiles use millimetre positions, not Three.js' default
+ // world-unit UVs (which repeated every millimetre and blurred the grain).
+ function boardGrainUV(geometry:THREE.BufferGeometry,project:(p:THREE.BufferAttribute,n:THREE.BufferAttribute,i:number)=>[number,number],image?:FinishImage){
+  const pos=geometry.getAttribute('position') as THREE.BufferAttribute,norm=geometry.getAttribute('normal') as THREE.BufferAttribute;
+  const uv=new THREE.BufferAttribute(new Float32Array(pos.count*2),2);
+  for(let i=0;i<pos.count;i++){
+   const [u,v]=project(pos,norm,i);
+   uv.setXY(i,...(image?finishImageUV(u,v,image):[u/600,v/1200] as [number,number]));
+  }
+  geometry.setAttribute('uv',uv);
+ }
+ function pitchDirection(points:[number,number][]):[number,number]{
+  let best=0,c=1,k=0;
+  for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy);if(Math.abs(dx)>1&&Math.abs(dy)>1&&l>best){best=l;c=dx/l;k=dy/l;}}
+  if(c<0){c=-c;k=-k;}return [c,k];
+ }
+ function pitchGrain(points:[number,number][]){
+  const [c,k]=pitchDirection(points);
+  return (p:THREE.BufferAttribute,n:THREE.BufferAttribute,i:number):[number,number]=>{
+   const x=p.getX(i),y=p.getY(i),z=p.getZ(i),along=x*c+y*k,cross=-x*k+y*c;
+   if(Math.abs(n.getZ(i))>.5)return [cross,along];
+   return [z,along];
+  };
  }
  function texturedBox(image:FinishImage,w:number,h:number,d:number,grainAcross=false){
   return imageGeometry(box,image,(position,normal,i)=>{
@@ -727,7 +769,14 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const shape=new THREE.Shape(points.map(([x,y])=>new THREE.Vector2(x,y)));
    const geometry=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false,steps:1});geometry.userData.machiningOwned=true;
    const chosenImage=motionPart?frontImage:bodyImage,texture=!xray&&isFinishImage(chosenImage)?chosenImage:undefined;
-   const mapped=texture?imageGeometry(geometry,texture,(p,_,i)=>[p.getX(i),p.getY(i)]):geometry;if(mapped!==geometry){geometry.dispose();mapped.userData.machiningOwned=true;}
+   const horizontal=part==='base'||part==='top'||part.startsWith('shelf-');
+   const [c,k]=part==='top'?pitchDirection(points):[1,0];
+   boardGrainUV(geometry,(p,n,i)=>{
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    if(horizontal){const along=x*c+y*k,cross=-x*k+y*c;return [Math.abs(n.getZ(i))>.5?cross:z,along];}
+    return [Math.abs(n.getX(i))>.5?z:x,y];
+   },texture);
+   const mapped=geometry;
    const mesh=new THREE.Mesh(mapped,xray?xrayMaterial:texture?imageSurface(texture,finishId):surface('#ffffff',finishId));mesh.position.z=z;
    mesh.userData={measureUnit:index,measurePart:part,finishRole:motionPart?'front':'body',finishColor:'#ffffff',measureVertices:[0,depth].flatMap(zz=>points.map(([x,y])=>new THREE.Vector3(x,y,zz))),...(motionPart?{motionPart}: {})};
    mesh.add(machiningEdges(mapped,outline));parent.add(mesh);
@@ -822,7 +871,11 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
       }
      }
      const geometry=mergeGeometries(slabs,false);slabs.forEach(g=>g.dispose());
-     if(geometry){geometry.userData.machiningOwned=true;const mesh=new THREE.Mesh(geometry,xray?xrayMaterial:surface('#ffffff',unit.finishes?.body));
+     if(geometry){
+      geometry.userData.machiningOwned=true;
+      const stringerFinish=unit.finishes?.body??'solid-oak',texture=!xray&&isFinishImage(bodyImage)?bodyImage:undefined;
+      boardGrainUV(geometry,pitchGrain(poly),texture);
+      const mesh=new THREE.Mesh(geometry,xray?xrayMaterial:texture?imageSurface(texture,stringerFinish):surface('#ffffff',stringerFinish));
       mesh.userData={measureUnit:index,measurePart:'profile',finishRole:'body',finishColor:'#ffffff',measureVertices:[0,t].flatMap(z=>poly.map(([x,y])=>new THREE.Vector3(x,y,z)))};
       group.add(mesh);
       if(events.current.multiSelect&&selected){const z=innerFace==='near'?t+.1:-.1;const border=new THREE.BufferGeometry().setFromPoints(poly.map(([x,y])=>new THREE.Vector3(x,y,z)));border.userData.machiningOwned=true;group.add(new THREE.LineLoop(border,activeLines));}
@@ -877,7 +930,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    }
    const bend=unit.panelShape?.type==='bend'?unit.panelShape:undefined;
    const textured=isFinishImage(bodyImage);
-   const geometry=textured?imageGeometry(shape.geometry,bodyImage,(position,_,i)=>{
+   const stringerProfile=unit.constructionKind==='stairs'&&unit.componentName?.toLowerCase().includes('stringer')&&unit.profileOutline;
+   const geometry=stringerProfile?shape.geometry.clone():textured?imageGeometry(shape.geometry,bodyImage,(position,_,i)=>{
     const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
     if(bend){
      const dir=bend.reverse?-1:1;
@@ -885,7 +939,9 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     }
     return [x,profile.plane==='floor'?z:y];
    }):shape.geometry;
-   const mesh=new THREE.Mesh(geometry,focusedKey==='solid:1'?pieceColor:xray?xrayMaterial:textured?imageSurface(bodyImage,unit.finishes?.body):surface('#ffffff',unit.finishes?.body));
+   if(stringerProfile){geometry.userData.machiningOwned=true;boardGrainUV(geometry,pitchGrain(stringerProfile),textured?bodyImage:undefined);}
+   const solidFinish=stringerProfile?unit.finishes?.body??'solid-oak':unit.finishes?.body;
+   const mesh=new THREE.Mesh(geometry,focusedKey==='solid:1'?pieceColor:xray?xrayMaterial:textured?imageSurface(bodyImage,solidFinish):surface('#ffffff',solidFinish));
    mesh.userData={measureUnit:index,measurePart:(unit.profileOutline||unit.floorOutline)?'profile':unit.panelShape?.type==='round'?'round-'+unit.panelShape.corner:unit.panelShape?'bend':'solid',measureVertices:shape.vertices,...(!unit.panelShape&&!unit.profileOutline&&!unit.floorOutline?{measureBoxSize:[w,h,d]}:{})};
    mesh.add(new THREE.LineSegments(shape.outline,outline));
    group.add(mesh);
@@ -1656,8 +1712,11 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   aim(event.clientX,event.clientY);
   const point=ray.ray.intersectPlane(drag.plane??dragPlane,new THREE.Vector3());
   if(!point)return;
-  if(drag.vertical){const dy=Math.max(-Math.min(...drag.members.map(m=>m.origin.y)),point.y-drag.start.y);for(const member of drag.members)member.group.position.y=member.origin.y+dy;}
-  else{const delta=point.sub(drag.start);delta.y=0;for(const member of drag.members)member.group.position.copy(member.origin).add(delta);}
+  const round=(n:number)=>Math.round(n*20)/20;
+  const delta=drag.vertical?{x:0,y:round(point.y-drag.start.y),z:0}:{x:round(point.x-drag.start.x),y:0,z:round(point.z-drag.start.z)};
+  const props=events.current;
+  const d=snapAssemblyTranslation(props.plan,drag.index,delta,props.placementSnap??'off',drag.vertical,props.room,props.hiddenIndices);
+  for(const member of drag.members)member.group.position.copy(member.origin).add(new THREE.Vector3(d.x,d.y,d.z));
   render();
  }
  function finish(event:globalThis.PointerEvent){
@@ -1693,8 +1752,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   canvas.style.cursor='';
   for(const member of current.members)member.group.position.copy(member.origin);
   if(event.type==='pointerup'&&point&&Math.hypot(event.clientX-current.clientX,event.clientY-current.clientY)>=4){
-   const x=Math.round(point.x-current.start.x),y=Math.round(point.z-current.start.z);
-   if(current.vertical)events.current.onElevate(current.index,Math.max(0,Math.round(current.origin.y+point.y-current.start.y)),true);
+   const x=Math.round((point.x-current.start.x)*20)/20,y=Math.round((point.z-current.start.z)*20)/20;
+   if(current.vertical)events.current.onElevate(current.index,Math.max(0,current.origin.y+Math.round((point.y-current.start.y)*20)/20),true);
    else if(x||y)events.current.onMove(current.index,{x,y});
   }else if(event.type==='pointerup'&&inside&&event.pointerType==='touch'&&!measurement.moveMode()){
    const hit=ray.intersectObjects(targets,false)[0];
@@ -1745,11 +1804,14 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const size=draft&&unitDimensions(draft);
   const point=aim(clientX,clientY)&&floorPoint();
   if(size&&draft&&point){
-   const x=Math.round(point.x-size.width/2),y=Math.round(point.z-size.depth/2);
+   const x=Math.round((point.x-size.width/2)*20)/20,y=Math.round((point.z-size.depth/2)*20)/20;
    if(commit)events.current.onPlace({x,y});
    else{
     if(!staged){staged=cabinet(draft,size,0,true);scene.add(staged);}
-    staged.position.set(x,size.elevation,y);
+    const props=events.current,index=props.plan.items.length;
+    const candidate:Plan['items'][number]={index,unit:{...draft,assemblyGroup:undefined},size,origin:[x,y],u:[1,0],v:[0,1],angle:0,corners:[[x,y],[x+size.width,y],[x+size.width,y+size.depth],[x,y+size.depth]]};
+    const d=snapAssemblyTranslation({...props.plan,items:[...props.plan.items,candidate]},index,{x:0,y:0,z:0},props.placementSnap??'off',false,props.room,props.hiddenIndices);
+    staged.position.set(x+d.x,size.elevation,y+d.z);
     render();
     return;
    }

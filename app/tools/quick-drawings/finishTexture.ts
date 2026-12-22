@@ -21,9 +21,12 @@ export function finishTexture(pattern:FinishPattern){
     const pores=Math.pow(.5+.5*Math.sin(grain*1.72+Math.sin(v*.13)*.45),18);
     const fibres=Math.sin(grain*3.1+Math.sin(v*.045)*.8);
     const flecks=Math.pow(.5+.5*Math.sin(grain*.61+Math.sin(v*.11)),14)*Math.pow(.5+.5*Math.sin(v*.17+u*.23),8);
-    brightness=242+9*growth+5*Math.sin(grain*.27)+2.5*fibres-19*pores-12*flecks+5*noise;
+    brightness=231+15*growth+9*Math.sin(grain*.27)+3.5*fibres-30*pores-17*flecks+7*noise;
     break;
    }
+   case 'melamine':
+    brightness=246+4*Math.sin(u*2.7+v*.63)+3*Math.sin(v*3.1-u*.4)+8*noise;
+    break;
    case 'textile':
     brightness=236+(x%10<4?10:-7)+(y%10<4?9:-7)+12*noise;
     break;

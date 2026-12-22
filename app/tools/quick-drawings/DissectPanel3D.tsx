@@ -5,13 +5,15 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {type MachiningPanel,type MachiningOperation,type MachiningFace} from '../../../lib/quickDrawMachining';
 import {buildMachinedBoard,machiningReferences,mapGeometry,createBoardCoreMaterial,type ReferenceLine} from './machining3D';
 
+import type {PanelAppearance} from './DissectUnit';
+import {isUprightMachiningDatum} from '../../../lib/quickDrawMachining';
 import type {HardwarePosition} from '../../../lib/quickDrawHardwareDrilling';
 
 type P=[number,number,number];
 export function uprightDatum(panel:MachiningPanel){
- return /^(gable|inset-back|divider|corner-filler):/.test(panel.key);
+ return isUprightMachiningDatum(panel);
 }
-type Props={panel:MachiningPanel;face:MachiningFace;pending?:MachiningOperation;hardwarePositions?:HardwarePosition[];onPosition:(x:number,y:number)=>void;onPick:(op:MachiningOperation)=>void;fallback:ReactNode};
+type Props={appearance?:PanelAppearance;panel:MachiningPanel;face:MachiningFace;pending?:MachiningOperation;hardwarePositions?:HardwarePosition[];onPosition:(x:number,y:number)=>void;onPick:(op:MachiningOperation)=>void;fallback:ReactNode};
 export default function DissectPanel3D(props:Props){
  const host=useRef<HTMLDivElement>(null),latest=useRef(props);
  latest.current=props;
@@ -60,10 +62,20 @@ export default function DissectPanel3D(props:Props){
   function drawReferences(group:THREE.Group,refs:ReferenceLine[],mat:THREE.LineBasicMaterial){
    for(const ref of refs){const points=ref.points.map(p=>new THREE.Vector3(...project(p)));if(ref.closed)points.push(points[0].clone());const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),mat);line.renderOrder=5;group.add(line);}
   }
+  let finishUrl:string|undefined,finishMap:THREE.Texture|undefined,disposed=false;
+  function updateFinish(appearance:PanelAppearance){
+   material.color.set(appearance.photo&&appearance.image?'#ffffff':appearance.color);
+   if(finishUrl===appearance.image)return;
+   finishUrl=appearance.image;finishMap?.dispose();finishMap=undefined;material.map=null;material.needsUpdate=true;
+   if(!finishUrl)return;
+   const url=finishUrl;
+   new THREE.TextureLoader().load(url,map=>{if(disposed||finishUrl!==url){map.dispose();return;}map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.MirroredRepeatWrapping;finishMap=map;material.map=map;material.needsUpdate=true;render();},undefined,()=>{if(!disposed&&finishUrl===url){material.color.set(appearance.color);render();}});
+  }
   function update(){
    clear(model);clear(faceLayer);
    const {panel,pending,face,hardwarePositions}=latest.current,{vertical,t,w,h}=dimensions(),aHigh=!vertical;
-   const built=buildMachinedBoard(panel,aHigh),geometry=mapGeometry(built.geometry,project);
+   const appearance=latest.current.appearance??{color:'#e4e6ea',name:'Panel',photo:false,horizontalGrain:false};updateFinish(appearance);
+   const built=buildMachinedBoard(panel,aHigh),geometry=mapGeometry(built.geometry,project,appearance.horizontalGrain);
    let core=cores.get(panel.core);if(!core){core=createBoardCoreMaterial(panel.core);cores.set(panel.core,core);}
    model.add(new THREE.Mesh(geometry,[material,panel.core==='same'?material:core]),new THREE.LineSegments(new THREE.EdgesGeometry(geometry,20),edgeMaterial));
    drawReferences(faceLayer,built.references,referenceMaterial);
@@ -109,11 +121,11 @@ export default function DissectPanel3D(props:Props){
   canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',cancel);canvas.addEventListener('lostpointercapture',cancel);
   controls.addEventListener('change',render);
   const observer=new ResizeObserver(resize);observer.observe(el);
-  runtime.current={update,fit,dispose:()=>{observer.disconnect();controls.removeEventListener('change',render);controls.dispose();canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointermove',move);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',cancel);canvas.removeEventListener('lostpointercapture',cancel);clear(model);clear(faceLayer);material.dispose();cores.forEach(mat=>{mat.map?.dispose();mat.dispose();});edgeMaterial.dispose();referenceMaterial.dispose();pendingMaterial.dispose();datumMaterial.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();}};
+  runtime.current={update,fit,dispose:()=>{observer.disconnect();controls.removeEventListener('change',render);controls.dispose();canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointermove',move);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',cancel);canvas.removeEventListener('lostpointercapture',cancel);clear(model);clear(faceLayer);disposed=true;finishMap?.dispose();material.dispose();cores.forEach(mat=>{mat.map?.dispose();mat.dispose();});edgeMaterial.dispose();referenceMaterial.dispose();pendingMaterial.dispose();datumMaterial.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();}};
   fit();update();
   return ()=>{runtime.current?.dispose();runtime.current=null;};
  },[]);
- useEffect(()=>{runtime.current?.update();},[props.panel,props.pending,props.face,props.hardwarePositions]);
+ useEffect(()=>{runtime.current?.update();},[props.panel,props.pending,props.face,props.hardwarePositions,props.appearance]);
  useEffect(()=>{runtime.current?.fit();},[props.face,props.panel.key,props.panel.part.length,props.panel.part.width,props.panel.part.thickness]);
  if(unavailable)return <>{props.fallback}<small>3D is unavailable on this device. Use the scaled face view to position features.</small></>;
  return <div className="dj-quick-fields">
@@ -122,3 +134,4 @@ export default function DissectPanel3D(props:Props){
   <small>Drag to rotate, scroll or pinch to zoom. Click or tap the selected face to place a feature. Orange marks are reference geometry. The reverse face is viewed from behind, but the original coordinates remain unchanged.</small>
  </div>;
 }
+

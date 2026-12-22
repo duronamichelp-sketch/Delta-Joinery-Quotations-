@@ -1,5 +1,5 @@
 'use client';
-import {useRef,useState,type ReactNode} from 'react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
 
 import EdgeBandSizePicker from '../EdgeBandSizePicker';
 import {partEdges,partEdgeLabels,type EdgeBandSize,type PartEdge} from '../../../lib/cuttingList';
@@ -9,8 +9,11 @@ import DissectPanel3D from './DissectPanel3D';
 import TechnicalPanelView,{operationTag} from './TechnicalPanelView';
 import {hardwareReferencePositions,type HardwarePosition} from '../../../lib/quickDrawHardwareDrilling';
 import {machiningPanels,isHangingRailDrilling,validateFeature,featurePlacementIssue,panelMachiningIssues,featureDepth,featureDescription,featureLabel,featureSize,featureAreaPerimeter,centreDimensions,featureBounds,grooveEndpoints,featureRadii,type MachiningPanel,type MachiningOperation,type MachiningKind,type MachiningFace,type PanelMachiningMap} from '../../../lib/quickDrawMachining';
-import {displaySize,grooveFromEndpoints,measurePoints,mirrorFeature,toDatum,toDisplay,type Point2,type SnapMode,type MeasureMode} from '../../../lib/quickDrawPanelPrecision';
+import {displaySize,edgeLabels,defaultLEDGroove,grooveFromEndpoints,measurePoints,mirrorFeature,toDatum,toDisplay,type Point2,type SnapMode,type MeasureMode} from '../../../lib/quickDrawPanelPrecision';
 import PieceNameField from './PieceNameField';
+import {drawingFinish,polyHavenMapUrl} from '../../../lib/quickDrawFinishes';
+import {isFinishImage} from '../../../lib/quickDrawTexture';
+import {finishTexture} from './finishTexture';
 import type {ReferenceDesign,UnitDimensions} from '../../../lib/quickDrawings';
 // Local line icons keep the machining workspace independent of additional packages.
 const icon=(d:string)=>(props:{size?:number})=><svg width={props.size??18} height={props.size??18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d}/></svg>;
@@ -40,8 +43,12 @@ const fromOp=(op:MachiningOperation):Values=>({kind:op.kind,face:op.face,purpose
 const toolFor=(op:Pick<MachiningOperation,'kind'|'through'>):Tool=>op.kind==='circle'?'bore':op.kind==='groove'?'groove':op.kind==='mark'?'mark':op.through?'cutout':'pocket';
 const toolbar=[{id:'select',title:'Select',icon:MousePointer2},{id:'bore',title:'Bore',icon:CircleDot},{id:'cutout',title:'Cut-out',icon:Square},{id:'pocket',title:'Pocket',icon:Layers},{id:'groove',title:'Groove',icon:RectangleHorizontal},{id:'mark',title:'Reference',icon:MapPin},{id:'measure',title:'Measure',icon:Ruler},{id:'pan',title:'Pan',icon:Move}] as const;
 function Field({label,value,onChange,placeholder,min,max}:{label:string;value:string;onChange:(s:string)=>void;placeholder?:string;min?:number;max?:number}){return <label>{label}<input type="number" step=".05" inputMode="decimal" min={min} max={max} value={value} placeholder={placeholder} onChange={e=>onChange(e.target.value)}/></label>;}
-function PanelEditor({panel,references,hardwareSettings,onChange,canUndo,canRedo,undo,redo}:{panel:MachiningPanel;references:HardwarePosition[];hardwareSettings:ReactNode;onChange:(ops:MachiningOperation[],signature:string)=>void;canUndo:boolean;canRedo:boolean;undo:()=>void;redo:()=>void}){
+export type PanelAppearance={color:string;image?:string;name:string;horizontalGrain:boolean;photo:boolean};
+function PanelEditor({panel,appearance,contextPreview,references,hardwareSettings,onChange,canUndo,canRedo,undo,redo}:{panel:MachiningPanel;appearance:PanelAppearance;contextPreview?:()=>string|undefined;references:HardwarePosition[];hardwareSettings:ReactNode;onChange:(ops:MachiningOperation[],signature:string)=>void;canUndo:boolean;canRedo:boolean;undo:()=>void;redo:()=>void}){
  const defaultFace=panel.part.name==='Doors'?'B':'A';
+ const [contextImage,setContextImage]=useState<string|undefined>();
+ const previewRef=useRef(contextPreview);previewRef.current=contextPreview;
+ useEffect(()=>{setContextImage(previewRef.current?.());},[panel.key]);
  const [values,setValues]=useState<Values>(()=>defaults(defaultFace));
  const [tool,setTool]=useState<Tool>('select'),[editing,setEditing]=useState<string|null>(null),[choice,setChoice]=useState('');
  const [view,setView]=useState<'2d'|'3d'>('2d'),[snap,setSnap]=useState<SnapMode>('smart'),[grid,setGrid]=useState(true),[gridSize,setGridSize]=useState(25),[showRefs,setShowRefs]=useState(true),[showDimensions,setShowDimensions]=useState(true);
@@ -76,7 +83,12 @@ function PanelEditor({panel,references,hardwareSettings,onChange,canUndo,canRedo
   if(next==='select'){setEditing(null);setChoice('');return;}
   setEditing(null);setArrayCount('1');setChoice('custom:'+(next==='bore'?'circle':next==='groove'?'groove':next==='mark'?'mark':'rectangle'));
   const kind=next==='bore'?'circle':next==='groove'?'groove':next==='mark'?'mark':'rectangle';
-  setValues(v=>({...defaults(v.face),kind,purpose:next==='bore'?'Bore':next==='cutout'?'Cut-out':next==='pocket'?'Pocket':next==='groove'?'LED groove':'Location mark',through:next==='cutout'}));
+  setValues(v=>{
+   const base:Values={...defaults(v.face),kind,purpose:next==='bore'?'Bore':next==='cutout'?'Cut-out':next==='pocket'?'Pocket':next==='groove'?'LED groove':'Location mark',through:next==='cutout'};
+   if(next!=='groove')return base;
+   const groove=defaultLEDGroove(panel);
+   return {...base,x:fmt(groove.x),y:fmt(groove.y),width:fmt(groove.width),height:fmt(groove.height),depth:fmt(groove.depth),angle:fmt(groove.angle??0)};
+  });
   setView('2d');
  }
  function select(op:MachiningOperation){if(isHangingRailDrilling(op)){setValues(fromOp(op));setEditing(null);setTool('measure');setMeasureId(op.id);setChoice('');setPoints([]);setError('');return;}setValues(fromOp(op));setEditing(op.id);setTool('select');setChoice('existing');setPoints([]);setEndpointMode(false);setArrayCount('1');setError('');}
@@ -119,7 +131,7 @@ function PanelEditor({panel,references,hardwareSettings,onChange,canUndo,canRedo
  const chain=points.slice(1).reduce((sum,p,i)=>sum+measurePoints(points[i],p).length,0);
  const grooveStyle=values.roundStart?(values.roundEnd?'both':'start'):(values.roundEnd?'end':'square');
  const clearance=selectedMeasure&&!validateFeature(panel,selectedMeasure)&&selectedMeasure.kind!=='mark'?(()=>{const [a,b,c,d]=featureBounds(selectedMeasure);return Math.min(a,b,panel.part.length-c,panel.part.width-d);})():null;
- const viewport=<TechnicalPanelView panel={panel} face={face} references={references} pending={isMachining&&endpointsValid?drafts:[]} centre={isMachining?centre:undefined} selected={editing} interaction={tool==='measure'?'measure':tool==='pan'?'pan':tool==='select'?'select':'place'} snap={snap} grid={grid} gridSize={gridSize} showReferences={showRefs} showDimensions={showDimensions} measureMode={mode} points={tool==='measure'||endpointMode?points:[]} onPoint={clicked} onPick={select}/>;
+ const viewport=<TechnicalPanelView appearance={appearance} panel={panel} face={face} references={references} pending={isMachining&&endpointsValid?drafts:[]} centre={isMachining?centre:undefined} selected={editing} interaction={tool==='measure'?'measure':tool==='pan'?'pan':tool==='select'?'select':'place'} snap={snap} grid={grid} gridSize={gridSize} showReferences={showRefs} showDimensions={showDimensions} measureMode={mode} points={tool==='measure'||endpointMode?points:[]} onPoint={clicked} onPick={select}/>;
  return <div className="dj-tech-editor">
   <div className="dj-tech-toolbar" role="toolbar" aria-label="Machining tools">
    {toolbar.map(({id,title,icon:Icon})=><button type="button" className="dj-tech-tool" key={id} aria-pressed={tool===id} title={title} onClick={()=>switchTool(id)}><Icon size={18}/><span>{title}</span></button>)}
@@ -131,7 +143,7 @@ function PanelEditor({panel,references,hardwareSettings,onChange,canUndo,canRedo
   </div>
   <div className="dj-tech-layout">
    <aside className="dj-tech-tree">
-    <strong className="dj-tech-heading">Operations <span>{panel.operations.length}</span></strong>{panel.operations.some(isHangingRailDrilling)&&<small>Hanging rail pilot holes are automatic. Select a hole to inspect it; change the diameter, depth or position in the Hanging Rail tool.</small>}
+    <div style={{marginBottom:10}}><strong className="dj-tech-heading">In drawing</strong>{contextImage?<img src={contextImage} alt="Selected panel outlined in gold in its actual drawing position" style={{width:'100%',display:'block',borderRadius:4}}/>:<small>Drawing preview requires an open 3D workspace.</small>}<button type="button" onClick={()=>setContextImage(contextPreview?.())}>Refresh position</button><small>{appearance.name} · gold outline identifies this panel</small></div><strong className="dj-tech-heading">Operations <span>{panel.operations.length}</span></strong>{panel.operations.some(isHangingRailDrilling)&&<small>Hanging rail pilot holes are automatic. Select a hole to inspect it; change the diameter, depth or position in the Hanging Rail tool.</small>}
     <div className="dj-tech-tree-items">
      {panel.operations.map((op,i)=><button type="button" key={op.id} aria-pressed={editing===op.id} onClick={()=>{if(tool==='measure'){setMeasureId(op.id);setValues(v=>({...v,face:op.face}));}else select(op);}} title={featureDescription(op,t)}><span className="dj-tech-operation-id">{operationTag(op,i)}</span><span>{featureLabel(op)}<small>Face {op.face} · {op.kind==='mark'?'Reference':op.through?'Through':fmt(op.depth)+' mm'}</small></span></button>)}
      {references.map((p,i)=><button type="button" key={p.id} onClick={()=>{if(tool==='measure'){setValues(v=>({...v,face:p.face}));setPoints([toDisplay(panel,[p.x,p.y])]);}else if(isMachining&&!existing){setValues(v=>({...v,face:p.face,x:fmt(p.x),y:fmt(p.y)}));}else{switchTool('mark');setValues(v=>({...v,face:p.face,x:fmt(p.x),y:fmt(p.y),purpose:p.label.split(' — ')[0]}));}}}><span className="dj-tech-operation-id is-reference">R{String(i+1).padStart(3,'0')}</span><span>{p.label.split(' — ')[0]}<small>Unconfirmed · Face {p.face}</small></span></button>)}
@@ -141,7 +153,7 @@ function PanelEditor({panel,references,hardwareSettings,onChange,canUndo,canRedo
    </aside>
    <section className="dj-tech-stage">
     <div className="dj-tech-stage-head"><div><strong>{panel.label}</strong><small>{fmt(dw)} × {fmt(dh)} × {fmt(t)} mm</small></div><select aria-label="Machining face" value={face} onChange={e=>chooseFace(e.target.value as MachiningFace)}><option value="A">A — {panel.faceA}</option><option value="B">B — {panel.faceB}</option></select></div>
-    <div className="dj-tech-stage-body">{view==='2d'?viewport:<DissectPanel3D panel={panel} hardwarePositions={showRefs?references:[]} face={face} pending={valid&&drafts.length===1?drafts[0]:undefined} onPosition={(x,y)=>clicked(toDisplay(panel,[x,y]))} onPick={select} fallback={viewport}/>}</div>
+    <div className="dj-tech-stage-body">{view==='2d'?viewport:<DissectPanel3D appearance={appearance} panel={panel} hardwarePositions={showRefs?references:[]} face={face} pending={valid&&drafts.length===1?drafts[0]:undefined} onPosition={(x,y)=>clicked(toDisplay(panel,[x,y]))} onPick={select} fallback={viewport}/>}</div>
     <div className="dj-tech-precision-bar"><button type="button" aria-pressed={grid} onClick={()=>setGrid(v=>!v)}><Grid3X3 size={15}/> Grid</button><select aria-label="Grid spacing" value={gridSize} onChange={e=>setGridSize(Number(e.target.value))}>{[5,10,25,50,100].map(n=><option key={n} value={n}>{n} mm</option>)}</select><Magnet size={15}/><select aria-label="Snap mode" value={snap} onChange={e=>setSnap(e.target.value as SnapMode)}><option value="smart">Smart snap</option><option value="centre">Centres</option><option value="edge">Edges</option><option value="grid">Grid</option><option value="off">Free point</option></select><small>mm · {face==='B'?'Reference face datum; 3D mirrored':'Reference datum'}</small></div>
    </section>
    <aside className="dj-tech-properties">
@@ -161,15 +173,15 @@ function PanelEditor({panel,references,hardwareSettings,onChange,canUndo,canRedo
      <label>Location<select value="" onChange={e=>{const p=centreOptions.find(o=>o.id===e.target.value);if(p)place(p.p);}}><option value="">Click panel or select centre</option>{centreOptions.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select></label>
      {values.kind==='groove'&&<div className="dj-tech-icon-group"><button type="button" aria-pressed={!endpointMode} onClick={()=>{setEndpointMode(false);setPoints([]);}}>Centre / length</button><button type="button" aria-pressed={endpointMode} onClick={useEndpoints}>Start / end</button></div>}
      {endpointMode&&values.kind==='groove'?<><small>Click two extremities of the overall groove length or enter coordinates (reference view).</small><div className="dj-tech-fields">{['Start across','Start height','End across','End height'].map((name,i)=><Field key={name} label={name+' (mm)'} value={endpoints[i]} onChange={v=>setEnds(endpoints.map((s,j)=>i===j?v:s))}/>)}</div></>:<div className="dj-tech-fields">
-      <label><select aria-label="Horizontal reference edge" value={edgeX} onChange={e=>{setEdgeX(e.target.value as 'left'|'right');setXDraft(null);}}><option value="left">From left (mm)</option><option value="right">From right (mm)</option></select><input aria-label="Horizontal centre" type="number" step=".05" inputMode="decimal" value={xDraft??shownX} onFocus={()=>setXDraft(shownX)} onBlur={()=>setXDraft(null)} onChange={e=>{setXDraft(e.target.value);updateCentre('x',e.target.value);}}/></label>
+      <label><select aria-label="Horizontal reference edge" value={edgeX} onChange={e=>{setEdgeX(e.target.value as 'left'|'right');setXDraft(null);}}><option value="left">From {edgeLabels(panel).left.toLowerCase()} (mm)</option><option value="right">From {edgeLabels(panel).right.toLowerCase()} (mm)</option></select><input aria-label="Horizontal centre" type="number" step=".05" inputMode="decimal" value={xDraft??shownX} onFocus={()=>setXDraft(shownX)} onBlur={()=>setXDraft(null)} onChange={e=>{setXDraft(e.target.value);updateCentre('x',e.target.value);}}/></label>
       <label><select aria-label="Vertical reference edge" value={edgeY} onChange={e=>{setEdgeY(e.target.value as 'near'|'far');setYDraft(null);}}><option value="near">From {datum.nearLabel.toLowerCase()} (mm)</option><option value="far">From {datum.farLabel.toLowerCase()} (mm)</option></select><input aria-label="Vertical centre" type="number" step=".05" inputMode="decimal" value={yDraft??shownY} onFocus={()=>setYDraft(shownY)} onBlur={()=>setYDraft(null)} onChange={e=>{setYDraft(e.target.value);updateCentre('y',e.target.value);}}/></label>
      </div>}
-     {centre&&<div className="dj-tech-centres">{[['Left',left],['Right',dw-left],[datum.nearLabel,bottom],[datum.farLabel,dh-bottom]].map(([label,n])=><span key={String(label)}>{label} <b>{fmt(Number(n))}</b></span>)}</div>}
+     {centre&&<div className="dj-tech-centres">{[[edgeLabels(panel).left,left],[edgeLabels(panel).right,dw-left],[datum.nearLabel,bottom],[datum.farLabel,dh-bottom]].map(([label,n])=><span key={String(label)}>{label} <b>{fmt(Number(n))}</b></span>)}</div>}
      {values.kind==='circle'&&<Field label="Diameter (mm)" value={values.diameter} onChange={s=>set('diameter',s)} min={.05}/>}
      {isProfile&&<><div className="dj-tech-fields">
       {!(endpointMode&&values.kind==='groove')&&<Field label={values.kind==='groove'?'Overall length (mm)':'X size (mm)'} value={values.width} onChange={s=>set('width',s)} min={.05}/>}
       <Field label={values.kind==='groove'?'Channel width (mm)':'Y size (mm)'} value={values.height} onChange={s=>set('height',s)} min={.05}/>
-      {!(endpointMode&&values.kind==='groove')&&<Field label="Rotation from datum X (°)" value={values.angle} onChange={s=>set('angle',s)}/>}
+      {!(endpointMode&&values.kind==='groove')&&<><Field label="Rotation from datum X (°)" value={values.angle} onChange={s=>set('angle',s)}/>{values.kind==='groove'&&<div className="dj-tech-icon-group"><button type="button" onClick={()=>set('angle',String(grooveFromEndpoints(toDatum(panel,[0,0]),toDatum(panel,[1,0])).angle))}>Across</button><button type="button" onClick={()=>set('angle',String(grooveFromEndpoints(toDatum(panel,[0,0]),toDatum(panel,[0,1])).angle))}>Up / down</button></div>}</>}
       {values.kind==='rectangle'&&<Field label="Corner radius (mm)" value={values.radius} placeholder="0 = square" onChange={s=>set('radius',s)} min={0}/>}
      </div>
      {values.kind==='groove'&&<><label>End profile<select value={grooveStyle} onChange={e=>{const s=e.target.value;setValues(v=>({...v,roundStart:s==='start'||s==='both',roundEnd:s==='end'||s==='both',radius:''}));}}><option value="square">Square both ends</option><option value="both">Rounded both ends</option><option value="start">Rounded start only</option><option value="end">Rounded end only</option></select></label>{(values.roundStart||values.roundEnd)&&<Field label="End corner radius (mm)" placeholder="Auto = half width" value={values.radius} onChange={s=>set('radius',s)} min={.05}/>}</>}
@@ -193,10 +205,16 @@ function PanelEditor({panel,references,hardwareSettings,onChange,canUndo,canRedo
   </div>
  </div>;
 }
-export default function DissectUnit({unit,size,fillers,onChange,onEdgingChange,onRename,initialPanel}:{initialPanel?:string;unit:ReferenceDesign;size:UnitDimensions;fillers:{height:number;width:number;thickness:number}[];onChange:(map:PanelMachiningMap)=>void;onEdgingChange:(key:string,edge:PartEdge,size?:EdgeBandSize)=>void;onRename:(key:string,name:string)=>void}){
+export default function DissectUnit({unit,size,fillers,onChange,onEdgingChange,onRename,initialPanel,contextPreview}:{contextPreview?:(panelKey:string)=>string|undefined;initialPanel?:string;unit:ReferenceDesign;size:UnitDimensions;fillers:{height:number;width:number;thickness:number}[];onChange:(map:PanelMachiningMap)=>void;onEdgingChange:(key:string,edge:PartEdge,size?:EdgeBandSize)=>void;onRename:(key:string,name:string)=>void}){
  const panels=machiningPanels(unit,size,fillers),hardware=hardwareReferencePositions(unit,size,panels);
  const [selection,setSelection]=useState(panels.find(p=>p.key===initialPanel)?.key??panels.find(p=>p.part.name==='Doors'&&(p.operations.length||hardware[p.key]?.length))?.key??panels.find(p=>p.operations.length||hardware[p.key]?.length)?.key??panels[0]?.key??'');
  const selected=panels.find(p=>p.key===selection)??panels[0];
+ const front=selected&&(['Doors','Drawer front','Plinth','Cornice','Corner filler'].includes(selected.part.name)||selected.part.name.startsWith('Door frame '));
+ const finishId=front?unit.finishes?.front??unit.finishes?.body:unit.finishes?.body;
+ const custom=front?unit.finishImages?.front??(unit.finishes?.front?undefined:unit.finishImages?.body):unit.finishImages?.body;
+ const finish=drawingFinish(finishId),[generated,setGenerated]=useState<string|undefined>();
+ useEffect(()=>{setGenerated(undefined);if(!finish?.pattern||finish.polyHavenAsset||isFinishImage(custom))return;const map=finishTexture(finish.pattern);if(map){setGenerated((map.image as HTMLCanvasElement).toDataURL('image/png'));map.dispose();}},[finish?.pattern,finish?.polyHavenAsset,custom?.data]);
+ const appearance:PanelAppearance={color:finish?.color??'#ffffff',name:isFinishImage(custom)?custom.name:finish?.name??'White',image:isFinishImage(custom)?custom.data:finish?.polyHavenAsset?polyHavenMapUrl(finish.polyHavenAsset,'diff',true,'1k'):generated,horizontalGrain:isFinishImage(custom)?custom.turned!==Boolean(selected&&['Top panel','Bottom panel','Fixed shelves'].includes(selected.part.name)):Boolean(selected&&['Top panel','Bottom panel','Fixed shelves'].includes(selected.part.name)),photo:Boolean(isFinishImage(custom)||finish?.polyHavenAsset)};
  const orphaned=Object.entries(unit.panelMachining??{}).filter(([key,r])=>r.operations.length&&!panels.some(p=>p.key===key));
  const history=useRef<{past:PanelMachiningMap[];future:PanelMachiningMap[]}>({past:[],future:[]});
  const [revision,setRevision]=useState(0);
@@ -210,6 +228,7 @@ export default function DissectUnit({unit,size,fillers,onChange,onEdgingChange,o
   <PieceNameField key={selected.key+':'+selected.label} name={selected.label} onRename={name=>onRename(selected.key,name)}/>
   <details className="dj-dissect-details"><summary>Edging · {partEdges.filter(edge=>selected.part.edgingSizes?.[edge]).length}/4 sides</summary><small>Cut orientation: top and bottom run along the displayed cutting length; left and right run along the cutting width. Each change applies only to this physical panel.</small><div className="dj-reference-dimensions" style={{marginTop:8}}>{partEdges.map(edge=><EdgeBandSizePicker key={selected.key+edge} label={partEdgeLabels[edge]+(edge==='top'||edge==='bottom'?' (length)':' (width)')} emptyLabel="No edging" size={selected.part.edgingSizes?.[edge]} onChange={value=>onEdgingChange(selected.key,edge,value)}/>)}</div></details>
   {orphaned.length>0&&<details className="dj-dissect-details"><summary>Removed panels ({orphaned.length}) — review before export</summary><div className="dj-quick-fields">{orphaned.map(([key,r])=><div key={key}><small>{r.label}: {r.operations.length} saved operations</small><button type="button" onClick={()=>{if(!window.confirm('Delete machining saved for this removed panel?'))return;const map={...unit.panelMachining};delete map[key];commit(map);}}>Delete records</button></div>)}</div></details>}
-  <PanelEditor key={selected.key+':'+revision} panel={selected} references={hardware[selected.key]??[]} hardwareSettings={<HardwareDrilling unit={unit} size={size} fillers={fillers} onApply={(map,key)=>{commit(map);setSelection(key);}}/>} onChange={change} canUndo={history.current.past.length>0} canRedo={history.current.future.length>0} undo={undo} redo={redo}/>
+  <PanelEditor appearance={appearance} contextPreview={()=>contextPreview?.(selected.key)} key={selected.key+':'+revision} panel={selected} references={hardware[selected.key]??[]} hardwareSettings={<HardwareDrilling unit={unit} size={size} fillers={fillers} onApply={(map,key)=>{commit(map);setSelection(key);}}/>} onChange={change} canUndo={history.current.past.length>0} canRedo={history.current.future.length>0} undo={undo} redo={redo}/>
  </div>;
 }
+

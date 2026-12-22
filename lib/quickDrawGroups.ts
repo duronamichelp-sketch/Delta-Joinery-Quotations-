@@ -52,3 +52,78 @@ export function elevateAssembly(design:ReferenceDesign,plan:Plan,index:number,el
  const units=[design,...(design.adjacentUnits??[])].map((unit,i)=>selected.has(i)?{...unit,elevation:String(Math.round((plan.items[i].size.elevation+delta)*20)/20)}:unit);
  return {...units[0],adjacentUnits:units.slice(1)};
 }
+
+// Snap one real contacting face, rather than independently attracting distant X/Z edges.
+export type PlacementSnapMode='edge'|'centre'|'face'|'off';
+type Axis='x'|'y'|'z';
+type Translation=Record<Axis,number>;
+type Bounds=Record<Axis,[number,number]>;
+const axes:Axis[]=['x','y','z'];
+const snapDistance=75;
+function rectangularBounds(item:Plan['items'][number]):Bounds|null{
+ if(item.size.raked||item.unit.panelShape||item.unit.floorOutline?.length)return null;
+ const x=item.corners.map(p=>p[0]),z=item.corners.map(p=>p[1]);
+ return {x:[Math.min(...x),Math.max(...x)],y:[item.size.elevation,item.size.totalHeight],z:[Math.min(...z),Math.max(...z)]};
+}
+const overlap=(a:[number,number],b:[number,number])=>Math.min(a[1],b[1])-Math.max(a[0],b[0]);
+export function snapAssemblyTranslation(plan:Plan,index:number,delta:Translation,mode:PlacementSnapMode,vertical=false,room?:ReferenceDesign['room'],hiddenIndices:number[]=[]):Translation{
+ const members=assemblyMembers(plan.items.map(p=>p.unit),index), moving=new Set(members),hidden=new Set(hiddenIndices);
+ if(!members.length)return delta;
+ const result={...delta};
+ if(vertical)result.y=Math.max(result.y,-Math.min(...members.map(i=>plan.items[i].size.elevation)));
+ if(mode==='off')return result;
+ let best:{score:number;correction:Translation}|undefined;
+ const consider=(score:number,correction:Translation)=>{if(!best||score<best.score)best={score,correction};};
+ for(const i of members){
+  const source=rectangularBounds(plan.items[i]);if(!source)continue;
+  const a=Object.fromEntries(axes.map(k=>[k,source[k].map(v=>v+result[k])])) as Bounds;
+  for(const other of plan.items){
+   if(moving.has(other.index)||hidden.has(other.index))continue;
+   const b=rectangularBounds(other);if(!b)continue;
+   for(const axis of axes){
+    const tangent=axes.filter(k=>k!==axis);
+    // Drag freely along a side face at a fixed height; Shift-drag changes height.
+    const topSlide=!vertical&&axis==='y';
+    for(const gap of [b[axis][0]-a[axis][1],b[axis][1]-a[axis][0]]){
+     const sideSlide=vertical&&axis!=='y';
+     if(Math.abs(gap)>((sideSlide||topSlide)?.051:snapDistance))continue;
+     if(tangent.some(k=>overlap(a[k],b[k])<=0))continue;
+     const correction:Translation={x:0,y:0,z:0};
+     if(!sideSlide&&!topSlide)correction[axis]=gap;
+     const aligns:Axis[]=vertical?(sideSlide?['y']:[]):tangent.filter(k=>k!=='y');
+     for(const align of aligns){if(mode==='face')continue;
+      const shifts=[b[align][0]-a[align][0],b[align][1]-a[align][1]];
+      const shift=mode==='centre'?(shifts[0]+shifts[1])/2:shifts.sort((l,r)=>Math.abs(l)-Math.abs(r))[0];
+      if(mode==='centre'||Math.abs(shift)<=snapDistance)correction[align]=shift;
+     }
+     if(sideSlide&&(!correction.y||Math.abs(correction.y)>snapDistance))continue;
+     if(topSlide&&(!correction.x&&!correction.z))continue;
+     if(result.y+correction.y<-Math.min(...members.map(i=>plan.items[i].size.elevation)))continue;
+     consider(Math.abs(gap)+(sideSlide?Math.abs(correction.y):topSlide?Math.hypot(correction.x,correction.z):0),correction);
+    }
+   }
+  }
+ }
+ // Preserve the existing back-to-wall snap, without independent distant edge snapping.
+ if(!vertical&&!best&&members.length===1){
+  const item=plan.items[index];
+  if(!item.size.solid){
+   const [ux,uz]=item.u,[vx,vz]=item.v;
+   const x=item.origin[0]+result.x,z=item.origin[1]+result.z;
+   const start=x*ux+z*uz,back=x*vx+z*vz+item.size.depth;
+   for(const wall of room?.walls??[]){
+    if(wall.curveSweep)continue;
+    const rad=wall.angle*Math.PI/180,wx=Math.cos(rad),wz=Math.sin(rad);
+    if(Math.abs(wx*ux+wz*uz)<.999999)continue;
+    const bottom=wall.elevation??0;
+    if(item.size.elevation>=bottom+wall.height||item.size.totalHeight<=bottom)continue;
+    const a=wall.x*ux+wall.z*uz,b=a+(wx*ux+wz*uz)*wall.length;
+    if(Math.min(start+item.size.width,Math.max(a,b))<=Math.max(start,Math.min(a,b)))continue;
+    const gap=wall.x*vx+wall.z*vz-wall.thickness/2-back;
+    if(Math.abs(gap)<=snapDistance)consider(Math.abs(gap),{x:vx*gap,y:0,z:vz*gap});
+   }
+  }
+ }
+ if(best)for(const axis of axes)result[axis]+=best.correction[axis];
+ return result;
+}

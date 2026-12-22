@@ -1,9 +1,10 @@
 'use client';
 import {useId,useState,useRef,type PointerEvent} from 'react';
 import {featureOutline,featureSize,isUprightMachiningDatum,validateFeature,type MachiningPanel,type MachiningOperation,type MachiningFace} from '../../../lib/quickDrawMachining';
-import {displaySize,measurePoints,snapPanelPoint,toDisplay,type Point2,type SnapMode,type MeasureMode,type PrecisionPoint} from '../../../lib/quickDrawPanelPrecision';
+import {displaySize,edgeLabels,measurePoints,snapPanelPoint,toDisplay,type Point2,type SnapMode,type MeasureMode,type PrecisionPoint} from '../../../lib/quickDrawPanelPrecision';
 import type {HardwarePosition} from '../../../lib/quickDrawHardwareDrilling';
-type Props={panel:MachiningPanel;face:MachiningFace;references:HardwarePosition[];pending:MachiningOperation[];centre?:Point2;selected:string|null;interaction:'place'|'select'|'measure'|'pan';snap:SnapMode;grid:boolean;gridSize:number;showReferences:boolean;showDimensions:boolean;measureMode:MeasureMode;points:Point2[];onPoint:(p:Point2)=>void;onPick:(op:MachiningOperation)=>void};
+import type {PanelAppearance} from './DissectUnit';
+type Props={appearance?:PanelAppearance;panel:MachiningPanel;face:MachiningFace;references:HardwarePosition[];pending:MachiningOperation[];centre?:Point2;selected:string|null;interaction:'place'|'select'|'measure'|'pan';snap:SnapMode;grid:boolean;gridSize:number;showReferences:boolean;showDimensions:boolean;measureMode:MeasureMode;points:Point2[];onPoint:(p:Point2)=>void;onPick:(op:MachiningOperation)=>void};
 const fmt=(n:number)=>String(Math.round(n*100)/100);
 const dist=(a:Point2,b:Point2)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const tag=(op:MachiningOperation,i:number)=>(op.kind==='circle'?'H':op.kind==='groove'?'G':op.kind==='mark'?'R':op.through?'C':'P')+String(i+1).padStart(3,'0');
@@ -21,7 +22,8 @@ function pathFor(panel:MachiningPanel,op:MachiningOperation){
 }
 export default function TechnicalPanelView(props:Props){
  const {panel,face,pending,centre,selected,interaction,snap,grid,gridSize,showReferences,showDimensions,measureMode,points,onPoint,onPick}=props;
- const [w,h]=displaySize(panel),span=Math.max(w,h),margin=span*.10,uid=useId().replace(/:/g,'');
+ const appearance=props.appearance??{color:'#b9c5d0',name:'Panel',photo:false,horizontalGrain:false,image:undefined},edges=edgeLabels(panel);
+ const [w,h]=displaySize(panel),span=Math.max(w,h),margin=span*.14,uid=useId().replace(/:/g,'');
  const svg=useRef<SVGSVGElement>(null),drag=useRef<{id:number;x:number;y:number;cx:number;cy:number;pan:boolean;moved:boolean}|null>(null);
  const [view,setView]=useState({zoom:1,cx:w/2,cy:h/2});
  const [hover,setHover]=useState<PrecisionPoint|null>(null);
@@ -97,10 +99,15 @@ export default function TechnicalPanelView(props:Props){
  return <div className="dj-tech-view">
   <div className="dj-tech-view-bar"><div className="dj-tech-icon-group"><button type="button" aria-label="Zoom out" onClick={()=>zoom(1/1.35)}>−</button><button type="button" aria-label="Zoom in" onClick={()=>zoom(1.35)}>+</button><button type="button" onClick={()=>setView({zoom:1,cx:w/2,cy:h/2})}>Fit</button></div><small>{Math.round(view.zoom*100)}% · {face==='B'?'Face B · reference orientation':'Face A'}</small></div>
   <svg ref={svg} className={'dj-tech-svg is-'+interaction} viewBox={[view.cx-vw/2,view.cy-vh/2,vw,vh].join(' ')} preserveAspectRatio="xMidYMid meet" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={()=>{drag.current=null;}} onPointerLeave={()=>{if(!drag.current)setHover(null);}} aria-label="Technical panel plan">
-   <defs><pattern id={uid+'grid'} width={gridSize} height={gridSize} patternUnits="userSpaceOnUse"><path d={'M '+gridSize+' 0 H0 V'+gridSize} fill="none" stroke="#304254" strokeWidth=".65" vectorEffect="non-scaling-stroke"/></pattern><pattern id={uid+'major'} width={gridSize*5} height={gridSize*5} patternUnits="userSpaceOnUse"><path d={'M '+gridSize*5+' 0 H0 V'+gridSize*5} fill="none" stroke="#45566a" strokeWidth=".9" vectorEffect="non-scaling-stroke"/></pattern></defs>
+   <defs><pattern id={uid+'grid'} width={gridSize} height={gridSize} patternUnits="userSpaceOnUse"><path d={'M '+gridSize+' 0 H0 V'+gridSize} fill="none" stroke="#304254" strokeWidth=".65" vectorEffect="non-scaling-stroke"/></pattern><pattern id={uid+'major'} width={gridSize*5} height={gridSize*5} patternUnits="userSpaceOnUse"><path d={'M '+gridSize*5+' 0 H0 V'+gridSize*5} fill="none" stroke="#45566a" strokeWidth=".9" vectorEffect="non-scaling-stroke"/></pattern>{appearance.image&&<pattern id={uid+'finish'} width={appearance.horizontalGrain?1200:600} height={appearance.horizontalGrain?600:1200} patternUnits="userSpaceOnUse"><image href={appearance.image} width={600} height={1200} preserveAspectRatio="none" transform={appearance.horizontalGrain?'translate(1200 0) rotate(90)':undefined}/></pattern>}</defs>
    <g transform={'translate(0 '+h+') scale(1 -1)'}>
     {grid&&<><rect x={view.cx-vw} y={h-view.cy-vh} width={2*vw} height={2*vh} fill={'url(#'+uid+'grid)'}/><rect x={view.cx-vw} y={h-view.cy-vh} width={2*vw} height={2*vh} fill={'url(#'+uid+'major)'}/></>}
-    <polygon points={outline} fill="#b9c5d0" stroke="#e1e9f1" strokeWidth="1.4" vectorEffect="non-scaling-stroke"/>
+    <polygon points={outline} fill={appearance.color} stroke="#e1e9f1" strokeWidth="1.4" vectorEffect="non-scaling-stroke"/>
+    {appearance.image&&<polygon points={outline} fill={'url(#'+uid+'finish)'} style={{mixBlendMode:appearance.photo?'normal':'multiply'}} pointerEvents="none"/>}
+    {label([w/2,h+margin*.72],edges.top.toUpperCase(),'#fbbf24')}
+    {label([w/2,-margin*.72],edges.bottom.toUpperCase(),'#fbbf24')}
+    {label([-margin*.56,h*.63],edges.left.toUpperCase(),'#fbbf24','end')}
+    {label([w+margin*.56,h*.63],edges.right.toUpperCase(),'#fbbf24','start')}
     {panel.legacyHoles.map((o,i)=>{const p=toDisplay(panel,[o.x,o.y]);return <g key={'legacy-'+i}><circle cx={p[0]} cy={p[1]} r={o.diameter/2} fill="#16212a" stroke="#51677e" vectorEffect="non-scaling-stroke"/>{cross(p,'#728fa8')}</g>;})}
     {refs.map(p=>{const q=toDisplay(panel,[p.x,p.y]);return <g key={p.id}><circle cx={q[0]} cy={q[1]} r={p.diameter?p.diameter/2:Math.max(3,span*.004)} fill="none" stroke="#e59536" strokeWidth="1.3" strokeDasharray="3 2" vectorEffect="non-scaling-stroke"/>{cross(q,'#d98420',tick*.65)}</g>;})}
     {visible.map(op=>shape(op,panel.operations.indexOf(op)))}
@@ -116,3 +123,4 @@ export default function TechnicalPanelView(props:Props){
   <div className="dj-tech-status"><small>{readout}</small><small>{grid?'Grid '+gridSize+' mm':'Grid off'} · Snap {snap}</small></div>
  </div>;
 }
+

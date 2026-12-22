@@ -14,7 +14,7 @@ export function polyHavenMapUrl(asset:string,map:PolyHavenMap,local=true,quality
 }
 export function polyHavenPreviewUrl(asset:string){return veneerByAsset.get(asset)?.preview?'/textures/polyhaven/'+asset+'/preview.jpg':undefined;}
 const polyHavenAliases:Record<string,string>={'oak-veneer':'oak_veneer_05','walnut-veneer':'walnut_veneer','ash-veneer':'ash_veneer'};
-export type FinishPattern='wood'|'textile'|'stone'|'metal'|'fluted';
+export type FinishPattern='wood'|'textile'|'stone'|'metal'|'fluted'|'melamine';
 export type DrawingFinish={
  id:string;
  name:string;
@@ -111,10 +111,10 @@ const board=original('Board materials');
 const real=(group:string):DrawingFinish[]=>polyHavenTextures.filter(v=>v.group===group).map(v=>({id:'ph-'+v.asset,name:v.name,color:v.color,source:'Poly Haven',polyHavenAsset:v.asset,pattern:group==='Veneer'||group==='Timber & wood'?'wood':group==='Metal'?'metal':group==='Fabric & leather'?'textile':undefined,metalness:group==='Metal'?.55:undefined}));
 const priorities=['Veneer','Metal','Fabric & leather','Timber & wood','Stone','Concrete','Ceramic','Brick & block','Plastic & rubber','Asphalt','Ground & terrain','Paper & card','Organic','Other textures'];
 export const finishGroups:FinishGroup[]=[
- {label:'MFC / melamine-faced boards',finishes:[...legacyGroups.filter(g=>g.label.startsWith('FINSA')).flatMap(g=>g.finishes.map(f=>({...f,source:'FINSA'}))),...board.filter(f=>f.id==='white-mfc')]},
+ {label:'MFC / melamine-faced boards',finishes:[...legacyGroups.filter(g=>g.label.startsWith('FINSA')).flatMap(g=>g.finishes.map(f=>({...f,source:'FINSA'}))),...board.filter(f=>f.id==='white-mfc').map(f=>({...f,pattern:'melamine' as const}))]},
  {label:'MDF / painted and raw',finishes:[...board.filter(f=>['raw-mdf','black-mdf','painted-9010'].includes(f.id)),...original('Painted cabinet colours (visual approximations)')]},
  {label:'Plywood',finishes:board.filter(f=>f.id==='birch-ply')},
- ...priorities.map(label=>({label,finishes:[...real(label),...(label==='Metal'?original('Metal').map(f=>({...f,source:'Illustrative finish'})):[])]})).filter(g=>g.finishes.length),
+ ...priorities.map(label=>({label,finishes:[...real(label),...(label==='Metal'?original('Metal').map(f=>({...f,source:'Illustrative finish'})):label==='Timber & wood'?[{id:'solid-oak',name:'Solid oak',color:'#bca07a',pattern:'wood' as const,source:'Illustrative solid timber'}]:[])]})).filter(g=>g.finishes.length),
  {label:'Glass',finishes:original('Glass')},
 ];
 // Saved drawings using a retired veneer ID resolve directly to its real Poly Haven finish.

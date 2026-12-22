@@ -88,3 +88,18 @@ export function mirrorFeature(panel:MachiningPanel,op:MachiningOperation,axis:'h
  const angle=(op.angle??0)*Math.PI/180,dx=Math.cos(angle)*(reflectX?-1:1),dy=Math.sin(angle)*(reflectX?1:-1);
  return {...op,x:p[0],y:p[1],angle:op.kind==='circle'||op.kind==='mark'?undefined:Math.atan2(dy,dx)*180/Math.PI};
 }
+
+
+// Labels refer to physical edges in Face A's fixed machining datum, not the camera.
+export function edgeLabels(panel:MachiningPanel){
+ const d=centreDimensions(panel,{x:0,y:0});
+ const depthEdges=/^(gable|divider|left-drawer-hinge-filler|right-drawer-hinge-filler):/.test(panel.key);
+ return {left:depthEdges?'Front':'Left',right:depthEdges?'Back':'Right',bottom:d.nearLabel,top:d.farLabel};
+}
+
+// Initial LED channel is internal, long-axis, and immediately valid for a standard board.
+export function defaultLEDGroove(panel:MachiningPanel):MachiningOperation{
+ const [w,h]=displaySize(panel),[x,y]=toDatum(panel,[w/2,h/2]),long=Math.max(w,h);
+ const direction=grooveFromEndpoints(toDatum(panel,[0,0]),toDatum(panel,w>=h?[1,0]:[0,1]));
+ return {id:'draft',kind:'groove',face:'A',purpose:'LED groove',x,y,width:long-Math.min(20,long*.2),height:Math.min(12,Math.min(w,h)*.5),depth:Math.max(.05,Math.min(9,panel.part.thickness-.05)),diameter:0,through:false,angle:direction.angle,roundStart:false,roundEnd:false};
+}

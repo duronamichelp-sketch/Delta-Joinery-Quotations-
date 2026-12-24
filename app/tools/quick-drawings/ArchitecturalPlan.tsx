@@ -213,7 +213,7 @@ body main.dj-reference .cbx-plan-settings select{width:auto!important;max-width:
   <div className="cbx-plan-status" role="status">{message||detail} · mm</div>
   <div className="cbx-plan-toolbar" aria-label="Architectural drawing tools">
    {button('select','Select','↖')}{button('pan','Pan','✥')}<i className="cbx-plan-divider"/>{button('room','Room','▭')}{button('wall','Wall','╱')}{button('curve','Curve','◜')}{button('door','Door','◿')}{button('window','Window','▤')}{button('furniture','Furniture','▥')}
-   <button type="button" onClick={p.onInsert}>Saved furniture</button><button type="button" onClick={()=>p.onProperties(selection??undefined)}>Room settings</button><i className="cbx-plan-divider"/>
+   <button type="button" onClick={p.onInsert}>Saved drawings</button><button type="button" onClick={()=>p.onProperties(selection??undefined)}>Room settings</button><i className="cbx-plan-divider"/>
    <button type="button" aria-label="Zoom out" onClick={()=>zoom(1/1.3)}>−</button><button type="button" aria-label="Zoom in" onClick={()=>zoom(1.3)}>+</button><button type="button" onClick={fit}>Fit</button><button type="button" onClick={p.on3D}>3D view</button>
   </div>
  </div>;

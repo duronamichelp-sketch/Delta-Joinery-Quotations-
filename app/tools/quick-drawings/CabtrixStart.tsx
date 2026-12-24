@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useRef} from 'react';
 import {useStaffTranslation} from '../../staffLanguage';
-export type ProjectCategory='workspace'|'free-build';
+export type ProjectCategory='workspace'|'free-build'|'floor-plan';
 
 export default function CabtrixStart({name,onName,onStart,onSaved,onClose,onBack}:{name:string;onName:(name:string)=>void;onStart:(category:ProjectCategory,name:string)=>void;onSaved:()=>void;onClose?:()=>void;onBack?:()=>void}){
  const tr=useStaffTranslation(),dialog=useRef<HTMLDialogElement>(null),nameInput=useRef<HTMLInputElement>(null);
@@ -30,7 +30,7 @@ export default function CabtrixStart({name,onName,onStart,onSaved,onClose,onBack
      <g stroke="#7abbdc" strokeWidth="1" fill="none"><path d="M32 170v-19m0 19 18 7m-18-7-15 6"/><path d="m32 151-2 4m20 22-4-4m-29 3 4-1"/></g>
      <g fill="#91b9d1" fontSize="8" fontFamily="monospace"><text x="29" y="147">Y</text><text x="52" y="182">X</text><text x="8" y="181">Z</text></g>
     </svg></div>
-     <span><strong>{tr('Start a project')}</strong><small>{tr('Units, furniture, rooms, stairs and doors in one workspace.')}</small></span><span className="cbx-arrow" aria-hidden="true">→</span>
+     <span><strong>{tr('Start a project')}</strong><small>{tr('Units, furniture, stairs and doors in one workspace.')}</small></span><span className="cbx-arrow" aria-hidden="true">→</span>
     </button>
     <button className="cbx-choice" type="button" onClick={()=>start('free-build')}>
      <div className="cbx-diagram"><svg viewBox="0 0 360 202" aria-hidden="true">
@@ -47,13 +47,24 @@ export default function CabtrixStart({name,onName,onStart,onSaved,onClose,onBack
     </svg></div>
      <span><strong>{tr('Free Build')}</strong><small>{tr('Create custom fixings, brackets, mounts and mechanisms.')}</small></span><span className="cbx-arrow" aria-hidden="true">→</span>
     </button>
+    <button className="cbx-choice" type="button" onClick={()=>start('floor-plan')}>
+     <div className="cbx-diagram"><svg viewBox="0 0 360 202" aria-hidden="true">
+      <g fill="#203c50" stroke="#9bd1e7" strokeWidth="1.2"><path d="M75 26H285V172H75Z"/><path d="M82 33H278V165H82Z" fill="#102536"/></g>
+      <g stroke="#c1dfeb" strokeWidth="6" fill="none" strokeLinecap="square"><path d="M162 33V86M162 112V165M82 106H136M168 92H231M255 92H278"/></g>
+      <g fill="#102536" stroke="#a2cde1" strokeWidth="1.2"><path d="M101 26H141V33H101ZM211 26H251V33H211ZM278 115H285V148H278ZM101 165H139V172H101Z"/><path d="M136 106V132M136 132A26 26 0 0 0 162 106M231 92V68M231 68A24 24 0 0 1 255 92M162 112H188M188 112A26 26 0 0 1 162 138" fill="none"/><path d="M162 172H194V165H162Z" stroke="none"/><path d="M162 165V133M162 133A32 32 0 0 1 194 165" fill="none"/></g>
+      <g stroke="#7babca" fill="#29495e" strokeWidth="1"><rect x="91" y="41" width="56" height="41" rx="1"/><rect x="95" y="44" width="22" height="13" rx="2"/><rect x="121" y="44" width="22" height="13" rx="2"/><path d="M91 61H147"/><rect x="185" y="40" width="83" height="13"/><rect x="199" y="57" width="49" height="27" rx="2"/><path d="M207 57V51H219V57M229 57V51H241V57M207 84V90H219V84M229 84V90H241V84"/><rect x="216" y="111" width="51" height="25" rx="2"/><rect x="219" y="114" width="45" height="8" rx="2"/><path d="M233 122V136M250 122V136"/><rect x="224" y="143" width="36" height="13" rx="3"/><rect x="92" y="116" width="29" height="40" rx="4"/><ellipse cx="106" cy="147" rx="8" ry="6"/><path d="M101 121H111V135H101Z"/></g>
+      <g stroke="#82a2b9" strokeWidth=".8" fill="none"><path d="M75 21V10M285 21V10M75 14H285M71 18l8-8M281 18l8-8M70 26H56M70 172H56M60 26V172M56 30l8-8M56 176l8-8M75 178V190M162 178V190M285 178V190M75 186H285M71 190l8-8M158 190l8-8M281 190l8-8"/></g>
+      <g fill="#a9c5d9" fontSize="9" fontFamily="monospace" textAnchor="middle"><text x="180" y="11">8 400 mm</text><text x="53" y="99" transform="rotate(-90 53 99)">5 800 mm</text><text x="119" y="183">3 480</text><text x="224" y="183">4 920</text></g>
+     </svg></div>
+     <span><strong>{tr('Floor Plan')}</strong><small>{tr('Draw rooms, floors and openings. Plan the layout in 2D and 3D.')}</small></span><span className="cbx-arrow" aria-hidden="true">→</span>
+    </button>
    </div>
    <footer className="cbx-footer"><button type="button" className="cbx-link" onClick={onSaved}>{tr('Saved projects')}</button></footer>
   </div>
  </dialog>;
 }
 const styles=`
-body .cbx-start{color-scheme:dark;box-sizing:border-box;position:fixed;inset:0;margin:auto;padding:0;width:min(1000px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 28px);overflow:auto;border:1px solid #304658;border-radius:12px;background:#101a25;color:#edf6fb;box-shadow:0 40px 100px #000b;font-family:inherit}
+body .cbx-start{color-scheme:dark;box-sizing:border-box;position:fixed;inset:0;margin:auto;padding:0;width:min(1160px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 28px);overflow:auto;border:1px solid #304658;border-radius:12px;background:#101a25;color:#edf6fb;box-shadow:0 40px 100px #000b;font-family:inherit}
 body .cbx-start:not([open]){display:none}
 body .cbx-start::backdrop{background:#070e19e8;backdrop-filter:blur(12px)}
 .cbx-start .cbx-content{padding:28px 32px;box-sizing:border-box}
@@ -63,8 +74,8 @@ body .cbx-start::backdrop{background:#070e19e8;backdrop-filter:blur(12px)}
 .cbx-start .cbx-name{display:grid;gap:7px;margin:0 0 18px;font-size:13px;font-weight:600;color:#bfd0de}
 body main.dj-reference .cbx-start .cbx-name input{box-sizing:border-box;width:100%;height:46px;padding:10px 12px;border:1px solid #465d74!important;border-radius:9px!important;background:#0b1522!important;color:#f4f8fa!important;font-size:14px!important}
 .cbx-start .cbx-name input:focus-visible{outline:2px solid #7dd3fc;outline-offset:2px}
-.cbx-start .cbx-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:12px}
-body main.dj-reference .cbx-start button.cbx-choice{box-sizing:border-box;display:grid;position:relative;grid-template-rows:auto 1fr auto;align-content:stretch;justify-items:start;gap:12px;min-width:0;min-height:320px;width:100%;padding:12px 16px 16px!important;border:1px solid #405971!important;border-radius:9px!important;background:#142332!important;color:#e8f4fa!important;text-align:left!important;cursor:pointer;white-space:normal!important}
+.cbx-start .cbx-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:12px}
+body main.dj-reference .cbx-start button.cbx-choice{box-sizing:border-box;display:grid;position:relative;grid-template-rows:auto 1fr auto;align-content:stretch;justify-items:start;gap:12px;min-width:0;min-height:270px;width:100%;padding:12px 16px 16px!important;border:1px solid #405971!important;border-radius:9px!important;background:#142332!important;color:#e8f4fa!important;text-align:left!important;cursor:pointer;white-space:normal!important}
 body main.dj-reference .cbx-start button.cbx-choice:hover{border-color:#85d4f7!important;background:#1e3a4e!important}
 .cbx-start .cbx-diagram{box-sizing:border-box;width:100%;aspect-ratio:360/202;display:grid;place-items:center;overflow:hidden;border:1px solid #3b5365;border-radius:5px;background-color:#0b1825;background-image:linear-gradient(#70a1c219 1px,transparent 1px),linear-gradient(90deg,#70a1c219 1px,transparent 1px),linear-gradient(#70a1c21c 1px,transparent 1px),linear-gradient(90deg,#70a1c21c 1px,transparent 1px);background-size:16px 16px,16px 16px,80px 80px,80px 80px}
 .cbx-start .cbx-choice svg{width:100%;height:auto;max-height:240px;display:block}
@@ -76,5 +87,6 @@ body main.dj-reference .cbx-start button.cbx-choice:hover{border-color:#85d4f7!i
 body main.dj-reference .cbx-start button.cbx-link{border:0!important;background:transparent!important;color:#c0d7e8!important;cursor:pointer;font-size:13px!important;padding:7px 0!important;min-height:32px!important;text-decoration:none}
 body main.dj-reference .cbx-start button.cbx-link:hover{color:#fff!important;text-decoration:underline}
 .cbx-start button:focus-visible{outline:2px solid #a7e4ff;outline-offset:3px}
-@media(max-width:550px){body .cbx-start{width:calc(100vw - 18px);max-height:calc(100dvh - 18px);border-radius:14px}.cbx-start .cbx-content{padding:22px 18px}.cbx-start .cbx-header{margin-bottom:22px}.cbx-start .cbx-choices{grid-template-columns:1fr;gap:9px}body main.dj-reference .cbx-start button.cbx-choice{grid-template-columns:minmax(0,1fr) 22px;grid-template-rows:auto 1fr;align-items:center;gap:8px;min-height:0;padding:10px!important}.cbx-start .cbx-diagram{grid-column:1/-1;aspect-ratio:360/160}.cbx-start .cbx-choice svg{height:100%;width:100%;max-height:140px}.cbx-start .cbx-choice strong{font-size:17px}.cbx-start .cbx-choice small{font-size:12px}.cbx-start .cbx-footer{margin-top:12px;padding-top:8px}}
+@media(max-width:820px){body .cbx-start{width:calc(100vw - 18px);max-height:calc(100dvh - 18px);border-radius:14px}.cbx-start .cbx-content{padding:22px 18px}.cbx-start .cbx-header{margin-bottom:22px}.cbx-start .cbx-choices{grid-template-columns:1fr;gap:9px}body main.dj-reference .cbx-start button.cbx-choice{grid-template-columns:minmax(0,1fr) 22px;grid-template-rows:auto 1fr;align-items:center;gap:8px;min-height:0;padding:10px!important}.cbx-start .cbx-diagram{grid-column:1/-1;aspect-ratio:360/160}.cbx-start .cbx-choice svg{height:100%;width:100%;max-height:140px}.cbx-start .cbx-choice strong{font-size:17px}.cbx-start .cbx-choice small{font-size:12px}.cbx-start .cbx-footer{margin-top:12px;padding-top:8px}}
 `;
+

@@ -20,6 +20,7 @@ import {placedFreeAsset,disposeFreeAsset,validateFreeBuild,type FreeBuildAsset,t
 import {activeWalls,activeObjects,allFloors,powerPreview,switchFloor} from '../../../lib/roomArchitect';
 import {constructionComponents,constructionHasSpecial,straightStringerFit,stringerDimensions,upgradeLegacyHousedFlights,type ConstructionSpec} from '../../../lib/cabtrixStairs';
 import {toolAllowed,contextAllowed,productionAllowed,furnitureEligible,insertFurniture} from '../../../lib/cabtrixWorkspace';
+import {importSavedRoom} from '../../../lib/cabtrixRoomImport';
 import PrecisionCalculator from './PrecisionCalculator';
 import {applyDrivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
 import {buildToolGroups,defaultContextTools,normalizeContextTools,ribbonOverflowGroups,type BuildTool} from '../../../lib/quickDrawTools';
@@ -507,6 +508,8 @@ export default function QuickDrawings(){
  const specialConstruction=constructionHasSpecial(design);
  const availableGroups=buildToolGroups.filter(g=>g.tools.some(([tool])=>toolAllowed(undefined,tool)));
  const [insertId,setInsertId]=useState('');
+ const [roomImportId,setRoomImportId]=useState('');
+ const [includePlanUnits,setIncludePlanUnits]=useState(true);
  const [insertX,setInsertX]=useState('');const [insertZ,setInsertZ]=useState('');
  function setDesign(action:ReferenceDesign|((current:ReferenceDesign)=>ReferenceDesign)){setHistory(h=>{const result=typeof action==='function'?action(h.present):action;const next=result===h.present?result:{...result,workspaceCategory:result.workspaceCategory??h.present.workspaceCategory,workspaceEmpty:result.workspaceEmpty??h.present.workspaceEmpty};return next===h.present?h:{past:[...h.past.slice(-49),h.present],present:next,future:[]};});}
  function undo(){setHiddenIndices([]);setHistory(h=>h.past.length?{past:h.past.slice(0,-1),present:h.past[h.past.length-1],future:[h.present,...h.future]}:h);setActiveUnit(0);setDirty(true);}
@@ -1067,6 +1070,10 @@ export default function QuickDrawings(){
 
  function startCabtrix(category:ProjectCategory,name:string){
   if(category==='free-build'){setFreeBuild({name});return;}
+  if(category==='floor-plan'){
+   if(!open({...fromTemplate('cabinet'),name,workspaceCategory:'floor-plan',room:emptyRoom()},true))return;
+   setDraft(null);setRoomSelection(null);setBuildTool('room');setWorkspacePanel(null);openRoomView('top');return;
+  }
   if(!open({...fromTemplate('cabinet'),name,workspaceCategory:undefined},true))return;
   // A new project begins as a genuinely empty, unrestricted workspace.
   // Choose construction tools when needed rather than staging a cabinet automatically.
@@ -1093,7 +1100,7 @@ export default function QuickDrawings(){
   setFixingFocus('all');
   setFixingsAllUnits(true);
   setProjectPrompt(null);
-  setInsertId('');setInsertX('');setInsertZ('');
+  setInsertId('');setRoomImportId('');setIncludePlanUnits(true);setInsertX('');setInsertZ('');
   setSavedSearch('');
   setWorkspacePanel(null);
   setSelected('');
@@ -1336,6 +1343,29 @@ export default function QuickDrawings(){
    setDesign(next);setDraft(null);setActiveUnit(kept.length);setRoomSelection(null);setShowDoors(true);setShowFixings(false);setHiddenIndices([]);setDirty(true);chooseView('isometric');setNotice(result.message);setWorkspacePanel(null);
   }catch(e){setNotice(e instanceof Error?e.message:'Could not create construction.');}
  }
+ function placeSavedRoom(){
+  const item=saved[roomImportId],source=item?.reference;
+  if(!source?.room||!roomHasGeometry(source.room)||item.id===design.id){setNotice('Choose a saved floor plan first.');return;}
+  if(pendingDrawerStack){setNotice('Finish placing the drawer assembly first.');return;}
+  const include=includePlanUnits&&!item.display?.roomOnly&&!source.workspaceEmpty;
+  if(include&&draft){setNotice('Place or cancel the unfinished component before importing saved furniture, or untick Include placed furniture.');return;}
+  if(hasRoom&&!window.confirm('Replace the room in this drawing with a copy of the saved floor plan? Your existing joinery units will stay in place.'))return;
+  const result=importSavedRoom(design,source,include,()=>crypto.randomUUID());
+  if('error' in result){setNotice(result.error);return;}
+  setDesign(result.design);setRoomSelection(null);setDirty(true);setWorkspacePanel(null);openRoomView('top');
+  setNotice('Complete floor plan imported. Existing joinery stays in place. '+result.warnings.join(' '));
+ }
+ function savedRoomImport(){
+  const rooms=Object.values(saved).filter(item=>item.id!==design.id&&roomHasGeometry(item.reference?.room)).sort((a,b)=>a.name.localeCompare(b.name));
+  const source=saved[roomImportId];
+  return <section className="dj-quick-fields" aria-label="Import floor plan">
+   <h3>{tr('Import floor plan')}</h3>
+   <label>{tr('Saved floor plan')}<select value={roomImportId} onChange={event=>setRoomImportId(event.target.value)}><option value="">{tr('Choose a saved floor plan')}</option>{rooms.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+   {source?.reference&&!source.display?.roomOnly&&!source.reference.workspaceEmpty&&<label className="dj-reference-check"><input type="checkbox" checked={includePlanUnits} onChange={event=>setIncludePlanUnits(event.target.checked)}/>{tr('Include placed furniture')}</label>}
+   <button type="button" className="dj-reference-primary" disabled={busy||!rooms.some(item=>item.id===roomImportId)} onClick={placeSavedRoom}>{tr('Import full floor plan')}</button>
+   <small>{tr(rooms.length?'Copies all floors, walls, openings and room objects. Your existing joinery stays in place.':'Save a floor plan project first to add it to this drawing.')}</small>
+  </section>;
+ }
  function placeSavedFurniture(){
   const item=saved[insertId];
   if(!item?.reference||!furnitureEligible(item.reference,Boolean(item.display?.roomOnly))){setNotice('Choose a saved cabinet or furniture drawing.');return;}
@@ -1385,7 +1415,7 @@ export default function QuickDrawings(){
   }
  }
  function drawingTools(entries:readonly (readonly [BuildTool,QuickIcon,string])[]){
-  return entries.filter(([tool])=>toolAllowed(undefined,tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={label}
+  return entries.filter(([tool])=>toolAllowed(undefined,tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={tool==='insert'?'Saved drawings':label}
    disabled={busy} aria-expanded={tool==='objects'?treeExpanded||workspacePanel==='build'&&buildTool===tool:workspacePanel==='build'&&buildTool===tool}
    aria-pressed={tool==='fixings'?showFixings:undefined} aria-controls={tool==='objects'?undefined:'quick-draw-build'} onClick={()=>{
     if(tool==='objects'&&window.matchMedia('(min-width:1050px) and (pointer:fine)').matches){setTreeExpanded(v=>!v);setTreeFilter('');setTreeSearchOpen(false);return;}
@@ -1501,7 +1531,7 @@ export default function QuickDrawings(){
     {savedNotice&&<p role="status">{savedNotice}</p>}</>}
    </ProjectDialog>:projectPrompt&&<CabtrixStart name={projectName} onName={setProjectName} onStart={startCabtrix} onSaved={openSavedProjects} onClose={projectPrompt==='new'?()=>setProjectPrompt(null):undefined} onBack={projectPrompt==='initial'?()=>router.push(isTeamRoute(pathname)?teamHref('/tools'):'/tools'):undefined}/>}
     <fieldset id="quick-draw-build" ref={buildPanel} className="dj-reference-card dj-reference-controls dj-quick-panel" hidden={workspacePanel!=='build'&&workspacePanel!=='batch'} disabled={busy} aria-label="Build drawing">
-     <div className="dj-quick-panel-header"><h2>{workspacePanel==='batch'?'Edit '+batchCount+' pieces':buildTool==='holes'?'Panel holes':buildTools.find(([tool])=>tool===buildTool)?.[2]}</h2><button type="button" onClick={()=>setWorkspacePanel(null)}>{tr("Close")}</button></div>
+     <div className="dj-quick-panel-header"><h2>{workspacePanel==='batch'?'Edit '+batchCount+' pieces':buildTool==='holes'?'Panel holes':buildTool==='insert'?'Saved drawings':buildTools.find(([tool])=>tool===buildTool)?.[2]}</h2><button type="button" onClick={()=>setWorkspacePanel(null)}>{tr("Close")}</button></div>
      {workspacePanel==='batch'?<section className="dj-quick-fields">
       <small>Apply a size to all selected pieces. Leave fields blank to keep their individual values.</small>
       {!batchCanResize?<p>Locked or generated shaped pieces cannot be resized together. Use the Stair designer for generated stairs, or edit the individual profiles.</p>:<><div className="dj-reference-dimensions">{(['width','height','depth','thickness'] as const).map(field=><label key={field}>{field[0].toUpperCase()+field.slice(1)} (mm)<input type="number" min=".05" step=".05" placeholder="Keep existing" value={batchSizes[field]??''} onChange={e=>setBatchSizes(v=>({...v,[field]:e.target.value}))}/></label>)}</div><button type="button" onClick={applyBatchSizes}>Apply to {batchCount} pieces</button></>}
@@ -1515,6 +1545,8 @@ export default function QuickDrawings(){
      {(buildTool==='stairs-builder'||buildTool==='under-stairs')&&workspacePanel==='build'&&<StairBuilder key={buildTool+':'+(active.assemblyGroup?.id??'new')} kind={buildTool==='stairs-builder'?'stairs':'under-stairs'} initial={units.find(u=>u.assemblyGroup?.id&&u.assemblyGroup.id===active.assemblyGroup?.id&&u.constructionSpec)?.constructionSpec} stairFits={stairFits} onPlace={addConstruction}/>}
      {buildTool==='room-door'&&workspacePanel==='build'&&<RoomDoorDesigner room={room} selection={roomSelection} onSelect={setRoomSelection} onDissect={openRoomDoorDissect} onChange={editRoom} onView={v=>{setRoomPlan(false);chooseView(v);}} startX={emptyLayout?0:(plan?.maxX??0)+200}/>}
      {buildTool==='insert'&&workspacePanel==='build'&&<section className="dj-quick-fields">
+      {savedRoomImport()}
+      <h3>{tr('Insert furniture')}</h3>
       <small>{tr("Design and save your furniture separately, then insert a copy into this room. The original drawing stays unchanged.")}</small>
       <label>{tr("Saved furniture")}<select value={insertId} onChange={event=>setInsertId(event.target.value)}><option value="">{tr("Choose a saved project")}</option>{Object.values(saved).filter(item=>item.id!==design.id&&item.reference&&furnitureEligible(item.reference,Boolean(item.display?.roomOnly))).sort((a,b)=>a.name.localeCompare(b.name)).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <div className="dj-reference-dimensions"><label>{tr("Start X (mm)")}<input type="number" step=".05" value={insertX} placeholder="Auto" onChange={event=>setInsertX(event.target.value)}/></label><label>{tr("Start Z (mm)")}<input type="number" step=".05" value={insertZ} placeholder="Auto" onChange={event=>setInsertZ(event.target.value)}/></label></div>
@@ -1523,6 +1555,7 @@ export default function QuickDrawings(){
       <small>{tr("Leave coordinates blank to centre the assembly on the floor. Drag it into position or rotate it using the existing controls.")}</small>
      </section>}
      <section className="dj-quick-fields" hidden={buildTool!=='room'}>
+      {buildTool==='room'&&savedRoomImport()}
       {buildTool==='room'&&<RoomBuilder room={room} selection={roomSelection} onSelect={setRoomSelection} onChange={editRoom} onView={openRoomView} onEditRoomDoor={()=>{setBuildTool('room-door');setRoomPlan(false);chooseView('isometric');}}/>}
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='group'}>

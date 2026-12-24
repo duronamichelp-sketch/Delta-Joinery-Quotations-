@@ -1281,7 +1281,7 @@ export default function QuickDrawings(){
   if(multiMode&&!['finishes','handles','objects','group'].includes(tool))clearMulti();
   if(specialConstruction&&['production','holes'].includes(tool)){setNotice('Use the construction reference cut schedule for shaped parts.');return;}
   if(tool==='doors'){openDoorDesigner(activeUnit);return;}
-  if(tool==='room'){setBuildTool(tool);setWorkspacePanel('build');openRoomView('top');return;}
+  if(tool==='room'){setBuildTool(tool);if(!roomPlan){setWorkspacePanel(null);openRoomView('top');}else setWorkspacePanel(workspacePanel==='build'&&buildTool==='room'?null:'build');return;}
   if(tool==='room-door'){setRoomPlan(false);chooseView('isometric');setBuildTool(tool);setWorkspacePanel('build');return;}
   if(tool==='drawers'){openDrawerDesigner(activeUnit);return;}
   if(tool==='fixings'&&showFixings){

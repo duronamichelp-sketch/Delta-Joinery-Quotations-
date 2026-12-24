@@ -11,12 +11,13 @@ import {read} from '../../../lib/data';
 import {drawingsKey,type JoineryDrawing} from '../../../lib/joineryDrawings';
 import {panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,hangingRailLayout,defaultHangingRail,HANGING_RAIL_DIAMETER,HANGING_RAIL_MOUNT_PITCH,HANGING_RAIL_PILOT_DIAMETER,HANGING_RAIL_PILOT_DEPTH,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import {QuickDrawTool,type QuickIcon} from './QuickDrawTool';
+import ArchitecturalPlan from './ArchitecturalPlan';
 import CabtrixStart,{type ProjectCategory} from './CabtrixStart';
 import StairBuilder from './StairBuilder';
 import FreeBuild,{type Installed} from './FreeBuild';
 import {Box3} from 'three';
 import {placedFreeAsset,disposeFreeAsset,validateFreeBuild,type FreeBuildAsset,type FreeBuildPlacement,type Vec3} from '../../../lib/freeBuild';
-import {activeWalls,activeObjects,allFloors,powerPreview} from '../../../lib/roomArchitect';
+import {activeWalls,activeObjects,allFloors,powerPreview,switchFloor} from '../../../lib/roomArchitect';
 import {constructionComponents,constructionHasSpecial,straightStringerFit,stringerDimensions,upgradeLegacyHousedFlights,type ConstructionSpec} from '../../../lib/cabtrixStairs';
 import {toolAllowed,contextAllowed,productionAllowed,furnitureEligible,insertFurniture} from '../../../lib/cabtrixWorkspace';
 import PrecisionCalculator from './PrecisionCalculator';
@@ -1099,7 +1100,7 @@ export default function QuickDrawings(){
   chooseView(next.custom?'front':'isometric');
   setNotice(repaired?'Saved stair housings corrected. Save the drawing to keep the update.':'');
   setDirty(repaired);
-  if(next.workspaceCategory==='floor-plan'&&!startEmpty){setDraft(null);setBuildTool('room');setWorkspacePanel('build');openRoomView('top');}
+  if(next.workspaceCategory==='floor-plan'&&!startEmpty){setDraft(null);setBuildTool('room');setWorkspacePanel(null);openRoomView('top');}
   return true;
  }
  async function saveFreeBuild(asset:FreeBuildAsset){
@@ -1800,8 +1801,13 @@ export default function QuickDrawings(){
      {!roomPlan&&hiddenIndices.length>0&&<div className="dj-hidden-objects-status"><span>{hiddenIndices.length} hidden</span><button type="button" onClick={()=>{setHiddenIndices([]);chooseView(view);}}>Show all</button></div>}
      {displayGeometry&&(()=>{
       const {size,plan,design:visibleDesign}=displayGeometry;
-      const preview=<Preview design={visibleDesign} key="room-plan" size={size} view="top" showDoors={showDoors} transparentWalls={transparentWalls} pieces={pieces} tool={manualDrawingEnabled&&!busy?tool:null}
-      activeUnit={activeUnit} onSelectUnit={index=>selectWorkspaceUnit(index)} onMoveUnit={view==='top'&&!busy?moveUnit:undefined} layout={plan} roomPencil={view==='top'&&roomPencil&&!busy} onDrawWall={drawRoomWall} onTogglePencil={()=>setRoomPencil(v=>!v)} onReturn3D={()=>chooseView('isometric')} roomSelection={roomSelection} onSelectRoom={selectRoomPart} onMoveRoom={view==='top'&&!busy?moveRoom:undefined} selected={selected} onAdd={piece=>{setPieces([...pieces,piece]);setSelected(piece.id);}}/>;
+      const preview=<ArchitecturalPlan key="architectural-plan" room={visibleDesign.room??emptyRoom()} layout={plan}
+       selection={roomSelection} activeUnit={activeUnit} editable={!busy} onChange={editRoom}
+       onSelect={id=>{setRoomSelection(id);setMultiMode(false);setMultiIndices([]);}} onSelectUnit={index=>{selectWorkspaceUnit(index);setWorkspacePanel(null);}}
+       onMoveRoom={moveRoom} onMoveUnit={moveUnit}
+       onProperties={id=>{if(id)selectRoomPart(id);else{setBuildTool('room');setWorkspacePanel('build');}}}
+       onInsert={()=>{setBuildTool('insert');setWorkspacePanel('build');}} on3D={()=>{setWorkspacePanel(null);openRoomView('isometric');}}
+       onFloor={id=>{editRoom(r=>switchFloor(r,id));setRoomSelection(null);}}/>;
       return (!roomPlan||pendingDrawerStack)?<Workspace3D seamOffset={seamOffset} placementSnap={magnetic?placementSnap:'off'} drawerStage={pendingDrawerStack} onPlaceDrawerStack={(index,offset)=>{if(pendingDrawerStack)placeDrawerStack(pendingDrawerStack,index,offset);}} onDrawerStageError={setNotice} onCancelDrawerStage={()=>{setPendingDrawerStack(null);setNotice('Drawer placement cancelled.');}} onEditDrawerStage={()=>{if(pendingDrawerStack){setDrawerDesigner({index:activeUnit,sourceIndex:pendingDrawerStack.sourceIndex,draft:pendingDrawerStack.design});setWorkspacePanel('drawer-designer');}}} onPlaceDrawerStackSelected={()=>{if(pendingDrawerStack)placeDrawerStack(pendingDrawerStack,activeUnit);}} cameraAngle={view} cameraRequest={cameraRequest} hiddenIndices={hiddenIndices} toolbarHost={toolbarHost} transformHost={transformHost} contextMenuItems={contextItems.filter(id=>contextAllowed(undefined,id)&&(!specialConstruction||!['project:pdf','project:dxf','project:xml','project:bpp','project:cutting','project:stickers','dissect','build:production','build:holes'].includes(id)))} onEditOptions={()=>setWorkspacePanel('context-options')} onContextTool={contextTool} onToggleLock={toggleLock} onDuplicateObject={duplicateObject} onDeleteObject={removeObject} room={design.room} roomSelection={roomSelection} onSelectRoomDoor={selectRoomPart} onToggleRoomDoor={id=>{editRoom(r=>({...r,objects:r.objects?.map(o=>o.id===id&&o.roomDoor?{...o,roomDoor:{...o.roomDoor,angle:o.roomDoor.angle>0?0:90}}:o)}));}} captureRef={captureRef} plan={plan} activeUnit={activeUnit} draft={buildTool==='room-door'||room.objects?.some(o=>o.id===roomSelection&&o.roomDoor)?null:draft} showDoors={pendingDrawerStack?false:showDoors} transparentWalls={transparentWalls} showFixings={showFixings} fixingFocus={fixingFocus} fixingsAllUnits={fixingsAllUnits} editable={!busy&&validWall}
        showUnitAxes={showUnitAxes} onToggleUnitAxes={()=>{setShowUnitAxes(value=>!value);setDirty(true);}}
        measurements={design.measurements??[]} onAddMeasurement={addMeasurement} onDeleteMeasurement={deleteMeasurement} onEditMeasurement={editMeasuredDimension}

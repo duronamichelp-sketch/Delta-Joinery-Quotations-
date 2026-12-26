@@ -1,6 +1,8 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import * as THREE from 'three';
+import PrinterProfiles from './PrinterProfiles';
+import {printerFit,type PrinterProfile} from '../../../lib/freeBuildPrinterProfiles';
 import {importModel,MAX_IMPORT_BYTES,preparePrint,exportPrintSTL} from '../../../lib/freeBuildPrint';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {buildMaterials,freeShapes,roundShape,hingePreset,buildFreeAsset,disposeFreeAsset,newAsset,defaultPart,validateFreeBuild,canWeld,type FreeBuildAsset,type FreeBuildPlacement,type FreePart,type Bore,type Vec3,type BuildMaterial} from '../../../lib/freeBuild';
@@ -56,7 +58,10 @@ export default function FreeBuild({name,initial,library,installed,drivers,canUni
  const fileInput=useRef<HTMLInputElement>(null);
  const [importing,setImporting]=useState(false),[importScale,setImportScale]=useState(1),[importAxis,setImportAxis]=useState<'z'|'y'>('z');
  const [printOpen,setPrintOpen]=useState(false);
+ const [printer,setPrinter]=useState<PrinterProfile>();
+ const [printStatus,setPrintStatus]=useState('');
  const part=asset.parts.find(p=>p.id===selected),error=validateFreeBuild(asset);
+ useEffect(()=>setPrintStatus(''),[part,printer]);
  useEffect(()=>{if(!playing)return;const start=performance.now();const t=setInterval(()=>setProgress((1-Math.cos((performance.now()-start)/700))/2),40);return()=>clearInterval(t);},[playing]);
  const edit=(change:Partial<FreePart>)=>setAsset(a=>({...a,parts:a.parts.map(p=>p.id===selected?{...p,...change}:p)}));
  const updateBore=(id:string,v:Partial<Bore>)=>{if(part)edit({holes:part.holes.map(b=>b.id===id?{...b,...v}:b)});};
@@ -76,8 +81,9 @@ export default function FreeBuild({name,initial,library,installed,drivers,canUni
   if(!part)return;
   try{const {geom,size,check}=preparePrint(asset,part);geom.dispose();
    const issue=check.boundaryEdges||check.nonManifoldEdges||check.degenerate;
-   setStatus((issue?'Mesh needs repair. ':'Basic mesh check passed. ')+size.map(n=>n.toFixed(2)).join(' × ')+' mm (printer X/Y/Z). '+check.triangles+' triangles; '+check.boundaryEdges+' open edges; '+check.nonManifoldEdges+' non-manifold edges; '+check.degenerate+' degenerate faces.');
-  }catch(e){setStatus(e instanceof Error?e.message:'Could not check the model.');}
+   const fit=printer?printerFit(printer,size):undefined;
+   setPrintStatus((issue?'Mesh needs repair. ':'Basic mesh check passed. ')+size.map(n=>n.toFixed(2)).join(' × ')+' mm (printer X/Y/Z). '+check.triangles+' triangles; '+check.boundaryEdges+' open edges; '+check.nonManifoldEdges+' non-manifold edges; '+check.degenerate+' degenerate faces. '+(fit?fit.fits?'Fits '+printer!.name+' in this orientation, before adding supports or brim.':'Does not fit '+printer!.name+' on '+fit.exceeded.join(', ')+' axis. Rotate or resize before slicing.':'Select a printer profile to check the build volume.'));
+  }catch(e){setPrintStatus(e instanceof Error?e.message:'Could not check the model.');}
  }
  function downloadSTL(){
   if(!part)return;
@@ -99,7 +105,7 @@ export default function FreeBuild({name,initial,library,installed,drivers,canUni
    {installed.length>0&&<><h3>Installed in drawing</h3>{installed.map(i=><div key={i.placement.id} className="fb-two"><button onClick={()=>editInstalled(i)}>{i.placement.asset.name} · {i.label}</button><button onClick={()=>{onRemove(i.target,i.placement.id);if(replace===i.placement.id)setReplace(undefined);}}>Remove</button></div>)}</>}
   </aside>
   <div className="fb-centre"><Preview asset={asset} progress={progress} selected={selected} snap={snap} onSelect={setSelected} onEditStart={()=>{setPlaying(false);setProgress(0);}} onMove={(id,position)=>setAsset(a=>({...a,parts:a.parts.map(p=>p.id===id?{...p,position}:p)}))}/><div className="fb-motion"><button onClick={()=>setPlaying(v=>!v)} disabled={asset.motion.kind==='fixed'}>{playing?'Pause':'Play movement'}</button><button onClick={()=>{setPlaying(false);setProgress(0);}}>Closed</button><input aria-label="Movement position" type="range" min="0" max="1" step=".01" value={progress} onChange={e=>{setPlaying(false);setProgress(Number(e.target.value));}}/><button onClick={()=>{setPlaying(false);setProgress(1);}}>Open</button><small>{Math.round(progress*100)}%</small></div>
-   {printOpen&&<section className="fb-insert"><h3>3D print preparation</h3><small>{part?'Selected: '+part.name:'Select a solid to prepare.'} · Rotate the part in the existing controls to set its print orientation.</small><div className="fb-two"><button disabled={!part} onClick={checkPrint}>Check model</button><button className="fb-primary" disabled={!part} onClick={downloadSTL}>Export STL</button></div><small>Export is one selected solid, placed on the print bed. Mesh checks do not verify self-intersections or print strength. Slicing and direct printer connection are not enabled until a printer profile is configured.</small></section>}
+   {printOpen&&<section className="fb-insert"><h3>3D print preparation</h3><PrinterProfiles onSelect={setPrinter}/><small>{part?'Selected: '+part.name:'Select a solid to prepare.'} · Rotate the part in the existing controls to set its print orientation.</small><div className="fb-two"><button disabled={!part} onClick={checkPrint}>Check model</button><button className="fb-primary" disabled={!part} onClick={downloadSTL}>Export STL</button></div><small role="status" className="fb-status">{printStatus}</small><small>STL export prepares one selected solid. Geometry checks do not prove printability or strength. Slicing and direct printer connection are not yet enabled.</small></section>}
    <details className="fb-insert"><summary>Transfer to drawing</summary><div className="fb-transfer"><div className="fb-two"><label>Destination<select value={target} onChange={e=>{setTarget(e.target.value as Target);setReplace(undefined);setDriver('');}}><option value="unit" disabled={!canUnit}>Selected unit</option><option value="room" disabled={!canRoom}>Active room</option></select></label>{target==='unit'&&<label>Link movement to<select value={driver} onChange={e=>setDriver(e.target.value)}><option value="">Independent</option>{drivers.map(d=><option key={d.id} value={d.id}>{d.label}</option>)}</select></label>}</div>
     <Vector label="Placement (mm)" value={position} onChange={setPosition}/><Vector label="Placement rotation (°)" value={rotation} onChange={setRotation}/>
     <button className="fb-primary" disabled={!!error||!(target==='unit'?canUnit:canRoom)} onClick={()=>{onPlace({id:replace??crypto.randomUUID(),asset,position,rotation,progress,driverPart:target==='unit'?driver||undefined:undefined},target,replace);setStatus(replace?'Placement updated.':'Hardware inserted.');setReplace(undefined);}}>{replace?'Update installed hardware':'Insert into '+(target==='unit'?'unit':'room')}</button>

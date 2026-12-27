@@ -1,4 +1,4 @@
-import {floorPlan,placeUnit,unitDimensions,pieceFits,doorFrameParts,drawerFronts,type ReferenceDesign,type UnitDimensions,type PlanUnit,type CornerAnchor} from './quickDrawings';
+import {floorPlan,placeUnit,unitDimensions,pieceFits,doorFrameParts,drawerFronts,drawerUsesOpening,type ReferenceDesign,type UnitDimensions,type PlanUnit,type CornerAnchor} from './quickDrawings';
 export type DrivingAxis='width'|'height'|'depth';
 type Vec=[number,number,number];
 export type MeasuredSpan={id:string;from:CornerAnchor;to:CornerAnchor;delta:Vec;distance:number;rectangular:boolean};
@@ -183,7 +183,7 @@ function deformItem(item:PlanUnit,k:number,transform:(v:number)=>number):Referen
   if(u.sideHeights)next.sideHeights={left:u.sideHeights.left?String(local(s.leftHeight)):'',right:u.sideHeights.right?String(local(s.rightHeight)):''};
   if(!u.custom&&s.shelves)next.shelfHeights=s.shelfLevels.map(level=>String(local(s.height-level)));
   if(Number(u.drawers)>0&&(u.drawerZone||u.drawerOffset)){
-   const inset=u.drawerMode==='internal'?s.thickness:0,available=s.height-2*inset;
+   const inset=drawerUsesOpening(u)?s.thickness:0,available=s.height-2*inset;
    const zone=Math.min(available,Math.max(1,Number(u.drawerZone)||(u.drawerMode==='internal'?Math.min(600,available):available)));
    const offset=Math.min(available-zone,Math.max(0,Number(u.drawerOffset)||0));
    next.drawerZone=String(local(inset+offset+zone)-local(inset+offset));
@@ -316,3 +316,4 @@ export function applyDrivingMeasurement(design:ReferenceDesign,span:MeasuredSpan
  if(layout.collisions.some(c=>!plan.collisions.includes(c)))return {ok:false,message:'The resized piece would collide with another unit. Move it first.'};
  return {ok:true,design:next};
 }
+

@@ -8,10 +8,12 @@ export const roundRoomMm=(n:number)=>Math.round(n*20)/20;
 export const roomHasGeometry=(room?:RoomLayout)=>Boolean(room?.floor||room?.otherFloors?.length||room?.walls?.length||room?.objects?.length);
 export const emptyRoom=():RoomLayout=>({walls:[],visible:true});
 export const floorThickness=(floor:RoomFloor)=>Number.isFinite(floor.thickness)&&floor.thickness!>0?floor.thickness!:20;
-// A wall is defined by centreline length, start tangent, thickness and signed sweep.
+// New walls use their finished internal face as the reference line. Legacy isolated
+// centreline walls keep their original coordinates; joined manual chains upgrade
+// geometrically without changing any entered lengths.
 export function wallCurveValid(wall:RoomWall){
  const sweep=wall.curveSweep??0;
- return Number.isFinite(sweep)&&Math.abs(sweep)<=270&&Number.isFinite(wall.length)&&wall.length>0&&Number.isFinite(wall.thickness)&&wall.thickness>0&&(!sweep||wall.length/(Math.abs(sweep)*Math.PI/180)>wall.thickness/2+.05);
+ return Number.isFinite(sweep)&&Math.abs(sweep)<=270&&Number.isFinite(wall.length)&&wall.length>0&&Number.isFinite(wall.thickness)&&wall.thickness>0&&(!sweep||wall.length/(Math.abs(sweep)*Math.PI/180)>wall.thickness*(wall.measurement==='inside'?1:.5)+.05);
 }
 export function wallRadius(wall:RoomWall){return wall.curveSweep?wall.length/(Math.abs(wall.curveSweep)*Math.PI/180):Infinity;}
 export function wallPoint(wall:RoomWall,distance:number,offset=0){
@@ -27,8 +29,65 @@ export function wallArcPoints(wall:RoomWall,from=0,to=wall.length,offset=0):Poin
  const count=sweep?Math.min(360,Math.max(1,Math.ceil(sweep*fraction/1.5),Math.ceil(Math.abs(to-from)/100))):1;
  return Array.from({length:count+1},(_,i):Point=>{const a=wallPoint(wall,from+(to-from)*i/count,offset);return [a.x,a.z];});
 }
-export function wallCorners(wall:RoomWall,from=0,to=wall.length):Point[]{
- return [...wallArcPoints(wall,from,to,wall.thickness/2),...wallArcPoints(wall,to,from,-wall.thickness/2)];
+type WallEnd=0|1;
+type ChainItem={wall:RoomWall;forward:boolean};
+type EndLink={wall:RoomWall;end:WallEnd};
+const joinTolerance=.2;
+const endpoint=(w:RoomWall,end:WallEnd)=>wallPoint(w,end?w.length:0);
+const nearEnd=(a:{x:number;z:number},b:{x:number;z:number})=>Math.hypot(a.x-b.x,a.z-b.z)<=joinTolerance;
+const sameLevel=(a:RoomWall,b:RoomWall)=>Math.abs((a.elevation??0)-(b.elevation??0))<.1;
+function wallChain(room:RoomLayout|undefined,wall:RoomWall){
+ const candidates=(room?.walls??[wall]).filter(w=>sameLevel(w,wall)&&w.measurement!=='centre'&&wallCurveValid(w));
+ if(wall.measurement==='centre'||!candidates.some(w=>w.id===wall.id))return undefined;
+ const byId=new Map(candidates.map(w=>[w.id,w]));
+ const ends=candidates.flatMap(w=>([0,1] as const).map(end=>({wall:w,end,point:endpoint(w,end)})));
+ const joins=new Map<string,EndLink[]>();
+ for(const e of ends)joins.set(e.wall.id+':'+e.end,ends.filter(other=>other.wall.id!==e.wall.id&&nearEnd(e.point,other.point)).map(({wall,end})=>({wall,end})));
+ const links=(w:RoomWall,end:WallEnd):EndLink[]=>joins.get(w.id+':'+end)??[];
+ // Only an unambiguous end-to-end joint receives a mitre. Branches remain distinct.
+ const link=(w:RoomWall,end:WallEnd)=>{const a=links(w,end);if(a.length!==1)return undefined;const b=links(a[0].wall,a[0].end);return b.length===1&&b[0].wall.id===w.id?a[0]:undefined;};
+ const members=new Set<string>(),queue=[wall];while(queue.length){const w=queue.pop()!;if(members.has(w.id))continue;members.add(w.id);for(const e of [0,1] as const){const a=link(w,e);if(a&&!members.has(a.wall.id))queue.push(a.wall);}}
+ const ordered=candidates.filter(w=>members.has(w.id));
+ if(ordered.length===1&&wall.measurement!=='inside')return undefined;
+ if(ordered.some(w=>w.curveSweep&&wallRadius(w)<=w.thickness+.05))return undefined;
+ const loose=ordered.flatMap(w=>([0,1] as const).filter(e=>!link(w,e)).map(e=>({wall:w,end:e})));
+ const start=loose[0]??{wall:ordered[0],end:0 as WallEnd};
+ let current:EndLink|undefined=start;const path:ChainItem[]=[];const visited=new Set<string>();
+ while(current&&!visited.has(current.wall.id)){const w=byId.get(current.wall.id)!;visited.add(w.id);path.push({wall:w,forward:current.end===0});current=link(w,current.end===0?1:0);}
+ const closed=Boolean(current&&current.wall.id===start.wall.id&&current.end===start.end&&path.length===ordered.length);
+ // For a closed floor loop, winding gives its interior, including concave corners.
+ // For an open chain, its first bend determines the room side. A straight
+ // unjoined new wall defaults to the left-hand side of its reference line.
+ const oriented=path.flatMap(({wall:w,forward})=>wallArcPoints(w,forward?0:w.length,forward?w.length:0).slice(0,-1));
+ const area=closed?oriented.reduce((sum,p,i)=>{const q=oriented[(i+1)%oriented.length];return sum+p[0]*q[1]-q[0]*p[1];},0):0;
+ let sign=Math.sign(area);
+ if(!sign){for(let i=0;i<path.length&&!sign;i++){const a=path[i],curve=(a.wall.curveSweep??0)*(a.forward?1:-1);if(Math.abs(curve)>.001){sign=Math.sign(curve);break;}const b=path[i+1];if(!b)continue;const exit=endpoint(a.wall,a.forward?1:0).angle+(a.forward?0:180),entry=endpoint(b.wall,b.forward?0:1).angle+(b.forward?0:180);const turn=Math.sin((entry-exit)*Math.PI/180);if(Math.abs(turn)>1e-6)sign=Math.sign(turn);}}
+ sign=sign||1;
+ const sides=new Map(path.map(p=>[p.wall.id,sign*(p.forward?1:-1)]));
+ return {path,closed,link,sides};
+}
+export function wallUsesInternalFace(wall:RoomWall,room?:RoomLayout){return Boolean(wallChain(room,wall));}
+export function wallCentreOffset(wall:RoomWall,room?:RoomLayout){const chain=wallChain(room,wall);return chain?-(chain.sides.get(wall.id)??1)*wall.thickness/2:0;}
+export function wallCentrePoint(wall:RoomWall,room?:RoomLayout){return wallPoint(wall,0,wallCentreOffset(wall,room));}
+export function wallCorners(wall:RoomWall,from=0,to=wall.length,room?:RoomLayout):Point[]{
+ const chain=wallChain(room,wall);
+ if(!chain)return [...wallArcPoints(wall,from,to,wall.thickness/2),...wallArcPoints(wall,to,from,-wall.thickness/2)];
+ const inner=wallArcPoints(wall,from,to),outer=wallArcPoints(wall,from,to,-(chain.sides.get(wall.id)??1)*wall.thickness);
+ function mitre(end:WallEnd):Point|undefined{
+  const match=chain!.link(wall,end);if(!match)return;
+  const a=endpoint(wall,end),b=endpoint(match.wall,match.end);
+  const x=wallPoint(wall,end?wall.length:0,-(chain!.sides.get(wall.id)??1)*wall.thickness),y=wallPoint(match.wall,match.end?match.wall.length:0,-(chain!.sides.get(match.wall.id)??1)*match.wall.thickness);
+  const u=[Math.cos(a.angle*Math.PI/180),Math.sin(a.angle*Math.PI/180)],v=[Math.cos(b.angle*Math.PI/180),Math.sin(b.angle*Math.PI/180)],cross=u[0]*v[1]-u[1]*v[0];
+  if(Math.abs(cross)<1e-8)return;
+  const t=((y.x-x.x)*v[1]-(y.z-x.z)*v[0])/cross,point:Point=[x.x+t*u[0],x.z+t*u[1]];
+  // A nearly parallel or very short wall must not produce an unbounded mitre.
+  const limit=Math.min(Math.max(wall.thickness,match.wall.thickness)*8,wall.length*.95,match.wall.length*.95);
+  if(Math.hypot(point[0]-x.x,point[1]-x.z)>limit||Math.hypot(point[0]-y.x,point[1]-y.z)>limit)return;
+  return point;
+ }
+ if(Math.abs(from)<1e-6){const p=mitre(0);if(p)outer[0]=p;}
+ if(Math.abs(to-wall.length)<1e-6){const p=mitre(1);if(p)outer[outer.length-1]=p;}
+ return [...inner,...outer.reverse()];
 }
 export function floorCorners(f:RoomFloor):Point[]{
  if(f.outline?.length&&f.outline.length>=3)return f.outline.map(([x,z])=>[f.x+x*f.width,f.z+z*f.depth]);
@@ -39,13 +98,15 @@ export function pointInFloor(f:RoomFloor,x:number,z:number){
  for(let i=0,j=pts.length-1;i<pts.length;j=i++){const [a,b]=pts[i],[c,d]=pts[j];if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)inside=!inside;}
  return inside&&!(f.holes??[]).some(h=>x>f.x+h.x&&x<f.x+h.x+h.width&&z>f.z+h.z&&z<f.z+h.z+h.depth);
 }
-// A custom slab follows a single closed, ordered wall centreline. Rectangular
+// A custom slab follows a single closed, ordered internal wall reference. Rectangular
 // rooms retain their exact internal-size floor. Reject open/self-crossing loops.
 export function floorFromWalls(room:RoomLayout):RoomFloor|undefined{
  const walls=activeWalls(room);
  if(walls.length<2||walls.some(w=>!wallCurveValid(w)))return;
- for(let i=0;i<walls.length;i++){const end=wallEnd(walls[i]),next=walls[(i+1)%walls.length];if(Math.hypot(end.x-next.x,end.z-next.z)>5)return;}
- const pts=walls.flatMap(w=>wallArcPoints(w).slice(0,-1));
+ const chain=wallChain(room,walls[0]);
+ let pts:Point[];
+ if(chain?.closed&&chain.path.length===walls.length)pts=chain.path.flatMap(({wall,forward})=>wallArcPoints(wall,forward?0:wall.length,forward?wall.length:0).slice(0,-1));
+ else{for(let i=0;i<walls.length;i++){const end=wallEnd(walls[i]),next=walls[(i+1)%walls.length];if(Math.hypot(end.x-next.x,end.z-next.z)>5)return;}pts=walls.flatMap(w=>wallArcPoints(w).slice(0,-1));}
  if(pts.length<3||pts.length>2000)return;
  const cross=(a:Point,b:Point,c:Point)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
  for(let i=0;i<pts.length;i++)for(let j=i+2;j<pts.length;j++){if(i===0&&j===pts.length-1)continue;const a=pts[i],b=pts[(i+1)%pts.length],c=pts[j],d=pts[(j+1)%pts.length];if(cross(a,b,c)*cross(a,b,d)<-1e-6&&cross(c,d,a)*cross(c,d,b)<-1e-6)return;}
@@ -57,7 +118,7 @@ export function floorFromWalls(room:RoomLayout):RoomFloor|undefined{
 export function roomObjectPose(room:RoomLayout,o:RoomObject){
  const wall=room.walls.find(w=>w.id===o.wallId);
  if(!wall||!Number.isFinite(o.offset))return {x:o.x,z:o.z,angle:o.angle,elevation:o.elevation};
- const pose=wallPoint(wall,o.offset!);
+ const pose=wallPoint(wall,o.offset!,wallCentreOffset(wall,room));
  return {...pose,elevation:o.elevation};
 }
 export function roomOpening(wall:RoomWall,o:RoomObject){
@@ -88,7 +149,7 @@ export function roomParts(room?:RoomLayout):RoomPart[]{
  if(!room?.visible)return [];
  const parts:RoomPart[]=[];
  if(room.floor){const f=room.floor;parts.push({id:'floor',kind:'floor',corners:floorCorners(f),holes:(f.holes??[]).map(h=>[[f.x+h.x,f.z+h.z],[f.x+h.x+h.width,f.z+h.z],[f.x+h.x+h.width,f.z+h.z+h.depth],[f.x+h.x,f.z+h.z+h.depth]] as Point[]),label:(f.name??'Floor')+' '+roundRoomMm(f.width)+' × '+roundRoomMm(f.depth)+' mm'});}
- activeWalls(room).forEach((w,i)=>parts.push({id:w.id,kind:'wall',corners:wallCorners(w),label:'W'+(i+1)+' · '+roundRoomMm(w.length)+' mm'}));
+ activeWalls(room).forEach((w,i)=>parts.push({id:w.id,kind:'wall',corners:wallCorners(w,0,w.length,room),label:'W'+(i+1)+' · '+roundRoomMm(w.length)+' mm'}));
  activeObjects(room).forEach(o=>parts.push({id:o.id,kind:'object',corners:roomObjectCorners(room,o),label:(o.label??o.kind)+' '+roundRoomMm(o.width)+' mm'}));
  return parts;
 }
@@ -102,13 +163,13 @@ export function scaledRoomPlan(room:RoomLayout|undefined,items:Footprint[]=[],fi
 export type RectangleRoom={width:number;depth:number;height:number;thickness:number;x:number;z:number;elevation:number};
 export function rectangularRoom(spec:RectangleRoom,id:()=>string):RoomLayout{
  const {width:w,depth:d,height:h,thickness:t,x,z,elevation}=spec;
- // Internal dimensions are exactly w × d. Two end walls include the returns;
- // the other two butt against them, with no overlapping corner volumes.
+ // The four reference lines meet at the internal floor corners. Outside
+ // mitres are calculated from both adjoining wall thicknesses.
  const walls:RoomWall[]=[
-  {id:id(),x:x-t,z:z-t/2,length:w+2*t,height:h,thickness:t,angle:0,elevation},
-  {id:id(),x:x+w+t/2,z,length:d,height:h,thickness:t,angle:90,elevation},
-  {id:id(),x:x+w+t,z:z+d+t/2,length:w+2*t,height:h,thickness:t,angle:180,elevation},
-  {id:id(),x:x-t/2,z:z+d,length:d,height:h,thickness:t,angle:270,elevation},
+  {id:id(),measurement:'inside',x,z,length:w,height:h,thickness:t,angle:0,elevation},
+  {id:id(),measurement:'inside',x:x+w,z,length:d,height:h,thickness:t,angle:90,elevation},
+  {id:id(),measurement:'inside',x:x+w,z:z+d,length:w,height:h,thickness:t,angle:180,elevation},
+  {id:id(),measurement:'inside',x,z:z+d,length:d,height:h,thickness:t,angle:270,elevation},
  ];
  return {visible:true,walls,floor:{width:w,depth:d,x,z,elevation,thickness:20},transparentWalls:true};
 }
@@ -116,9 +177,42 @@ export function nextRoomWall(room:RoomLayout,id:string,after?:string):RoomWall{
  const walls=activeWalls(room),previous=walls.find(w=>w.id===after)??walls[walls.length-1];
  if(previous){
   const end=wallEnd(previous);
-  return {...previous,id,x:roundRoomMm(end.x),z:roundRoomMm(end.z),curveSweep:undefined,angle:((previous.angle+(previous.curveSweep??0)+90)%360+360)%360};
+  return {...previous,id,measurement:'inside',x:roundRoomMm(end.x),z:roundRoomMm(end.z),curveSweep:undefined,angle:((previous.angle+(previous.curveSweep??0)+90)%360+360)%360};
  }
- return {id,x:room.floor?.x??0,z:room.floor?.z??0,length:room.floor?.width??3000,height:2400,thickness:100,angle:0,elevation:room.floor?.elevation??0};
+ return {id,measurement:'inside',x:room.floor?.x??0,z:room.floor?.z??0,length:room.floor?.width??3000,height:2400,thickness:100,angle:0,elevation:room.floor?.elevation??0};
+}
+export function updateJoinedWall(room:RoomLayout,id:string,patch:Partial<RoomWall>):RoomLayout{
+ const old=room.walls.find(w=>w.id===id);if(!old)return room;
+ const next={...old,...patch};const chain=wallChain(room,old);
+ const a=wallEnd(old),b=wallEnd(next),dx=b.x-a.x,dz=b.z-a.z;
+ const moved=new Set<string>([id]);
+ // Resizing one side of a closed rectangle also resizes its opposite
+ // side and translates the adjoining return; all four inner corners stay joined.
+ if(chain?.closed&&chain.path.length===4&&patch.length!==undefined&&Object.keys(patch).length===1&&chain.path.every(p=>!p.wall.curveSweep)){
+  const ordered=chain.path,rectangular=ordered.every((p,i)=>{const a=p.wall.angle*Math.PI/180,b=ordered[(i+1)%4].wall.angle*Math.PI/180;return Math.abs(Math.cos(a-b))<1e-6&&Math.abs(p.wall.length-ordered[(i+2)%4].wall.length)<joinTolerance;});
+  const endLink=chain.link(old,1),oppLink=endLink?chain.link(endLink.wall,endLink.end===0?1:0):undefined;
+  if(rectangular&&endLink&&oppLink&&oppLink.wall.id!==id){
+   const opposite=oppLink.wall,shift={...endLink.wall,x:roundRoomMm(endLink.wall.x+dx),z:roundRoomMm(endLink.wall.z+dz)};
+   const otherStart=endpoint(opposite,0),otherEnd=endpoint(opposite,1);
+   const start={x:otherStart.x+(oppLink.end===0?dx:0),z:otherStart.z+(oppLink.end===0?dz:0)},end={x:otherEnd.x+(oppLink.end===1?dx:0),z:otherEnd.z+(oppLink.end===1?dz:0)};
+   const newOpp={...opposite,x:roundRoomMm(start.x),z:roundRoomMm(start.z),length:roundRoomMm(Math.hypot(end.x-start.x,end.z-start.z))};
+   const result={...room,walls:room.walls.map(w=>w.id===id?next:w.id===shift.id?shift:w.id===newOpp.id?newOpp:w)};
+   const currentFloor=floorFromWalls(room),newFloor=floorFromWalls(result),f=room.floor;
+   if(f&&currentFloor&&newFloor&&['x','z','width','depth'].every(k=>Math.abs(f[k as 'x'|'z'|'width'|'depth']-currentFloor[k as 'x'|'z'|'width'|'depth'])<joinTolerance)){
+    const candidate={...f,...newFloor,id:f.id,name:f.name,holes:f.holes,thickness:f.thickness};
+    if((candidate.holes??[]).some(h=>h.x+h.width>=candidate.width||h.z+h.depth>=candidate.depth))return room;
+    result.floor=candidate;
+   }
+   return result;
+  }
+ }
+ // A non-rectangular closed loop cannot change one side while retaining
+ // all other dimensions. Open chains move their downstream references together.
+ if(!chain?.closed&&(patch.length!==undefined||patch.angle!==undefined||patch.curveSweep!==undefined)){
+  let current=old,end:WallEnd=1;
+  while(true){const candidates=room.walls.flatMap(w=>w.id===current.id||!sameLevel(w,current)?[]:([0,1] as const).filter(e=>nearEnd(endpoint(current,end),endpoint(w,e))).map(e=>({wall:w,end:e})));if(candidates.length!==1||moved.has(candidates[0].wall.id))break;const c=candidates[0];moved.add(c.wall.id);current=c.wall;end=c.end===0?1:0;}
+ }
+ return {...room,walls:room.walls.map(w=>w.id===id?next:moved.has(w.id)?{...w,x:roundRoomMm(w.x+dx),z:roundRoomMm(w.z+dz)}:w)};
 }
 export function moveRoomPart(room:RoomLayout,id:string,dx:number,dz:number):RoomLayout{
  if(!Number.isFinite(dx)||!Number.isFinite(dz))return room;
@@ -132,3 +226,4 @@ export function moveRoomPart(room:RoomLayout,id:string,dx:number,dz:number):Room
  }
  return {...room,walls:room.walls.map(w=>w.id===id?{...w,x:roundRoomMm(w.x+dx),z:roundRoomMm(w.z+dz)}:w)};
 }
+

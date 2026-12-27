@@ -5,7 +5,7 @@ import ArchitectTools from './ArchitectTools';
 import {activeWalls,activeObjects,replaceActiveRoom,openingValid,switchFloor} from '../../../lib/roomArchitect';
 import {interiorModels,interiorModelSize,type InteriorModel} from '../../../lib/quickDrawInteriorModels';
 import type {RoomLayout,RoomWall,RoomFloor,RoomObjectKind} from '../../../lib/quickDrawings';
-import {floorThickness,nextRoomWall,rectangularRoom,roundRoomMm,roomHasGeometry,scaledRoomPlan,wallEnd,roomOpening,roomObjectPose,wallCurveValid,wallRadius,floorFromWalls,type RectangleRoom} from '../../../lib/quickDrawRoom';
+import {floorThickness,nextRoomWall,rectangularRoom,roundRoomMm,roomHasGeometry,scaledRoomPlan,wallEnd,roomOpening,roomObjectPose,wallCurveValid,wallRadius,wallUsesInternalFace,updateJoinedWall,floorFromWalls,type RectangleRoom} from '../../../lib/quickDrawRoom';
 
 function NumberField({label,value,min,onCommit}:{label:string;value:number;min?:number;onCommit:(n:number)=>void}){
  return <label>{label}<input type="number" inputMode="decimal" step=".05" min={min} key={value} defaultValue={roundRoomMm(value)}
@@ -45,9 +45,9 @@ export default function RoomBuilder({room,selection,onSelect,onChange,onView,onE
  const changeWall=(key:Exclude<keyof RoomWall,'id'>,n:number)=>{
   if(!selectedWall)return;
   const next={...selectedWall,[key]:n};
-  if(!wallCurveValid(next)){setMessage('Invalid curve: use a sweep between −270° and 270° with radius greater than half-wall thickness.');return;}
+  if(!wallCurveValid(next)){setMessage('Invalid curve: use a sweep between −270° and 270° with enough radius for the wall thickness.');return;}
   if(next.curveSweep&&room.objects?.some(o=>o.wallId===next.id)){setMessage('Detach the doors and windows before bending this wall. Flat frames require a straight wall segment.');return;}
-  setMessage('');onChange(r=>({...r,walls:r.walls.map(w=>w.id===selectedWall.id?next:w)}));
+  setMessage('');onChange(r=>updateJoinedWall(r,selectedWall.id,{[key]:n}));
  };
  const changeFloor=(key:'width'|'depth'|'x'|'z'|'elevation'|'thickness',n:number)=>{if(!room.floor)return;const next={...room.floor,[key]:n};if((next.holes??[]).some(h=>!openingValid(next,h))){setMessage('Resize the stairwell openings before changing floor dimensions.');return;}onChange(r=>{if(!r.floor)return r;if(key==='elevation'){const delta=n-(r.floor.elevation??0),ids=new Set(activeWalls(r).map(w=>w.id)),objects=new Set(activeObjects(r).map(o=>o.id));if(r.otherFloors?.some(f=>Math.abs((f.elevation??0)-n)<.1))return r;return {...r,floor:next,walls:r.walls.map(w=>ids.has(w.id)?{...w,elevation:(w.elevation??0)+delta}:w),objects:r.objects?.map(o=>objects.has(o.id)?{...o,elevation:o.elevation+delta}:o)};}return {...r,floor:next};});};
  const addWall=(curved=false)=>{
@@ -70,7 +70,7 @@ export default function RoomBuilder({room,selection,onSelect,onChange,onView,onE
   <div className="dj-reference-actions">
    <button type="button" onClick={()=>addWall()}>{tr("Add wall")}</button>
    <button type="button" onClick={()=>addWall(true)}>{tr("Add curved wall")}</button>
-   <button type="button" onClick={()=>{const floor=floorFromWalls(room);if(!floor){setMessage("Join walls end-to-end to make a closed, non-crossing floor outline.");return;}onChange(r=>({...r,floor:{...floor,id:r.floor?.id,name:r.floor?.name},visible:true}));onSelect("floor");onView("top");setMessage("Custom floor follows the wall centreline.");}}>{tr("Floor from closed walls")}</button>
+   <button type="button" onClick={()=>{const floor=floorFromWalls(room);if(!floor){setMessage("Join walls end-to-end to make a closed, non-crossing floor outline.");return;}onChange(r=>({...r,floor:{...floor,id:r.floor?.id,name:r.floor?.name},visible:true}));onSelect("floor");onView("top");setMessage("Custom floor follows the internal wall boundary.");}}>{tr("Floor from closed walls")}</button>
    {!room.floor&&<button type="button" onClick={()=>{onChange(r=>({...r,visible:true,floor:{width:4000,depth:3000,x:0,z:0,elevation:0,thickness:20}}));onSelect('floor');}}>{tr("Add floor")}</button>}
   </div>
   <label className="dj-reference-check"><input type="checkbox" checked={room.visible} onChange={e=>{const visible=e.target.checked;onChange(r=>({...r,visible}));}}/> {tr("Show room")}</label>
@@ -115,18 +115,19 @@ export default function RoomBuilder({room,selection,onSelect,onChange,onView,onE
   {selectedWall&&<div className="dj-quick-fields" key={selectedWall.id}>
    <strong>Wall {room.walls.indexOf(selectedWall)+1}</strong>
    <NumberField label={tr("Wall curve sweep (°; 0 = straight)")} value={selectedWall.curveSweep??0} onCommit={n=>changeWall("curveSweep",n)}/>
-   {Boolean(selectedWall.curveSweep)&&<><NumberField label={tr("Centreline radius (mm)")} value={wallRadius(selectedWall)} min={selectedWall.thickness/2+.05} onCommit={n=>changeWall("curveSweep",Math.sign(selectedWall.curveSweep!)*selectedWall.length/n*180/Math.PI)}/><small>Length is measured along the arc. Attach flat door/window frames to straight wall sections.</small></>}
+   {Boolean(selectedWall.curveSweep)&&<><NumberField label={tr(wallUsesInternalFace(selectedWall,room)?"Internal radius (mm)":"Centreline radius (mm)")} value={wallRadius(selectedWall)} min={selectedWall.thickness*(wallUsesInternalFace(selectedWall,room)?1:.5)+.05} onCommit={n=>changeWall("curveSweep",Math.sign(selectedWall.curveSweep!)*selectedWall.length/n*180/Math.PI)}/><small>Length is measured along the arc. Attach flat door/window frames to straight wall sections.</small></>}
    <div className="dj-reference-dimensions">
-    {([['length','Length (mm)',1],['height','Height (mm)',1],['thickness','Thickness (mm)',.05],['x','Start X (mm)',undefined],['z','Start Z (mm)',undefined],['angle','Rotation (°)',undefined],['elevation','Base height (mm)',0]] as const).map(([key,label,min])=><NumberField key={key} label={label} min={min} value={selectedWall[key]??0} onCommit={n=>changeWall(key,n)}/>)}
+    {([['length','Length (mm)',1],['height','Height (mm)',1],['thickness','Thickness (mm)',.05],['x','Start X (mm)',undefined],['z','Start Z (mm)',undefined],['angle','Rotation (°)',undefined],['elevation','Base height (mm)',0]] as const).map(([key,label,min])=><NumberField key={key} label={tr(key==='length'&&wallUsesInternalFace(selectedWall,room)?'Internal length (mm)':label)} min={min} value={selectedWall[key]??0} onCommit={n=>changeWall(key,n)}/>)}
    </div>
    <small>End X {roundRoomMm(wallEnd(selectedWall).x)} · Z {roundRoomMm(wallEnd(selectedWall).z)} mm</small>
    <div className="dj-reference-actions">
     <button type="button" onClick={()=>changeWall('angle',((selectedWall.angle+90)%360+360)%360)}>{tr("Rotate 90°")}</button>
-    <button type="button" onClick={()=>{const i=room.walls.indexOf(selectedWall);if(i<1){setMessage('This is the first wall. Set its start coordinates directly.');return;}const end=wallEnd(room.walls[i-1]);onChange(r=>({...r,walls:r.walls.map(w=>w.id===selectedWall.id?{...w,x:roundRoomMm(end.x),z:roundRoomMm(end.z)}:w)}));setMessage('Wall start aligned to the previous wall end.');}}>Join previous wall</button>
+    <button type="button" onClick={()=>{const i=levelWalls.indexOf(selectedWall);if(i<1){setMessage('This is the first wall. Set its start coordinates directly.');return;}const end=wallEnd(levelWalls[i-1]);onChange(r=>({...r,walls:r.walls.map(w=>w.id===selectedWall.id?{...w,measurement:'inside',x:roundRoomMm(end.x),z:roundRoomMm(end.z)}:w)}));setMessage('Wall joined at the internal corner.');}}>Join previous wall</button>
     <button type="button" onClick={()=>{onChange(r=>({...r,walls:r.walls.filter(w=>w.id!==selectedWall.id)}));onSelect(null);}}>{tr("Remove wall")}</button>
    </div>
   </div>}
   {message&&<small role="status">{message}</small>}
-  <small>In Top plan, drag a wall or floor to move it. New walls start at the previous wall end. Room surfaces are references and do not enter the cabinet cutting list.</small>
+  <small>In Top plan, drag a wall or floor to move it. New walls join at the internal corner; thickness extends outside the entered length. Room surfaces are references and do not enter the cabinet cutting list.</small>
  </div>;
 }
+

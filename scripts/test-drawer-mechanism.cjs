@@ -63,3 +63,43 @@ const es=unitDimensions(ext),ed=movingParts(ext,es).filter(p=>p.kind==='drawer')
 const selected={...ext,motion:{drawers:{[ed[0].id]:{runner:'blum-movento',extension:100}}},hardwareModels:{locks:{[ed[0].id]:blumDrawerLock.id}}};
 const external=drawerRunnerMechanism(selected,es,ed[0]);eq(external.travel,400);assert.ok(external.underslung);eq(external.sides[0].face,es.thickness);eq(external.sides[1].face,es.width-es.thickness);assert.ok(external.box.realLock);
 console.log('Drawer mechanism passed: 60–550 mm depths, 6 travel positions, fixed gable mounts, continuously engaged telescopic stages, flush moving clips, independent stacked drawers, door interlock and selected runner families.');
+
+
+// External flush faces sit inside the opening, whereas old overlays remain unchanged.
+const {drawerFronts,drawerFrontZ,unitGableProfile,drawingCutParts,unitView,drawerUsesOpening}=require('../lib/quickDrawings.ts');
+const {initialDrawerStack,applyDrawerStack}=require('../lib/quickDrawDrawerBank.ts');
+const openCabinet={...fromTemplate('cabinet'),id:'flush-fixture',name:'Flush cabinet',doors:'0',shelves:'0',width:'600',height:'720',depth:'550'};
+const fsSize=unitDimensions(openCabinet);
+const flushDraft={mode:'external',externalFlush:true,heights:[150,200,300],gap:3,setback:85,offset:0};
+const flushResult=drawerStackPlacement(openCabinet,flushDraft);
+assert.ok(flushResult.placement,flushResult.error);
+const flushUnit=flushResult.placement.unit;
+assert.equal(flushUnit.drawerMode,'external');assert.ok(flushUnit.drawerExternalFlush);
+assert.ok(drawerUsesOpening(flushUnit));
+eq(drawerFrontZ(flushUnit,fsSize),0);
+const flushFronts=drawerFronts(flushUnit,fsSize),partsFlush=movingParts(flushUnit,fsSize);
+assert.equal(flushFronts.length,3);eq(flushFronts[0].x,fsSize.thickness+3);eq(flushFronts[0].width,fsSize.width-2*(fsSize.thickness+3));
+eq(flushFronts[2].y+flushFronts[2].height,fsSize.height-fsSize.thickness-3);
+for(const p of partsFlush){eq(p.frontZ,0);assert.ok(p.boxDepth>60);assert.ok(p.frontZ+fsSize.thickness+p.boxDepth<=fsSize.depth-fsSize.backThickness);}
+assert.ok(initialDrawerStack(JSON.parse(JSON.stringify(flushUnit)),fsSize).externalFlush);
+assert.ok(drawingCutParts(flushUnit,fsSize).filter(p=>p.name==='Drawer front').every(p=>p.note.includes('flush with carcass face')&&p.length===flushFronts[0].width));
+const overlay=drawerStackPlacement(openCabinet,{...flushDraft,externalFlush:false}).placement.unit;
+eq(drawerFrontZ(overlay,fsSize),-fsSize.thickness);eq(drawerFronts(overlay,fsSize)[0].width,fsSize.width-5);
+assert.ok(!drawerStackPlacement({...openCabinet,shelves:'1'},flushDraft).placement);
+assert.ok(!drawerStackPlacement({...openCabinet,doors:'2'},flushDraft).placement);
+const staged=applyDrawerStack(openCabinet,{design:flushDraft},0,0);assert.equal(staged.design.drawerExternalFlush,true);
+const rounded={...flushUnit,panelShape:{type:'round',radius:12,corner:'top-left',corners:['top-left','bottom-right']}};
+const roundSize=unitDimensions(rounded);assert.ok(roundSize);
+const leftProfile=unitGableProfile(rounded,roundSize,'left'),rightProfile=unitGableProfile(rounded,roundSize,'right');
+assert.ok(leftProfile&&rightProfile);
+assert.ok(!leftProfile.some(([x,y])=>Math.abs(x)<1e-8&&Math.abs(y-roundSize.height)<1e-8));
+assert.ok(leftProfile.some(([x,y])=>Math.abs(x)<1e-8&&Math.abs(y)<1e-8));
+assert.ok(!rightProfile.some(([x,y])=>Math.abs(x-roundSize.width)<1e-8&&Math.abs(y)<1e-8));
+assert.ok(rightProfile.some(([x,y])=>Math.abs(x-roundSize.width)<1e-8&&Math.abs(y-roundSize.height)<1e-8));
+for(const [points,min,max] of [[leftProfile,0,roundSize.thickness],[rightProfile,roundSize.width-roundSize.thickness,roundSize.width]])assert.ok(points.every(([x,y])=>x>=min-1e-8&&x<=max+1e-8&&y>=-1e-8&&y<=roundSize.height+1e-8));
+assert.equal(drawingCutParts(rounded,roundSize).filter(p=>p.name==='Side panels / gables').length,2);
+assert.ok(drawingCutParts(rounded,roundSize).filter(p=>p.name==='Side panels / gables').every(p=>p.note.includes('R12 mm')));
+assert.ok(unitView(roundSize,'front',true,drawerFronts(rounded,roundSize),false,null,rounded).faces.some(f=>f.points.length>4));
+assert.equal(unitDimensions({...rounded,panelShape:{...rounded.panelShape,radius:20}}),null);
+assert.equal(unitGableProfile({...rounded,panelShape:undefined},roundSize,'left'),null);
+console.log('External flush & unit rounding passed: face plane, clearance, cut sizes, saved settings, overlay compatibility, shelf fit, radius geometry and limits.');

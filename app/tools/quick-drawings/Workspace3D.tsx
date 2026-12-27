@@ -9,7 +9,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {floorPlan,panelProfile,plinthGeometry,doorFrameParts,drawerFronts,internalDrawerBank,hangingRailLayout,HANGING_RAIL_PLATE_THICKNESS,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
+import {floorPlan,panelProfile,unitGableProfile,plinthGeometry,doorFrameParts,drawerFronts,internalDrawerBank,hangingRailLayout,HANGING_RAIL_PLATE_THICKNESS,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
 import {createCornerMeasure,type CornerDistance,type MeasureMode} from './cornerMeasure';
 import {drivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
@@ -27,12 +27,12 @@ import {hardwarePrimitives} from '../../../lib/quickDrawRoomDoorHardware';
 import {roomDoorPartGeometry} from './roomDoorLeafGeometry';
 import {roomDoorMachining} from '../../../lib/quickDrawRoomDoorMachining';
 import {placedFreeAsset,type FreeBuildPlacement} from '../../../lib/freeBuild';
-import {floorThickness,roomHasGeometry,roomObjectPose,roomWallBlocks,wallCorners,floorCorners} from '../../../lib/quickDrawRoom';
+import {floorThickness,roomHasGeometry,roomObjectPose,roomWallBlocks,wallCorners,wallUsesInternalFace,floorCorners} from '../../../lib/quickDrawRoom';
 import {fixingPoints,panelFixingPoints,panelFixingFrame,screwHeadPosition,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
 import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,drawerRunnerMechanism,hingeCupOffset,doorSwingPose} from '../../../lib/quickDrawMotion';
 import {blumHingeCad,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,blumHingePreviewGeometry} from '../../../lib/blumHardware';
 import {machiningPanels,type MachiningPanel} from '../../../lib/quickDrawMachining';
-import {drawerStackPlacement,drawerStackHeight,type StagedDrawerStack} from '../../../lib/quickDrawDrawerBank';
+import {drawerStackPlacement,drawerStackHeight,drawerStackUsesOpening,type StagedDrawerStack} from '../../../lib/quickDrawDrawerBank';
 import {assemblyMembers,snapAssemblyTranslation,type PlacementSnapMode} from '../../../lib/quickDrawGroups';
 import {buildMachinedBoard,boardPoint,mapGeometry,machiningReferences,createBoardCoreMaterial,applyCoreGroups,coreUV,type BoardFrame,type ReferenceLine} from './machining3D';
 
@@ -778,7 +778,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     return [Math.abs(n.getX(i))>.5?z:x,y];
    },texture);
    const mapped=geometry;
-   const mesh=new THREE.Mesh(mapped,xray?xrayMaterial:texture?imageSurface(texture,finishId):surface('#ffffff',finishId));mesh.position.z=z;
+   const mesh=new THREE.Mesh(mapped,highlight(part)?pieceColor:xray?xrayMaterial:texture?imageSurface(texture,finishId):surface('#ffffff',finishId));mesh.position.z=z;
    mesh.userData={measureUnit:index,measurePart:part,finishRole:motionPart?'front':'body',finishColor:'#ffffff',measureVertices:[0,depth].flatMap(zz=>points.map(([x,y])=>new THREE.Vector3(x,y,zz))),...(motionPart?{motionPart}: {})};
    mesh.add(machiningEdges(mapped,outline));parent.add(mesh);
   }
@@ -962,8 +962,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    for(const part of rakedBoards(size)){if(events.current.transparentWalls&&!xray&&['left','right'].includes(part.key))continue;rakePrism(part.outline,part.z,part.depth,part.key);}
   }else{
   if(!events.current.transparentWalls||xray){
-   panel(0,0,0,t,size.leftHeight,d,'#ffffff','left');
-   panel(w-t,0,0,t,size.rightHeight,d,'#ffffff','right');
+   for(const side of ['left','right'] as const){const profile=unitGableProfile(unit,size,side);if(profile){rakePrism(profile,0,d,side);referenceOverlay(side,group,side==='left'?0:w-t,0,0);}else panel(side==='left'?0:w-t,0,0,t,side==='left'?size.leftHeight:size.rightHeight,d,'#ffffff',side);}
   }
   panel(t,0,0,w-2*t,t,d,'#ffffff','base');
   const trim=unit.trim;
@@ -1274,7 +1273,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const {size,unit,index,angle,origin}=item;
    const group=cabinet(unit,size,angle,!events.current.assemblyView&&(events.current.selectedIndices?highlighted.has(index):unit.constructionKind==='stairs'?index===activeUnit:highlighted.has(index)),index);
    group.position.set(origin[0],size.elevation,origin[1]);
-   const shaped=(unit.panelShape||unit.profileOutline||unit.floorOutline||unit.panelHoles?.length||size.solid&&Object.keys(unit.panelMachining??{}).length>0)&&group.children[0] instanceof THREE.Mesh;
+   const shaped=size.solid&&(unit.panelShape||unit.profileOutline||unit.floorOutline||unit.panelHoles?.length||Object.keys(unit.panelMachining??{}).length>0)&&group.children[0] instanceof THREE.Mesh;
    if(shaped){
     const surface=group.children[0] as THREE.Mesh;
     surface.userData.index=index;
@@ -1350,21 +1349,20 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const isolate=room.isolateLevel??Boolean(room.otherFloors?.length);
    for(const wall of isolate?activeWalls(room):room.walls){
     const a=wall.angle*Math.PI/180;
-    const wallBlocks=roomWallBlocks(room,wall);
+    const wallBlocks=roomWallBlocks(room,wall),shaped=Boolean(wall.curveSweep)||wallUsesInternalFace(wall,room);
     for(const [blockIndex,block] of Array.from(wallBlocks.entries())){
-     const curved=Boolean(wall.curveSweep);
      let geometry:THREE.BufferGeometry=box;
-     if(curved){
-      const shape=new THREE.Shape(wallCorners(wall,block.x-block.width/2,block.x+block.width/2).map(([x,z])=>new THREE.Vector2(x,z)));
+     if(shaped){
+      const shape=new THREE.Shape(wallCorners(wall,block.x-block.width/2,block.x+block.width/2,room).map(([x,z])=>new THREE.Vector2(x,z)));
       geometry=new THREE.ExtrudeGeometry(shape,{depth:block.height,bevelEnabled:false});
       geometry.rotateX(Math.PI/2);geometry.userData.machiningOwned=true;
      }
      const mesh=new THREE.Mesh(geometry,room.transparentWalls||room.power?.xray?transparentRoomMaterial:material('#78838c'));
      mesh.userData={measureUnit:-1,measurePart:'room-wall:'+wall.id+':'+blockIndex};
-     if(curved)mesh.position.y=(wall.elevation??0)+block.y+block.height/2;
+     if(shaped)mesh.position.y=(wall.elevation??0)+block.y+block.height/2;
      else{mesh.scale.set(block.width,block.height,wall.thickness);mesh.rotation.y=-a;mesh.position.set(wall.x+Math.cos(a)*block.x,(wall.elevation??0)+block.y,wall.z+Math.sin(a)*block.x);}
      if(wallBlocks.length===1||events.current.roomSelection===wall.id){
-      const outline=curved?new THREE.EdgesGeometry(geometry,25):edges;if(curved)outline.userData.machiningOwned=true;
+      const outline=shaped?new THREE.EdgesGeometry(geometry,25):edges;if(shaped)outline.userData.machiningOwned=true;
       mesh.add(new THREE.LineSegments(outline,events.current.roomSelection===wall.id?activeLines:lines));
      }
      roomGroup.add(mesh);
@@ -1579,7 +1577,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const index=Number(hit?.object.userData.index),group=groups[index],item=events.current.plan.items[index];
   if(!hit||!group||!item){cancelDrawerStack();if(commit)events.current.onDrawerStageError?.('Drop the stack inside a visible cabinet opening.');return;}
   if(Number(item.unit.drawers)>0&&stage.sourceIndex!==index){cancelDrawerStack();if(commit)events.current.onDrawerStageError?.('That cabinet already has a drawer bank. Choose an empty cabinet.');return;}
-  const local=group.worldToLocal(hit.point.clone()),offset=local.y-item.size.legHeight-(stage.design.mode==='internal'?item.size.thickness:0)-drawerStackHeight(stage.design)/2;
+  const local=group.worldToLocal(hit.point.clone()),offset=local.y-item.size.legHeight-(drawerStackUsesOpening(stage.design)?item.size.thickness:0)-drawerStackHeight(stage.design)/2;
   const result=drawerStackPlacement(item.unit,stage.design,offset),placement=result.placement;
   if(!placement){cancelDrawerStack();if(commit)events.current.onDrawerStageError?.(result.error??'Stack does not fit here.');return;}
   if(commit){cancelDrawerStack();events.current.onPlaceDrawerStack?.(index,placement.offset);return;}
@@ -1627,12 +1625,12 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  }
  function radiusCorner(hit:THREE.Intersection,index:number,edgeOnly:boolean){
   const item=events.current.plan.items[index];
-  if(!item.size.solid)return;
+  if(!item.size.solid&&(edgeOnly||item.unit.custom||item.size.raked))return;
   const {width,height,depth}=item.size;
   const group=groups[index];
   const local=group.worldToLocal(hit.point.clone());
   const z=local.z>depth/2?depth:0;
-  const corners=item.unit.type==='worktop'?[new THREE.Vector3(0,height,0),new THREE.Vector3(width,height,0),new THREE.Vector3(0,height,depth),new THREE.Vector3(width,height,depth)]:[new THREE.Vector3(0,0,z),new THREE.Vector3(width,0,z),new THREE.Vector3(0,height,z),new THREE.Vector3(width,height,z)];
+  const corners=item.unit.type==='worktop'?[new THREE.Vector3(0,height,0),new THREE.Vector3(width,height,0),new THREE.Vector3(0,height,depth),new THREE.Vector3(width,height,depth)]:[new THREE.Vector3(0,item.size.legHeight,z),new THREE.Vector3(width,item.size.legHeight,z),new THREE.Vector3(0,height+item.size.legHeight,z),new THREE.Vector3(width,height+item.size.legHeight,z)];
   const projected=corners.map(point=>group.localToWorld(point).project(camera));
   const pointer=new THREE.Vector2(cursor.x*host.clientWidth/2,cursor.y*host.clientHeight/2);
   const screen=projected.map(point=>new THREE.Vector2(point.x*host.clientWidth/2,point.y*host.clientHeight/2));
@@ -2003,11 +2001,11 @@ export default function Workspace3D(props:Props){
  const [radiusError,setRadiusError]=useState('');
  function openRadius(index:number,corner:PanelCorner|undefined,type?:'round'|'bend'){
   const item=events.current.plan.items[index];
-  if(!item||!item.size.solid||item.unit.locked)return;
+  if(!item||item.unit.locked||!item.size.solid&&(item.size.raked||item.unit.custom||item.size.leftHeight!==item.size.height||item.size.rightHeight!==item.size.height))return;
   const existing=item.unit.panelShape;
-  const chosen=item.unit.type==='worktop'?'round':type??existing?.type??'round';
+  const chosen=item.unit.type==='worktop'||!item.size.solid?'round':type??existing?.type??'round';
   const {size}=item;
-  const initial=chosen==='bend'?Math.ceil(Math.max(size.width*2/Math.PI,size.thickness)):Math.min(50,size.width/2,(item.unit.type==='worktop'?size.depth:size.height)/2);
+  const initial=chosen==='bend'?Math.ceil(Math.max(size.width*2/Math.PI,size.thickness)):Math.min(item.size.solid?50:size.thickness,size.width/2,(item.unit.type==='worktop'?size.depth:size.height)/2);
   const labelCorners=runtime.current?.visibleCornerOrder(index)??[cornerNames[1],cornerNames[0],cornerNames[3],cornerNames[2]];
   const selectedCorner=corner??labelCorners[3];
   setDimensions(null);setDriving(null);
@@ -2149,7 +2147,7 @@ export default function Workspace3D(props:Props){
     {mobileTools&&<QuickDrawTool icon="position" label={moveEnabled?'Moving':'Move'} aria-label="Move objects" aria-pressed={moveEnabled} disabled={!props.editable||!plan.items.length} onClick={()=>setMoveMode(!moving.current)}/>}
     {mobileTools?<button type="button" className="dj-quick-icon" disabled={!props.editable||activeUnit>=plan.items.length||locked} aria-expanded={toolMenu==='rotate'} onClick={()=>setToolMenu(v=>v==='rotate'?null:'rotate')}>Rotate ▾</button>:<label className="dj-quick-select"><span>Rotate</span><select aria-label="Rotate selected object" value="" disabled={!props.editable||activeUnit>=plan.items.length||locked} onChange={event=>{if(event.target.value)onRotate(activeUnit,Number(event.target.value));}}><option value="">Choose ▾</option><option value="-1">Left 90°</option><option value="1">Right 90°</option></select></label>}
 <QuickDrawTool icon="resize" label="Resize" disabled={!props.editable||activeUnit>=plan.items.length||locked} aria-pressed={resizeEnabled} onClick={toggleResize}/>
-    {mobileTools?<button type="button" className="dj-quick-icon" disabled={!props.editable||locked||!plan.items[activeUnit]?.size.solid} aria-expanded={toolMenu==='shape'} onClick={()=>setToolMenu(v=>v==='shape'?null:'shape')}>Shape ▾</button>:<label className="dj-quick-select"><span>Shape</span><select aria-label="Panel shape" value="" disabled={!props.editable||locked||!plan.items[activeUnit]?.size.solid} onChange={event=>{if(event.target.value)openRadius(activeUnit,undefined,event.target.value as 'bend'|'round');}}><option value="">Choose ▾</option>{plan.items[activeUnit]?.unit.type==='panel'&&<option value="bend">Bend panel</option>}<option value="round">Round corners</option></select></label>}
+    {mobileTools?<button type="button" className="dj-quick-icon" disabled={!props.editable||locked||!plan.items[activeUnit]||Boolean(plan.items[activeUnit]?.unit.custom)||Boolean(plan.items[activeUnit]?.size.raked)} aria-expanded={toolMenu==='shape'} onClick={()=>setToolMenu(v=>v==='shape'?null:'shape')}>Shape ▾</button>:<label className="dj-quick-select"><span>Shape</span><select aria-label="Unit or panel shape" value="" disabled={!props.editable||locked||!plan.items[activeUnit]||Boolean(plan.items[activeUnit]?.unit.custom)||Boolean(plan.items[activeUnit]?.size.raked)} onChange={event=>{if(event.target.value)openRadius(activeUnit,undefined,event.target.value as 'bend'|'round');}}><option value="">Choose ▾</option>{plan.items[activeUnit]?.unit.type==='panel'&&<option value="bend">Bend panel</option>}<option value="round">Round corners</option></select></label>}
     </div>,(props.transformHost??props.toolbarHost)!)}
    {measuring?<div className="dj-reference-measure-readout" style={{flexWrap:'wrap'}}>
     <label style={{display:'flex',gap:6,alignItems:'center',fontSize:12}}>Snap<select aria-label="Measurement snapping mode" value={measureMode} onChange={e=>{const mode=e.target.value as MeasureMode;measureModeRef.current=mode;setMeasureMode(mode);}}><option value="smart">Smart (corners / edges / faces)</option><option value="free">Free point (no snap)</option><option value="corners">Corners only</option></select></label>
@@ -2194,7 +2192,7 @@ export default function Workspace3D(props:Props){
       resize:{label:resizeEnabled?'Hide resize handles':'Resize corners',run:toggleResize,disabled:blocked},
       'rotate-left':{label:'Turn left 90°',run:()=>onRotate(menu.index,-1),disabled:blocked},
       'rotate-right':{label:'Turn right 90°',run:()=>onRotate(menu.index,1),disabled:blocked},
-      round:{label:'Round corners',run:()=>openRadius(menu.index,menu.corner,'round'),visible:solid,disabled:blocked},
+      round:{label:'Round corners',run:()=>openRadius(menu.index,menu.corner,'round'),visible:solid||!unit.custom&&!size.raked,disabled:blocked},
       bend:{label:'Bend panel',run:()=>openRadius(menu.index,menu.corner,'bend'),visible:single,disabled:blocked},
       'lay-flat':{label:unit.type==='worktop'?'Flip upright 90°':'Lay flat 90°',run:()=>props.onFlip(menu.index,true),visible:solid,disabled:blocked||Boolean(unit.panelShape||unit.panelHoles?.length)},
       'place-top':{label:'Place on top of unit',run:()=>props.onPlaceOnTop(menu.index),disabled:blocked},
@@ -2256,23 +2254,24 @@ export default function Workspace3D(props:Props){
      {dimensionError&&<p role="alert">{dimensionError}</p>}
      <div className="dj-reference-actions"><button type="submit">Apply dimensions</button><button type="button" onClick={()=>setDimensions(null)}>Close</button></div>
     </form>}
-    {radius&&plan.items[radius.index]?.size.solid&&<form className="dj-reference-radius-editor" onSubmit={event=>{
+    {radius&&plan.items[radius.index]&&<form className="dj-reference-radius-editor" onSubmit={event=>{
      event.preventDefault();
      const value=Number(radius.value);
      if(radius.type==='round'&&!radius.corners.length){setRadiusError('Select at least one corner.');return;}
      const shape:PanelShape=radius.type==='round'?{type:'round',radius:value,corner:radius.corners[0]??radius.corner,corners:radius.corners}:{type:'bend',radius:value,reverse:radius.reverse};
      if(props.onRadius(radius.index,shape))setRadius(null);
-     else setRadiusError('This radius does not fit the component or intersects a hole. Adjust the radius or hole position.');
+     else setRadiusError(plan.items[radius.index].size.solid?'This radius does not fit the component or intersects a hole. Adjust the radius or hole position.':'The radius must fit within the unit’s gable thickness, and both gables must be full height.');
     }}>
-     <label>Panel shape<select value={radius.type} onChange={event=>{
+     <label>{plan.items[radius.index].size.solid?'Panel shape':'Unit shape'}<select value={radius.type} onChange={event=>{
       const type=event.target.value as 'round'|'bend';
       const size=plan.items[radius.index].size;
-      const value=type==='bend'?Math.ceil(Math.max(size.width*2/Math.PI,size.thickness)):Math.min(50,size.width/2,(plan.items[radius.index].unit.type==='worktop'?size.depth:size.height)/2);
+      const value=type==='bend'?Math.ceil(Math.max(size.width*2/Math.PI,size.thickness)):Math.min(size.solid?50:size.thickness,size.width/2,(plan.items[radius.index].unit.type==='worktop'?size.depth:size.height)/2);
       setRadius({...radius,type,value:String(value)});
       setRadiusError('');
      }}><option value="round">Round corners</option>{plan.items[radius.index].unit.type==='panel'&&<option value="bend">Bend across the width</option>}</select></label>
      {radius.type==='round'?<fieldset><legend>Corners</legend>{cornerNames.map((label,i)=>{const corner=radius.labelCorners[i];return <label key={label} style={{display:'flex',alignItems:'center',gap:6}}><input type="checkbox" checked={radius.corners.includes(corner)} onChange={event=>{setRadius({...radius,corners:event.target.checked?[...radius.corners,corner]:radius.corners.filter(c=>c!==corner)});setRadiusError('');}}/>{plan.items[radius.index].unit.type==='worktop'?label.replace('bottom','front').replace('top','back').replace('-',' '):label.replace('-',' ')}</label>;})}</fieldset>:<label><input type="checkbox" checked={radius.reverse} onChange={event=>setRadius({...radius,reverse:event.target.checked})}/> Reverse bend</label>}
      <label>{radius.type==='bend'?'Centreline radius (mm)':'Corner radius (mm)'}<input type="number" min=".05" step="any" required value={radius.value} onChange={event=>setRadius({...radius,value:event.target.value})}/></label>
+     {!plan.items[radius.index].size.solid&&<p>Round the selected carcass corners in front elevation (up to {shelfMm(plan.items[radius.index].size.thickness)} mm). Gables retain their rectangular CNC blank; roundovers are noted for manual finishing. Check fixing clearance before manufacturing.</p>}
      {radius.type==='bend'&&<p>The original width is the developed length along the centreline.</p>}
      {radiusError&&<p role="alert">{radiusError}</p>}
      <div className="dj-reference-actions"><button type="submit">Apply radius</button><button type="button" onClick={()=>{if(props.onRadius(radius.index,undefined))setRadius(null);}}>Remove shaping</button><button type="button" onClick={()=>setRadius(null)}>Close</button></div>
@@ -2281,6 +2280,7 @@ export default function Workspace3D(props:Props){
   </div>}
  </>;
 }
+
 
 
 

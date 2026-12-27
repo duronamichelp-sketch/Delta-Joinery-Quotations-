@@ -44,7 +44,7 @@ import {stickerSnapshots,stickerUrl} from '../../../lib/stickerAssembly';
 import StickerLinkManager from './StickerLinkManager';
 import {drawingPanelFinish,drawingPanelName,drawingCutBatches,type DrawingCutBatch,type DrawingCutSetup} from '../../../lib/drawingCuttingList';
 import DrawingCuttingList from './DrawingCuttingList';
-import {emptyRoom,moveRoomPart,roomHasGeometry,scaledRoomPlan,roundRoomMm,wallEnd,wallPoint} from '../../../lib/quickDrawRoom';
+import {emptyRoom,moveRoomPart,roomHasGeometry,scaledRoomPlan,roundRoomMm,wallEnd,wallPoint,wallCentreOffset} from '../../../lib/quickDrawRoom';
 import ProductionTools from './ProductionTools';
 import {downloadDxf} from '../../../lib/quickDrawDxf';
 import BppExport from './BppExport';
@@ -371,14 +371,6 @@ function Preview({design,size,view,showDoors,transparentWalls,pieces,tool,select
  }
  const dockStyle={position:'absolute' as const,bottom:12,left:'50%',transform:'translateX(-50%)',zIndex:7,display:'flex',flexWrap:'wrap' as const,justifyContent:'center' as const,alignItems:'center' as const,width:'max-content',maxWidth:'calc(100% - 24px)',gap:5,background:'#19242df5',padding:7,borderRadius:10,border:'1px solid #536e80',color:'#f0f7ff',boxShadow:'0 2px 12px #0003'};
  const activePlanWalls=top?(design.room?.walls??[]).filter(w=>top.parts.some(p=>p.kind==='wall'&&p.id===w.id)):[];
- // Fill the outside corner of perpendicular centreline joins in the plan only.
- const cornerJoins=activePlanWalls.flatMap(a=>activePlanWalls.flatMap(b=>{
-  if(a.id===b.id||a.curveSweep||b.curveSweep)return [];
-  const end=wallEnd(a),u=a.angle*Math.PI/180,v=b.angle*Math.PI/180,turn=Math.sin(v-u);
-  if(Math.abs(Math.cos(v-u))>.001||Math.hypot(end.x-b.x,end.z-b.z)>.1)return [];
-  const sign=-Math.sign(turn),ax=-Math.sin(u)*a.thickness/2*sign,az=Math.cos(u)*a.thickness/2*sign,bx=-Math.sin(v)*b.thickness/2*sign,bz=Math.cos(v)*b.thickness/2*sign;
-  return [{id:a.id+'-'+b.id,points:[[end.x,end.z],[end.x+ax,end.z+az],[end.x+ax+bx,end.z+az+bz],[end.x+bx,end.z+bz]].map(([x,z])=>[x-minX,z-minZ].join(',')).join(' ')}];
- }));
  return <>
   {top&&<style>{`
 body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-view="top"] .dj-quick-body>.dj-quick-drawing {background:#f6f7f5;top:var(--quick-panel-top);left:var(--quick-overlay-left);right:var(--quick-right);bottom:8px;overflow:hidden}
@@ -423,7 +415,7 @@ body main.dj-reference.dj-quick-workspace .dj-room-plan-dock button[aria-pressed
    const points=part.corners.map(([x,z])=>[x-minX,z-minZ]);
    const centre=points.reduce(([x,z],p)=>[x+p[0]/points.length,z+p[1]/points.length],[0,0]);
    const wall=activePlanWalls.find(w=>w.id===part.id),mid=wall?wallPoint(wall,wall.length/2):null;
-   const wallFont=Math.min(font,100),labelPoint=wall&&mid?wallPoint(wall,wall.length/2,-wall.thickness/2-wallFont*.8):null;
+   const wallFont=Math.min(font,100),centreOffset=wall?wallCentreOffset(wall,design.room):0,labelPoint=wall&&mid?wallPoint(wall,wall.length/2,centreOffset+(centreOffset>0?1:-1)*(wall.thickness/2+wallFont*.8)):null;
    const rotation=mid?((mid.angle+90)%180+180)%180-90:0;
    const obj=design.room?.objects?.find(o=>o.id===part.id),path=(ps:number[][])=>'M'+ps.map(p=>p.join(',')).join('L')+'Z';
    return <g key={part.id} transform={moved?`translate(${moved.x} ${moved.y})`:undefined}>
@@ -432,7 +424,6 @@ body main.dj-reference.dj-quick-workspace .dj-room-plan-dock button[aria-pressed
     <text x={labelPoint?labelPoint.x-minX:centre[0]} y={labelPoint?labelPoint.z-minZ:centre[1]} transform={labelPoint?`rotate(${rotation} ${labelPoint.x-minX} ${labelPoint.z-minZ})`:undefined} textAnchor="middle" dominantBaseline="central" fontSize={Math.min(font,part.kind==='floor'?140:100)} fill="#263a48" paintOrder="stroke" stroke="#f6f7f5" strokeWidth={part.kind==='wall'?8:0} pointerEvents="none">{part.label}</text>
    </g>;
   })}
-  {cornerJoins.map(j=><polygon key={j.id} points={j.points} fill="#46535b" pointerEvents="none"/>)}
   {view==='top'&&design.room?.power?.xray&&(()=>{const p=design.room.power!,sim=powerPreview(p);return <g pointerEvents="none">{p.links.map(l=>{const a=p.nodes.find(n=>n.id===l.from),b=p.nodes.find(n=>n.id===l.to);if(!a||!b)return null;return <polyline key={l.id} points={[a,...l.via,b].map(n=>[n.x-minX,n.z-minZ].join(',')).join(' ')} fill="none" stroke={sim.invalid.has(l.id)?'#d73434':sim.active.has(b.id)?'#e59b16':'#257ca3'} strokeWidth="2.5" strokeDasharray="6 4" vectorEffect="non-scaling-stroke"/>;})}{p.nodes.filter(n=>n.y>=level&&n.y<upper).map(n=><g key={n.id}><circle cx={n.x-minX} cy={n.z-minZ} r={Math.max(28,font*.4)} fill={sim.active.has(n.id)?'#fbbf24':'#d5e5ec'} stroke="#28738c" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/><text x={n.x-minX} y={n.z-minZ-font*.6} textAnchor="middle" fontSize={Math.min(90,font*.7)} fill="#254151">{n.label}</text></g>)}</g>;})()}
   {view==='top'&&plan?[...planItems.filter(item=>item.index!==unitDraft?.index),...planItems.filter(item=>item.index===unitDraft?.index)].map(item=>{
    const {index,corners,size}=item;
@@ -697,9 +688,9 @@ export default function QuickDrawings(){
   editRoom(r=>{
    const walls=activeWalls(r),ends=walls.flatMap(w=>[{x:w.x,y:w.z},{x:wallEnd(w).x,y:wallEnd(w).z}]);
    const snap=(p:DrawingPoint)=>{let nearest=p,best=50;for(const q of ends){const distance=Math.hypot(q.x-p.x,q.y-p.y);if(distance<best){nearest=q;best=distance;}}return nearest;};
-   const start=snap(a),end=snap(b),dx=end.x-start.x,dz=end.y-start.y,length=roundRoomMm(Math.hypot(dx,dz));if(length<5)return r;
+   const a1=snap(a),b1=snap(b),start={x:roundRoomMm(a1.x),y:roundRoomMm(a1.y)},end={x:roundRoomMm(b1.x),y:roundRoomMm(b1.y)},dx=end.x-start.x,dz=end.y-start.y,length=roundRoomMm(Math.hypot(dx,dz));if(length<5)return r;
    const previous=walls[walls.length-1];
-   return {...r,visible:true,walls:[...r.walls,{id,x:roundRoomMm(start.x),z:roundRoomMm(start.y),length,height:previous?.height??2400,thickness:previous?.thickness??100,angle:roundRoomMm(Math.atan2(dz,dx)*180/Math.PI),elevation:previous?.elevation??r.floor?.elevation??0}]};
+   return {...r,visible:true,walls:[...r.walls,{id,measurement:'inside',x:roundRoomMm(start.x),z:roundRoomMm(start.y),length,height:previous?.height??2400,thickness:previous?.thickness??100,angle:Math.atan2(dz,dx)*180/Math.PI,elevation:previous?.elevation??r.floor?.elevation??0}]};
   });
   setRoomSelection(id);
  }
@@ -884,7 +875,7 @@ export default function QuickDrawings(){
  function changeRadius(index:number,shape:PanelShape|undefined){
   if(units[index]?.locked)return false;
   const unit=units[index],dimensions=unit&&unitDimensions(unit);
-  if(!dimensions||!dimensions.solid)return false;
+  if(!dimensions||!dimensions.solid&&(unit.custom||dimensions.raked||shape?.type==='bend'))return false;
   const updated={...unit,panelShape:shape};
   if(!unitDimensions(updated))return false;
   setDesign(current=>index===0?{...current,panelShape:shape}:{...current,adjacentUnits:current.adjacentUnits?.map((row,i)=>i===index-1?{...row,panelShape:shape}:row)});
@@ -1878,4 +1869,5 @@ export default function QuickDrawings(){
   </div>
  </main>;
 }
+
 

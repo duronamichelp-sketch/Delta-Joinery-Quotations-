@@ -1,4 +1,4 @@
-import {doorFronts,doorFrameParts,doorHandleSide,drawerFronts,internalDrawerBank,pieceFits,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
+import {doorFronts,doorFrameParts,doorHandleSide,drawerFronts,drawerFrontZ,internalDrawerBank,pieceFits,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
 import {blumDrawerLock,blumRunnerPair,runnerCadFits} from './blumHardware';
 
 export const hingeTypes = [
@@ -134,7 +134,7 @@ export function movingParts(unit:ReferenceDesign,size:UnitDimensions):MovingPart
  const parts:MovingPart[]=[];
  const {height:h,width:w,depth:d,thickness:t,backThickness:bt}=size;
  const bank=internalDrawerBank(unit,size);
- const drawerZ=unit.drawerMode==='internal'?(bank?.frontZ??Math.min(50,Math.max(0,d-bt-t-5))):-t;
+ const drawerZ=drawerFrontZ(unit,size);
  const depth=(z:number)=>{const available=Math.max(0,d-bt-z-t-5);return Math.min(available,Math.max(0,unit.drawerBoxDepth??available));};
  doorFronts(size).forEach((door,i)=>{
   const id='door-'+i,side=doorHandleSide(unit,i),hardware=unit.doorHardware?.[id],handle=hardware?.handle;
@@ -240,3 +240,4 @@ export function movingHardwareSchedule(unit:ReferenceDesign,size:UnitDimensions)
  }
  return result;
 }
+

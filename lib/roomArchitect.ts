@@ -41,7 +41,7 @@ export function calibratedTrace(points:[number,number][],known:number,height:num
  const [a,b]=points,dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<2)throw Error('First two corners must be distinct.');
  const scale=known/len,c=dx/len,s=dz/len;
  const p=points.map(([x,z]):[number,number]=>[roundRoomMm(((x-a[0])*c+(z-a[1])*s)*scale),roundRoomMm((-(x-a[0])*s+(z-a[1])*c)*scale)]);
- const walls:RoomWall[]=p.map(([x,z],i)=>{const [xx,zz]=p[(i+1)%p.length];return {id:id(),x,z,length:Math.hypot(xx-x,zz-z),angle:Math.atan2(zz-z,xx-x)*180/Math.PI,height,thickness,elevation};});
+ const walls:RoomWall[]=p.map(([x,z],i)=>{const [xx,zz]=p[(i+1)%p.length];return {id:id(),measurement:'inside',x,z,length:Math.hypot(xx-x,zz-z),angle:Math.atan2(zz-z,xx-x)*180/Math.PI,height,thickness,elevation};});
  if(walls.some(w=>!wallCurveValid(w)||w.length<20||w.length>30000))throw Error('Check the traced corners and scale.');
  const room:RoomLayout={walls,visible:true,transparentWalls:true};const floor=floorFromWalls(room);if(!floor)throw Error('The trace must be a closed, non-crossing boundary.');
  return {...room,floor:{...floor,elevation,thickness:20}};
@@ -65,3 +65,4 @@ export function powerPreview(p:PowerPlan){
  for(const n of p.nodes)if(n.kind==='lamp'&&active.has(linked(n)?.id??''))active.add(n.id);
  return {active,invalid,valid,unassigned:p.nodes.filter(n=>n.kind!=='board'&&!linked(n)).map(n=>n.id)};
 }
+

@@ -1,6 +1,6 @@
 import type {RoomLayout,RoomWall,RoomObject} from './quickDrawings';
 import {activeWalls,activeObjects,replaceActiveRoom} from './roomArchitect';
-import {rectangularRoom,wallPoint,wallEnd,wallCurveValid,roundRoomMm,floorFromWalls,pointInFloor,roomOpening} from './quickDrawRoom';
+import {rectangularRoom,wallPoint,wallEnd,wallCurveValid,roundRoomMm,floorFromWalls,pointInFloor,roomOpening,wallCentreOffset} from './quickDrawRoom';
 
 export type PlanPoint={x:number;z:number};
 export type WallStyle={height:number;thickness:number;curveSweep?:number};
@@ -11,14 +11,14 @@ export function createPlanWall(a:PlanPoint,b:PlanPoint,style:WallStyle,elevation
  const chord=distance(a,b),sweep=style.curveSweep??0,rad=sweep*Math.PI/180;
  if(!finite(a.x,a.z,b.x,b.z,style.height,style.thickness,sweep,elevation)||chord<10||style.height<=0||style.thickness<=0||Math.abs(sweep)>270)return;
  const length=rad?chord*Math.abs(rad/(2*Math.sin(rad/2))):chord;
- const w:RoomWall={id,x:a.x,z:a.z,length,angle:Math.atan2(b.z-a.z,b.x-a.x)*180/Math.PI-sweep/2,height:style.height,thickness:style.thickness,elevation,...(sweep?{curveSweep:sweep}:{})};
+ const w:RoomWall={id,measurement:'inside',x:a.x,z:a.z,length,angle:Math.atan2(b.z-a.z,b.x-a.x)*180/Math.PI-sweep/2,height:style.height,thickness:style.thickness,elevation,...(sweep?{curveSweep:sweep}:{})};
  return wallCurveValid(w)?w:undefined;
 }
-/** Snap to nearby endpoints first, then to the centreline of a straight wall, then the grid. */
+/** Snap to the finished internal endpoints first, then to the wall's reference face, then the grid. */
 export function snapPlanPoint(room:RoomLayout,p:PlanPoint,tolerance:number,grid:number):PlanPoint{
  const walls=activeWalls(room);let best=tolerance,match:PlanPoint|undefined;
  for(const w of walls)for(const q of [{x:w.x,z:w.z},wallEnd(w)]){const d=distance(p,q);if(d<=best){best=d;match=q;}}
- if(match)return {x:num(match.x),z:num(match.z)};
+ if(match)return {x:match.x,z:match.z};
  for(const w of walls){
   if(w.curveSweep)continue;const a=w.angle*Math.PI/180,dx=Math.cos(a),dz=Math.sin(a);
   const t=Math.max(0,Math.min(w.length,(p.x-w.x)*dx+(p.z-w.z)*dz)),q=wallPoint(w,t);
@@ -51,10 +51,10 @@ export function addPlanRectangle(room:RoomLayout,a:PlanPoint,b:PlanPoint,style:W
  if(!room.floor&&!activeWalls(room).length)return replaceActiveRoom(room,rectangularRoom({width,depth,x,z,height:style.height,thickness:style.thickness,elevation},id));
  if(!room.floor)return;
  // A second rectangle is an interior room, not a second storey or a replacement for the footprint.
- const t=style.thickness/2, corners=[{x:x-t,z:z-t},{x:x+width+t,z:z-t},{x:x+width+t,z:z+depth+t},{x:x-t,z:z+depth+t}];
+ const t=style.thickness,corners=[{x,z},{x:x+width,z},{x:x+width,z:z+depth},{x,z:z+depth}],outer=[{x:x-t,z:z-t},{x:x+width+t,z:z-t},{x:x+width+t,z:z+depth+t},{x:x-t,z:z+depth+t}];
  const f=room.floor;
- if(corners.some(p=>p.x<f.x-1||p.x>f.x+f.width+1||p.z<f.z-1||p.z>f.z+f.depth+1))return;
- if(f.outline&&!corners.every(p=>pointInFloor(f,p.x,p.z)))return;
+ if(outer.some(p=>p.x<f.x-1||p.x>f.x+f.width+1||p.z<f.z-1||p.z>f.z+f.depth+1))return;
+ if(f.outline&&!outer.every(p=>pointInFloor(f,p.x,p.z)))return;
  let r=room;
  for(let i=0;i<4;i++){const w=createPlanWall(corners[i],corners[(i+1)%4],{height:style.height,thickness:style.thickness},elevation,id());if(w)r=appendPlanWall(r,w,id);}
  return r;
@@ -67,7 +67,7 @@ export function planOpening(room:RoomLayout,p:PlanPoint,kind:'door'|'window',set
   if(w.curveSweep||w.length<settings.width||w.height<settings.height+settings.sill)continue;
   const a=w.angle*Math.PI/180,along=(p.x-w.x)*Math.cos(a)+(p.z-w.z)*Math.sin(a);
   if(along<-tolerance||along>w.length+tolerance)continue;
-  const offset=num(Math.max(settings.width/2,Math.min(w.length-settings.width/2,along))),pose=wallPoint(w,offset),d=distance(p,pose);
+  const offset=num(Math.max(settings.width/2,Math.min(w.length-settings.width/2,along))),pose=wallPoint(w,offset,wallCentreOffset(w,room)),d=distance(p,pose);
   if(d>best+w.thickness/2)continue;
   const o:RoomObject={id,kind,width:settings.width,height:settings.height,depth:kind==='door'?44:80,elevation:(w.elevation??0)+settings.sill,x:pose.x,z:pose.z,angle:w.angle,wallId:w.id,offset};
   const hole=roomOpening(w,o);if(!hole)continue;
@@ -80,3 +80,4 @@ export const planFurnitureSizes:Record<'sofa'|'table'|'chair'|'plant'|'tv'|'rug'
 export function planFurniture(room:RoomLayout,p:PlanPoint,kind:keyof typeof planFurnitureSizes,id:string,angle=0):RoomObject{
  const [width,height,depth]=planFurnitureSizes[kind];return {id,kind,x:p.x,z:p.z,angle,width,height,depth,elevation:room.floor?.elevation??0};
 }
+

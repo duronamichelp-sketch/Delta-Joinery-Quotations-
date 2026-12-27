@@ -53,3 +53,57 @@ const next=nextRoomWall({walls:[mk('a',0,0,5000,0)],visible:true},'b');eq(next.x
 const old={id:'old',length:1000,x:0,z:0,angle:0,thickness:100,height:2400};
 eq(wallCentreOffset(old),0);pEq(wallCorners(old)[0],[0,50]);
 console.log('PASS: 5 × 6 m and 5 × 9 m inside dimensions; left/right and reversed joins; unequal wall thickness; closed rectangle; resizing; legacy joins; door openings; trace and floor extents.');
+
+// Regression of the actual black-grid ArchitecturalPlan workflow and SVG,
+// not only the isolated wall geometry. This catches missing room context.
+require.extensions['.tsx']=(module,filename)=>module._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,esModuleInterop:true,jsx:ts.JsxEmit.ReactJSX}}).outputText,filename);
+const React=require('react');
+const {renderToStaticMarkup}=require('react-dom/server');
+const ArchitecturalPlan=require('../app/tools/quick-drawings/ArchitecturalPlan.tsx').default;
+const {createPlanWall,appendPlanWall,snapPlanPoint,addPlanRectangle,planOpening}=require('../lib/architectPlanTools.ts');
+const {moveRoomPart}=require('../lib/quickDrawRoom.ts');
+const style={height:2400,thickness:100};
+const renderPlan=(room,selection)=>renderToStaticMarkup(React.createElement(ArchitecturalPlan,{room,layout:{items:[],fillers:[]},selection,activeUnit:0,editable:true,onChange:()=>{},onSelect:()=>{},onSelectUnit:()=>{},onMoveRoom:()=>{},onMoveUnit:()=>{},onProperties:()=>{},onInsert:()=>{},on3D:()=>{}}));
+const svgWall=(html,id)=>{const re=new RegExp('data-plan-target="'+id+'"[^>]*><polygon points="([^"]+)"');const match=html.match(re);assert.ok(match,'Missing rendered wall '+id);return match[1].split(' ').map(p=>p.split(',').map(Number));};
+for(const depth of [6000,9000])for(const direction of [-1,1]){
+ const start={x:0,z:0},corner={x:5000,z:0},end={x:5000,z:depth*direction};
+ const a=createPlanWall(start,corner,style,0,'plan-a'),b=createPlanWall(corner,end,style,0,'plan-b');
+ assert.equal(a.measurement,'inside');assert.equal(b.measurement,'inside');
+ let room=appendPlanWall({walls:[],visible:true},a,()=>String(++i));room=appendPlanWall(room,b,()=>String(++i));
+ const html=renderPlan(room,b.id);
+ const p=svgWall(html,a.id),q=svgWall(html,b.id);
+ // Exact internal reference endpoints, exact common outside point, no area overlap.
+ eq(distance(p[0],p[1]),5000);eq(distance(q[0],q[1]),depth);
+ pEq(p[1],q[0]);pEq(p[2],q[3]);
+ pEq(p[2],[5100,-direction*100]);
+ eq(area(p)+area(q),5000*100+depth*100+100*100);
+ assert.ok(html.includes('data-wall-measurement="inside"'));
+ assert.ok(html.includes(depth+' mm'));
+ // A plan saved before the new inside measurement field still renders correctly.
+ const legacy={...room,walls:room.walls.map(({measurement,...w})=>w)};
+ const legacyHTML=renderPlan(legacy,b.id),lx=svgWall(legacyHTML,a.id),ly=svgWall(legacyHTML,b.id);
+ pEq(lx[1],ly[0]);pEq(lx[2],ly[3]);eq(distance(ly[0],ly[1]),depth);
+ // Dragging a wall into a partly overlapping corner snaps the full wall to
+ // the internal endpoint without trimming even 1 mm of the entered length.
+ const offset={...room,walls:[a,{...b,x:b.x-40,z:b.z+direction*25}]};
+ const moved=moveRoomPart(offset,b.id,1,1);
+ eq(moved.walls[1].x,b.x);eq(moved.walls[1].z,b.z);eq(moved.walls[1].length,depth);
+ const movedHTML=renderPlan(moved,b.id),mx=svgWall(movedHTML,a.id),my=svgWall(movedHTML,b.id);
+ pEq(mx[1],my[0]);pEq(mx[2],my[3]);
+ const snapped=snapPlanPoint(room,{x:4995,z:direction*5},50,0);eq(snapped.x,5000);eq(snapped.z,0);
+ const op=planOpening(room,{x:1500,z:-direction*50},'door',{width:800,height:2050,sill:0},100,'op');assert.ok(op);eq(op.z,-direction*50);
+}
+console.log('PASS: actual black-grid architectural SVG renders non-overlapping shared mitres, exact internal dimensions, legacy plans and wall drag snapping.');
+const {repairOverlappingWallJoins}=require('../lib/quickDrawRoom.ts');
+const badA={id:'bad-a',x:0,z:0,length:5000,angle:0,height:2400,thickness:100};
+const badB={id:'bad-b',x:4965,z:20,length:9000,angle:90,height:2400,thickness:100};
+const bad={walls:[badA,badB],visible:true};
+const repaired=repairOverlappingWallJoins(bad);
+assert.notEqual(repaired,bad);eq(repaired.walls[1].x,5000);eq(repaired.walls[1].z,0);eq(repaired.walls[1].length,9000);
+assert.equal(repairOverlappingWallJoins(repaired),repaired);
+// Verify the existing damaged plan itself renders fixed without user having to redraw it.
+const existing=renderPlan(bad,'bad-b'),badP=svgWall(existing,'bad-a'),badQ=svgWall(existing,'bad-b');
+pEq(badP[1],badQ[0]);pEq(badP[2],badQ[3]);eq(distance(badQ[0],badQ[1]),9000);
+const oldRect={walls:[{...badA,x:-100,z:-50,length:5200},{...badB,x:5050,z:0,length:9000},{...badA,id:'old-3',x:5100,z:9050,length:5200,angle:180},{...badB,id:'old-4',x:-50,z:9000,length:9000,angle:270}],visible:true,floor:{x:0,z:0,width:5000,depth:9000}};
+assert.equal(repairOverlappingWallJoins(oldRect),oldRect);
+console.log('PASS: existing misaligned overlapping right-angle corners repair without shortening walls; legacy correct butt joints are unchanged.');

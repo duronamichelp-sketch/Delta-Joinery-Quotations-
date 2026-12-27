@@ -1,7 +1,7 @@
 'use client';
-import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from 'react';
+import {useEffect,useMemo,useRef,useState,type PointerEvent as ReactPointerEvent} from 'react';
 import {activeWalls,activeObjects,allFloors,powerPreview} from '../../../lib/roomArchitect';
-import {floorCorners,roomObjectPose,roomOpening,wallCorners,wallEnd,wallPoint,roundRoomMm,scaledRoomPlan,floorFromWalls} from '../../../lib/quickDrawRoom';
+import {floorCorners,roomObjectPose,roomOpening,wallCorners,wallEnd,wallPoint,wallCentreOffset,wallUsesInternalFace,roundRoomMm,scaledRoomPlan,moveRoomPart,repairOverlappingWallJoins} from '../../../lib/quickDrawRoom';
 import type {RoomLayout,RoomObject,RoomWall,DrawingPoint} from '../../../lib/quickDrawings';
 import {floorPlan} from '../../../lib/quickDrawings';
 import {addPlanRectangle,appendPlanWall,createPlanWall,planFurniture,planFurnitureSizes,planOpening,snapPlanPoint,type PlanPoint} from '../../../lib/architectPlanTools';
@@ -44,7 +44,9 @@ function OpeningSymbol({room,object:o,selected=false}:{room:RoomLayout;object:Ro
  </g>;
 }
 export default function ArchitecturalPlan(p:Props){
- const {room,layout,selection,activeUnit,editable}=p;
+ const {room:storedRoom,layout,selection,activeUnit,editable}=p;
+ const room=useMemo(()=>repairOverlappingWallJoins(storedRoom),[storedRoom]);
+ useEffect(()=>{if(editable&&room!==storedRoom)p.onChange(current=>repairOverlappingWallJoins(current));},[storedRoom,editable]);
  const level=room.floor?.elevation??0,upper=allFloors(room).map(f=>f.elevation??0).filter(y=>y>level+.1).sort((a,b)=>a-b)[0]??Infinity;
  const walls=activeWalls(room),objects=activeObjects(room),units=layout.items.filter(i=>i.size.elevation>=level-.1&&i.size.elevation<upper);
  const fillers=layout.fillers.filter(i=>i.elevation>=level-.1&&i.elevation<upper);
@@ -77,7 +79,7 @@ export default function ArchitecturalPlan(p:Props){
  useEffect(()=>{const el=svg.current;if(!el)return;const wheel=(e:WheelEvent)=>{e.preventDefault();e.stopPropagation();const a=getPoint(e.clientX,e.clientY);if(a)zoom(Math.exp(-Math.max(-180,Math.min(180,e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?500:1)))*.0025),a);};el.addEventListener('wheel',wheel,{passive:false});return()=>el.removeEventListener('wheel',wheel);},[]);
  function choose(t:Tool){setTool(t);setAnchor(null);setHover(null);setMessage('');setNumericWidth('');setNumericDepth('');if(t==='door'||t==='window')setOpening(defaults[t]);if(t!=='select')p.onSelect(null);}
  function snap(raw:PlanPoint,from?:PlanPoint){
-  let q=grid?snapPlanPoint(room,raw,tolerance(),grid):{x:roundRoomMm(raw.x),z:roundRoomMm(raw.z)};
+  let q=snapPlanPoint(room,raw,tolerance(),grid);
   if(from&&(tool==='wall'||tool==='curve')){
    let dx=q.x-from.x,dz=q.z-from.z;
    if(ortho&&tool==='wall'){
@@ -85,7 +87,7 @@ export default function ArchitecturalPlan(p:Props){
    }
    const n=Number(numericWidth);
    if(numericWidth.trim()&&n>=10&&Math.hypot(dx,dz)>0){const f=n/Math.hypot(dx,dz);dx*=f;dz*=f;}
-   q={x:roundRoomMm(from.x+dx),z:roundRoomMm(from.z+dz)};
+   q={x:from.x+dx,z:from.z+dz};
   }
   if(from&&tool==='room'){
    if(Number(numericWidth)>=100&&numericWidth.trim())q.x=from.x+Math.sign(q.x-from.x||1)*Number(numericWidth);
@@ -103,7 +105,7 @@ export default function ArchitecturalPlan(p:Props){
   }
   const w=createPlanWall(a,b,style,level,uid());if(!w){setMessage('Enter a valid length, wall height, thickness and curve sweep.');return false;}
   const next=appendPlanWall(room,w,uid);if(next===room){setMessage('This wall already exists.');return false;}
-  p.onChange(()=>next);setAnchor(!room.floor&&next.floor?null:b);setHover(null);setMessage(!room.floor&&next.floor?'Closed boundary: floor created.':'Click the next point to continue, or Esc to finish.');return true;
+  p.onChange(()=>next);setAnchor(!room.floor&&next.floor?null:wallEnd(w));setHover(null);setMessage(!room.floor&&next.floor?'Closed boundary: floor created.':'Click the next point to continue, or Esc to finish.');return true;
  }
  function place(raw:PlanPoint){
   const point=snap(raw);
@@ -158,12 +160,16 @@ export default function ArchitecturalPlan(p:Props){
  }
  const draftStart=anchor??(gesture.current?.start),draftEnd=hover;
  const draftWall=draftStart&&draftEnd&&(tool==='wall'||tool==='curve')?createPlanWall(draftStart,draftEnd,{height,thickness,curveSweep:tool==='curve'?sweep:0},level,'draft'):undefined;
+ const movedWall=moving&&walls.find(w=>w.id===moving.target);
+ const movedRoom=movedWall&&moving?moveRoomPart(room,movedWall.id,moving.dx,moving.dz):room;
+ const shownRoom=draftWall?{...movedRoom,walls:[...movedRoom.walls,draftWall]}:movedRoom;
+ const shownWalls=activeWalls(shownRoom).filter(w=>w.id!=='draft');
  const previewOpening=hover&&(tool==='door'||tool==='window')?planOpening(room,hover,tool,opening,tolerance(),'preview'):undefined;
  const selectedWall=walls.find(w=>w.id===selection),selectedObject=objects.find(o=>o.id===selection);
  const fontSize=Math.max(35,Math.min(130,camera.w*.014));
  const transform=(target:string)=>moving?.target===target?`translate(${moving.dx} ${moving.dz})`:undefined;
  const isDraw=tool==='room'||tool==='wall'||tool==='curve';
- const detail=tool==='room'?'Click opposite corners or drag.':tool==='wall'?'Click start and continue along the walls.':tool==='curve'?'Click both endpoints to set the curve.':tool==='door'||tool==='window'?'Click a wall to place the opening.':tool==='furniture'?'Click the plan to place furniture.':tool==='pan'?'Drag anywhere to pan.':'Click to select. Drag objects to reposition.';
+ const detail=tool==='room'?'Click opposite internal corners or drag.':tool==='wall'?'Click inside corners; thickness extends outside the measured length.':tool==='curve'?'Click both endpoints to set the curve.':tool==='door'||tool==='window'?'Click a wall to place the opening.':tool==='furniture'?'Click the plan to place furniture.':tool==='pan'?'Drag anywhere to pan.':'Click to select. Drag objects to reposition.';
  const button=(t:Tool,label:string,icon:string)=><button type="button" aria-pressed={tool===t} disabled={!editable&&t!=='select'&&t!=='pan'} onClick={()=>choose(t)}><span aria-hidden="true">{icon}</span>{label}</button>;
  return <div className="cbx-architect-plan">
   <style>{`
@@ -182,10 +188,10 @@ body main.dj-reference .cbx-plan-settings select{width:auto!important;max-width:
 @media(max-width:820px){.cbx-plan-toolbar{bottom:6px;gap:3px}.cbx-plan-status{display:none}.cbx-plan-settings{top:3px;gap:4px;padding:4px}.cbx-plan-settings label{font-size:10px!important}.cbx-plan-toolbar button{min-height:36px!important}.cbx-plan-divider{display:none}}
 `}</style>
   <div className="cbx-plan-settings" aria-label="Plan tool settings">
-   {isDraw&&<><label>Height <input type="number" min="100" step="50" value={height} onChange={e=>setHeight(Number(e.target.value))}/></label><label>Thickness <input type="number" min="10" step="5" value={thickness} onChange={e=>setThickness(Number(e.target.value))}/></label><label>{tool==='room'?'Width':tool==='curve'?'Chord':'Length'} <input type="number" placeholder="Auto" min="0" value={numericWidth} onChange={e=>setNumericWidth(e.target.value)}/></label>{tool==='room'&&<label>Depth <input type="number" placeholder="Auto" min="0" value={numericDepth} onChange={e=>setNumericDepth(e.target.value)}/></label>}{tool==='curve'&&<label>Sweep ° <input type="number" min="-270" max="270" step="15" value={sweep} onChange={e=>setSweep(Number(e.target.value))}/></label>}{tool==='wall'&&<label><input type="checkbox" checked={ortho} onChange={e=>setOrtho(e.target.checked)}/>90°</label>}</>}
+   {isDraw&&<><label>Height <input type="number" min="100" step="50" value={height} onChange={e=>setHeight(Number(e.target.value))}/></label><label>Thickness <input type="number" min="10" step="5" value={thickness} onChange={e=>setThickness(Number(e.target.value))}/></label><label>{tool==='room'?'Internal width':tool==='curve'?'Internal chord':'Internal length'} <input type="number" placeholder="Auto" min="0" value={numericWidth} onChange={e=>setNumericWidth(e.target.value)}/></label>{tool==='room'&&<label>Internal depth <input type="number" placeholder="Auto" min="0" value={numericDepth} onChange={e=>setNumericDepth(e.target.value)}/></label>}{tool==='curve'&&<label>Sweep ° <input type="number" min="-270" max="270" step="15" value={sweep} onChange={e=>setSweep(Number(e.target.value))}/></label>}{tool==='wall'&&<label><input type="checkbox" checked={ortho} onChange={e=>setOrtho(e.target.checked)}/>90°</label>}</>}
    {(tool==='door'||tool==='window')&&<><label>Width <input type="number" min="1" value={opening.width} onChange={e=>setOpening(v=>({...v,width:Number(e.target.value)}))}/></label><label>Height <input type="number" min="1" value={opening.height} onChange={e=>setOpening(v=>({...v,height:Number(e.target.value)}))}/></label>{tool==='window'&&<label>Sill <input type="number" min="0" value={opening.sill} onChange={e=>setOpening(v=>({...v,sill:Number(e.target.value)}))}/></label>}</>}
    {tool==='furniture'&&<><label>Object <select value={furniture} onChange={e=>setFurniture(e.target.value as typeof furniture)}>{furnitureKinds.map(k=><option key={k} value={k}>{k}</option>)}</select></label><label>Rotate ° <input type="number" step="90" value={furnitureAngle} onChange={e=>setFurnitureAngle(Number(e.target.value))}/></label></>}
-   {tool==='select'&&(selectedWall||selectedObject||selection==='floor')&&<><span style={{fontSize:12}}>{selectedWall?`Wall · ${mm(selectedWall.length)} mm`:selectedObject?`${selectedObject.label??selectedObject.kind} · ${mm(selectedObject.width)} mm`:'Floor'}</span><button type="button" onClick={()=>p.onProperties(selection??undefined)}>Properties</button></>}
+   {tool==='select'&&(selectedWall||selectedObject||selection==='floor')&&<><span style={{fontSize:12}}>{selectedWall?`${wallUsesInternalFace(selectedWall,room)?'Internal wall':'Wall'} · ${mm(selectedWall.length)} mm`:selectedObject?`${selectedObject.label??selectedObject.kind} · ${mm(selectedObject.width)} mm`:'Floor'}</span><button type="button" onClick={()=>p.onProperties(selection??undefined)}>Properties</button></>}
    {allFloors(room).length>1&&p.onFloor&&<label>Level <select value={room.floor?.id??'ground'} onChange={e=>p.onFloor?.(e.target.value)}>{allFloors(room).map((f,i)=><option key={f.id??i} value={f.id??'ground'}>{f.name??'Ground floor'} · {f.elevation??0}</option>)}</select></label>}
    <label>Snap <select value={grid} onChange={e=>setGrid(Number(e.target.value))}>{[0,10,25,50,100].map(n=><option key={n} value={n}>{n?n+' mm':'Off'}</option>)}</select></label>
    {anchor&&<button type="button" onClick={()=>{setAnchor(null);setHover(null);setMessage('Finished drawing.');}}>Finish</button>}
@@ -197,14 +203,14 @@ body main.dj-reference .cbx-plan-settings select{width:auto!important;max-width:
    <rect x={camera.x-camera.w} y={camera.z-camera.h} width={camera.w*3} height={camera.h*3} fill="url(#cbx-arch-grid)"/>
    {room.floor&&<path data-plan-target="floor" d={path(floorCorners(room.floor))+(room.floor.holes??[]).map(h=>path([[room.floor!.x+h.x,room.floor!.z+h.z],[room.floor!.x+h.x+h.width,room.floor!.z+h.z],[room.floor!.x+h.x+h.width,room.floor!.z+h.z+h.depth],[room.floor!.x+h.x,room.floor!.z+h.z+h.depth]])).join('')} fillRule="evenodd" fill="#171a1d" stroke={selection==='floor'?'#7bd1ff':'#535d65'} strokeWidth="1" vectorEffect="non-scaling-stroke"/>}
    {objects.filter(o=>o.kind!=='door'&&o.kind!=='window'&&o.kind==='rug').map(o=><g key={o.id} data-plan-target={o.id} transform={transform(o.id)}><FurnitureSymbol object={o} room={room} selected={selection===o.id}/></g>)}
-   {walls.map(w=><g key={w.id} data-plan-target={w.id} transform={transform(w.id)}>{wallSegments(w,objects).map(([a,b],i)=><polygon key={i} points={points(wallCorners(w,a,b))} fill={selection===w.id?'#8ed5ff':'#f0f3f5'} stroke={selection===w.id?'#d4f1ff':'#f0f3f5'} strokeWidth=".7" vectorEffect="non-scaling-stroke"/>)}</g>)}
-   {objects.filter(o=>o.kind==='door'||o.kind==='window').map(o=><g key={o.id} data-plan-target={o.id} transform={transform(o.id)}><OpeningSymbol room={room} object={o} selected={selection===o.id}/></g>)}
+   {shownWalls.map(w=><g key={w.id} data-plan-target={w.id}>{wallSegments(w,objects).map(([a,b],i)=><polygon key={i} points={points(wallCorners(w,a,b,shownRoom))} fill={selection===w.id?'#8ed5ff':'#f0f3f5'} stroke={selection===w.id?'#d4f1ff':'#f0f3f5'} strokeWidth=".7" vectorEffect="non-scaling-stroke"/>)}</g>)}
+   {objects.filter(o=>o.kind==='door'||o.kind==='window').map(o=><g key={o.id} data-plan-target={o.id} transform={transform(o.id)}><OpeningSymbol room={movedRoom} object={o} selected={selection===o.id}/></g>)}
    {objects.filter(o=>o.kind!=='door'&&o.kind!=='window'&&o.kind!=='rug').map(o=><g key={o.id} data-plan-target={o.id} transform={transform(o.id)}><FurnitureSymbol object={o} room={room} selected={selection===o.id}/></g>)}
    {fillers.map((f,i)=><polygon key={i} points={points(f.corners)} fill="#363e44" stroke="#b9c5cc" strokeWidth="1" vectorEffect="non-scaling-stroke"/>)}
    {units.map(i=>{const target='unit:'+i.index,c=i.corners,front=c.length>=2?[c[0],c[1]]:[];return <g key={i.index} data-plan-target={target} transform={transform(target)}><polygon points={points(c)} fill="#22292d" stroke={activeUnit===i.index&&!selection?'#7bd1ff':'#e0e6ea'} strokeWidth="1.4" vectorEffect="non-scaling-stroke"/>{front.length===2&&<polyline points={points(front)} fill="none" stroke="#afbbc3" strokeWidth="2" vectorEffect="non-scaling-stroke"/>}<text x={c.reduce((x,v)=>x+v[0]/c.length,0)} y={c.reduce((z,v)=>z+v[1]/c.length,0)} textAnchor="middle" dominantBaseline="central" fill="#bccbd5" fontSize={Math.min(fontSize,i.size.width*.15,i.size.depth*.3)} pointerEvents="none">{i.unit.componentName||'Unit '+(i.index+1)}</text></g>;})}
-   {selectedWall&&(()=>{const a=wallPoint(selectedWall,0,selectedWall.thickness/2+90),b=wallPoint(selectedWall,selectedWall.length,selectedWall.thickness/2+90),mid=wallPoint(selectedWall,selectedWall.length/2,selectedWall.thickness/2+180);return <g pointerEvents="none" fill="#91d7ff" stroke="#91d7ff"><line {...line(a,b)} vectorEffect="non-scaling-stroke"/><circle cx={a.x} cy={a.z} r={fontSize*.12}/><circle cx={b.x} cy={b.z} r={fontSize*.12}/><text x={mid.x} y={mid.z} fontSize={fontSize} stroke="none" textAnchor="middle">{mm(selectedWall.length)} mm</text></g>;})()}
+   {selectedWall&&(()=>{const w=shownWalls.find(w=>w.id===selectedWall.id)??selectedWall,internal=wallUsesInternalFace(w,shownRoom),side=wallCentreOffset(w,shownRoom)>0?-1:1,base=internal?0:w.thickness/2,innerA=wallPoint(w,0,base),innerB=wallPoint(w,w.length,base),a=wallPoint(w,0,base+side*90),b=wallPoint(w,w.length,base+side*90),mid=wallPoint(w,w.length/2,base+side*180);return <g pointerEvents="none" fill="#91d7ff" stroke="#91d7ff" data-wall-measurement={internal?'inside':'centre'}><line {...line(innerA,a)} vectorEffect="non-scaling-stroke"/><line {...line(innerB,b)} vectorEffect="non-scaling-stroke"/><line {...line(a,b)} vectorEffect="non-scaling-stroke"/><circle cx={a.x} cy={a.z} r={fontSize*.12}/><circle cx={b.x} cy={b.z} r={fontSize*.12}/><text x={mid.x} y={mid.z} fontSize={fontSize} stroke="none" textAnchor="middle">{mm(w.length)} mm</text></g>;})()}
    {room.power?.xray&&(()=>{const power=room.power!,sim=powerPreview(power);return <g pointerEvents="none">{power.links.map(l=>{const a=power.nodes.find(n=>n.id===l.from),b=power.nodes.find(n=>n.id===l.to);return a&&b?<polyline key={l.id} points={[a,...l.via,b].map(n=>n.x+','+n.z).join(' ')} fill="none" stroke={sim.invalid.has(l.id)?'#ff6565':sim.active.has(b.id)?'#ffca5b':'#6cb9e7'} strokeWidth="2" strokeDasharray="5 3" vectorEffect="non-scaling-stroke"/>:null;})}{power.nodes.filter(n=>n.y>=level&&n.y<upper).map(n=><g key={n.id}><circle cx={n.x} cy={n.z} r={fontSize*.32} fill={sim.active.has(n.id)?'#ffca5b':'#679cc0'}/><text x={n.x} y={n.z-fontSize*.55} fill="#e1ecf5" textAnchor="middle" fontSize={fontSize*.7}>{n.label}</text></g>)}</g>;})()}
-   {draftWall&&<g pointerEvents="none"><polygon points={points(wallCorners(draftWall))} fill="#62bdf6" fillOpacity=".45" stroke="#8bd7ff" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/><text x={(draftStart!.x+draftEnd!.x)/2} y={(draftStart!.z+draftEnd!.z)/2-fontSize*.7} textAnchor="middle" fontSize={fontSize} fill="#bce8ff">{mm(draftWall.length)} mm</text></g>}
+   {draftWall&&<g pointerEvents="none"><polygon points={points(wallCorners(draftWall,0,draftWall.length,shownRoom))} fill="#62bdf6" fillOpacity=".45" stroke="#8bd7ff" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/><text x={(draftStart!.x+draftEnd!.x)/2} y={(draftStart!.z+draftEnd!.z)/2-fontSize*.7} textAnchor="middle" fontSize={fontSize} fill="#bce8ff">{mm(draftWall.length)} mm</text></g>}
    {tool==='room'&&draftStart&&draftEnd&&<g pointerEvents="none" fill="#8bd7ff"><rect x={Math.min(draftStart.x,draftEnd.x)} y={Math.min(draftStart.z,draftEnd.z)} width={Math.abs(draftStart.x-draftEnd.x)} height={Math.abs(draftStart.z-draftEnd.z)} fillOpacity=".09" stroke="#8bd7ff" strokeDasharray="6 3" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/><text x={(draftStart.x+draftEnd.x)/2} y={(draftStart.z+draftEnd.z)/2} textAnchor="middle" fontSize={fontSize}>{mm(Math.abs(draftStart.x-draftEnd.x))} × {mm(Math.abs(draftStart.z-draftEnd.z))} mm</text></g>}
    {previewOpening&&<g opacity=".65" pointerEvents="none"><OpeningSymbol room={room} object={previewOpening} selected/></g>}
    {tool==='furniture'&&hover&&<g opacity=".55" pointerEvents="none"><FurnitureSymbol room={room} object={planFurniture(room,hover,furniture,'preview',furnitureAngle)} selected/></g>}
@@ -218,3 +224,4 @@ body main.dj-reference .cbx-plan-settings select{width:auto!important;max-width:
   </div>
  </div>;
 }
+

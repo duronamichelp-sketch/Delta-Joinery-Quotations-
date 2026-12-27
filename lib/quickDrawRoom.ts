@@ -214,6 +214,52 @@ export function updateJoinedWall(room:RoomLayout,id:string,patch:Partial<RoomWal
  }
  return {...room,walls:room.walls.map(w=>w.id===id?next:moved.has(w.id)?{...w,x:roundRoomMm(w.x+dx),z:roundRoomMm(w.z+dz)}:w)};
 }
+// Repair saved hand-drawn corners whose end positions are slightly apart
+// but whose physical walls overlap. Only unambiguous end-to-end right-angle
+// joints are moved; mid-wall partitions and already-correct butt joints stay put.
+export function repairOverlappingWallJoins(room:RoomLayout):RoomLayout{
+ let result=room;
+ for(let pass=0;pass<room.walls.length;pass++){
+  const walls=result.walls.filter(w=>!w.curveSweep&&w.measurement!=='centre'&&wallCurveValid(w)),candidates:{a:RoomWall;b:RoomWall;ae:WallEnd;be:WallEnd;dx:number;dz:number;distance:number}[]=[];
+  const polys=new Map(walls.map(w=>[w.id,wallCorners(w,0,w.length,result)]));
+  const open=(w:RoomWall,end:WallEnd)=>!walls.some(other=>other.id!==w.id&&sameLevel(w,other)&&([0,1] as const).some(e=>nearEnd(endpoint(w,end),endpoint(other,e))));
+  const occupiedOverlap=(a:RoomWall,b:RoomWall)=>{const u=a.angle*Math.PI/180;return [u,u+Math.PI/2].every(angle=>{const values=(w:RoomWall)=>polys.get(w.id)!.map(([x,z])=>x*Math.cos(angle)+z*Math.sin(angle));const v=values(a),q=values(b);return Math.min(Math.max(...v),Math.max(...q))-Math.max(Math.min(...v),Math.min(...q))>.05;});};
+  for(let i=0;i<walls.length;i++)for(let j=i+1;j<walls.length;j++){
+   const a=walls[i],b=walls[j];if(!sameLevel(a,b)||Math.abs(Math.cos((a.angle-b.angle)*Math.PI/180))>1e-6||!occupiedOverlap(a,b))continue;
+   const limit=Math.max(50,Math.min(300,Math.max(a.thickness,b.thickness)*1.25));
+   for(const ae of [0,1] as const)for(const be of [0,1] as const){
+    const from=endpoint(b,be),to=endpoint(a,ae),dx=to.x-from.x,dz=to.z-from.z,distance=Math.hypot(dx,dz);
+    if(distance>joinTolerance&&distance<=limit&&open(a,ae)&&open(b,be))candidates.push({a,b,ae,be,dx,dz,distance});
+   }
+  }
+  const candidate=candidates.sort((a,b)=>a.distance-b.distance).find(c=>candidates.filter(o=>(o.a.id===c.a.id&&o.ae===c.ae)||(o.b.id===c.a.id&&o.be===c.ae)||(o.a.id===c.b.id&&o.ae===c.be)||(o.b.id===c.b.id&&o.be===c.be)).length===1);
+  if(!candidate)break;
+  const {a,b,dx,dz}=candidate,chain=wallChain(result,b);
+  if(chain?.closed||chain?.path.some(p=>p.wall.id===a.id))break;
+  const moving=new Set(chain?.path.map(p=>p.wall.id)??[b.id]);
+  result={...result,walls:result.walls.map(w=>moving.has(w.id)?{...w,measurement:'inside',x:w.x+dx,z:w.z+dz}:w)};
+ }
+ return result;
+}
+// Translate an entire wall so the internal reference endpoint meets another
+// wall's endpoint. Never trim its length to hide an overlap.
+export function snapWallTranslation(room:RoomLayout,wall:RoomWall,dx:number,dz:number){
+ const moved={...wall,x:wall.x+dx,z:wall.z+dz};
+ let best=Infinity,correction:{x:number;z:number}|undefined;
+ for(const other of room.walls){
+  if(other.id===wall.id||!sameLevel(other,wall)||!wallCurveValid(other))continue;
+  const tolerance=Math.max(50,Math.min(300,Math.max(wall.thickness,other.thickness)*1.25));
+  for(const a of [0,1] as const)for(const b of [0,1] as const){
+   const from=endpoint(moved,a),to=endpoint(other,b),x=to.x-from.x,z=to.z-from.z,d=Math.hypot(x,z);
+   // A parallel wall can join end-to-end, but must not be snapped over
+   // another wall facing into the same occupied segment.
+   const ta=(from.angle+(a===0?0:180))*Math.PI/180,tb=(to.angle+(b===0?0:180))*Math.PI/180;
+   if(Math.cos(ta-tb)>.999999)continue;
+   if(d<=tolerance&&d<best){best=d;correction={x,z};}
+  }
+ }
+ return correction?{x:moved.x+correction.x,z:moved.z+correction.z,snapped:true}:{x:roundRoomMm(moved.x),z:roundRoomMm(moved.z),snapped:false};
+}
 export function moveRoomPart(room:RoomLayout,id:string,dx:number,dz:number):RoomLayout{
  if(!Number.isFinite(dx)||!Number.isFinite(dz))return room;
  if(id==='floor'&&room.floor)return {...room,floor:{...room.floor,x:roundRoomMm(room.floor.x+dx),z:roundRoomMm(room.floor.z+dz)}};
@@ -224,6 +270,6 @@ export function moveRoomPart(room:RoomLayout,id:string,dx:number,dz:number):Room
   const offset=wall&&Number.isFinite(object.offset)?roundRoomMm(Math.max(object.width/2,Math.min(wall.length-object.width/2,object.offset!+dx*Math.cos(a)+dz*Math.sin(a)))):object.offset;
   return {...room,objects:room.objects?.map(o=>o.id===id?{...o,x:roundRoomMm(o.x+dx),z:roundRoomMm(o.z+dz),offset}:o)};
  }
- return {...room,walls:room.walls.map(w=>w.id===id?{...w,x:roundRoomMm(w.x+dx),z:roundRoomMm(w.z+dz)}:w)};
+ return {...room,walls:room.walls.map(w=>{if(w.id!==id)return w;const pose=snapWallTranslation(room,w,dx,dz);return {...w,x:pose.x,z:pose.z,...(pose.snapped?{measurement:'inside' as const}:{})};})};
 }
 

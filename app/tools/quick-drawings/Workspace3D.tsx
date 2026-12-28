@@ -27,7 +27,7 @@ import {hardwarePrimitives} from '../../../lib/quickDrawRoomDoorHardware';
 import {roomDoorPartGeometry} from './roomDoorLeafGeometry';
 import {roomDoorMachining} from '../../../lib/quickDrawRoomDoorMachining';
 import {placedFreeAsset,type FreeBuildPlacement} from '../../../lib/freeBuild';
-import {floorThickness,roomHasGeometry,roomObjectPose,roomWallBlocks,wallCorners,wallUsesInternalFace,floorCorners} from '../../../lib/quickDrawRoom';
+import {floorThickness,roomHasGeometry,roomObjectPose,openingInsideSign,windowBoardOffset,pointInFloor,roomWallBlocks,wallCorners,wallUsesInternalFace,floorCorners} from '../../../lib/quickDrawRoom';
 import {fixingPoints,panelFixingPoints,panelFixingFrame,screwHeadPosition,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
 import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,drawerRunnerMechanism,hingeCupOffset,doorSwingPose} from '../../../lib/quickDrawMotion';
 import {blumHingeCad,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,blumHingePreviewGeometry} from '../../../lib/blumHardware';
@@ -123,6 +123,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  enabled:()=>boolean; mode:()=>MeasureMode; resize:()=>boolean; moveMode:()=>boolean; openRadius:(index:number,corner:PanelCorner)=>void; menu:(value:PieceMenu|null)=>void; editDimension:(span:MeasuredSpan)=>void; update:(value:CornerDistance|null,started:boolean)=>void;
 }){
  const scene=new THREE.Scene();
+ let renderMode=false,renderExposure=1;
+ const realisticMaterials=new Map<THREE.Material,THREE.MeshStandardMaterial>();
  scene.background=new THREE.Color('#24272b');
  const unitAxes=new THREE.Group();
  const axes=new THREE.AxesHelper(1);
@@ -317,11 +319,12 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  const fixingCylinder=new THREE.CylinderGeometry(1,1,1,16);
  const fixingCone=new THREE.ConeGeometry(1,1,16);
  const fixingSphere=new THREE.SphereGeometry(1,12,8);
- scene.add(new THREE.HemisphereLight('#f0f3f7','#6c6460',1.65));
+ const ambientLight=new THREE.HemisphereLight('#f0f3f7','#6c6460',1.65);scene.add(ambientLight);
  const keyLight=new THREE.DirectionalLight('#fff6e9',2.05);
  keyLight.position.set(-3000,6000,-4000);
  const fillLight=new THREE.DirectionalLight('#d8e6ff',.45);fillLight.position.set(4500,2800,3500);
- scene.add(keyLight,fillLight);
+ scene.add(keyLight,fillLight,keyLight.target);
+ const interiorLight=new THREE.PointLight('#fff1db',0,0,2);scene.add(interiorLight);
  const ray=new THREE.Raycaster();
  const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
  const dragPlane=plane.clone();
@@ -390,8 +393,45 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    sizeLabel.style.top=((1-projected.y)*50)+'%';
    sizeLabel.textContent=shelfMm(value)+' mm';
   }
-  renderer.render(scene,camera);
+  if(!renderMode){renderer.render(scene,camera);return;}
+  // Use the same exact CAD geometry with PBR, image-based lighting and real shadow maps.
+  const hidden:THREE.Object3D[]=[],swaps:{mesh:THREE.Mesh;material:THREE.Material|THREE.Material[]}[]=[];
+  const oldBackground=scene.background,oldEnvironment=scene.environment,oldTone=renderer.toneMapping,oldExposure=renderer.toneMappingExposure;
+  const hide=(o:THREE.Object3D)=>{if(o.visible){hidden.push(o);o.visible=false;}};
+  if(grid)hide(grid);hide(unitAxes);hide(resizeTools);hide(resizeGhost);hide(drawerGhost);
+  build.traverse(o=>{
+   if(o instanceof THREE.Line||o instanceof THREE.LineSegments||o instanceof THREE.Sprite){hide(o);return;}
+   if(!(o instanceof THREE.Mesh))return;
+   const mats=Array.isArray(o.material)?o.material:[o.material];
+   const pbr=mats.map(m=>{
+    if(m===transparentRoomMaterial)return realisticMaterial(material('#f4f3ef'));
+    if(m===xrayMaterial)return realisticMaterial(material('#e4e9ef'));
+    return realisticMaterial(m);
+   });
+   if(pbr.some((m,i)=>m!==mats[i])){swaps.push({mesh:o,material:o.material});o.material=Array.isArray(o.material)?pbr:pbr[0];}
+   o.castShadow=!pbr.some(m=>m.transparent);o.receiveShadow=true;
+  });
+  const f=events.current.room?.floor;
+  const center=bounds.getCenter(new THREE.Vector3()),extent=bounds.getSize(new THREE.Vector3()),span=Math.max(1500,extent.x,extent.z,extent.y);
+  keyLight.position.copy(center).add(new THREE.Vector3(-span*.5,span*.85,-span*.35));keyLight.target.position.copy(center);
+  keyLight.shadow.camera.left=-span;keyLight.shadow.camera.right=span;keyLight.shadow.camera.top=span;keyLight.shadow.camera.bottom=-span;keyLight.shadow.camera.near=10;keyLight.shadow.camera.far=span*5;keyLight.shadow.camera.updateProjectionMatrix();
+  keyLight.shadow.mapSize.set(2048,2048);keyLight.shadow.normalBias=3;keyLight.shadow.bias=-.0002;keyLight.castShadow=true;
+  if(f){interiorLight.position.set(f.x+f.width/2,(f.elevation??0)+Math.min(2350,Math.max(1800,extent.y-150)),f.z+f.depth/2);interiorLight.intensity=span*span*.45;}
+  ambientLight.intensity=.8;keyLight.intensity=2.2;fillLight.intensity=.65;
+  scene.background=new THREE.Color('#c7d1db');scene.environment=reflectMetal();renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=renderExposure;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  const restoreMeasure=measure.setVisible(false);
+  try{renderer.render(scene,camera);}finally{
+   restoreMeasure();hidden.forEach(o=>o.visible=true);swaps.forEach(({mesh,material})=>mesh.material=material);
+   scene.background=oldBackground;scene.environment=oldEnvironment;renderer.toneMapping=oldTone;renderer.toneMappingExposure=oldExposure;renderer.shadowMap.enabled=false;keyLight.castShadow=false;keyLight.position.set(-3000,6000,-4000);keyLight.target.position.set(0,0,0);ambientLight.intensity=1.65;keyLight.intensity=2.05;fillLight.intensity=.45;interiorLight.intensity=0;
+  }
  }
+ function realisticMaterial(m:THREE.Material):THREE.Material{
+  if(m instanceof THREE.MeshStandardMaterial)return m;
+  if(!(m instanceof THREE.MeshLambertMaterial||m instanceof THREE.MeshBasicMaterial||m instanceof THREE.MeshPhongMaterial))return m;
+  let p=realisticMaterials.get(m);if(!p){p=new THREE.MeshStandardMaterial({color:m.color,map:m.map,roughness:.72,metalness:0,side:m.side,transparent:m.transparent,opacity:m.opacity,depthWrite:m.depthWrite});realisticMaterials.set(m,p);}return p;
+ }
+ function setRenderMode(enabled:boolean,exposure=1){renderMode=enabled;renderExposure=exposure;render();if(overlay)overlay.style.visibility=enabled?'hidden':'';}
+ function saveRender(){if(!renderMode)return;render();const a=document.createElement('a');a.download='CABTRIX-interior.png';a.href=canvas.toDataURL('image/png');a.click();}
  function navigate(direction:'forward'|'back'|'left'|'right'|'up'|'down',distance=300){
   const front=new THREE.Vector3();camera.getWorldDirection(front);front.y=0;if(front.lengthSq()<.001)front.set(0,0,-1);front.normalize();
   const side=new THREE.Vector3().crossVectors(front,new THREE.Vector3(0,1,0)).normalize();
@@ -400,8 +440,10 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  }
  function enterRoom(){
   const f=events.current.room?.floor;if(!f)return;
-  const x=f.x+f.width*.5,z=f.z+f.depth*.75,y=(f.elevation??0)+1600;
-  camera.position.set(x,y,z);controls.target.set(x,y,z-Math.max(300,f.depth*.5));controls.update();render();canvas.focus({preventScroll:true});
+  let x=f.x+f.width*.5,z=f.z+f.depth*.75;const y=(f.elevation??0)+1600;
+  const blocked=(x:number,z:number)=>events.current.plan.items.some(i=>i.size.elevation<y&&i.size.totalHeight>y&&i.corners.length&&x>=Math.min(...i.corners.map(p=>p[0]))-150&&x<=Math.max(...i.corners.map(p=>p[0]))+150&&z>=Math.min(...i.corners.map(p=>p[1]))-150&&z<=Math.max(...i.corners.map(p=>p[1]))+150);
+  if(!pointInFloor(f,x,z)||blocked(x,z)){const candidates=Array.from({length:81},(_,i)=>[f.x+f.width*(1+i%9)/10,f.z+f.depth*(1+Math.floor(i/9))/10]).filter(([a,b])=>pointInFloor(f,a,b)&&!blocked(a,b));if(candidates.length)[x,z]=candidates[0];}
+  camera.position.set(x,y,z);controls.target.set(f.x+f.width*.5,y-120,f.z+f.depth*.5);controls.update();render();canvas.focus({preventScroll:true});
  }
  function navigationKey(event:KeyboardEvent){
   const keys:Record<string,'forward'|'back'|'left'|'right'|'up'|'down'>={w:'forward',ArrowUp:'forward',s:'back',ArrowDown:'back',a:'left',ArrowLeft:'left',d:'right',ArrowRight:'right',q:'down',e:'up'};
@@ -1444,7 +1486,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     }else if(o.kind==='rug'){
      block(0,h/2,0,w,h,d,'#a8a095');
     }else if(o.kind==='door'&&o.roomDoor&&!roomDoorIssue(o.roomDoor)){
-     const spec=o.roomDoor,door=roomDoorGeometry(spec),xray=Boolean(spec.xray||events.current.showFixings);
+     const spec=openingInsideSign(room,o)===-1?{...o.roomDoor,swing:o.roomDoor.swing==='in'?'out' as const:'in' as const}:o.roomDoor,door=roomDoorGeometry(spec),xray=Boolean(spec.xray||events.current.showFixings);
      const pivot=new THREE.Group();pivot.position.set(door.pivotX,door.bottom,door.pivotZ);pivot.rotation.y=door.rotation;g.add(pivot);
      const leaf=new THREE.Group();leaf.position.set(door.leafX-door.pivotX,0,door.leafZ-door.pivotZ);pivot.add(leaf);
      for(const part of roomDoorMachining(spec)){
@@ -1477,7 +1519,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
       block(0,t/2,0,w-2*t,t,d,'#e48136');
       block(0,h/2,0,w-2*t,h-2*t,Math.min(12,d),'#b9e8e0',true);
       block(0,h/2,0,t,h-2*t,d,'#e48136');
-      if(o.windowSill){const sill=o.windowSill;block(0,-sill.thickness/2,0,w+2*sill.overhang,sill.thickness,sill.depth,'#e48136');}
+      if(o.windowSill){const sill=o.windowSill;block(0,-sill.thickness/2,windowBoardOffset(room,o),w+2*sill.overhang,sill.thickness,sill.depth,'#e48136');}
      }else{
       block(0,(h-t)/2,0,w-2*t,h-t,Math.min(d,40),'#e48136');
       block(w/2-t*2,h*.46,-d/2-8,Math.min(80,w/4),12,16,'#91989e');
@@ -1937,7 +1979,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  resize();
  refresh();
  fit();
- return {refresh,fit,navigate,enterRoom,zoomRoom,setRoomCameraMode,insert,cancelInsert,insertDrawerStack,cancelDrawerStack,capture,visibleCornerOrder,clearMeasure(){
+ return {refresh,fit,navigate,enterRoom,setRenderMode,saveRender,zoomRoom,setRoomCameraMode,insert,cancelInsert,insertDrawerStack,cancelDrawerStack,capture,visibleCornerOrder,clearMeasure(){
   measure.clear();
   render();
  },setMeasureCursor(enabled:boolean){
@@ -1972,7 +2014,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   finishMaps.forEach(map=>map.dispose());
    transparentRoomMaterial.dispose();xrayMaterial.dispose();fixingMaterial.dispose();fixingDark.dispose();fixingHighlight.dispose();fixingCylinder.dispose();fixingCone.dispose();fixingSphere.dispose();
   loadedRoomModels.forEach(disposeRoomModel);loadedRoomModels.clear();blumModels.clear();blumReady.clear();roomModels.clear();roomModelSphere.dispose();
-  metalEnvironment?.dispose();pmrem.dispose();
+  realisticMaterials.forEach(m=>m.dispose());keyLight.shadow.dispose();metalEnvironment?.dispose();pmrem.dispose();
   renderer.dispose();
   renderer.forceContextLoss();
   canvas.remove();
@@ -1987,6 +2029,7 @@ export default function Workspace3D(props:Props){
  const resizing=useRef(false);
  const moving=useRef(false);
  const [moveEnabled,setMoveEnabled]=useState(false);
+ const [renderMode,setRenderMode]=useState(false),[renderExposure,setRenderExposure]=useState(1);
  const [roomCameraMode,setRoomCameraMode]=useState<'orbit'|'pan'>('orbit');
  function setMoveMode(enabled:boolean){moving.current=enabled;setMoveEnabled(enabled);if(enabled){resizing.current=false;setResizeEnabled(false);if(measurementEnabled.current)toggleMeasure();}runtime.current?.render();}
  const [resizeEnabled,setResizeEnabled]=useState(false);
@@ -2083,7 +2126,8 @@ export default function Workspace3D(props:Props){
  useEffect(()=>{if(props.cameraAngle)runtime.current?.fit(props.cameraAngle);},[props.cameraAngle,props.cameraRequest]);
  const hasVisibleRoom=Boolean(props.room?.visible&&roomHasGeometry(props.room));
  useEffect(()=>{if(hasVisibleRoom)runtime.current?.fit();else{runtime.current?.setRoomCameraMode('orbit');setRoomCameraMode('orbit');}},[hasVisibleRoom]);
- useEffect(()=>{if(props.interiorRequest)runtime.current?.enterRoom();},[props.interiorRequest]);
+ useEffect(()=>{if(props.interiorRequest){setRenderMode(true);runtime.current?.enterRoom();}},[props.interiorRequest]);
+ useEffect(()=>{runtime.current?.setRenderMode(renderMode,renderExposure);},[renderMode,renderExposure]);
  function chooseRoomCamera(mode:'orbit'|'pan'){
   setRoomCameraMode(mode);runtime.current?.setRoomCameraMode(mode);setMoveMode(false);
   if(resizing.current){resizing.current=false;setResizeEnabled(false);}
@@ -2140,6 +2184,8 @@ export default function Workspace3D(props:Props){
     <button type="button" aria-label="Zoom in" onClick={()=>runtime.current?.zoomRoom(1.35)}>+</button>
     <button type="button" onClick={()=>runtime.current?.fit()}>Fit</button>
     <button type="button" onClick={()=>runtime.current?.enterRoom()}>Walk inside</button>
+    <button type="button" aria-pressed={renderMode} onClick={()=>{setRenderMode(v=>!v);if(!renderMode){setMoveMode(false);runtime.current?.enterRoom();}}}>{renderMode?'Return to CAD':'Render interior'}</button>
+    {renderMode&&<><label>Exposure <input aria-label="Render brightness" type="range" min=".5" max="1.8" step=".1" value={renderExposure} onChange={e=>setRenderExposure(Number(e.target.value))}/></label><button type="button" onClick={()=>runtime.current?.saveRender()}>Save PNG</button></>}
     {([['↑','forward'],['←','left'],['→','right'],['↓','back'],['+Y','up'],['−Y','down']] as const).map(([label,dir])=><button type="button" aria-label={'Move camera '+dir} key={dir} onClick={()=>runtime.current?.navigate(dir)}>{label}</button>)}
    </div>}
    {props.toolbarHost&&createPortal(<div className="dj-reference-actions dj-reference-3d-tools" role="group" aria-label="Precision tools">

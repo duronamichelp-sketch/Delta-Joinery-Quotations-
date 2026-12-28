@@ -689,9 +689,9 @@ export function floorPlan(design:ReferenceDesign){
   if(unit.placement){
    origin=[unit.placement.x,unit.placement.y];
    angle=unit.placement.angle;
-   if(!origin.every(Number.isFinite)||!Number.isInteger(angle)||angle<0||angle>3)return null;
+   if(!origin.every(Number.isFinite)||!Number.isFinite(angle)||angle<0||angle>=4)return null;
   }
-  const u=axes[angle],v=axes[(angle+1)%4];
+  const u:Point=Number.isInteger(angle)?axes[angle]:[Math.cos(angle*Math.PI/2),Math.sin(angle*Math.PI/2)],v:Point=[-u[1],u[0]];
   const profile=panelProfile(unit,size);
   const corners=profile?.plane==='floor'
    ?profile.points.map(([x,z])=>move(move(origin,u,x),v,z))
@@ -809,7 +809,7 @@ export function floorPlan(design:ReferenceDesign){
   const x=bounds(a.corners),z=bounds(c.corners);
   if(Math.min(a.size.totalHeight,c.size.totalHeight)<=Math.max(a.size.elevation,c.size.elevation))return;
   if(Math.min(x.maxX,z.maxX)-Math.max(x.minX,z.minX)<=1e-6||Math.min(x.maxZ,z.maxZ)-Math.max(x.minZ,z.minZ)<=1e-6)return;
-  if((a.corners.length===4&&c.corners.length===4)||asConvexStrips(a).some(left=>asConvexStrips(c).some(right=>intersects(left,right)))){
+  if(asConvexStrips(a).some(left=>asConvexStrips(c).some(right=>intersects(left,right)))){
    collisions.push('Units '+(a.index+1)+' and '+(c.index+1)+' overlap');
   }
  }));
@@ -831,7 +831,7 @@ export function placeUnit(design:ReferenceDesign,plan:NonNullable<ReturnType<typ
    // Pivot around the middle of the footprint without shifting its neighbours.
    const dx=(item.u[0]*item.size.width+item.v[0]*item.size.depth)/2;
    const dy=(item.u[1]*item.size.width+item.v[1]*item.size.depth)/2;
-   const rotated=[[dx,dy],[-dy,dx],[-dx,-dy],[dy,-dx]][(nextAngle-item.angle+4)%4];
+   const a=(nextAngle-item.angle)*Math.PI/2,rotated=[dx*Math.cos(a)-dy*Math.sin(a),dx*Math.sin(a)+dy*Math.cos(a)];
    x+=dx-rotated[0];
    y+=dy-rotated[1];
   }

@@ -1,6 +1,6 @@
 'use client';
 import DesignCheck from './DesignCheck';
-import {autoFitWallSpan,type DesignIssue} from '../../../lib/cabtrixDesignCheck';
+import {autoFitWallSpan,wallFitSpans,type DesignIssue} from '../../../lib/cabtrixDesignCheck';
 import {useStaffTranslation} from '../../staffLanguage';
 
 import dynamic from 'next/dynamic';
@@ -1836,7 +1836,7 @@ export default function QuickDrawings(){
        onSelect={id=>{setReviewHighlight(false);setRoomSelection(id);setMultiMode(false);setMultiIndices([]);}} onSelectUnit={index=>{setReviewHighlight(false);selectWorkspaceUnit(index);setWorkspacePanel(null);}}
        onMoveRoom={moveRoom} onMoveUnit={moveUnit}
        onProperties={id=>{if(id)selectRoomPart(id);else{setBuildTool('room');setWorkspacePanel('build');}}}
-       projectName={design.name} onFitUnit={(wall,start,end)=>{if(draft||pendingDrawerStack)return 'Place or discard the unfinished draft first.';if(units[activeUnit]?.constructionKind==='under-stairs'&&!window.confirm('Regenerate the under-stairs assembly to the measured span? Custom machining and drawers are not overwritten.'))return 'Fit cancelled.';const result=autoFitWallSpan(design,activeUnit,wall,start,end,()=>crypto.randomUUID());if(result.design){setDesign(result.design);setDirty(true);setRoomSelection(null);if(units[activeUnit]?.constructionKind)setActiveUnit(0);return;}return result.error??'Unable to fit.';}}
+       projectName={design.name} getFitSpans={wall=>wallFitSpans(design,activeUnit,wall)} onFitUnit={(wall,start,end)=>{if(draft||pendingDrawerStack)return 'Place or discard the unfinished draft first.';if(units[activeUnit]?.constructionKind==='under-stairs'&&!window.confirm('Regenerate the under-stairs assembly to the measured span? Custom machining and drawers are not overwritten.'))return 'Fit cancelled.';const result=autoFitWallSpan(design,activeUnit,wall,start,end,()=>crypto.randomUUID());if(result.design){setDesign(result.design);setDirty(true);setRoomSelection(null);if(units[activeUnit]?.constructionKind)setActiveUnit(0);return;}return result.error??'Unable to fit.';}}
        onRender={()=>{setWorkspacePanel(null);editRoom(r=>({...r,transparentWalls:false}));setTransparentWalls(false);openRoomView('isometric');setInteriorRequest(v=>v+1);}}
        onInsert={()=>{setBuildTool('insert');setWorkspacePanel('build');}} on3D={()=>{setWorkspacePanel(null);openRoomView('isometric');}}
        onFloor={id=>{editRoom(r=>switchFloor(r,id));setRoomSelection(null);}}/>;

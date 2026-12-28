@@ -1,7 +1,7 @@
 import type {RoomLayout} from './quickDrawings';
 import {floorPlan} from './quickDrawings';
 import {activeWalls,activeObjects} from './roomArchitect';
-import {floorCorners,wallCorners,wallCentreOffset,wallPoint,roomOpening,roomObjectPose,roomObjectCorners,scaledRoomPlan,roundRoomMm} from './quickDrawRoom';
+import {floorCorners,wallCorners,wallCentreOffset,wallPoint,roomOpening,roomObjectPose,openingInsideSign,windowBoardOffset,roomObjectCorners,scaledRoomPlan,roundRoomMm} from './quickDrawRoom';
 const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const polygon=(p:[number,number][],fill:string,stroke:string)=>'<polygon points="'+p.map(a=>a.join(',')).join(' ')+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1" vector-effect="non-scaling-stroke"/>';
 export function architecturalPrintSvg(room:RoomLayout,layout:NonNullable<ReturnType<typeof floorPlan>>){
@@ -14,10 +14,10 @@ export function architecturalPrintSvg(room:RoomLayout,layout:NonNullable<ReturnT
   g+='<g stroke="#666" stroke-width="1" fill="#25252b"><line x1="'+a.x+'" y1="'+a.z+'" x2="'+b.x+'" y2="'+b.z+'" vector-effect="non-scaling-stroke"/><text x="'+m.x+'" y="'+m.z+'" stroke="none" text-anchor="middle" font-size="'+font+'">'+roundRoomMm(w.length)+' mm</text></g>';
  }
  for(const o of os.filter(o=>o.kind==='door'||o.kind==='window')){
-  const p=roomObjectPose(room,o),w=room.walls.find(w=>w.id===o.wallId),t=w?.thickness??o.depth,half=o.width/2,side=o.roomDoor?.hinges==='right'?-1:1,dir=o.roomDoor?.swing==='out'?-1:1,hinge=-half*side,leaf=o.roomDoor?.leafWidth??o.width;
+  const p=roomObjectPose(room,o),w=room.walls.find(w=>w.id===o.wallId),t=w?.thickness??o.depth,half=o.width/2,side=o.roomDoor?.hinges==='right'?-1:1,dir=openingInsideSign(room,o)*(o.roomDoor?.swing==='out'?-1:1),hinge=-half*side,leaf=o.roomDoor?.leafWidth??o.width;
   g+='<g transform="translate('+p.x+' '+p.z+') rotate('+p.angle+')" stroke="#e57926" vector-effect="non-scaling-stroke" fill="none"><rect x="'+(-half)+'" y="'+(-t/2)+'" width="'+o.width+'" height="'+t+'" fill="#ffefd9" stroke-width="1.5" vector-effect="non-scaling-stroke"/>';
   if(o.kind==='door')g+='<path d="M'+hinge+' 0V'+dir*leaf+'M'+hinge+' '+dir*leaf+'A'+leaf+' '+leaf+' 0 0 '+(side*dir>0?0:1)+' '+(hinge+side*leaf)+' 0" vector-effect="non-scaling-stroke"/>';
-  else if(o.windowSill)g+='<rect x="'+(-half-o.windowSill.overhang)+'" y="'+(-o.windowSill.depth/2)+'" width="'+(o.width+2*o.windowSill.overhang)+'" height="'+o.windowSill.depth+'" vector-effect="non-scaling-stroke"/>';
+  else if(o.windowSill)g+='<rect x="'+(-half-o.windowSill.overhang)+'" y="'+(windowBoardOffset(room,o)-o.windowSill.depth/2)+'" width="'+(o.width+2*o.windowSill.overhang)+'" height="'+o.windowSill.depth+'" vector-effect="non-scaling-stroke"/>';
   g+='<text x="0" y="'+(-t/2-font*.4)+'" text-anchor="middle" stroke="none" fill="#b25715" font-size="'+font*.85+'">'+roundRoomMm(o.width)+'</text></g>';
  }
  for(const o of os.filter(o=>o.kind!=='door'&&o.kind!=='window')){const p=roomObjectPose(room,o);g+=polygon(roomObjectCorners(room,o),'#f5f5f5','#9a9a9a')+'<text x="'+p.x+'" y="'+p.z+'" text-anchor="middle" fill="#777" font-size="'+font*.8+'">'+escape(o.label??o.kind)+'</text>';}

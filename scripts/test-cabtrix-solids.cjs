@@ -1,0 +1,20 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typescript');
+require.extensions['.ts']=(module,file)=>module._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText,file);
+const {defaultPart}=require('../lib/freeBuild.ts'),{meshForPart,commitMesh,inspectMesh,coplanarRegion,extrudeRegion,subdivideMesh,mirrorMesh,fillMeshHoles,moveSelection,pickMesh}=require('../lib/freeBuildMesh.ts'),{solidBoolean}=require('../lib/freeBuildBoolean.ts'),{profileFromPoints}=require('../lib/freeBuildProfile.ts'),{freeBuildPrintData}=require('../lib/freeBuildFiles.ts');
+const near=(a,b,t=.01)=>assert.ok(Math.abs(a-b)<t,a+' != '+b);
+const box={...defaultPart('a'),size:[20,20,20]},m=meshForPart(box);
+assert.ok(inspectMesh(m).closed);near(inspectMesh(m).volume,8000);
+const region=coplanarRegion(m,0);assert.equal(region.length,2);
+const ext=extrudeRegion(m,region,5);assert.ok(inspectMesh(ext).closed);near(inspectMesh(ext).volume,10000);
+const inset=extrudeRegion(m,region,0,.2);assert.ok(inspectMesh(inset).closed);near(inspectMesh(inset).volume,8000);
+const sub=subdivideMesh(m);assert.ok(inspectMesh(sub).closed);assert.equal(sub.faces.length,m.faces.length*4);
+assert.ok(inspectMesh(mirrorMesh(m,0)).closed);
+const removed={...m,faces:m.faces.filter((_,i)=>!region.includes(i))};assert.ok(inspectMesh(removed).boundary>0);assert.ok(inspectMesh(fillMeshHoles(removed)).closed);
+const selected=pickMesh(m,0,m.vertices[m.faces[0][0]],'vertex');assert.equal(selected.ids.length,1);const moved=moveSelection(m,selected,[2,0,0]);assert.ok(inspectMesh(moved).closed);
+const edited=commitMesh(box,ext);assert.ok(inspectMesh(meshForPart(edited)).closed);
+for(const [operation,volume] of [['union',12000],['subtract',4000],['intersect',4000]]){const result=solidBoolean(box,{...box,id:'b',position:[10,0,0]},operation);const check=inspectMesh(meshForPart(result));assert.ok(check.closed,operation);near(check.volume,volume,.1);}
+const cavity=solidBoolean(box,{...box,id:'cavity',size:[10,10,10]},'subtract');near(inspectMesh(meshForPart(cavity)).volume,7000,.1);
+const bore={...box,holes:[{id:'one',x:0,y:0,diameter:6,depth:5},{id:'two',x:6,y:6,diameter:4,depth:0}]};const c=inspectMesh(meshForPart(bore));assert.ok(c.closed,JSON.stringify(c));near(c.volume,8000-Math.PI*9*5-Math.PI*4*20,1);
+const p=profileFromPoints([[0,0],[40,0],[40,25],[20,25],[20,40],[0,40]],2),profile={...box,shape:'profile',size:[p.width,p.height,8],profile:p.profile};assert.ok(inspectMesh(meshForPart(profile)).closed);
+const data=freeBuildPrintData({id:'s',name:'test',parts:[bore],motion:{kind:'fixed',axis:1,amount:0,pivot:[0,0,0]}});assert.equal(data.warnings.length,0);const print=freeBuildPrintData({id:'s',name:'test',parts:[box],motion:{kind:'fixed',axis:1,amount:0,pivot:[0,0,0]}},{bed:[5,5,5],scale:1,zUp:true});assert.deepEqual(print.dimensions,[20,20,20]);assert.ok(print.warnings.some(w=>w.includes('build volume')));
+console.log('PASS: closed through and blind bores, custom curved outlines, mesh pick/move/extrude/inset/subdivision/mirror/hole repair, union/cut/intersection volume and STL topology.');

@@ -68,6 +68,9 @@ function wallChain(room:RoomLayout|undefined,wall:RoomWall){
 }
 export function wallUsesInternalFace(wall:RoomWall,room?:RoomLayout){return Boolean(wallChain(room,wall));}
 export function wallCentreOffset(wall:RoomWall,room?:RoomLayout){const chain=wallChain(room,wall);return chain?-(chain.sides.get(wall.id)??1)*wall.thickness/2:0;}
+/** Local +Z points into a counter-clockwise internal wall chain. */
+export function openingInsideSign(room:RoomLayout,o:RoomObject){const w=room.walls.find(w=>w.id===o.wallId);return w&&wallCentreOffset(w,room)>0?-1:1;}
+export function windowBoardOffset(room:RoomLayout,o:RoomObject){return openingInsideSign(room,o)*(o.depth+(o.windowSill?.depth??0))/2;}
 export function wallCentrePoint(wall:RoomWall,room?:RoomLayout){return wallPoint(wall,0,wallCentreOffset(wall,room));}
 export function wallCorners(wall:RoomWall,from=0,to=wall.length,room?:RoomLayout):Point[]{
  const chain=wallChain(room,wall);

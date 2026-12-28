@@ -14,7 +14,7 @@ export function checkDesign(d:ReferenceDesign):DesignIssue[]{
    else if(parts.some(p=>{const b=drawerBoxGeometry(u,size,p);return b.boxD<60||b.boxW<=0||b.boxH<=0;}))issues.push({id:'drawer-box:'+i,title:'Drawer box clearance',description:'One or more boxes have insufficient space for their geometry. Review cabinet depth and runner clearance.',unit:i});
   }
  });
- if(!d.workspaceEmpty)for(const [i,c] of (plan?.collisions??[]).entries()){const m=c.match(/Units (\d+)/);issues.push({id:'collision:'+i,title:c,description:'The unit footprints and vertical ranges overlap. Check placement and intended joints.',unit:m?Number(m[1])-1:undefined});}
+ if(!d.workspaceEmpty)for(const [i,c] of Array.from((plan?.collisions??[]).entries())){const m=c.match(/Units (\d+)/);issues.push({id:'collision:'+i,title:c,description:'The unit footprints and vertical ranges overlap. Check placement and intended joints.',unit:m?Number(m[1])-1:undefined});}
  const room=d.room;if(!room)return issues;
  if(repairOverlappingWallJoins(room)!==room)issues.push({id:'wall-joins',title:'Offset wall corners',description:'Repair unambiguous end-to-end wall joins without shortening the internal lengths.',fixLabel:'Repair joins',fix:current=>current.room?{...current,room:repairOverlappingWallJoins(current.room)}:current});
  for(const o of room.objects??[]){

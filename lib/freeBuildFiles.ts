@@ -38,7 +38,7 @@ export function freeBuildPrintData(asset:FreeBuildAsset){
  disposeFreeAsset(root);
  if(!triangles.length||triangles.length>1000000)throw Error('There is no printable geometry, or the model exceeds the export limit.');
  const warnings:string[]=[];
- if([...edgeCounts.values()].some(n=>n!==2))warnings.push('Some mesh edges are open or non-manifold. Repair the mesh in your slicer before printing.');
+ if(Array.from(edgeCounts.values()).some(n=>n!==2))warnings.push('Some mesh edges are open or non-manifold. Repair the mesh in your slicer before printing.');
  if(asset.parts.some(p=>p.holes.some(h=>h.depth>0&&h.depth<p.size[2])))warnings.push('Blind bores create internal layered surfaces. Check and repair in the slicer.');
  if(boxes.some((a,i)=>boxes.slice(i+1).some(b=>{const q=a.clone().intersect(b).getSize(new THREE.Vector3());return q.x>.001&&q.y>.001&&q.z>.001;})))warnings.push('Solids may intersect. STL exports separate shells; use slicer repair/union if a single solid is needed.');
  const data=new ArrayBuffer(84+50*triangles.length),view=new DataView(data);view.setUint32(80,triangles.length,true);

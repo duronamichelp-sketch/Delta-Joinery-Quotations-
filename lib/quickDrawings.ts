@@ -43,7 +43,7 @@ export type CabtrixCategory='cabinets'|'furniture'|'stairs'|'under-stairs'|'door
 export type RoomWall={measurement?:'inside'|'centre';curveSweep?:number;id:string;x:number;z:number;length:number;height:number;thickness:number;angle:number;elevation?:number};
 export type RoomFloor={id?:string;name?:string;holes?:FloorOpening[];outline?:[number,number][];width:number;depth:number;x:number;z:number;elevation?:number;thickness?:number};
 export type RoomObjectKind='door'|'window'|'light'|'lampshade'|'beam'|'stud'|'pillar'|'person'|'chair'|'table'|'sofa'|'plant'|'tv'|'rug'|'polyhaven';
-export type RoomObject={id:string;kind:RoomObjectKind;x:number;z:number;elevation:number;width:number;height:number;depth:number;angle:number;wallId?:string;offset?:number;asset?:string;label?:string;roomDoor?:RoomDoorSpec;freeBuild?:FreeBuildPlacement};
+export type RoomObject={id:string;kind:RoomObjectKind;x:number;z:number;elevation:number;width:number;height:number;depth:number;angle:number;wallId?:string;offset?:number;asset?:string;label?:string;windowSill?:{depth:number;thickness:number;overhang:number};roomDoor?:RoomDoorSpec;freeBuild?:FreeBuildPlacement};
 export type RoomLayout={otherFloors?:RoomFloor[];isolateLevel?:boolean;power?:PowerPlan;autoFillers?:boolean;maxFillerGap?:number;objects?:RoomObject[];walls:RoomWall[];floor?:RoomFloor;visible:boolean;transparentWalls?:boolean};
 export type ReferenceDesign = {
   workspaceCategory?:CabtrixCategory;
@@ -1129,4 +1129,5 @@ export function duplicateDrawingUnit(design:ReferenceDesign,index:number,id:stri
  const check=floorPlan(next);if(!check)return null;
  return {design:next,index:check.items.length-1,omittedFillerMachining:omitted.reduce((n,[,r])=>n+r.operations.length,0)};
 }
+
 

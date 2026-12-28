@@ -30,7 +30,7 @@ export default function CabtrixStart({name,onName,onStart,onSaved,onClose,onBack
      <g stroke="#7abbdc" strokeWidth="1" fill="none"><path d="M32 170v-19m0 19 18 7m-18-7-15 6"/><path d="m32 151-2 4m20 22-4-4m-29 3 4-1"/></g>
      <g fill="#91b9d1" fontSize="8" fontFamily="monospace"><text x="29" y="147">Y</text><text x="52" y="182">X</text><text x="8" y="181">Z</text></g>
     </svg></div>
-     <span><strong>{tr('Start a project')}</strong><small>{tr('Units, furniture, stairs and doors in one workspace.')}</small></span><span className="cbx-arrow" aria-hidden="true">→</span>
+     <span><strong>{tr('Drawings')}</strong><small>{tr('Units, furniture, stairs and doors in one workspace.')}</small></span><span className="cbx-arrow" aria-hidden="true">→</span>
     </button>
     <button className="cbx-choice" type="button" onClick={()=>start('free-build')}>
      <div className="cbx-diagram"><svg viewBox="0 0 360 202" aria-hidden="true">
@@ -45,7 +45,7 @@ export default function CabtrixStart({name,onName,onStart,onSaved,onClose,onBack
      <g fill="#a9c5d9" fontSize="10" fontFamily="monospace"><text x="53" y="111" transform="rotate(-90 53 111)">60 mm</text><text x="124" y="17" transform="rotate(-13 124 17)">80 mm</text><text x="301" y="157">5</text><text x="235" y="30">Ø 8</text></g>
      <g stroke="#7abbdc" strokeWidth="1" fill="none"><path d="M32 170v-19m0 19 18 7m-18-7-15 6"/><path d="m32 151-2 4m20 22-4-4m-29 3 4-1"/></g><g fill="#91b9d1" fontSize="8" fontFamily="monospace"><text x="29" y="147">Y</text><text x="52" y="182">X</text><text x="8" y="181">Z</text></g>
     </svg></div>
-     <span><strong>{tr('Free Build')}</strong><small>{tr('Create custom fixings, brackets, mounts and mechanisms.')}</small></span><span className="cbx-arrow" aria-hidden="true">→</span>
+     <span><strong>{tr('Free Build')}</strong><small>{tr('Build any custom solid, bracket or assembly. Export for 3D printing.')}</small></span><span className="cbx-arrow" aria-hidden="true">→</span>
     </button>
     <button className="cbx-choice" type="button" onClick={()=>start('floor-plan')}>
      <div className="cbx-diagram"><svg viewBox="0 0 360 202" aria-hidden="true">
@@ -56,7 +56,7 @@ export default function CabtrixStart({name,onName,onStart,onSaved,onClose,onBack
       <g stroke="#82a2b9" strokeWidth=".8" fill="none"><path d="M75 21V10M285 21V10M75 14H285M71 18l8-8M281 18l8-8M70 26H56M70 172H56M60 26V172M56 30l8-8M56 176l8-8M75 178V190M162 178V190M285 178V190M75 186H285M71 190l8-8M158 190l8-8M281 190l8-8"/></g>
       <g fill="#a9c5d9" fontSize="9" fontFamily="monospace" textAnchor="middle"><text x="180" y="11">8 400 mm</text><text x="53" y="99" transform="rotate(-90 53 99)">5 800 mm</text><text x="119" y="183">3 480</text><text x="224" y="183">4 920</text></g>
      </svg></div>
-     <span><strong>{tr('Floor Plan')}</strong><small>{tr('Draw rooms, floors and openings. Plan the layout in 2D and 3D.')}</small></span><span className="cbx-arrow" aria-hidden="true">→</span>
+     <span><strong>{tr('Room Builder')}</strong><small>{tr('Draw rooms, floors and openings. Plan the layout in 2D and 3D.')}</small></span><span className="cbx-arrow" aria-hidden="true">→</span>
     </button>
    </div>
    <footer className="cbx-footer"><button type="button" className="cbx-link" onClick={onSaved}>{tr('Saved projects')}</button></footer>
@@ -89,4 +89,5 @@ body main.dj-reference .cbx-start button.cbx-link:hover{color:#fff!important;tex
 .cbx-start button:focus-visible{outline:2px solid #a7e4ff;outline-offset:3px}
 @media(max-width:820px){body .cbx-start{width:calc(100vw - 18px);max-height:calc(100dvh - 18px);border-radius:14px}.cbx-start .cbx-content{padding:22px 18px}.cbx-start .cbx-header{margin-bottom:22px}.cbx-start .cbx-choices{grid-template-columns:1fr;gap:9px}body main.dj-reference .cbx-start button.cbx-choice{grid-template-columns:minmax(0,1fr) 22px;grid-template-rows:auto 1fr;align-items:center;gap:8px;min-height:0;padding:10px!important}.cbx-start .cbx-diagram{grid-column:1/-1;aspect-ratio:360/160}.cbx-start .cbx-choice svg{height:100%;width:100%;max-height:140px}.cbx-start .cbx-choice strong{font-size:17px}.cbx-start .cbx-choice small{font-size:12px}.cbx-start .cbx-footer{margin-top:12px;padding-top:8px}}
 `;
+
 

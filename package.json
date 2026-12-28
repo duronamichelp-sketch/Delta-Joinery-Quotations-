@@ -13,7 +13,8 @@
     "test:sticker-assembly": "node scripts/test-sticker-assembly.cjs",
     "test:room-doors": "node scripts/test-quick-draw-room-doors.cjs",
     "test:room-walls": "node scripts/test-room-wall-joins.cjs",
-    "prebuild": "npm run test:cnc && npm run test:room-doors && npm run test:room-walls && npm run test:sticker-assembly && npm run test:drawer-mechanism && npm run textures:sync && node scripts/sync-polyhaven-catalogue.mjs",
+    "test:cabtrix-workflow": "node scripts/test-cabtrix-workflow.cjs",
+    "prebuild": "npm run test:cabtrix-workflow && npm run test:cnc && npm run test:room-doors && npm run test:room-walls && npm run test:sticker-assembly && npm run test:drawer-mechanism && npm run textures:sync && node scripts/sync-polyhaven-catalogue.mjs",
     "textures:sync": "node scripts/sync-polyhaven-veneers.mjs"
   },
   "dependencies": {
@@ -40,4 +41,5 @@
     "@types/three": "0.183.1"
   }
 }
+
 

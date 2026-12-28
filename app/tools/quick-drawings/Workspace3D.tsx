@@ -92,6 +92,8 @@ type Props={
  pieceFocus?:PieceFocus;
  cameraAngle?:WorkspaceCameraAngle;
  cameraRequest?:number;
+ interiorRequest?:number;
+ reviewHighlight?:boolean;
  hiddenIndices?:number[];
  onSelect:(index:number,additive?:boolean)=>void;
  selectedIndices?:number[];
@@ -307,7 +309,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   roomModels.set(asset,task);return task;
  }
  let assemblyController:ReturnType<typeof createAssemblyView>|undefined;
- const transparentRoomMaterial=new THREE.MeshLambertMaterial({color:'#78838c',transparent:true,opacity:.22,depthWrite:false,side:THREE.DoubleSide});
+ const transparentRoomMaterial=new THREE.MeshLambertMaterial({color:'#f4f3ef',transparent:true,opacity:.22,depthWrite:false,side:THREE.DoubleSide});
  const xrayMaterial=new THREE.MeshLambertMaterial({color:'#e4e9ef',transparent:true,opacity:.18,depthWrite:false,side:THREE.DoubleSide});
  const fixingMaterial=new THREE.MeshBasicMaterial({color:'#ff8500',transparent:true,opacity:1,depthTest:false,depthWrite:false});
  const fixingDark=new THREE.MeshBasicMaterial({color:'#bd4a00',transparent:true,opacity:1,depthTest:false,depthWrite:false});
@@ -1258,7 +1260,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  function refresh(){
   if(drag||staged||resizeDrag){updateAfterDrag=true;return;}
   updateAfterDrag=false;
-  const previous=lastSceneProps,current=events.current;lastSceneProps=current;
+  const previous=lastSceneProps,current=events.current;lastSceneProps=current;activeLines.color.set(current.reviewHighlight?'#facc15':'#29b6ff');
   if(previous&&refreshFinishes(previous,current))return;
   unitAxes.removeFromParent();
   assemblyController?.dispose();assemblyController=undefined;
@@ -1357,7 +1359,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
       geometry=new THREE.ExtrudeGeometry(shape,{depth:block.height,bevelEnabled:false});
       geometry.rotateX(Math.PI/2);geometry.userData.machiningOwned=true;
      }
-     const mesh=new THREE.Mesh(geometry,room.transparentWalls||room.power?.xray?transparentRoomMaterial:material('#78838c'));
+     const mesh=new THREE.Mesh(geometry,room.transparentWalls||room.power?.xray?transparentRoomMaterial:material('#f4f3ef'));
      mesh.userData={measureUnit:-1,measurePart:'room-wall:'+wall.id+':'+blockIndex};
      if(shaped)mesh.position.y=(wall.elevation??0)+block.y+block.height/2;
      else{mesh.scale.set(block.width,block.height,wall.thickness);mesh.rotation.y=-a;mesh.position.set(wall.x+Math.cos(a)*block.x,(wall.elevation??0)+block.y,wall.z+Math.sin(a)*block.x);}
@@ -1469,14 +1471,15 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
      }
     }else if(o.kind==='door'||o.kind==='window'){
      const t=Math.min(45,o.width/8,o.height/8),w=o.width,h=o.height,d=o.depth;
-     block(-w/2+t/2,h/2,0,t,h,d,'#e1ded7');block(w/2-t/2,h/2,0,t,h,d,'#e1ded7');
-     block(0,h-t/2,0,w-2*t,t,d,'#e1ded7');
+     block(-w/2+t/2,h/2,0,t,h,d,'#e48136');block(w/2-t/2,h/2,0,t,h,d,'#e48136');
+     block(0,h-t/2,0,w-2*t,t,d,'#e48136');
      if(o.kind==='window'){
-      block(0,t/2,0,w-2*t,t,d,'#e1ded7');
+      block(0,t/2,0,w-2*t,t,d,'#e48136');
       block(0,h/2,0,w-2*t,h-2*t,Math.min(12,d),'#b9e8e0',true);
-      block(0,h/2,0,t,h-2*t,d,'#e1ded7');
+      block(0,h/2,0,t,h-2*t,d,'#e48136');
+      if(o.windowSill){const sill=o.windowSill;block(0,-sill.thickness/2,0,w+2*sill.overhang,sill.thickness,sill.depth,'#e48136');}
      }else{
-      block(0,(h-t)/2,0,w-2*t,h-t,Math.min(d,40),'#b79b77');
+      block(0,(h-t)/2,0,w-2*t,h-t,Math.min(d,40),'#e48136');
       block(w/2-t*2,h*.46,-d/2-8,Math.min(80,w/4),12,16,'#91989e');
      }
     }else if(o.kind==='light'||o.kind==='lampshade'){
@@ -2074,12 +2077,13 @@ export default function Workspace3D(props:Props){
    runtime.current=null;
   };
  },[captureRef]);
- useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.selectedIndices,props.multiSelect,props.showDoors,props.transparentWalls,props.showUnitAxes,props.measurements,props.room,props.roomSelection,props.showFixings,props.fixingFocus,props.fixingsAllUnits,props.assemblyView,props.hiddenIndices,props.pieceFocus]);
+ useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.selectedIndices,props.multiSelect,props.showDoors,props.transparentWalls,props.showUnitAxes,props.measurements,props.room,props.roomSelection,props.showFixings,props.fixingFocus,props.fixingsAllUnits,props.assemblyView,props.hiddenIndices,props.pieceFocus,props.reviewHighlight]);
  useEffect(()=>{if(!props.drawerStage)runtime.current?.cancelDrawerStack();},[props.drawerStage]);
  useEffect(()=>{if(props.assemblyView)runtime.current?.fit();},[props.assemblyView]);
  useEffect(()=>{if(props.cameraAngle)runtime.current?.fit(props.cameraAngle);},[props.cameraAngle,props.cameraRequest]);
  const hasVisibleRoom=Boolean(props.room?.visible&&roomHasGeometry(props.room));
  useEffect(()=>{if(hasVisibleRoom)runtime.current?.fit();else{runtime.current?.setRoomCameraMode('orbit');setRoomCameraMode('orbit');}},[hasVisibleRoom]);
+ useEffect(()=>{if(props.interiorRequest)runtime.current?.enterRoom();},[props.interiorRequest]);
  function chooseRoomCamera(mode:'orbit'|'pan'){
   setRoomCameraMode(mode);runtime.current?.setRoomCameraMode(mode);setMoveMode(false);
   if(resizing.current){resizing.current=false;setResizeEnabled(false);}
@@ -2280,6 +2284,7 @@ export default function Workspace3D(props:Props){
   </div>}
  </>;
 }
+
 
 
 

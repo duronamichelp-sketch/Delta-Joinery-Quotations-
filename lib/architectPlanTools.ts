@@ -2,6 +2,8 @@ import type {RoomLayout,RoomWall,RoomObject} from './quickDrawings';
 import {activeWalls,activeObjects,replaceActiveRoom} from './roomArchitect';
 import {rectangularRoom,wallPoint,wallEnd,wallCurveValid,roundRoomMm,floorFromWalls,pointInFloor,roomOpening,wallCentreOffset} from './quickDrawRoom';
 
+import {defaultRoomDoor,roomDoorSize,roomDoorIssue} from './quickDrawRoomDoor';
+
 export type PlanPoint={x:number;z:number};
 export type WallStyle={height:number;thickness:number;curveSweep?:number};
 const num=roundRoomMm;
@@ -81,3 +83,31 @@ export function planFurniture(room:RoomLayout,p:PlanPoint,kind:keyof typeof plan
  const [width,height,depth]=planFurnitureSizes[kind];return {id,kind,x:p.x,z:p.z,angle,width,height,depth,elevation:room.floor?.elevation??0};
 }
 
+
+
+/** Create a framed door from the leaf size, with a lining measured independently. */
+export function framedPlanOpening(room:RoomLayout,p:PlanPoint,kind:'door'|'window',settings:OpeningSettings,tolerance:number,id:string,frame:number,depth:number,hinges:'left'|'right',swing:'in'|'out',sillDepth:number){
+ if(kind==='window'){
+  const o=planOpening(room,p,kind,settings,tolerance,id);
+  if(!o||!Number.isFinite(depth)||depth<=0||!Number.isFinite(sillDepth)||sillDepth<0)return;
+  return {...o,depth,...(sillDepth>0?{windowSill:{depth:sillDepth,thickness:22,overhang:25}}:{})};
+ }
+ const spec={...defaultRoomDoor(),leafWidth:settings.width,leafHeight:settings.height,jamb:frame,liningDepth:depth,hinges,swing,finish:'#e48136',frameFinish:'#e48136'};
+ if(roomDoorIssue(spec))return;
+ const size=roomDoorSize(spec);
+ const o=planOpening(room,p,kind,{width:size.width,height:size.height,sill:0},tolerance,id);
+ if(!o)return;
+ return {...o,...size,roomDoor:spec,label:'Room door'};
+}
+export function editPlanOpening(room:RoomLayout,id:string,patch:Partial<RoomObject>){
+ const o=room.objects?.find(o=>o.id===id);if(!o)return {error:'Select an opening.'};
+ const candidate={...o,...patch},w=room.walls.find(w=>w.id===candidate.wallId);
+ if(candidate.roomDoor){const error=roomDoorIssue(candidate.roomDoor);if(error)return {error};Object.assign(candidate,roomDoorSize(candidate.roomDoor));}
+ if(![candidate.width,candidate.height,candidate.depth,candidate.elevation].every(Number.isFinite)||Math.min(candidate.width,candidate.height,candidate.depth)<=0)return {error:'Enter positive opening dimensions.'};
+ if(candidate.windowSill&&(!Object.values(candidate.windowSill).every(n=>Number.isFinite(n)&&n>=0)||candidate.windowSill.thickness<=0))return {error:'Check the sill board dimensions.'};
+ if(w){
+  const h=roomOpening(w,candidate);if(!h)return {error:'The opening is outside the wall. Check its dimensions and spacing.'};
+  if((room.objects??[]).some(o=>{const b=o.id!==id&&roomOpening(w,o);return b&&Math.min(h.x1,b.x1)-Math.max(h.x0,b.x0)>.05&&Math.min(h.y1,b.y1)-Math.max(h.y0,b.y0)>.05;}))return {error:'The opening overlaps another door or window.'};
+ }
+ return {room:{...room,objects:room.objects?.map(o=>o.id===id?candidate:o)}};
+}

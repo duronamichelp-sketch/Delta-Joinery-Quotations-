@@ -206,6 +206,27 @@ export function updateJoinedWall(room:RoomLayout,id:string,patch:Partial<RoomWal
    return result;
   }
  }
+ // For a closed orthogonal outline, translate the immediately connected
+ // return and adjust its next parallel wall. The other vertices stay in place.
+ // This preserves closure and right angles while the measured side stays exact.
+ // A diagonal/curved loop needs a deliberate geometry edit instead.
+ if(chain?.closed&&patch.length!==undefined&&Object.keys(patch).length===1){
+  const n=chain.link(old,1),m=n?chain.link(n.wall,n.end===0?1:0):undefined;
+  if(!n||!m||old.curveSweep||n.wall.curveSweep||m.wall.curveSweep||m.wall.id===id)return room;
+  const ang=old.angle*Math.PI/180,na=n.wall.angle*Math.PI/180,ma=m.wall.angle*Math.PI/180;
+  if(Math.abs(Math.cos(na-ang))>1e-6||Math.abs(Math.sin(ma-ang))>1e-6)return room;
+  const a=endpoint(m.wall,0),b=endpoint(m.wall,1),start={x:a.x+(m.end===0?dx:0),z:a.z+(m.end===0?dz:0)},end={x:b.x+(m.end===1?dx:0),z:b.z+(m.end===1?dz:0)};
+  const length=(end.x-start.x)*Math.cos(ma)+(end.z-start.z)*Math.sin(ma);
+  if(length<10)return room;
+  const result={...room,walls:room.walls.map(w=>w.id===id?next:w.id===n.wall.id?{...w,x:roundRoomMm(w.x+dx),z:roundRoomMm(w.z+dz)}:w.id===m.wall.id?{...w,x:roundRoomMm(start.x),z:roundRoomMm(start.z),length:roundRoomMm(length)}:w)};
+  const floor=floorFromWalls(result),oldFloor=floorFromWalls(room),f=room.floor;
+  if(f&&floor&&oldFloor&&['x','z','width','depth'].every(k=>Math.abs(f[k as 'x'|'z'|'width'|'depth']-oldFloor[k as 'x'|'z'|'width'|'depth'])<joinTolerance)){
+   const candidate={...f,...floor,id:f.id,name:f.name,holes:f.holes,thickness:f.thickness};
+   if((candidate.holes??[]).some(h=>h.x+h.width>=candidate.width||h.z+h.depth>=candidate.depth))return room;
+   result.floor=candidate;
+  }
+  return result;
+ }
  // A non-rectangular closed loop cannot change one side while retaining
  // all other dimensions. Open chains move their downstream references together.
  if(!chain?.closed&&(patch.length!==undefined||patch.angle!==undefined||patch.curveSweep!==undefined)){
@@ -272,4 +293,5 @@ export function moveRoomPart(room:RoomLayout,id:string,dx:number,dz:number):Room
  }
  return {...room,walls:room.walls.map(w=>{if(w.id!==id)return w;const pose=snapWallTranslation(room,w,dx,dz);return {...w,x:pose.x,z:pose.z,...(pose.snapped?{measurement:'inside' as const}:{})};})};
 }
+
 

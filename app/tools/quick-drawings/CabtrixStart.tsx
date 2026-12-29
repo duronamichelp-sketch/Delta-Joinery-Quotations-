@@ -59,7 +59,7 @@ export default function CabtrixStart({name,onName,onStart,onSaved,onClose,onBack
      <span><strong>{tr('Floor Plan')}</strong><small>{tr('Draw rooms, floors and openings. Plan the layout in 2D and 3D.')}</small></span><span className="cbx-arrow" aria-hidden="true">→</span>
     </button>
    </div>
-   <footer className="cbx-footer"><button type="button" className="cbx-link" onClick={onSaved}>{tr('Saved projects')}</button></footer>
+   <footer className="cbx-footer" style={{justifyContent:"space-between"}}><a href="/drawer-organiser.html" target="_blank" rel="noopener" style={{color:"#95ddff",fontWeight:700,padding:"7px 0"}}>{tr("Drawer organiser")} ↗</a><button type="button" className="cbx-link" onClick={onSaved}>{tr('Saved projects')}</button></footer>
   </div>
  </dialog>;
 }
@@ -89,4 +89,3 @@ body main.dj-reference .cbx-start button.cbx-link:hover{color:#fff!important;tex
 .cbx-start button:focus-visible{outline:2px solid #a7e4ff;outline-offset:3px}
 @media(max-width:820px){body .cbx-start{width:calc(100vw - 18px);max-height:calc(100dvh - 18px);border-radius:14px}.cbx-start .cbx-content{padding:22px 18px}.cbx-start .cbx-header{margin-bottom:22px}.cbx-start .cbx-choices{grid-template-columns:1fr;gap:9px}body main.dj-reference .cbx-start button.cbx-choice{grid-template-columns:minmax(0,1fr) 22px;grid-template-rows:auto 1fr;align-items:center;gap:8px;min-height:0;padding:10px!important}.cbx-start .cbx-diagram{grid-column:1/-1;aspect-ratio:360/160}.cbx-start .cbx-choice svg{height:100%;width:100%;max-height:140px}.cbx-start .cbx-choice strong{font-size:17px}.cbx-start .cbx-choice small{font-size:12px}.cbx-start .cbx-footer{margin-top:12px;padding-top:8px}}
 `;
-

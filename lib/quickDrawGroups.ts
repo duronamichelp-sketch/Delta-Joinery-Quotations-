@@ -1,4 +1,4 @@
-import {floorPlan,placeUnit,type ReferenceDesign,type DrawingPoint} from './quickDrawings';
+import {finishedFace,floorPlan,placeUnit,type ReferenceDesign,type DrawingPoint} from './quickDrawings';
 import {machiningPanels} from './quickDrawMachining';
 type Plan=NonNullable<ReturnType<typeof floorPlan>>;
 export function assemblyLetter(index:number){
@@ -130,6 +130,19 @@ export function snapAssemblyTranslation(plan:Plan,index:number,delta:Translation
      const aligns:Axis[]=vertical?(sideSlide?['y']:[]):tangent.filter(k=>k!=='y');
      for(const align of aligns){if(mode==='face')continue;
       const shifts=[b[align][0]-a[align][0],b[align][1]-a[align][1]];
+      const item=plan.items[i];
+      // On side-by-side cabinets, Edge snap must align the visible finished front,
+      // not whichever carcass edge happens to be nearest (often the rear edge).
+      const parallelCabinets=mode==='edge'&&!vertical&&!item.size.solid&&!other.size.solid&&item.angle===other.angle&&Number.isInteger(item.angle);
+      const widthAxis:Axis=Math.abs(item.u[0])>.999?'x':'z';
+      const depthAxis:Axis=widthAxis==='x'?'z':'x';
+      const frontNormal=depthAxis==='x'?item.v[0]:item.v[1];
+      if(parallelCabinets&&axis===widthAxis&&align===depthAxis){
+       const visibleDelta=(finishedFace(other)-finishedFace(item))*frontNormal-result[align];
+       if(Math.abs(visibleDelta)<=snapDistance&&overlap([a[align][0]+visibleDelta,a[align][1]+visibleDelta],b[align])>0)correction[align]=visibleDelta;
+       // If the fronts are outside the snap radius, keep the intentional depth offset.
+       continue;
+      }
       const shift=mode==='centre'?(shifts[0]+shifts[1])/2:shifts.sort((l,r)=>Math.abs(l)-Math.abs(r))[0];
       if(mode==='centre'||Math.abs(shift)<=snapDistance)correction[align]=shift;
      }

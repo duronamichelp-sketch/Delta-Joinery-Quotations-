@@ -25,3 +25,5 @@ const drilled=newAsset(id(),'Drilled plate');drilled.parts[0].holes=[{id:id(),x:
 const g=new THREE.BoxGeometry(20,30,40),mesh=meshPartFromGeometry(g,id(),'Mesh');g.dispose();assert.deepEqual(mesh.size,[20,30,40]);assert.ok(freeBuildPrintData({...newAsset(id(),'Mesh'),parts:[mesh]}).triangles===12);
 assert.throws(()=>parseCabtrixAsset('{"parts":[]}'));
 console.log('PASS: framed doors, adjustable windows and sill boards, exact internal print dimensions, opening overlap rejection, auto-fit, opt-in design fixes, editable file round trips and watertight primitive STL topology.');
+
+require('./test-corner-filler-returns.cjs');

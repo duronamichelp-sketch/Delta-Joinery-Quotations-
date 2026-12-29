@@ -1358,27 +1358,29 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    unitAxes.scale.setScalar(THREE.MathUtils.clamp(Math.max(width,height,depth)*.24,100,420));
    groups[0].add(unitAxes);
   }
-  const fillers=new Map<number,number>();
+  const fillers=new Map<string,number>();
   for(const f of plan.fillers??[]){
    const group=new THREE.Group();
    group.rotation.y=-f.angle*Math.PI/2;
    group.position.set(f.origin[0],f.elevation,f.origin[1]);
    const owner=plan.items[f.owner]?.unit;
-   const finish=owner?.finishes?.front??owner?.finishes?.body;
-   const image=owner?.finishImages?.front??(owner?.finishes?.front?undefined:owner?.finishImages?.body);
+   const finish=f.fixingReturn?owner?.finishes?.body:owner?.finishes?.front??owner?.finishes?.body;
+   const image=f.fixingReturn?owner?.finishImages?.body:owner?.finishImages?.front??(owner?.finishes?.front?undefined:owner?.finishImages?.body);
    const textured=isFinishImage(image);
-   const part=fillers.get(f.owner)??0;
-   fillers.set(f.owner,part+1);
+   const kind=f.fixingReturn?'corner-filler-fixing-return':'corner-filler',counter=f.owner+':'+kind;
+   const part=fillers.get(counter)??0;
+   fillers.set(counter,part+1);
+   const panelKey=kind+':'+(part+1);
    const ownerItem=plan.items[f.owner];
-   const manual=owner?.panelMachining&&ownerItem?machiningPanels(owner,ownerItem.size,plan.fillers.filter(p=>p.owner===f.owner)).find(p=>p.key==='corner-filler:'+(part+1)&&p.operations.length):undefined;
+   const manual=owner?.panelMachining&&ownerItem?machiningPanels(owner,ownerItem.size,plan.fillers.filter(p=>p.owner===f.owner)).find(p=>p.key===panelKey&&p.operations.length):undefined;
    let geometry=textured?texturedBox(image,f.width,f.height,f.thickness):box;
    const project=(p:[number,number,number]):[number,number,number]=>{const [x,y,z]=boardPoint('back',...p,f.thickness);return [x/f.width-.5,y/f.height-.5,z/f.thickness-.5];};
    const made=manual?buildMachinedBoard(manual,true):undefined;
    if(made){if(geometry.userData.finishUV)geometry.dispose();geometry=mapGeometry(made.geometry,project);if(textured){const source=geometry;geometry=imageGeometry(source,image,(pos,n,i)=>{const x=(pos.getX(i)+.5)*f.width,y=(pos.getY(i)+.5)*f.height,z=(pos.getZ(i)+.5)*f.thickness;return Math.abs(n.getX(i))>.5?[z,y]:Math.abs(n.getY(i))>.5?[x,z]:[x,y];});source.dispose();}}
    const focused=events.current.pieceFocus;
-   const faceMaterial=focused?(focused.unitIndex===f.owner&&focused.panelKey==='corner-filler:'+(part+1)?material('#ff9c32'):xrayMaterial):textured?imageSurface(image,finish):surface('#ffffff',finish);
+   const faceMaterial=focused?(focused.unitIndex===f.owner&&focused.panelKey===panelKey?material('#ff9c32'):xrayMaterial):textured?imageSurface(image,finish):surface('#ffffff',finish);
    const mesh=new THREE.Mesh(geometry,made&&manual?[faceMaterial,manual.core==='same'?faceMaterial:coreSurface(manual.core)]:faceMaterial);
-   mesh.userData={measureUnit:f.owner,measurePart:'filler-'+part,finishRole:'front',finishColor:'#ffffff',grainAcross:false};
+   mesh.userData={measureUnit:f.owner,measurePart:(f.fixingReturn?'filler-return-':'filler-')+part,finishRole:f.fixingReturn?'body':'front',finishColor:'#ffffff',grainAcross:false};
    mesh.scale.set(f.width,f.height,f.thickness);
    mesh.position.set(f.width/2,f.height/2,f.thickness/2);
    mesh.add(made?machiningEdges(geometry,lines):new THREE.LineSegments(edges,lines));

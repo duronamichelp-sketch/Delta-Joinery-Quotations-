@@ -7,7 +7,7 @@ export type PanelMachiningRecord={signature:string;label:string;operations:Machi
 export type PanelMachiningMap=Record<string,PanelMachiningRecord>;
 type Point=[number,number];
 type CutPart=ReturnType<typeof drawingCutParts>[number];
-type Filler={height:number;width:number;thickness:number};
+type Filler={height:number;width:number;thickness:number;auto?:boolean;fixingReturn?:boolean};
 export type BoardCore='chipboard'|'mdf'|'black-mdf'|'plywood'|'solid'|'same';
 export function boardCore(material?:string,finish?:string):BoardCore{
  const s=(material??'').trim().toLowerCase(),f=(finish??'').toLowerCase();
@@ -61,6 +61,7 @@ export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers
   else if(part.name==='Left drawer hinge filler'||part.name==='Right drawer hinge filler'){faceA='Runner mounting face';faceB='Gable face';datum='X from bottom to top; Y from front toward back.';}
   else if(part.name==='Divider'){faceA='Left face';faceB='Right face';datum='X from bottom to top; Y from front toward back.';}
   else if(part.name==='Corner filler'){faceA='Visible front';faceB='Rear face';datum='X from bottom to top; Y across filler width.';}
+  else if(part.name==='Corner filler fixing return'){faceA='Fixing face';faceB='Opposite face';datum='X from bottom to top; Y along fixing return depth.';}
   const customName=unit.panelNames?.[key];
   if(typeof customName==='string'&&customName.trim())label=cleanPanelName(customName)||label;
   const roundShape=size.solid&&unit.panelShape?.type==='round'?unit.panelShape:undefined;
@@ -205,7 +206,7 @@ export function assertMachiningReady(design:ReferenceDesign,scope?:NonNullable<R
 // The reference face datum is shared by the 2D view, reverse face, PDF and CNC.
 // Gables, dividers, inset backs and corner fillers have X as height.
 export function isUprightMachiningDatum(panel:Pick<MachiningPanel,'key'>){
- return /^(gable|inset-back|divider|corner-filler|left-drawer-hinge-filler|right-drawer-hinge-filler):/.test(panel.key);
+ return /^(gable|inset-back|divider|corner-filler|corner-filler-fixing-return|left-drawer-hinge-filler|right-drawer-hinge-filler):/.test(panel.key);
 }
 export function centreDimensions(panel:Pick<MachiningPanel,'key'|'part'>,point:{x:number;y:number}){
  const upright=isUprightMachiningDatum(panel),w=upright?panel.part.width:panel.part.length,h=upright?panel.part.length:panel.part.width;

@@ -94,6 +94,7 @@ export type ReferenceDesign = {
   internalDrawers?: {leftFiller?: string;rightFiller?: string;setback?:number};
   fillerWidth?: string;
   fillerReturn?: string;
+  fillerFixingDepth?: string; // Full-height fixing returns behind the visible corner filler.
   material?: string;
   finishes?: DrawingFinishes;
   finishImages?: FinishImages;
@@ -482,7 +483,7 @@ export function shelfFrontRecess(size:UnitDimensions){return size.depth-size.bac
 
 type CutPart={name:string;quantity:number;length:number;width:number;thickness:number;note:string;edgeKey:string;edgingSizes?:EdgeBanding;grainAxis?:'length'|'width'};
 
-export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers:{height:number;width:number;thickness:number;auto?:boolean}[]=[]):CutPart[]{
+export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers:{height:number;width:number;thickness:number;auto?:boolean;fixingReturn?:boolean}[]=[]):CutPart[]{
  const parts:CutPart[]=[];
  const {width,height,depth,thickness,backThickness,shelfDepth,shelves}=size;
  const add=(name:string,quantity:number,length:number,width:number,note:string,boardThickness=thickness,axis:'length'|'width'='length',front=false)=>{
@@ -502,6 +503,7 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
   if(bank?.valid)for(const f of bank.fillers)add(f.side+' drawer hinge filler',1,f.height,f.depth,'Internal drawer runner spacer',f.width);
   for(const p of drawerFronts(unit,size))add('Drawer front',1,p.width,p.height,(unit.drawerMode==='internal'?'Internal':flushExternalDrawers(unit)?'External; flush with carcass face':'External' )+insertNote(unit,p.id),thickness,'width',true);
   const plinth=plinthGeometry(unit,size);if(plinth?.draw)add('Plinth',1,plinth.length,plinth.height,'Front plinth',plinth.thickness);
+ for(const f of fillers)add(f.fixingReturn?'Corner filler fixing return':'Corner filler',1,f.height,f.width,f.fixingReturn?'Rear fixing board against cabinet gable; excludes legs':f.auto?'Automatic gap filler; excludes legs':'Carcass height; excludes legs',f.thickness);
   return parts;
  }
  if(size.solid){
@@ -537,7 +539,7 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
  const bank=internalDrawerBank(unit,size);
  if(bank?.valid)for(const filler of bank.fillers)add(filler.side==='left'?'Left drawer hinge filler':'Right drawer hinge filler',1,filler.height,filler.depth,'Internal drawer runner spacer; '+shelfMm(filler.width)+' mm hinge clearance; depth from recessed drawer front to inset back',filler.width);
  for(const part of drawerFronts(unit,size))add('Drawer front',1,part.width,part.height,(unit.drawerMode==='internal'?'Internal; '+shelfMm(bank?.frontZ??50)+' mm front recess'+(bank?'; hinge-clearance fillers included':''):flushExternalDrawers(unit)?'External; flush with carcass face':'External; bottom edge flush when offset is zero' )+insertNote(unit,part.id),thickness,'width',true);
- for(const f of fillers)add('Corner filler',1,f.height,f.width,f.auto?'Automatic gap filler; excludes legs':'Carcass height; excludes legs',f.thickness);
+ for(const f of fillers)add(f.fixingReturn?'Corner filler fixing return':'Corner filler',1,f.height,f.width,f.fixingReturn?'Rear fixing board against cabinet gable; excludes legs':f.auto?'Automatic gap filler; excludes legs':'Carcass height; excludes legs',f.thickness);
  if(unit.custom)for(const part of unit.pieces??[]){
   if(part.type==='shelf')add('Fixed shelves',1,part.width,shelfDepth,'5 mm front recess');
   else if(part.type==='divider')add('Divider',1,part.height,depth-backThickness,'Reference size');
@@ -747,7 +749,7 @@ export function floorPlan(design:ReferenceDesign){
   items.push({index:i,size,unit,origin,u,v,corners,angle});
  }
  // Join perpendicular cabinet fronts at their nearest outward-facing ends.
- const fillers:{owner:number;origin:Point;angle:number;width:number;height:number;thickness:number;elevation:number;corners:Point[];auto?:boolean}[]=[];
+ const fillers:{owner:number;origin:Point;angle:number;width:number;height:number;thickness:number;elevation:number;corners:Point[];auto?:boolean;fixingReturn?:boolean}[]=[];
  const dot=(a:Point,b:Point)=>a[0]*b[0]+a[1]*b[1];
  for(let i=1;i<items.length;i++){
   const b=items[i];if(b.size.solid||b.unit.fillerWidth==='0'||b.unit.fillerReturn==='0')continue;
@@ -789,6 +791,23 @@ export function floorPlan(design:ReferenceDesign){
   // Extend the first panel across the return thickness for a closed butt joint.
    // The return ends against that panel; neither panel overlaps the other.
    push(a,pa,da,w1+b.size.thickness);push(b,target,db,w2);
+   // Each hidden backing board is perpendicular to its visible filler, bears
+   // against the adjacent gable, and begins exactly at the filler rear face.
+   // Preserve the two original visible boards and their machining IDs.
+   const fixingDepth=Math.max(0,Math.min(300,Number(b.unit.fillerFixingDepth??'50')||0));
+   const pushFixingReturn=(item:PlanUnit,end:Point,dir:Point,visibleWidth:number)=>{
+    const thickness=item.size.thickness,width=Math.min(fixingDepth,item.size.depth);
+    if(width<.05||visibleWidth+.051<thickness)return;
+    const positive=dot(dir,item.u)>0;
+    const start=positive?move(end,item.v,width):end;
+    const u:Point=positive?[-item.v[0],-item.v[1]]:item.v;
+    const angle=(item.angle+(positive?3:1))%4;
+    const right=move(start,u,width);
+    const corners=[start,right,move(right,dir,thickness),move(start,dir,thickness)];
+    fillers.push({owner:b.index,origin:start,angle,width,height,thickness,elevation,corners,fixingReturn:true});
+   };
+   pushFixingReturn(a,pa,da,w1+b.size.thickness);
+   pushFixingReturn(b,target,db,w2);
  }
  const bounds=(points:Point[])=>({minX:Math.min(...points.map(p=>p[0])),maxX:Math.max(...points.map(p=>p[0])),minZ:Math.min(...points.map(p=>p[1])),maxZ:Math.max(...points.map(p=>p[1]))});
  // Optional gap fillers: never move units; only bridge aligned front planes and full-height walls.
@@ -799,7 +818,7 @@ export function floorPlan(design:ReferenceDesign){
    if(item.size.solid)continue;
    const {size,origin,u,v}=item,t=size.thickness,elevation=size.elevation+size.legHeight,front=dot(origin,v)-t;
    // Manual corner-filler machining must not be remapped onto generated panels.
-   if(Object.keys(item.unit.panelMachining??{}).some(key=>key.startsWith('corner-filler:')))continue;
+   if(Object.keys(item.unit.panelMachining??{}).some(key=>/^corner-filler(?:-fixing-return)?:/.test(key)))continue;
    for(const sign of [-1,1]){
     const edge=dot(origin,u)+(sign===1?size.width:0),height=sign===1?size.rightHeight:size.leftHeight;
     let gap=Infinity;
@@ -1165,7 +1184,7 @@ export function duplicateDrawingUnit(design:ReferenceDesign,index:number,id:stri
  // Corner fillers are generated for a particular site position, not part of
  // the cabinet blank. Retain the source record; never assign its holes to a
  // different automatically generated filler.
- const omitted=Object.entries(copy.panelMachining??{}).filter(([key])=>key.startsWith('corner-filler:'));
+ const omitted=Object.entries(copy.panelMachining??{}).filter(([key])=>/^corner-filler(?:-fixing-return)?:/.test(key));
  if(omitted.length&&copy.panelMachining){for(const [key] of omitted)delete copy.panelMachining[key];}
  // Put the copy clear of existing footprints/fillers, in the same orientation
  // and at the same elevation. 350 mm clears the automatic filler search range.

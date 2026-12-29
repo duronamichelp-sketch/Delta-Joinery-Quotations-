@@ -49,7 +49,7 @@ export function drawerStackPlacement(target:ReferenceDesign,draft:DrawerStackDes
  if(draft.mode==='internal'&&(!bank?.valid||bank.shelfConflict))return {error:'Check the filler widths, hinge setback and available drawer opening.'};
  const fronts=drawerFronts(next,size);
  if(fronts.length!==draft.heights.length||fronts.some(p=>p.width<100))return {error:'The drawer fronts do not fit. Reduce the filler widths or choose a wider cabinet.'};
- for(const [i,p] of fronts.entries()){const face=draft.faces?.[i];if(face?.style==='notch'&&(!Number.isFinite(face.notchWidth??100)||!Number.isFinite(face.notchDepth??20)||(face.notchWidth??100)<10||(face.notchWidth??100)>p.width-20||(face.notchDepth??20)<3||(face.notchDepth??20)>p.height-10))return {error:'Drawer '+(i+1)+': notch must fit inside the front, leaving at least 10 mm on each side and below.'};}
+ for(let i=0;i<fronts.length;i++){const p=fronts[i],face=draft.faces?.[i];if(face?.style==='notch'&&(!Number.isFinite(face.notchWidth??100)||!Number.isFinite(face.notchDepth??20)||(face.notchWidth??100)<10||(face.notchWidth??100)>p.width-20||(face.notchDepth??20)<3||(face.notchDepth??20)>p.height-10))return {error:'Drawer '+(i+1)+': notch must fit inside the front, leaving at least 10 mm on each side and below.'};}
  const parts=movingParts(next,size).filter(p=>p.kind==='drawer');
  if(!parts.length||parts.some(p=>(p.boxDepth??0)<60))return {error:'There is not enough usable depth behind the drawer front. Reduce the setback or choose a deeper cabinet.'};
  if(draft.boxDepth!==undefined&&(!Number.isFinite(draft.boxDepth)||draft.boxDepth<60||parts.some(p=>!near(p.boxDepth??0,draft.boxDepth!))))return {error:'The specified drawer-box depth is too large or too small for this cabinet.'};

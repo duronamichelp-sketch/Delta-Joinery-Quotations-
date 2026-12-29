@@ -2,7 +2,7 @@ import {drawerFronts,internalDrawerBank,unitDimensions,type ReferenceDesign,type
 import {drawerBoxGeometry,movingParts} from './quickDrawMotion';
 import {blumRunnerPair} from './blumHardware';
 
-export type DrawerStackDesign={inserts?:ReferenceDesign['drawerInserts'];mode:'internal'|'external';externalFlush?:boolean;heights:number[];gap:number;setback:number;leftFiller?:number;rightFiller?:number;boxDepth?:number;offset:number};
+export type DrawerStackDesign={faces?:ReferenceDesign['drawerFaces'];capShelf?:boolean;inserts?:ReferenceDesign['drawerInserts'];mode:'internal'|'external';externalFlush?:boolean;heights:number[];gap:number;setback:number;leftFiller?:number;rightFiller?:number;boxDepth?:number;offset:number};
 export type StagedDrawerStack={design:DrawerStackDesign;sourceIndex?:number;sourceId?:string};
 export type DrawerPlacement={unit:ReferenceDesign;offset:number;height:number;frontWidth:number;frontZ:number;boxDepth:number;warnings:string[];snapped:boolean};
 export const defaultDrawerSetback=85;
@@ -11,6 +11,7 @@ const round=(n:number)=>Math.round(n*20)/20;
 export const drawerStackUsesOpening=(draft:Pick<DrawerStackDesign,'mode'|'externalFlush'>)=>draft.mode==='internal'||draft.mode==='external'&&draft.externalFlush===true;
 export const drawerStackHeight=(draft:DrawerStackDesign)=>round(draft.heights.reduce((a,b)=>a+round(b),0)+(draft.heights.length+(drawerStackUsesOpening(draft)?1:0))*draft.gap);
 export function drawerOpenings(unit:ReferenceDesign,size:UnitDimensions,mode:DrawerStackDesign['mode'],externalFlush=false){
+ if(unit.drawerCapShelf)size=unitDimensions({...unit,drawerCapShelf:false})??size;
  if(mode==='external'&&!externalFlush&&!size.raked)return [{start:0,end:size.height}];
  const t=size.thickness,base=drawerStackUsesOpening({mode,externalFlush})?t:0,available=Math.min(size.height,size.leftHeight,size.rightHeight)-(size.raked?t*Math.hypot(1,(size.rightHeight-size.leftHeight)/size.width):t)-base;
  if(available<=0)return [];
@@ -27,14 +28,14 @@ export function initialDrawerStack(unit:ReferenceDesign,size:UnitDimensions):Dra
  const fronts=drawerFronts(unit,size),old=internalDrawerBank(unit,size);
  if(fronts.length){
   const mode=unit.drawerMode==='internal'?'internal':'external',t=mode==='internal'?size.thickness:0;
-  return {mode,inserts:unit.drawerInserts,externalFlush:unit.drawerExternalFlush===true,heights:fronts.map(p=>round(p.height)),gap:Number(unit.drawerGap??2),setback:unit.internalDrawers?.setback??defaultDrawerSetback,leftFiller:unit.internalDrawers?.leftFiller!==undefined?Number(unit.internalDrawers.leftFiller):old?.left,rightFiller:unit.internalDrawers?.rightFiller!==undefined?Number(unit.internalDrawers.rightFiller):old?.right,boxDepth:unit.drawerBoxDepth,offset:Math.max(0,Number(unit.drawerOffset)||0)};
+  return {mode,faces:unit.drawerFaces,capShelf:unit.drawerCapShelf??true,inserts:unit.drawerInserts,externalFlush:unit.drawerExternalFlush===true,heights:fronts.map(p=>round(p.height)),gap:Number(unit.drawerGap??2),setback:unit.internalDrawers?.setback??defaultDrawerSetback,leftFiller:unit.internalDrawers?.leftFiller!==undefined?Number(unit.internalDrawers.leftFiller):old?.left,rightFiller:unit.internalDrawers?.rightFiller!==undefined?Number(unit.internalDrawers.rightFiller):old?.right,boxDepth:unit.drawerBoxDepth,offset:Math.max(0,Number(unit.drawerOffset)||0)};
  }
  const bays=drawerOpenings(unit,size,'internal'),first=bays[0],height=Math.min(600,first?first.end-first.start:size.height-2*size.thickness);
  const count=Math.max(1,Math.min(4,Math.floor(height/100))),gap=3;
- return {mode:size.doors?'internal':'external',externalFlush:!size.doors,heights:Array(count).fill(Math.floor(Math.max(70,(height-(count+1)*gap)/count)*20)/20),gap,setback:defaultDrawerSetback,offset:first?.start??0};
+ return {mode:size.doors?'internal':'external',capShelf:true,externalFlush:!size.doors,heights:Array(count).fill(Math.floor(Math.max(70,(height-(count+1)*gap)/count)*20)/20),gap,setback:defaultDrawerSetback,offset:first?.start??0};
 }
 export function drawerStackPlacement(target:ReferenceDesign,draft:DrawerStackDesign,requestedOffset=draft.offset):{placement?:DrawerPlacement;error?:string}{
- const size=unitDimensions(target);
+ const size=unitDimensions({...target,drawerCapShelf:false});
  if(!size||size.solid||target.custom)return {error:'Choose a placed cabinet or wardrobe.'};
  if(!draft.heights.length||draft.heights.length>12||draft.heights.some(h=>!Number.isFinite(h)||h<65)||!Number.isFinite(draft.gap)||draft.gap<0||draft.gap>15)return {error:'Use 1–12 drawer fronts, at least 65 mm high, with gaps of 0–15 mm.'};
  if(!Number.isFinite(draft.setback)||draft.setback<0||[draft.leftFiller,draft.rightFiller].some(v=>v!==undefined&&(!Number.isFinite(v)||v<0)))return {error:'Use non-negative setback and filler dimensions.'};
@@ -43,11 +44,12 @@ export function drawerStackPlacement(target:ReferenceDesign,draft:DrawerStackDes
  const candidates=bays.filter(b=>b.end-b.start+.001>=height).map(b=>Math.min(b.end-height,Math.max(b.start,Number.isFinite(requestedOffset)?requestedOffset:0)));
  if(!candidates.length)return {error:'The '+height+' mm stack will not fit between shelves. Largest clear opening: '+round(Math.max(0,...bays.map(b=>b.end-b.start)))+' mm.'};
  const offset=round(candidates.sort((a,b)=>Math.abs(a-requestedOffset)-Math.abs(b-requestedOffset))[0]);
- const next:ReferenceDesign={...target,drawers:String(draft.heights.length),drawerMode:draft.mode,drawerExternalFlush:draft.mode==='external'&&draft.externalFlush?true:undefined,drawerGap:String(draft.gap),drawerZone:String(height),drawerOffset:String(offset),drawerHeights:draft.heights.map(round),drawerInserts:draft.inserts?.slice(0,draft.heights.length),drawerBoxDepth:draft.boxDepth,internalDrawers:draft.mode==='internal'?{leftFiller:draft.leftFiller===undefined?undefined:String(draft.leftFiller),rightFiller:draft.rightFiller===undefined?undefined:String(draft.rightFiller),setback:draft.setback}:undefined};
+ const next:ReferenceDesign={...target,drawers:String(draft.heights.length),drawerMode:draft.mode,drawerExternalFlush:draft.mode==='external'&&draft.externalFlush?true:undefined,drawerGap:String(draft.gap),drawerZone:String(height),drawerOffset:String(offset),drawerHeights:draft.heights.map(round),drawerInserts:draft.inserts?.slice(0,draft.heights.length),drawerFaces:draft.faces?.slice(0,draft.heights.length),drawerCapShelf:draft.capShelf!==false,drawerBoxDepth:draft.boxDepth,internalDrawers:draft.mode==='internal'?{leftFiller:draft.leftFiller===undefined?undefined:String(draft.leftFiller),rightFiller:draft.rightFiller===undefined?undefined:String(draft.rightFiller),setback:draft.setback}:undefined};
  const bank=internalDrawerBank(next,size);
  if(draft.mode==='internal'&&(!bank?.valid||bank.shelfConflict))return {error:'Check the filler widths, hinge setback and available drawer opening.'};
  const fronts=drawerFronts(next,size);
  if(fronts.length!==draft.heights.length||fronts.some(p=>p.width<100))return {error:'The drawer fronts do not fit. Reduce the filler widths or choose a wider cabinet.'};
+ for(const [i,p] of fronts.entries()){const face=draft.faces?.[i];if(face?.style==='notch'&&(!Number.isFinite(face.notchWidth??100)||!Number.isFinite(face.notchDepth??20)||(face.notchWidth??100)<10||(face.notchWidth??100)>p.width-20||(face.notchDepth??20)<3||(face.notchDepth??20)>p.height-10))return {error:'Drawer '+(i+1)+': notch must fit inside the front, leaving at least 10 mm on each side and below.'};}
  const parts=movingParts(next,size).filter(p=>p.kind==='drawer');
  if(!parts.length||parts.some(p=>(p.boxDepth??0)<60))return {error:'There is not enough usable depth behind the drawer front. Reduce the setback or choose a deeper cabinet.'};
  if(draft.boxDepth!==undefined&&(!Number.isFinite(draft.boxDepth)||draft.boxDepth<60||parts.some(p=>!near(p.boxDepth??0,draft.boxDepth!))))return {error:'The specified drawer-box depth is too large or too small for this cabinet.'};
@@ -62,7 +64,7 @@ export function drawerStackPlacement(target:ReferenceDesign,draft:DrawerStackDes
 const drawerKey=(key:string)=>/^(drawer-front|left-drawer-hinge-filler|right-drawer-hinge-filler):/.test(key);
 const drawerEntries=<T>(map:Record<string,T>|undefined,keep:boolean)=>Object.fromEntries(Object.entries(map??{}).filter(([k])=>drawerKey(k)===keep));
 export function removeDrawerStack(unit:ReferenceDesign):ReferenceDesign{
- return {...unit,drawers:'0',drawerExternalFlush:undefined,drawerHeights:undefined,drawerInserts:undefined,drawerBoxDepth:undefined,drawerZone:undefined,drawerOffset:undefined,internalDrawers:undefined,
+ return {...unit,drawers:'0',drawerExternalFlush:undefined,drawerHeights:undefined,drawerInserts:undefined,drawerFaces:undefined,drawerCapShelf:undefined,drawerBoxDepth:undefined,drawerZone:undefined,drawerOffset:undefined,internalDrawers:undefined,
   motion:unit.motion?{...unit.motion,drawers:undefined}:undefined,hardwareModels:unit.hardwareModels?{...unit.hardwareModels,drawers:undefined,locks:undefined}:undefined,
   panelNames:drawerEntries(unit.panelNames,false),panelEdging:drawerEntries(unit.panelEdging,false)};
 }

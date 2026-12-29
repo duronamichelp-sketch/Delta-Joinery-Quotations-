@@ -40,7 +40,7 @@ export function quickDrawDxf(design:ReferenceDesign){
     const cutLayer='CUT-'+id+'-'+layerWord(displayName).slice(0,100)+(part.grainAxis?'-GRAIN-X':'');
     const place=([x,y]:Point):Point=>turn?[origin+y,length-x]:[origin+x,y];
     register(cutLayer,7);
-    polyline(cutLayer,outline.map(place));
+    polyline(cutLayer,(panel?.outline??outline).map(place));
     if(size.solid)for(const hole of unit.panelHoles??[]){
      const layer='THROUGH-BORE-D'+String(hole.diameter)+'-'+id;
      const [x,y]=place([hole.x,hole.y]);

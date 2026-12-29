@@ -9,7 +9,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {floorPlan,panelProfile,unitGableProfile,plinthGeometry,doorFrameParts,drawerFronts,internalDrawerBank,hangingRailLayout,HANGING_RAIL_PLATE_THICKNESS,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
+import {floorPlan,panelProfile,unitGableProfile,plinthGeometry,doorFrameParts,drawerFace,drawerFronts,internalDrawerBank,hangingRailLayout,HANGING_RAIL_PLATE_THICKNESS,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
 import {createCornerMeasure,type CornerDistance,type MeasureMode} from './cornerMeasure';
 import {drivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
@@ -1169,14 +1169,14 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     }else{
      const m=drawerMotion(unit,p);
      const drawer=new THREE.Group();drawer.name=p.id;drawer.position.set(p.x,p.y,p.frontZ-m.travel);
-     const fitting=unit.drawerInserts?.[Number(p.id.split('-')[1])]??'plain';
-     if(fitting==='glass'){
+     const drawerIndex=Number(p.id.split('-')[1]),fitting=unit.drawerInserts?.[drawerIndex]??'plain',face=drawerFace(unit,drawerIndex);
+     if(face.style==='glass'){
       const rail=Math.min(32,p.height/4,p.width/5);
       for(const x of [0,p.width-rail])panel(x,0,0,rail,p.height,t,'#ffffff',p.id,drawer,p.id,unit.finishes?.front??unit.finishes?.body,frontImage,true);
       for(const y of [0,p.height-rail])panel(rail,y,0,p.width-2*rail,rail,t,'#ffffff',p.id,drawer,p.id,unit.finishes?.front??unit.finishes?.body,frontImage,true);
       hardwareBox(drawer,rail,rail,t/2-2,p.width-2*rail,p.height-2*rail,4,surface('#b9e8e0','clear-glass'));
      }else panel(0,0,0,p.width,p.height,t,'#ffffff',p.id,drawer,p.id,unit.finishes?.front??unit.finishes?.body,frontImage);
-     panel(p.width*.35,(fitting==='plain'?p.height*.5:p.height-12)-5,-12,p.width*.3,10,12,'#353535','handle-'+p.id,drawer,p.id,unit.finishes?.handle);
+     if(face.style==='handle'||face.style==='glass')panel(p.width*.35,(face.style==='glass'||fitting!=='plain'?p.height-12:p.height*.5)-5,-12,p.width*.3,10,12,'#353535','handle-'+p.id,drawer,p.id,unit.finishes?.handle);
      const {boxW,boxH,boxD,left,sideT,base,realLock,lock}=drawerBoxGeometry(unit,size,p),z=t;
      if(boxW>0&&boxH>sideT&&boxD>sideT){
       if(fitting!=='rack')panel(left,base,z,boxW,sideT,boxD,'#dcdcdc',p.id+'-bottom',drawer,p.id,unit.finishes?.body,bodyImage);

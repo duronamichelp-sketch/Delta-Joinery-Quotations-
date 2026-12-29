@@ -86,6 +86,8 @@ export type ReferenceDesign = {
   drawerZone?: string;
   drawerOffset?: string;
   drawerInserts?: ('plain'|'tray'|'rack'|'glass')[];
+  drawerFaces?: DrawerFace[]; // Per drawer, top to bottom.
+  drawerCapShelf?: boolean; // Derived closing shelf directly above the installed stack.
   drawerHeights?: number[]; // Exact front heights, top to bottom, for a designed stack.
   drawerBoxDepth?: number; // Optional visual drawer-box depth; not a manufacturer drilling template.
   // Opt-in for existing drawings; new internal drawer banks use this configuration.
@@ -188,7 +190,17 @@ export function unitDimensions(design: ReferenceDesign) {
   const legHeight=Math.max(0,Math.min(1000,Number(design.legHeight)||0));
   const elevation=Number(design.elevation??0);
   if(!Number.isFinite(elevation)||elevation<0)return null;
- return {solid:false,raked,elevation,width,height,leftHeight,rightHeight,legHeight,totalHeight:Math.max(height,leftHeight,rightHeight)+legHeight+elevation,depth,thickness,backThickness,shelfDepth,shelves:count,doors:design.custom?0:doors,doorHandles:design.doorHandles,doorLayout,doorHardware:design.doorHardware,shelfLevels:centres.map(c=>height-c-thickness/2).reverse()};
+ const shelfLevels=centres.map(c=>height-c-thickness/2).reverse();
+ // Closing panel is derived, so resizing/removing the drawer stack never leaves orphaned shelves.
+ if(!design.custom&&design.drawerCapShelf&&Number(design.drawers)>0){
+  const opening=drawerUsesOpening(design),base=opening?thickness:0,available=height-(opening?2*thickness:0);
+  const zone=Math.min(available,Math.max(1,Number(design.drawerZone)||(design.drawerMode==='internal'?Math.min(600,available):available)));
+  const offset=Math.min(available-zone,Math.max(0,Number(design.drawerOffset)||0));
+  const cap=height-base-offset-zone-thickness;
+  if(cap>=height-usableTop-.051&&cap+thickness<=height-thickness+.051&&!shelfLevels.some(y=>y<cap+thickness-.05&&y+thickness>cap+.05)&&(!design.hangingRail||design.hangingRail.fromTop+20<=cap||design.hangingRail.fromTop-20>=cap+thickness))shelfLevels.push(cap);
+  shelfLevels.sort((a,b)=>a-b);
+ }
+ return {solid:false,raked,elevation,width,height,leftHeight,rightHeight,legHeight,totalHeight:Math.max(height,leftHeight,rightHeight)+legHeight+elevation,depth,thickness,backThickness,shelfDepth,shelves:shelfLevels.length,doors:design.custom?0:doors,doorHandles:design.doorHandles,doorLayout,doorHardware:design.doorHardware,shelfLevels};
 }
 
 type PlinthGeometry={start:number;length:number;height:number;thickness:number;setback:number;draw:boolean};
@@ -338,6 +350,19 @@ export function flippedPanelShape(shape:PanelShape):PanelShape {
  return {...shape,corner:corners[shape.corner],corners:shape.corners?.map(corner=>corners[corner])};
 }
 
+export type DrawerFaceStyle='handle'|'handleless'|'push'|'notch'|'glass';
+export type DrawerFace={style:DrawerFaceStyle;notchWidth?:number;notchDepth?:number};
+export function drawerFace(unit:Pick<ReferenceDesign,'drawerFaces'|'drawerInserts'>,index:number):DrawerFace{
+ return unit.drawerFaces?.[index]??{style:unit.drawerInserts?.[index]==='glass'?'glass':'handle'};
+}
+export function drawerFaceOutline(face:DrawerFace,width:number,height:number):[number,number][]{
+ const rect:[number,number][]=[[0,0],[width,0],[width,height],[0,height]];
+ if(face.style!=='notch')return rect;
+ const nw=Math.min(width-20,Math.max(10,Number(face.notchWidth)||100)),nd=Math.min(height-10,Math.max(3,Number(face.notchDepth)||20));
+ if(nw<=0||nd<=0)return rect;
+ const left=(width-nw)/2,right=left+nw;
+ return [[0,0],[width,0],[width,height],[right,height],[right,height-nd],[left,height-nd],[left,height],[0,height]];
+}
 export function flushExternalDrawers(unit:Pick<ReferenceDesign,'drawerMode'|'drawerExternalFlush'>){return unit.drawerMode==='external'&&unit.drawerExternalFlush===true;}
 export function drawerUsesOpening(unit:Pick<ReferenceDesign,'drawerMode'|'drawerExternalFlush'>){return unit.drawerMode==='internal'||flushExternalDrawers(unit);}
 export function drawerFrontZ(unit:ReferenceDesign,size:UnitDimensions){return unit.drawerMode==='internal'?(internalDrawerBank(unit,size)?.frontZ??Math.min(50,Math.max(0,size.depth-size.backThickness-size.thickness-5))):flushExternalDrawers(unit)?0:-size.thickness;}
@@ -359,8 +384,9 @@ export function openWardrobe():ReferenceDesign{
   drawerZone:'738',drawerOffset:'0',drawerInserts:['tray','glass','plain','plain','plain']};
 }
 function insertNote(unit:ReferenceDesign,id:string){
- const insert=unit.drawerInserts?.[Number(id.split('-')[1])];
- return insert==='glass'?'; glass front blank only — confirm frame and glazing before machining':insert==='tray'?'; divided tray insert, supplied separately':insert==='rack'?'; pull-out trouser rack, supplied separately':'';
+ const index=Number(id.split('-')[1]),insert=unit.drawerInserts?.[index],face=drawerFace(unit,index);
+ const style=face.style==='glass'?'; glass front blank only — confirm frame and glazing before machining':face.style==='notch'?'; centred top-edge CNC pull notch — outline in DXF; verify cutter radius':face.style==='push'?'; push-to-open, confirm suitable runners':face.style==='handleless'?'; no applied handle':'';
+ return style+(insert==='tray'?'; divided tray insert, supplied separately':insert==='rack'?'; pull-out trouser rack, supplied separately':'');
 }
 export function drawerSection(unit:ReferenceDesign,size:UnitDimensions){
  const count=Math.max(0,Math.min(12,Math.floor(Number(unit.drawers)||0)));

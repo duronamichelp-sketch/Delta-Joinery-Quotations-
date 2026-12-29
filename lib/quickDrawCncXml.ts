@@ -94,6 +94,7 @@ function features(p:MachiningPanel){
 function issuesFor(unit:ReferenceDesign,p:MachiningPanel){
  const issues:string[]=[],{length,width,thickness}=p.part;
  if(![length,width,thickness].every(v=>Number.isFinite(v)&&v>0))issues.push('Invalid board dimensions.');
+ if(p.part.name==='Drawer front'&&p.outline.length>4)issues.push('Notched drawer face: use exact DXF contour; XML processor mapping is not verified.');
  if(p.core==='same')issues.push('Non-wood or unidentified board core: confirm material with the CNC operator.');
  if(p.roundShape&&(p.roundShape.corners?.length?p.roundShape.corners:[p.roundShape.corner]).some(c=>c!=='bottom-right'))issues.push('Only the bottom-right radius encoding is confirmed by the supplied XML; additional corner samples are needed.');
  if(unit.panelShape?.type==='bend')issues.push('Bent/formed blanks require the processor’s bend allowance.');

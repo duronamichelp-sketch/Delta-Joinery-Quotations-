@@ -1,6 +1,6 @@
 'use client';
 import {useState} from 'react';
-import {doorHandleSide,shelfMm,unitDimensions,type PlanUnit,type ReferenceDesign,type UnitDimensions} from '../../../lib/quickDrawings';
+import {drawerFace,drawerFaceOutline,doorHandleSide,shelfMm,unitDimensions,type DrawerFaceStyle,type PlanUnit,type ReferenceDesign,type UnitDimensions} from '../../../lib/quickDrawings';
 import {defaultDrawerSetback,drawerStackHeight,drawerStackUsesOpening,drawerOpenings,drawerStackPlacement,initialDrawerStack,type DrawerStackDesign,type StagedDrawerStack} from '../../../lib/quickDrawDrawerBank';
 import {drawerBoxGeometry,movingParts,drawerMotion,updateMotion} from '../../../lib/quickDrawMotion';
 
@@ -17,7 +17,8 @@ function StackPreview({draft,item}:{draft:DrawerStackDesign;item:PlanUnit}){
   <svg viewBox="0 0 380 354" role="img" aria-label="Front elevation of the drawer stack with side fillers and separate drawer fronts">
    <rect x={x} y={y} width={w*scale} height={h*scale} rx="2" fill="#222b37" stroke="#8da2b7" strokeWidth="1.5"/>
    {opening&&<><rect x={x} y={y} width={t*scale} height={h*scale} fill="#8a959d"/><rect x={x+w*scale-t*scale} y={y} width={t*scale} height={h*scale} fill="#8a959d"/><rect x={x+t*scale} y={y} width={Math.max(0,l)*scale} height={h*scale} fill="#c6a785" stroke="#7b684f"/><rect x={x+(w-t-r)*scale} y={y} width={Math.max(0,r)*scale} height={h*scale} fill="#c6a785" stroke="#7b684f"/></>}
-   {draft.heights.map((height,i)=>{const a=top,hh=Math.max(1,height)*scale;top+=height+draft.gap;return <g key={i}><rect x={faceX} y={y+a*scale} width={fw*scale} height={hh} rx="1.25" fill="#e1dfd7" stroke="#a29f95" strokeWidth=".7"/><rect x={faceX+fw*scale*.41} y={y+a*scale+Math.max(3,hh*.31)} width={fw*scale*.18} height={Math.min(4,hh*.12)} rx="1.5" fill="#4a5359"/>{hh>23&&<text x={faceX+fw*scale/2} y={y+a*scale+hh*.76} textAnchor="middle" fill="#4a5359" fontSize="11">{n(height)} mm</text>}</g>})}
+   {draft.capShelf!==false&&<rect x={x+t*scale} y={Math.max(0,y-t*scale)} width={Math.max(0,w-2*t)*scale} height={t*scale} fill="#b5bdc6" stroke="#8da2b7"/>}
+   {draft.heights.map((height,i)=>{const a=top,hh=Math.max(1,height)*scale,face=drawerFace({drawerFaces:draft.faces,drawerInserts:draft.inserts},i);top+=height+draft.gap;const points=drawerFaceOutline(face,fw,height).map(([px,py])=>(faceX+px*scale)+','+(y+a*scale+(height-py)*scale)).join(' ');return <g key={i}><polygon points={points} fill={face.style==='glass'?'#9ec9cb':'#e1dfd7'} stroke="#a29f95" strokeWidth=".7"/>{face.style==='glass'&&<rect x={faceX+3} y={y+a*scale+3} width={Math.max(0,fw*scale-6)} height={Math.max(0,hh-6)} fill="none" stroke="#d7e8e9" strokeWidth="4"/>}{(face.style==='handle'||face.style==='glass')&&<rect x={faceX+fw*scale*.41} y={y+a*scale+Math.max(3,hh*.31)} width={fw*scale*.18} height={Math.min(4,hh*.12)} rx="1.5" fill="#4a5359"/>}{hh>23&&<text x={faceX+fw*scale/2} y={y+a*scale+hh*.76} textAnchor="middle" fill="#4a5359" fontSize="11">{n(height)} mm</text>}</g>})}
    <path d={'M '+x+' '+(y+h*scale+12)+' H '+(x+w*scale)+' M '+x+' '+(y+h*scale+6)+' v 12 M '+(x+w*scale)+' '+(y+h*scale+6)+' v 12'} stroke="#a8bacd" fill="none"/>
    <text x="190" y={y+h*scale+29} textAnchor="middle" fontSize="12" fill="#dbe7f3">{n(fw)} mm drawer front width</text>
   </svg>
@@ -52,7 +53,7 @@ export default function DrawerDesigner({items,initialIndex,sourceIndex,initialDr
   }
   patch({heights:proposed});
  };
- const remove=(i:number)=>patch({inserts:draft.inserts?.filter((_,j)=>i!==j),heights:draft.heights.filter((_,index)=>index!==i)});
+ const remove=(i:number)=>patch({faces:draft.heights.map((_,j)=>drawerFace({drawerFaces:draft.faces,drawerInserts:draft.inserts},j)).filter((_,j)=>i!==j),inserts:draft.inserts?.filter((_,j)=>i!==j),heights:draft.heights.filter((_,index)=>index!==i)});
  const setHeight=(i:number,height:number)=>patch({heights:draft.heights.map((h,index)=>equal||i===index?height:h)});
  const canStage=eligible.some(i=>Boolean(drawerStackPlacement(i.unit,draft).placement));
  const fitDraft=(()=>{if(!item)return undefined;const bay=drawerOpenings(item.unit,item.size,draft.mode,Boolean(draft.externalFlush)).sort((a,b)=>(b.end-b.start)-(a.end-a.start))[0];if(!bay)return undefined;const usable=bay.end-bay.start-(draft.heights.length+(drawerStackUsesOpening(draft)?1:0))*draft.gap,old=draft.heights.reduce((n,h)=>n+h,0);if(usable<65*draft.heights.length||old<=0)return undefined;const heights=draft.heights.map(h=>Math.floor(h*usable/old*20)/20),next={...draft,heights,offset:bay.start};return drawerStackPlacement(item.unit,next).placement?next:undefined;})();
@@ -84,6 +85,10 @@ export default function DrawerDesigner({items,initialIndex,sourceIndex,initialDr
     inserts[i]=e.target.value as typeof inserts[number];patch({inserts});
    }}><option value="plain">Standard drawer</option><option value="tray">Divided accessory tray</option><option value="glass">Glass front</option><option value="rack">Pull-out trouser rack</option></select></label>)}
    <small>3D fitting previews. Glass fronts are listed as blanks. Rack and tray hardware must be specified separately.</small></details>
+   <details className="cbx-drawer-advanced" open><summary>Drawer face styles · top to bottom</summary>
+   {draft.heights.map((_,i)=>{const face=drawerFace({drawerFaces:draft.faces,drawerInserts:draft.inserts},i);const change=(v:Partial<typeof face>)=>{const faces=draft.heights.map((_,j)=>drawerFace({drawerFaces:draft.faces,drawerInserts:draft.inserts},j));faces[i]={...face,...v};patch({faces});};return <div key={i} style={{display:'grid',gap:6,marginBottom:8}}><label>Drawer {i+1} face<select value={face.style} onChange={e=>change({style:e.target.value as DrawerFaceStyle})}><option value="handle">Applied handle</option><option value="handleless">Handleless</option><option value="push">Push to open</option><option value="notch">CNC pull notch</option><option value="glass">Glass front</option></select></label>{face.style==='notch'&&<div className="dj-drawer-fields-pair"><label>Notch width (mm)<input type="number" min="10" step=".5" value={face.notchWidth??100} onChange={e=>change({notchWidth:Number(e.target.value)})}/></label><label>Notch depth (mm)<input type="number" min="3" step=".5" value={face.notchDepth??20} onChange={e=>change({notchDepth:Number(e.target.value)})}/></label></div>}</div>})}
+   <small>Push-to-open is a face style; select compatible hardware. CNC notch uses a centred top-edge profile.</small></details>
+   <label className="dj-reference-check"><input type="checkbox" checked={draft.capShelf!==false} onChange={e=>patch({capShelf:e.target.checked})}/> Closing shelf above drawers</label>
    <div className="dj-drawer-stack-heading"><strong>Drawer fronts</strong><button type="button" disabled={draft.heights.length>=12} onClick={add}>+ Add drawer</button></div>
    {fitDraft&&<button type="button" onClick={()=>patch(fitDraft)}>Fill available opening</button>}
    <label className="dj-reference-check"><input type="checkbox" checked={equal} onChange={e=>{setEqual(e.target.checked);if(e.target.checked)patch({heights:draft.heights.map(()=>draft.heights[0])});}}/> Equal drawer heights</label>

@@ -103,3 +103,5 @@ assert.ok(unitView(roundSize,'front',true,drawerFronts(rounded,roundSize),false,
 assert.equal(unitDimensions({...rounded,panelShape:{...rounded.panelShape,radius:20}}),null);
 assert.equal(unitGableProfile({...rounded,panelShape:undefined},roundSize,'left'),null);
 console.log('External flush & unit rounding passed: face plane, clearance, cut sizes, saved settings, overlay compatibility, shelf fit, radius geometry and limits.');
+
+require('./test-drawer-faces.cjs');

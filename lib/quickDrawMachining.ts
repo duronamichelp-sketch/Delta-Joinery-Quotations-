@@ -1,4 +1,4 @@
-import {drawingCutParts,floorPlan,panelProfile,internalDrawerBank,hangingRailLayout,HANGING_RAIL_MOUNT_PITCH,HANGING_RAIL_PILOT_DIAMETER,HANGING_RAIL_PILOT_DEPTH,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
+import {drawingCutParts,floorPlan,panelProfile,drawerFace,drawerFaceOutline,internalDrawerBank,hangingRailLayout,HANGING_RAIL_MOUNT_PITCH,HANGING_RAIL_PILOT_DIAMETER,HANGING_RAIL_PILOT_DEPTH,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
 
 export type MachiningKind='circle'|'rectangle'|'groove'|'mark';
 export type MachiningFace='A'|'B';
@@ -64,8 +64,8 @@ export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers
   const customName=unit.panelNames?.[key];
   if(typeof customName==='string'&&customName.trim())label=cleanPanelName(customName)||label;
   const roundShape=size.solid&&unit.panelShape?.type==='round'?unit.panelShape:undefined;
-  const outline:Point[]=roundShape?(panelProfile(unit,size)?.points??[[0,0],[part.length,0],[part.length,part.width],[0,part.width]]):[[0,0],[part.length,0],[part.length,part.width],[0,part.width]];
-  const signature=JSON.stringify([unit.type,group,n,totals[group],part.length,part.width,part.thickness,part.note,context,size.solid?unit.panelShape??null:null,size.solid?Boolean(unit.upsideDown):false]);
+  const outline:Point[]=part.name==='Drawer front'&&!unit.custom?drawerFaceOutline(drawerFace(unit,n-1),part.length,part.width):roundShape?(panelProfile(unit,size)?.points??[[0,0],[part.length,0],[part.length,part.width],[0,part.width]]):[[0,0],[part.length,0],[part.length,part.width],[0,part.width]];
+  const signature=JSON.stringify([unit.type,group,n,totals[group],part.length,part.width,part.thickness,part.note,context,...(part.name==='Drawer front'&&outline.length>4?[outline]:[]),size.solid?unit.panelShape??null:null,size.solid?Boolean(unit.upsideDown):false]);
   // Motion animation is deliberately excluded. Changes to hardware position,
   // count, type or fixings invalidate generated machining without touching manual holes.
   const doors=Object.entries(unit.motion?.doors??{}).sort(([a],[b])=>a.localeCompare(b)).map(([id,v])=>[id,v.hinge??null,v.count??null,v.inset??null]);
@@ -160,6 +160,7 @@ export function featureMark(op:MachiningOperation,w:number,h:number):[Point,Poin
 function inOutline(panel:MachiningPanel,x:number,y:number){
  const {length:w,width:h}=panel.part;
  if(x<0||y<0||x>w||y>h)return false;
+ if(panel.part.name==='Drawer front'&&panel.outline.length===8){const left=panel.outline[5][0],right=panel.outline[4][0],bottom=panel.outline[4][1];if(x>left&&x<right&&y>bottom)return false;}
  const s=panel.roundShape;if(!s)return true;
  return (s.corners?.length?s.corners:[s.corner]).every(c=>{const px=c.endsWith('left')?x:w-x,py=c.startsWith('bottom')?y:h-y;return px>=s.radius||py>=s.radius||Math.hypot(s.radius-px,s.radius-py)<=s.radius+1e-7;});
 }
@@ -175,6 +176,7 @@ export function validateFeature(panel:MachiningPanel,op:MachiningOperation):stri
   if(![op.angle??0,bl,tl,tr,br].every(Number.isFinite)||[bl,tl,tr,br].some(r=>r<0)||bl+tl>op.height+1e-8||tr+br>op.height+1e-8||tl+tr>op.width+1e-8||bl+br>op.width+1e-8)return 'Corner/end radius exceeds the profile dimensions.';
  }
  const [a,b,c,d]=featureBounds(op);
+ if(panel.part.name==='Drawer front'&&panel.outline.length===8&&c>panel.outline[5][0]&&a<panel.outline[4][0]&&d>panel.outline[4][1])return 'The feature overlaps the drawer pull notch.';
  // Conservative bounds for curved panel corners; no geometry outside the panel.
  return [[a,b],[c,b],[c,d],[a,d]].every(([x,y])=>inOutline(panel,x,y))?null:'The entire feature must fit inside the panel outline.';
 }

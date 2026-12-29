@@ -121,6 +121,7 @@ export function quickDrawBpp(design:ReferenceDesign):BppJob{
     const id='U'+(index+1)+'-P'+(pi+1)+'-'+(copy+1);
     const label=(unit.componentName?.trim()||'Unit '+(index+1))+' / '+part.name+' '+(copy+1)+' of '+quantity;
     const panel=individual.find(p=>p.rowIndex===pi&&p.copy===copy),manual=panel?.operations??[];
+    if(panel?.part.name==='Drawer front'&&panel.outline.length>4)throw new Error('Notched drawer fronts need the DXF outline and operator-approved BPP contour mapping; use DXF for this job.');
     const filename=id+'-'+safeName(panel?.label??part.name)+'-GEOMETRY-ONLY.bpp';
     const panelNotes=[...notes];
     if(panel&&manual.length){panelNotes.push('Dissect: '+panel.label+'. Face A = '+panel.faceA+'; Face B = '+panel.faceB+'. '+panel.datum+' Both faces projected to same datum; operator to orient Face B.');manual.forEach((op,i)=>{const [x,y]=transform([op.x,op.y]);const dims=featureSize(op)+' (reference dimensions before grain-axis rotation)';panelNotes.push('M'+(i+1)+' '+featureLabel(op)+' | Face '+op.face+' | BPP X '+num(x)+' Y '+num(y)+' mm | '+dims+' | '+(op.kind==='mark'?'MARK ONLY':(op.through?'THROUGH ':'BLIND ')+num(featureDepth(op,thickness))+' mm depth')+(op.kind==='mark'?'':op.edged?' | Matching internal edging (no dimensional allowance)':' | Exposed core')+' | geometry layer '+featureLayer(op,i,thickness));});}

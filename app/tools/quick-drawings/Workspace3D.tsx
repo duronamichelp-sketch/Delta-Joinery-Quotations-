@@ -1169,14 +1169,34 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     }else{
      const m=drawerMotion(unit,p);
      const drawer=new THREE.Group();drawer.name=p.id;drawer.position.set(p.x,p.y,p.frontZ-m.travel);
-     panel(0,0,0,p.width,p.height,t,'#ffffff',p.id,drawer,p.id,unit.finishes?.front??unit.finishes?.body,frontImage);
-     panel(p.width*.35,p.height*.5-5,-12,p.width*.3,10,12,'#353535','handle-'+p.id,drawer,p.id,unit.finishes?.handle);
+     const fitting=unit.drawerInserts?.[Number(p.id.split('-')[1])]??'plain';
+     if(fitting==='glass'){
+      const rail=Math.min(32,p.height/4,p.width/5);
+      for(const x of [0,p.width-rail])panel(x,0,0,rail,p.height,t,'#ffffff',p.id,drawer,p.id,unit.finishes?.front??unit.finishes?.body,frontImage,true);
+      for(const y of [0,p.height-rail])panel(rail,y,0,p.width-2*rail,rail,t,'#ffffff',p.id,drawer,p.id,unit.finishes?.front??unit.finishes?.body,frontImage,true);
+      hardwareBox(drawer,rail,rail,t/2-2,p.width-2*rail,p.height-2*rail,4,surface('#b9e8e0','clear-glass'));
+     }else panel(0,0,0,p.width,p.height,t,'#ffffff',p.id,drawer,p.id,unit.finishes?.front??unit.finishes?.body,frontImage);
+     panel(p.width*.35,(fitting==='plain'?p.height*.5:p.height-12)-5,-12,p.width*.3,10,12,'#353535','handle-'+p.id,drawer,p.id,unit.finishes?.handle);
      const {boxW,boxH,boxD,left,sideT,base,realLock,lock}=drawerBoxGeometry(unit,size,p),z=t;
      if(boxW>0&&boxH>sideT&&boxD>sideT){
-      panel(left,base,z,boxW,sideT,boxD,'#dcdcdc',p.id+'-bottom',drawer,p.id,unit.finishes?.body,bodyImage);
+      if(fitting!=='rack')panel(left,base,z,boxW,sideT,boxD,'#dcdcdc',p.id+'-bottom',drawer,p.id,unit.finishes?.body,bodyImage);
       panel(left,base+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-left',drawer,p.id,unit.finishes?.body,bodyImage);
       panel(left+boxW-sideT,base+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-right',drawer,p.id,unit.finishes?.body,bodyImage);
       panel(left+sideT,base+sideT,z+boxD-sideT,boxW-2*sideT,boxH-sideT,sideT,'#ffffff',p.id+'-back',drawer,p.id,unit.finishes?.body,bodyImage);
+     
+      const inner=boxW-2*sideT,run=boxD-sideT;
+      if(fitting==='tray'&&inner>40){
+       const height=Math.min(35,boxH-sideT),cells=Math.max(2,Math.round(inner/110));
+       for(let i=1;i<cells;i++)hardwareBox(drawer,left+sideT+inner*i/cells-2,base+sideT,z,4,height,run,material('#bdaf98'));
+       for(let i=0;i<cells;i++)hardwareBox(drawer,left+sideT+inner*i/cells+(i?2:0),base+sideT,z+run/2-2,inner/cells-(i?2:0)-(i===cells-1?0:2),height,4,material('#bdaf98'));
+      }
+      if(fitting==='rack'&&inner>40){
+       const count=Math.max(2,Math.floor(inner/85));
+       for(let i=0;i<count;i++){
+        const rod=new THREE.Mesh(fixingCylinder,material('#8e989e'));rod.rotation.x=Math.PI/2;
+        rod.scale.set(6,run,6);rod.position.set(left+sideT+inner*(i+.5)/count,base+boxH-9,z+run/2);drawer.add(rod);
+       }
+      }
      }
      const mechanism=drawerRunnerMechanism(unit,size,p);
      if(!hideHardware&&mechanism){

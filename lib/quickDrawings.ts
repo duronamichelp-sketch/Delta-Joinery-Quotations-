@@ -85,6 +85,7 @@ export type ReferenceDesign = {
   drawerExternalFlush?: boolean; // External face sits inside the opening, coplanar with the carcass front.
   drawerZone?: string;
   drawerOffset?: string;
+  drawerInserts?: ('plain'|'tray'|'rack'|'glass')[];
   drawerHeights?: number[]; // Exact front heights, top to bottom, for a designed stack.
   drawerBoxDepth?: number; // Optional visual drawer-box depth; not a manufacturer drilling template.
   // Opt-in for existing drawings; new internal drawer banks use this configuration.
@@ -340,6 +341,27 @@ export function flippedPanelShape(shape:PanelShape):PanelShape {
 export function flushExternalDrawers(unit:Pick<ReferenceDesign,'drawerMode'|'drawerExternalFlush'>){return unit.drawerMode==='external'&&unit.drawerExternalFlush===true;}
 export function drawerUsesOpening(unit:Pick<ReferenceDesign,'drawerMode'|'drawerExternalFlush'>){return unit.drawerMode==='internal'||flushExternalDrawers(unit);}
 export function drawerFrontZ(unit:ReferenceDesign,size:UnitDimensions){return unit.drawerMode==='internal'?(internalDrawerBank(unit,size)?.frontZ??Math.min(50,Math.max(0,size.depth-size.backThickness-size.thickness-5))):flushExternalDrawers(unit)?0:-size.thickness;}
+// Signed depth of the visible front, measured along each unit's own plan normal.
+export function finishedFace(item:PlanUnit){
+ const {unit,size,origin,v}=item;
+ const face=doorFronts(size)[0]?.frontZ??(Number(unit.drawers)>0&&unit.drawerMode!=='internal'?drawerFrontZ(unit,size):0);
+ return origin[0]*v[0]+origin[1]*v[1]+Math.min(0,face);
+}
+export function faceShift(item:PlanUnit,reference:PlanUnit){
+ if(item.angle!==reference.angle||item.unit.locked||item.index===reference.index)return null;
+ const delta=finishedFace(reference)-finishedFace(item);
+ return {x:item.v[0]*delta,y:item.v[1]*delta};
+}
+export function openWardrobe():ReferenceDesign{
+ return {...fromTemplate('wardrobe'),componentName:'Open wardrobe',width:'900',height:'2200',doors:'0',shelves:'2',
+  shelfHeights:['1860','787'],hangingRail:{fromTop:440,fromFront:290},legHeight:'100',
+  drawers:'5',drawerMode:'external',drawerExternalFlush:true,drawerGap:'3',drawerHeights:[80,160,160,160,160],
+  drawerZone:'738',drawerOffset:'0',drawerInserts:['tray','glass','plain','plain','plain']};
+}
+function insertNote(unit:ReferenceDesign,id:string){
+ const insert=unit.drawerInserts?.[Number(id.split('-')[1])];
+ return insert==='glass'?'; glass front blank only — confirm frame and glazing before machining':insert==='tray'?'; divided tray insert, supplied separately':insert==='rack'?'; pull-out trouser rack, supplied separately':'';
+}
 export function drawerSection(unit:ReferenceDesign,size:UnitDimensions){
  const count=Math.max(0,Math.min(12,Math.floor(Number(unit.drawers)||0)));
  const gap=Math.max(0,Number(unit.drawerGap??'2')||0);
@@ -452,7 +474,7 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
   for(const p of doorFronts(size))add('Sloping door',1,p.width,p.height,'Trapezoid; left '+shelfMm(p.rakeHeights?.[0]??p.height)+' / right '+shelfMm(p.rakeHeights?.[1]??p.height)+' mm',thickness,'width',true);
   const bank=internalDrawerBank(unit,size);
   if(bank?.valid)for(const f of bank.fillers)add(f.side+' drawer hinge filler',1,f.height,f.depth,'Internal drawer runner spacer',f.width);
-  for(const p of drawerFronts(unit,size))add('Drawer front',1,p.width,p.height,unit.drawerMode==='internal'?'Internal':flushExternalDrawers(unit)?'External; flush with carcass face':'External',thickness,'width',true);
+  for(const p of drawerFronts(unit,size))add('Drawer front',1,p.width,p.height,(unit.drawerMode==='internal'?'Internal':flushExternalDrawers(unit)?'External; flush with carcass face':'External' )+insertNote(unit,p.id),thickness,'width',true);
   const plinth=plinthGeometry(unit,size);if(plinth?.draw)add('Plinth',1,plinth.length,plinth.height,'Front plinth',plinth.thickness);
   return parts;
  }
@@ -488,7 +510,7 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
  if(doors.length)add('Doors',doors.length,doors[0].width,doors[0].height,unit.doorLayout?(unit.doorLayout.mode==='internal'?'Inset':'External')+'; '+shelfMm(unit.doorLayout.widthClearance)+' × '+shelfMm(unit.doorLayout.heightClearance)+' mm clearance per dimension':'5 mm clearance per dimension',thickness,'width',true);
  const bank=internalDrawerBank(unit,size);
  if(bank?.valid)for(const filler of bank.fillers)add(filler.side==='left'?'Left drawer hinge filler':'Right drawer hinge filler',1,filler.height,filler.depth,'Internal drawer runner spacer; '+shelfMm(filler.width)+' mm hinge clearance; depth from recessed drawer front to inset back',filler.width);
- for(const part of drawerFronts(unit,size))add('Drawer front',1,part.width,part.height,unit.drawerMode==='internal'?'Internal; '+shelfMm(bank?.frontZ??50)+' mm front recess'+(bank?'; hinge-clearance fillers included':''):flushExternalDrawers(unit)?'External; flush with carcass face':'External; bottom edge flush when offset is zero',thickness,'width',true);
+ for(const part of drawerFronts(unit,size))add('Drawer front',1,part.width,part.height,(unit.drawerMode==='internal'?'Internal; '+shelfMm(bank?.frontZ??50)+' mm front recess'+(bank?'; hinge-clearance fillers included':''):flushExternalDrawers(unit)?'External; flush with carcass face':'External; bottom edge flush when offset is zero' )+insertNote(unit,part.id),thickness,'width',true);
  for(const f of fillers)add('Corner filler',1,f.height,f.width,f.auto?'Automatic gap filler; excludes legs':'Carcass height; excludes legs',f.thickness);
  if(unit.custom)for(const part of unit.pieces??[]){
   if(part.type==='shelf')add('Fixed shelves',1,part.width,shelfDepth,'5 mm front recess');

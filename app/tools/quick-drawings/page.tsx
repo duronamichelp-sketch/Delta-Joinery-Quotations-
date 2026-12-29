@@ -11,7 +11,7 @@ import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState,type PointerEven
 import {useDeltaAccount} from '../../CloudSync';
 import {read} from '../../../lib/data';
 import {drawingsKey,type JoineryDrawing} from '../../../lib/joineryDrawings';
-import {panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,hangingRailLayout,defaultHangingRail,HANGING_RAIL_DIAMETER,HANGING_RAIL_MOUNT_PITCH,HANGING_RAIL_PILOT_DIAMETER,HANGING_RAIL_PILOT_DEPTH,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
+import {faceShift,openWardrobe,panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,hangingRailLayout,defaultHangingRail,HANGING_RAIL_DIAMETER,HANGING_RAIL_MOUNT_PITCH,HANGING_RAIL_PILOT_DIAMETER,HANGING_RAIL_PILOT_DEPTH,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import {QuickDrawTool,type QuickIcon} from './QuickDrawTool';
 import ArchitecturalPlan from './ArchitecturalPlan';
 import CabtrixStart,{type ProjectCategory} from './CabtrixStart';
@@ -499,7 +499,10 @@ export default function QuickDrawings(){
  const design=history.present;
  const category=design.workspaceCategory;
  const specialConstruction=constructionHasSpecial(design);
- const availableGroups=buildToolGroups.filter(g=>g.tools.some(([tool])=>toolAllowed(undefined,tool)));
+ const [expandedTools,setExpandedTools]=useState(false);
+ const showAllTools=expandedTools||specialConstruction||category==='floor-plan'||category==='doors';
+ const essentials:BuildTool[]=['dimensions','panel','worktop','doors','drawers','shelves','hanging-rail','finishes','position'];
+ const availableGroups=buildToolGroups.filter(g=>(showAllTools||g.tools.some(([tool])=>essentials.includes(tool)))&&g.tools.some(([tool])=>toolAllowed(undefined,tool)));
  const [insertId,setInsertId]=useState('');
  const [roomImportId,setRoomImportId]=useState('');
  const [includePlanUnits,setIncludePlanUnits]=useState(true);
@@ -609,7 +612,7 @@ export default function QuickDrawings(){
   document.fonts?.ready.then(schedule);
   measure();
   return()=>{stopped=true;if(frame)cancelAnimationFrame(frame);observer?.disconnect();mutations.disconnect();window.removeEventListener('resize',schedule);shell.style.removeProperty('--quick-panel-top');};
- },[category]);
+ },[category,showAllTools]);
  const [expanded,setExpanded]=useState(false);
  useEffect(()=>{
   const mobile=window.matchMedia('(pointer: coarse) and (max-width: 1024px), (pointer: coarse) and (max-height: 600px)');
@@ -1011,6 +1014,18 @@ export default function QuickDrawings(){
   setDesign(current=>{const layout=floorPlan(current);if(!layout)return current;const anchored=placeUnit(current,layout,-1,{x:0,y:0},undefined,false);const remaining=[anchored,...(anchored.adjacentUnits??[])].filter((_,i)=>i!==index);const measurements=current.measurements?.filter(row=>row.from.unit!==index&&row.to.unit!==index).map(row=>{const shift=(point:CornerAnchor)=>({...point,unit:point.unit>index?point.unit-1:point.unit});return {...row,from:shift(row.from),to:shift(row.to)};});return {...remaining[0],room:current.room,cuttingSetup:current.cuttingSetup,measurements,id:current.id,name:current.name,notes:current.notes,turn:undefined,cornerClearance:undefined,adjacentUnits:remaining.slice(1).map(unit=>({...unit,adjacentUnits:undefined}))};});
   setActiveUnit(i=>editingDraft?units.length-1:Math.max(0,Math.min(i>index?i-1:i,units.length-2)));setDirty(true);
  }
+ function alignFronts(targetIndex:number){
+  const source=plan?.items[activeUnit],target=plan?.items[targetIndex];
+  if(!plan||!source||!target)return;
+  const delta=faceShift(source,target);
+  const members=assemblyMembers(units,activeUnit);
+  if(!delta||members.includes(targetIndex)||members.some(i=>units[i]?.locked)){setNotice('Choose an unlocked unit and a separate unit facing the same way.');return;}
+  const next=moveAssembly(design,plan,activeUnit,delta,undefined,false),result=floorPlan(next);
+  if(!result||result.collisions.some(c=>!plan.collisions.includes(c))){setNotice('Alignment would overlap another unit. Check the spacing.');return;}
+  const remaining=faceShift(result.items[activeUnit],result.items[targetIndex]);
+  if(!remaining||Math.hypot(remaining.x,remaining.y)>.051){setNotice('Check the unit position and group before aligning.');return;}
+  setDesign(next);setDirty(true);setNotice('Aligned the finished fronts with unit '+(targetIndex+1)+'.');
+ }
  function buildUnit(){
   if(!draft||draft.type==='panel'||draft.type==='worktop')setDraft({...fromTemplate('cabinet'),id:crypto.randomUUID(),elevation:String(room.floor?.elevation??0)});
   setActiveUnit(units.length);
@@ -1266,7 +1281,7 @@ export default function QuickDrawings(){
   const result=applyDrawerStack(design,stage,index,offset);
   if(!result.design||!result.placement){const message=result.error??'The stack cannot be placed here.';setNotice(message);return message;}
   setDesign(result.design);setDirty(true);setActiveUnit(index);setPendingDrawerStack(null);setDrawerDesigner(null);setRoomSelection(null);setShowDoors(true);
-  setBuildTool('drawers');setWorkspacePanel('build');chooseView('isometric');setNotice('Drawer stack installed in unit '+(index+1)+' at '+shelfMm(result.placement.offset)+' mm above '+(stage.design.mode==='internal'?'the inside bottom.':'the carcass base.'));
+  setBuildTool('drawers');setWorkspacePanel('build');chooseView('isometric');setNotice('Drawer stack installed in unit '+(index+1)+' at '+shelfMm(result.placement.offset)+' mm above '+(stage.design.mode==='internal'||stage.design.externalFlush?'the inside bottom.':'the carcass base.'));
  }
  function stageDrawerStack(stage:StagedDrawerStack,index:number){
   setPendingDrawerStack(stage);setActiveUnit(index);setWorkspacePanel(null);setDrawerDesigner(null);setRoomSelection(null);setRoomPlan(false);chooseView('front');
@@ -1408,7 +1423,7 @@ export default function QuickDrawings(){
   }
  }
  function drawingTools(entries:readonly (readonly [BuildTool,QuickIcon,string])[]){
-  return entries.filter(([tool])=>toolAllowed(undefined,tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={tool==='insert'?'Saved drawings':label}
+  return entries.filter(([tool])=>(showAllTools||essentials.includes(tool))&&toolAllowed(undefined,tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={tool==='insert'?'Saved drawings':label}
    disabled={busy} aria-expanded={tool==='objects'?treeExpanded||workspacePanel==='build'&&buildTool===tool:workspacePanel==='build'&&buildTool===tool}
    aria-pressed={tool==='fixings'?showFixings:undefined} aria-controls={tool==='objects'?undefined:'quick-draw-build'} onClick={()=>{
     if(tool==='objects'&&window.matchMedia('(min-width:1050px) and (pointer:fine)').matches){setTreeExpanded(v=>!v);setTreeFilter('');setTreeSearchOpen(false);return;}
@@ -1459,6 +1474,7 @@ export default function QuickDrawings(){
      }}/>
      <h1 className="dj-cad-wordmark">CABTRIX</h1>
     </div>
+    {!specialConstruction&&category!=='floor-plan'&&category!=='doors'&&<QuickDrawTool icon="objects" label={expandedTools?'Essentials':'More tools'} title="Show or hide hardware, machining, room and production tools" aria-expanded={expandedTools} onClick={()=>setExpandedTools(v=>!v)}/>}
     {topGroups.map(ribbonGroup)}
     {!projectOnLeft&&projectControls}
     {!leftRibbonGroups.includes('Precision')&&precisionControls}
@@ -1581,7 +1597,13 @@ export default function QuickDrawings(){
       <button type="button" onClick={()=>{setDraft(null);setActiveUnit(index=>Math.max(0,Math.min(index,units.length-1)));}}>Discard new unit</button>
      </div>}
      
-     <section className="dj-quick-fields" hidden={buildTool!=='position'}>{elevationField()}{!editingDraft&&units.length>0&&<button type="button" disabled={busy||!units[activeUnit]} onClick={()=>duplicateObject(activeUnit)}>{tr("Duplicate")}</button>}{!editingDraft&&units.length>0&&<button type="button" onClick={()=>toggleLock(activeUnit)}>{active.locked?'Unlock position':'Lock position'}</button>}{!editingDraft&&<button type="button" disabled={Boolean(active.locked)} onClick={()=>placeOnTop(activeUnit)}>Place on top of unit</button>}{(active.type==='panel'||active.type==='worktop')&&<>{!editingDraft&&<><button type="button" disabled={Boolean(active.panelShape||active.panelHoles?.length)} onClick={()=>flipUnit(activeUnit,true)}>{active.type==='panel'?'Lay flat 90°':'Flip upright 90°'}</button><button type="button" onClick={()=>flipUpsideDown(activeUnit)}>Flip upside down 180°</button></>}</>}
+     <section className="dj-quick-fields" hidden={buildTool!=='position'}>
+     {!editingDraft&&plan&&plan.items.length>1&&<label>Align finished front with
+      <select value="" disabled={Boolean(active.locked)} onChange={e=>{if(e.target.value!=='')alignFronts(Number(e.target.value));}}>
+       <option value="">Choose a unit or door face</option>
+       {plan.items.filter(o=>o.angle===plan.items[activeUnit]?.angle&&!assemblyMembers(units,activeUnit).includes(o.index)&&!hiddenIndices.includes(o.index)).map(o=><option key={o.index} value={o.index}>Unit {o.index+1} · {o.unit.componentName||o.unit.type}{o.size.doors?' · doors':''}</option>)}
+      </select><small>Moves the selected unit or group in depth. Handles are ignored.</small></label>}
+     {elevationField()}{!editingDraft&&units.length>0&&<button type="button" disabled={busy||!units[activeUnit]} onClick={()=>duplicateObject(activeUnit)}>{tr("Duplicate")}</button>}{!editingDraft&&units.length>0&&<button type="button" onClick={()=>toggleLock(activeUnit)}>{active.locked?'Unlock position':'Lock position'}</button>}{!editingDraft&&<button type="button" disabled={Boolean(active.locked)} onClick={()=>placeOnTop(activeUnit)}>Place on top of unit</button>}{(active.type==='panel'||active.type==='worktop')&&<>{!editingDraft&&<><button type="button" disabled={Boolean(active.panelShape||active.panelHoles?.length)} onClick={()=>flipUnit(activeUnit,true)}>{active.type==='panel'?'Lay flat 90°':'Flip upright 90°'}</button><button type="button" onClick={()=>flipUpsideDown(activeUnit)}>Flip upside down 180°</button></>}</>}
      {!editingDraft&&plan&&(plan.hasManualPositions||view==='top')&&<label>Unit front faces<select value={plan.items[activeUnit]?.angle??0} onChange={event=>moveUnit(activeUnit,{x:0,y:0},Number(event.target.value))}>
       {['Top','Right','Bottom','Left'].map((side,i)=><option key={side} value={i}>{side} of plan</option>)}
      </select></label>}
@@ -1594,6 +1616,14 @@ export default function QuickDrawings(){
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='dimensions'&&buildTool!=='panel'&&buildTool!=='worktop'}>
       {buildTool==='dimensions'&&!editingDraft&&<button type="button" onClick={buildUnit}>{tr("Add unit")}</button>}
+      {buildTool==='dimensions'&&<details><summary>Open wardrobe with drawers</summary>
+       <small>900 × 2200 × 600 mm plus legs. Top shelf, hanging rail, divided tray, glass front and three drawers. No fillers. Adjust dimensions before placing.</small>
+       <button type="button" onClick={()=>{
+        if(editingDraft&&!window.confirm('Replace the unplaced unit with this wardrobe?'))return;
+        setDraft({...openWardrobe(),id:crypto.randomUUID(),elevation:String(room.floor?.elevation??0)});
+        setActiveUnit(units.length);setShowDoors(true);setView('isometric');
+       }}>Start open wardrobe</button>
+      </details>}
       {(buildTool==='panel'||buildTool==='worktop')&&!editingDraft&&<button type="button" onClick={()=>buildSolid(buildTool)}>Add {buildTool}</button>}
      <label>{active.type==='panel'?'Panel name':active.type==='worktop'?'Worktop name':'Unit name'}<input value={active.componentName??''} maxLength={100} placeholder={active.type==='panel'?'e.g. Left end panel':active.type==='worktop'?'e.g. Island worktop':'e.g. Wall cabinet'} onChange={event=>editActive(unit=>({...unit,componentName:event.target.value}))}/></label>
       {(active.type==='panel'||active.type==='worktop')&&<label>{tr("Material")}<input value={active.material??''} placeholder="e.g. Oak, MFC, MDF" onChange={event=>editActive(unit=>({...unit,material:event.target.value}))}/></label>}

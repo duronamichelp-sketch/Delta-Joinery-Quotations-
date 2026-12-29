@@ -52,7 +52,7 @@ export default function DrawerDesigner({items,initialIndex,sourceIndex,initialDr
   }
   patch({heights:proposed});
  };
- const remove=(i:number)=>patch({heights:draft.heights.filter((_,index)=>index!==i)});
+ const remove=(i:number)=>patch({inserts:draft.inserts?.filter((_,j)=>i!==j),heights:draft.heights.filter((_,index)=>index!==i)});
  const setHeight=(i:number,height:number)=>patch({heights:draft.heights.map((h,index)=>equal||i===index?height:h)});
  const canStage=eligible.some(i=>Boolean(drawerStackPlacement(i.unit,draft).placement));
  const fitDraft=(()=>{if(!item)return undefined;const bay=drawerOpenings(item.unit,item.size,draft.mode,Boolean(draft.externalFlush)).sort((a,b)=>(b.end-b.start)-(a.end-a.start))[0];if(!bay)return undefined;const usable=bay.end-bay.start-(draft.heights.length+(drawerStackUsesOpening(draft)?1:0))*draft.gap,old=draft.heights.reduce((n,h)=>n+h,0);if(usable<65*draft.heights.length||old<=0)return undefined;const heights=draft.heights.map(h=>Math.floor(h*usable/old*20)/20),next={...draft,heights,offset:bay.start};return drawerStackPlacement(item.unit,next).placement?next:undefined;})();
@@ -67,10 +67,23 @@ export default function DrawerDesigner({items,initialIndex,sourceIndex,initialDr
    {placement&&<div className="dj-drawer-summary"><div><small>Front width</small><strong>{n(placement.frontWidth)} mm</strong></div><div><small>Box size (W × H × D)</small><strong>{boxSize?n(boxSize.boxW)+' × '+n(boxSize.boxH)+' × '+n(boxSize.boxD):n(placement.boxDepth)} mm</strong></div><div><small>Stack base</small><strong>{n(placement.offset)} mm</strong></div></div>}
   </section>
   <section className="dj-drawer-controls">
-   <label>Preview / fit to cabinet<select value={item.index} onChange={e=>setTarget(Number(e.target.value))}>{eligible.map(i=><option key={i.index} value={i.index}>Unit {i.index+1} {i.unit.componentName?('· '+i.unit.componentName):('· '+i.unit.type)} · {n(i.size.width)} × {n(i.size.height)} mm</option>)}</select></label>
-   <label>Drawer type<select value={draft.mode} onChange={e=>patch({mode:e.target.value as DrawerStackDesign['mode']})}><option value="internal">Internal — Blum with hinge fillers</option><option value="external">External — exposed fronts</option></select></label>
-   {draft.mode==='external'&&<><label>External front position<select value={draft.externalFlush?'flush':'overlay'} onChange={e=>patch({externalFlush:e.target.value==='flush'})}><option value="overlay">Overlay — outside carcass</option><option value="flush">Flush — inline with carcass front</option></select></label>
-    </>}
+   <label>Preview / fit to cabinet<select value={item.index} onChange={e=>{const index=Number(e.target.value);setTarget(index);const dest=eligible.find(i=>i.index===index);if(dest&&sourceIndex===undefined&&!initialDraft)patch({mode:dest.size.doors?'internal':'external',externalFlush:!dest.size.doors});}}>{eligible.map(i=><option key={i.index} value={i.index}>Unit {i.index+1} {i.unit.componentName?('· '+i.unit.componentName):('· '+i.unit.type)} · {n(i.size.width)} × {n(i.size.height)} mm</option>)}</select></label>
+   <label>Where should the drawer fronts sit?
+    <select value={draft.mode==='internal'?'internal':draft.externalFlush?'flush':'overlay'} onChange={e=>{
+     const v=e.target.value;patch({mode:v==='internal'?'internal':'external',externalFlush:v==='flush'});
+    }}>
+     <option disabled={item.size.doors>0} value="flush">Flush inside the unit · no fillers</option>
+     <option disabled={item.size.doors>0} value="overlay">Over the unit edges · no fillers</option>
+     <option value="internal">Behind doors · hinge clearance</option>
+    </select>
+   </label>
+   <small>{item.size.doors?'This unit has doors. Remove them first for exposed drawers.':draft.mode==='internal'?'Set back from the cabinet face. Adjust fillers below.':draft.externalFlush?'Fronts sit between the sides, level with their front edges.':'Fronts cover the sides and project by one board thickness.'}</small>
+   <details className="cbx-drawer-advanced"><summary>Wardrobe fittings · top to bottom</summary>
+   {draft.heights.map((_,i)=><label key={i}>Drawer {i+1}<select value={draft.inserts?.[i]??'plain'} onChange={e=>{
+    const inserts=draft.heights.map((_,j)=>draft.inserts?.[j]??'plain');
+    inserts[i]=e.target.value as typeof inserts[number];patch({inserts});
+   }}><option value="plain">Standard drawer</option><option value="tray">Divided accessory tray</option><option value="glass">Glass front</option><option value="rack">Pull-out trouser rack</option></select></label>)}
+   <small>3D fitting previews. Glass fronts are listed as blanks. Rack and tray hardware must be specified separately.</small></details>
    <div className="dj-drawer-stack-heading"><strong>Drawer fronts</strong><button type="button" disabled={draft.heights.length>=12} onClick={add}>+ Add drawer</button></div>
    {fitDraft&&<button type="button" onClick={()=>patch(fitDraft)}>Fill available opening</button>}
    <label className="dj-reference-check"><input type="checkbox" checked={equal} onChange={e=>{setEqual(e.target.checked);if(e.target.checked)patch({heights:draft.heights.map(()=>draft.heights[0])});}}/> Equal drawer heights</label>

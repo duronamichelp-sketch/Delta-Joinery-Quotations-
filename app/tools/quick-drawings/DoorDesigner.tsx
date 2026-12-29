@@ -1,6 +1,6 @@
 'use client';
 import {useState} from 'react';
-import {doorFronts,doorFrameParts,defaultDoorFrame,shelfMm,unitDimensions,type DoorFrame,type PlanUnit,type ReferenceDesign} from '../../../lib/quickDrawings';
+import {doorFronts,doorFrameParts,shelfMm,unitDimensions,type PlanUnit,type ReferenceDesign} from '../../../lib/quickDrawings';
 import {hingeTypes,doorMotion,doorSwingPose,doorSwingFootprint,doorSwingInterference,movingParts,type HingeType} from '../../../lib/quickDrawMotion';
 import {machiningPanels} from '../../../lib/quickDrawMachining';
 import {initialDoorDesign,applyDoorDesign,type DoorDesign,type DoorLeafDesign} from '../../../lib/quickDrawDoorDesign';
@@ -8,8 +8,7 @@ import {initialDoorDesign,applyDoorDesign,type DoorDesign,type DoorLeafDesign} f
 type Props={item:PlanUnit;fillers:{height:number;width:number;thickness:number}[];onInstall:(unit:ReferenceDesign,holes:number)=>void;onCancel:()=>void};
 const mm=(v:number)=>Number.isFinite(v)?shelfMm(v)+' mm':'—';
 export default function DoorDesigner({item,fillers,onInstall,onCancel}:Props){
- const makeFrame=():DoorFrame=>({...defaultDoorFrame,jambWidth:Math.min(defaultDoorFrame.jambWidth,item.size.width/5),headWidth:Math.min(defaultDoorFrame.headWidth,item.size.height/5),bottomWidth:Math.min(defaultDoorFrame.bottomWidth,item.size.height/5),depth:Math.max(defaultDoorFrame.depth,item.size.thickness)});
- const [draft,setDraft]=useState<DoorDesign>(()=>{const d=initialDoorDesign(item.unit,item.size);return item.unit.doorLayout?d:{...d,layout:{...d.layout,frame:makeFrame()}};});
+ const [draft,setDraft]=useState<DoorDesign>(()=>initialDoorDesign(item.unit,item.size));
  const [selected,setSelected]=useState(0);
  const [face,setFace]=useState<'A'|'B'|'swing'>('A');
  const [angles,setAngles]=useState<number[]>([0,0]);
@@ -32,7 +31,6 @@ export default function DoorDesigner({item,fillers,onInstall,onCancel}:Props){
  const patch=(p:Partial<DoorDesign>)=>setDraft(d=>({...d,...p}));
  const layout=(p:Partial<DoorDesign['layout']>)=>setDraft(d=>({...d,layout:{...d.layout,...p}}));
  const changeLeaf=(p:Partial<DoorLeafDesign>)=>setDraft(d=>({...d,leaves:d.leaves.map((l,i)=>i===selected?{...l,...p}:l)}));
- const framePatch=(p:Partial<DoorFrame>)=>layout({frame:{...(frame??makeFrame()),...p}});
  const handle=(p:Partial<DoorLeafDesign['handle']>)=>changeLeaf({handle:{...leaf.handle,...p}});
  const hinge=(p:Partial<DoorLeafDesign['hinge']>)=>changeLeaf({hinge:{...leaf.hinge,...p}});
  const scale=Math.min(300/item.size.width,285/item.size.height),left=190-item.size.width*scale/2,top=20+(285-item.size.height*scale)/2;
@@ -43,7 +41,7 @@ export default function DoorDesigner({item,fillers,onInstall,onCancel}:Props){
    <div className="dj-reference-actions"><button type="button" aria-pressed={face==='A'} onClick={()=>setFace('A')}>Front / handles</button><button type="button" aria-pressed={face==='B'} onClick={()=>setFace('B')}>Back / hinges</button><button type="button" aria-pressed={face==='swing'} onClick={()=>setFace('swing')}>Swing test</button></div>
    <div className="dj-drawer-visual">
     {face==='swing'?<div className="dj-door-swing-test">
-     <svg viewBox="0 0 380 308" role="img" aria-label="Top view of door frame, hinge pivots and swinging door leaves">
+     <svg viewBox="0 0 380 308" role="img" aria-label="Top view of hinge pivots and swinging door leaves">
       {size&&<>
        <rect x={swingX(0)} y={swingZ(36)} width={size.width*swingScale} height={36*swingScale} fill="#303c49" stroke="#90a3b8"/>
        {cutFrame.filter(f=>f.id.endsWith('jamb')).map(f=><rect key={f.id} x={swingX(f.x)} y={swingZ(f.z+f.depth)} width={f.width*swingScale} height={f.depth*swingScale} fill="#9aa7ad" stroke="#e1e6e9"/>)}
@@ -51,13 +49,13 @@ export default function DoorDesigner({item,fillers,onInstall,onCancel}:Props){
         const pose=doorSwingPose(size,p,currentAngles[i]);
         return <g key={p.id}><polygon points={points(doorSwingFootprint(size,p,0))} fill="none" stroke="#a8b8c2" strokeDasharray="4 3"/><polygon points={points(footprint[i])} fill={selected===i?'#dddcd5':'#abb9be'} stroke={interference?'#ef7777':selected===i?'#f4af55':'#8497a4'} strokeWidth="1.5" onClick={()=>setSelected(i)} style={{cursor:'pointer'}}/><circle cx={swingX(pose.x)} cy={swingZ(pose.z)} r="3.5" fill="#f4af55" stroke="#20252d"/><title>{p.label}: {Math.round(currentAngles[i])} degrees</title></g>;
        })}
-       <text x="190" y="21" fontSize="11" fill="#a8b8c2" textAnchor="middle">Carcass / frame opening</text>
+       <text x="190" y="21" fontSize="11" fill="#a8b8c2" textAnchor="middle">Cabinet opening</text>
        <text x="190" y="298" fontSize="11" fill="#a8b8c2" textAnchor="middle">Top view — outward swing</text>
       </>}
      </svg>
      <div className="dj-reference-actions"><button type="button" disabled={!size||!parts.length} onClick={()=>allAngles(0)}>Close all</button><button type="button" disabled={!size||!parts.length} onClick={()=>allAngles(90)}>Open all</button></div>
      {parts.map((p,i)=><label className="dj-door-swing-angle" key={p.id}>{p.label} · {Math.round(currentAngles[i])}°<input aria-label={p.label+' test angle'} type="range" min="0" max={doorMotion(previewUnit,p).maxAngle} value={currentAngles[i]} onChange={e=>setAngle(i,Number(e.target.value))}/></label>)}
-     {interference?<p className="dj-drawer-error" role="alert">Door leaf interference in this position. Review the clearances.</p>:size&&parts.length>0&&<small>Leaf clearance in this position: clear of the other leaves and frame jambs.</small>}
+     {interference?<p className="dj-drawer-error" role="alert">Door leaf interference in this position. Review the clearances.</p>:size&&parts.length>0&&<small>No door interference in this position.</small>}
      <small>Geometry preview only; hinge manufacturer's actual travel and surrounding furniture clearances must be checked.</small>
     </div>:<svg viewBox="0 0 380 354" role="img" aria-label="Cabinet elevation with doors and machining positions; dimensions use front-view datum">
      <rect x={left} y={top} width={item.size.width*scale} height={item.size.height*scale} fill="#303c49" stroke="#90a3b8"/>
@@ -88,13 +86,7 @@ export default function DoorDesigner({item,fillers,onInstall,onCancel}:Props){
    {draft.count>0&&<>
     <div className="dj-drawer-fields-pair">{input('Width clearance (mm)',draft.layout.widthClearance,n=>layout({widthClearance:n}),.05)}{input('Height clearance (mm)',draft.layout.heightClearance,n=>layout({heightClearance:n}),.05)}</div>
     {draft.layout.mode==='internal'&&input('Front setback (mm)',draft.layout.setback,n=>layout({setback:n}))}
-    <strong>Door frame</strong>
-    <label className="dj-reference-check"><input type="checkbox" checked={Boolean(frame)} onChange={e=>layout({frame:e.target.checked?makeFrame():undefined})}/> Build surrounding frame</label>
-    {frame&&<>
-     <div className="dj-drawer-fields-pair">{input('Jamb width (mm)',frame.jambWidth,n=>framePatch({jambWidth:n}),.05)}{input('Frame depth (mm)',frame.depth,n=>framePatch({depth:n}),.05)}</div>
-     <div className="dj-drawer-fields-pair">{input('Head width (mm)',frame.headWidth,n=>framePatch({headWidth:n}),.05)}{input('Bottom rail width (0 = none)',frame.bottomWidth,n=>framePatch({bottomWidth:n}))}</div>
-     <small>Full-height jambs, with head and bottom rail between. Frame fits the selected unit and is included in the cutting list and Dissect.</small>
-    </>}
+    {frame&&<button type="button" onClick={()=>layout({frame:undefined})}>Remove frame</button>}
     <button type="button" onClick={()=>setFace('swing')}>Test opening and closing</button>
     <div className="dj-reference-actions">{Array.from({length:draft.count},(_,i)=><button type="button" key={i} aria-pressed={i===selected} onClick={()=>setSelected(i)}>Door {i+1}</button>)}</div>
     <label>Hinges on<select value={leaf.handleSide==='left'?'right':'left'} onChange={e=>changeLeaf({handleSide:e.target.value==='left'?'right':'left'})}><option value="left">Left edge</option><option value="right">Right edge</option></select></label>
@@ -113,7 +105,7 @@ export default function DoorDesigner({item,fillers,onInstall,onCancel}:Props){
       <label>Hinge manufacturer / part number<input value={leaf.hinge.partNumber} onChange={e=>hinge({partNumber:e.target.value})} placeholder="Enter exact part number"/></label>
       <div className="dj-drawer-fields-pair">{input('Cup diameter (mm)',leaf.hinge.cupDiameter,n=>hinge({cupDiameter:n}),.05)}{input('Blind cup depth (mm)',leaf.hinge.cupDepth,n=>hinge({cupDepth:n}),.05)}</div>
       <label>Additional pilot holes (optional)<textarea rows={3} value={leaf.hinge.pilotRows} onChange={e=>hinge({pilotRows:e.target.value})} placeholder="X from hinged edge, Y from cup centre, diameter, depth"/></label>
-      <small>One row per additional hole, in mm. Positive Y is above the cup. Confirm actual hardware dimensions; these are not certified manufacturer presets. Frame or gable mounting plate drilling must be specified separately.</small>
+      <small>One row per additional hole, in mm. Positive Y is above the cup. Confirm actual hardware dimensions; these are not certified manufacturer presets. Mounting plate drilling must be specified separately.</small>
      </>}
     </>}
     {draft.count===2&&<button type="button" onClick={()=>setDraft(d=>({...d,leaves:d.leaves.map((l,i)=>i===selected?l:{...leaf,handleSide:d.leaves[i].handleSide,handle:{...leaf.handle},hinge:{...leaf.hinge}})}))}>Copy hardware settings to other door</button>}

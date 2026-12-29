@@ -145,8 +145,8 @@ export default function CuttingList(){
    <input type={numeric?'number':'text'} step={numeric?'0.05':undefined} min={numeric?'0':undefined} value={settings[key]} onChange={event=>changeSetting(key,event.target.value)}/>
   </label>;
  };
- return <main className="rev-shell dj-full-desktop dj-functional dj-cutting-page dj-unified-page">
-  <DesktopSidebar active="tools"/>
+ return <main className="rev-shell dj-full-desktop dj-functional dj-cutting-page dj-unified-page cabtrix-cutting">
+
   <div className="rev-phone rev-inner dj-unified-content">
    <header className="dj-page-header dj-cut-heading">
     <div><h1>{tr("Cutting List")}</h1></div>
@@ -154,7 +154,7 @@ export default function CuttingList(){
      <button className="dj-cut-button dj-cut-primary" type="button" onClick={save}>{tr("Save project")}</button>
      <button className="dj-cut-button" type="button" onClick={()=>window.print()}>{tr("Print / Save PDF")}</button>
      <button className="dj-cut-button" type="button" onClick={()=>setShowLabels(v=>!v)}>{tr("Print labels")}</button>
-     <Link className="dj-cut-button" href={team?teamHref('/tools/measurements'):'/tools/measurements'}>{tr("Measurements")}</Link>
+     <Link className="dj-cut-button" href="/">CABTRIX</Link>
     </div>
    </header>
    {showLabels&&<section className="dj-cut-panel" aria-label={tr("Label layout")}>

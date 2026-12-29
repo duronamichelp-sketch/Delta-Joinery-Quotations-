@@ -8,9 +8,9 @@ import {isTeamRoute,teamHref,TEAM_HOME} from '../lib/workspaceRoutes';
 import {stickerPathPattern} from '../lib/stickerRoutes';
 import type {StickerAssemblySnapshot,StickerShare} from '../lib/stickerAssembly';
 import type {AssemblySnapshot,AssemblyShareMeta,AssemblyShareRecord} from '../lib/assemblyShares';
-const KEYS=['dj_units','dj_hardware','dj_labour','dj_electrics','dj_finishes','dj_door_rates','dj_quote','dj_saved_quotes','dj_bulk_quotes','dj_quotation_tasks','dj_timesheets','dj_tool_addresses','dj_cutting_projects','dj_joinery_drawings','dj_machining_presets','dj_worktop_rates','dj_timber_rates','dj_fillers','dj_skoda_installations','dj_van_inspections','dj_material_collections','dj_accepted_jobs'];
-const STAFF_TOOL_KEYS=['dj_tool_addresses','dj_cutting_projects','dj_joinery_drawings','dj_machining_presets','dj_van_inspections','dj_material_collections'];
-const STAFF_KEYS=['dj_timesheets',...STAFF_TOOL_KEYS];
+const KEYS=['dj_joinery_drawings','dj_cutting_projects','dj_machining_presets'];
+const STAFF_TOOL_KEYS=KEYS;
+const STAFF_KEYS=KEYS;
 const isToolPath=(path:string)=>path==='/hours'||path==='/tools'||path.startsWith('/tools/');
 type Profile={id:string;email?:string;canAccessQuotations:boolean;showWelcome:boolean};
 export const DeltaAccountContext=createContext<{email:string;message:string;signOut:()=>void;loadHours:()=>Promise<Record<string,unknown>|null>;saveHours:(hours:Record<string,unknown>)=>Promise<void>;saveTool:(key:'dj_tool_addresses'|'dj_cutting_projects'|'dj_joinery_drawings'|'dj_machining_presets'|'dj_skoda_installations'|'dj_quotation_tasks'|'dj_saved_quotes'|'dj_bulk_quotes'|'dj_quote'|'dj_van_inspections'|'dj_material_collections'|'dj_accepted_jobs',payload:unknown)=>Promise<void>;uploadQuotationImages:(quotationId:string,files:File[])=>Promise<{path:string;name:string}[]>;removeQuotationImages:(paths:string[])=>Promise<void>;getQuotationImageUrl:(path:string)=>Promise<string>;createAssemblyShare:(drawingId:string,email:string,drawing:AssemblySnapshot)=>Promise<AssemblyShareMeta>;listAssemblyShares:(drawingId:string)=>Promise<AssemblyShareMeta[]>;loadAssemblyShare:(id:string)=>Promise<AssemblyShareRecord|null>;revokeAssemblyShare:(id:string)=>Promise<void>;createStickerShares:(drawingId:string,snapshots:StickerAssemblySnapshot[])=>Promise<StickerShare[]>;listStickerShares:()=>Promise<StickerShare[]>;revokeStickerShare:(id:string)=>Promise<void>}|null>(null);
@@ -52,20 +52,11 @@ function AuthenticatedCloudSync({children}:{children:React.ReactNode}){
   media.addEventListener('change',update);
   return ()=>media.removeEventListener('change',update);
  },[]);
- let destination:string|undefined;
- if(person?.canAccessQuotations&&desktop&&team){
-  const toolPath=path.slice(TEAM_HOME.length);
-  destination=isToolPath(toolPath)?toolPath:'/office';
- }else if(person&&!person.canAccessQuotations&&!team){
-  destination=isToolPath(path)?teamHref(path):TEAM_HOME;
- }
- useEffect(()=>{
-  if(destination)router.replace(destination);
- },[destination,router]);
+
  const personRef=useRef<Profile|null>(null),clientRef=useRef<SupabaseClient|null>(null),pause=useRef(false),pending=useRef<Record<string,ReturnType<typeof setTimeout>>>({});
  useEffect(()=>{
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if(!url||!key){setMessage('Cloud connection is not configured');return}
+  if(!url||!key){setMessage('Cloud connection is not configured');setChecking(false);return}
   const supabase=createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true}});
   clientRef.current=supabase;setClient(supabase);
   const setUser=(p:Profile|null)=>{personRef.current=p;setPerson(p)};
@@ -186,55 +177,8 @@ function AuthenticatedCloudSync({children}:{children:React.ReactNode}){
     finally{delete pending.current[k]}
    },950);
   };
-  // Receive timesheet updates from other devices signed in to this account.
-  const timesheetChannel=supabase.channel('dj-timesheets-sync').on('postgres_changes',{
-   event:'*',schema:'public',table:'joinery_data',filter:'data_key=eq.dj_timesheets'
-  },payload=>{
-   const row=payload.new as {user_id?:string;data_key?:string;payload?:unknown};
-   if(!personRef.current||row.user_id!==personRef.current.id||row.data_key!=='dj_timesheets')return;
-   const received=JSON.stringify(row.payload??{});
-   if(localStorage.getItem('dj_timesheets')===received)return;
-   pause.current=true;
-   localStorage.setItem('dj_timesheets',received);
-   pause.current=false;
-   window.dispatchEvent(new CustomEvent('dj-cloud-received',{detail:'dj_timesheets'}));
-  }).subscribe();
-  // Keep quotation drafts, finished history and the active quote synced across devices.
-  const quoteKeys=['dj_quote','dj_saved_quotes','dj_bulk_quotes','dj_quotation_tasks'];
-  const quoteChannel=supabase.channel('dj-quotes-sync').on('postgres_changes',{
-   event:'*',schema:'public',table:'joinery_data'
-  },payload=>{
-   const row=payload.new as {user_id?:string;data_key?:string;payload?:unknown};
-   if(!personRef.current?.canAccessQuotations||row.user_id!==personRef.current.id||!row.data_key||!quoteKeys.includes(row.data_key)||pending.current[row.data_key])return;
-   const fallback=row.data_key==='dj_quote'?{}:[];
-   const received=JSON.stringify(row.payload??fallback);
-   if(localStorage.getItem(row.data_key)===received)return;
-   pause.current=true;
-   try{localStorage.setItem(row.data_key,received)}finally{pause.current=false}
-   window.dispatchEvent(new CustomEvent('dj-cloud-received',{detail:row.data_key}));
-  }).subscribe();
-  let refreshingQuotes=false;
-  const refreshQuotes=async()=>{
-   const user=personRef.current;
-   if(!user?.canAccessQuotations||refreshingQuotes||pause.current)return;
-   refreshingQuotes=true;
-   try{
-    const {data,error}=await supabase.from('joinery_data').select('data_key,payload').eq('user_id',user.id).in('data_key',quoteKeys);
-    if(error)throw error;
-    if(personRef.current!==user)return;
-    for(const row of data||[]){
-     if(pending.current[row.data_key])continue;
-     const incoming=JSON.stringify(row.payload??(row.data_key==='dj_quote'?{}:[]));
-     if(incoming===localStorage.getItem(row.data_key))continue;
-     pause.current=true;
-     try{localStorage.setItem(row.data_key,incoming)}finally{pause.current=false}
-     window.dispatchEvent(new CustomEvent('dj-cloud-received',{detail:row.data_key}));
-    }
-   }catch(e){setMessage('Quotation sync unavailable: '+(e instanceof Error?e.message:'Unknown error'))}
-   finally{refreshingQuotes=false}
-  };
-  // Keep addresses and cutting lists in sync across signed-in devices.
-  const toolsKeys=[...STAFF_TOOL_KEYS,'dj_skoda_installations','dj_accepted_jobs'];
+  // Keep CABTRIX projects and cutting lists in sync across signed-in devices.
+  const toolsKeys=KEYS;
   const toolChannel=supabase.channel('dj-tools-sync').on('postgres_changes',{
    event:'*',schema:'public',table:'joinery_data'
   },payload=>{
@@ -266,36 +210,14 @@ function AuthenticatedCloudSync({children}:{children:React.ReactNode}){
    }catch(e){setMessage('Tools sync unavailable: '+(e instanceof Error?e.message:'Unknown error'))}
    finally{refreshingTools=false}
   };
-  // Fetch fresh hours when switching devices, reopening the app or returning to its tab.
-  // This also works when database realtime publication is not enabled.
-  let refreshing=false;
-  const refreshTimesheets=async()=>{
-   const user=personRef.current;
-   if(!user||refreshing||pause.current||pending.current['dj_timesheets'])return;
-   refreshing=true;
-   try{
-    const {data,error}=await supabase.from('joinery_data').select('payload').eq('user_id',user.id).eq('data_key','dj_timesheets').maybeSingle();
-    if(error)throw error;
-    if(personRef.current!==user)return;
-    if(data&&data.payload&&typeof data.payload==='object'){
-     const incoming=JSON.stringify(data.payload);
-     if(incoming!==localStorage.getItem('dj_timesheets')){
-      pause.current=true;
-      try{localStorage.setItem('dj_timesheets',incoming)}finally{pause.current=false}
-      window.dispatchEvent(new CustomEvent('dj-cloud-received',{detail:'dj_timesheets'}));
-     }
-    }
-   }catch(e){setMessage('Hours sync unavailable: '+(e instanceof Error?e.message:'Unknown error'))}
-   finally{refreshing=false}
-  };
-  const onReturn=()=>{if(document.visibilityState==='visible'){void refreshTimesheets();void refreshTools();void refreshQuotes()}};
-  const manualRefresh=(event:Event)=>{const done=(event as CustomEvent<{done?:()=>void}>).detail?.done;void Promise.allSettled([refreshTimesheets(),refreshTools(),refreshQuotes()]).then(()=>done?.())};
+  const onReturn=()=>{if(document.visibilityState==='visible'){void refreshTools();}};
+  const manualRefresh=(event:Event)=>{const done=(event as CustomEvent<{done?:()=>void}>).detail?.done;void Promise.allSettled([refreshTools()]).then(()=>done?.())};
   window.addEventListener('dj-pull-refresh',manualRefresh);
   window.addEventListener('focus',onReturn);
   document.addEventListener('visibilitychange',onReturn);
-  const refreshTimer=window.setInterval(()=>{if(document.visibilityState==='visible'){void refreshTimesheets();void refreshTools();void refreshQuotes()}},15000);
+  const refreshTimer=window.setInterval(()=>{if(document.visibilityState==='visible'){void refreshTools();}},15000);
   window.addEventListener('dj-cloud-change',save);
-  return ()=>{generation++;listener.subscription.unsubscribe();void supabase.removeChannel(timesheetChannel);void supabase.removeChannel(quoteChannel);void supabase.removeChannel(toolChannel);Storage.prototype.setItem=original;window.removeEventListener('dj-cloud-change',save);window.removeEventListener('dj-pull-refresh',manualRefresh);window.removeEventListener('focus',onReturn);document.removeEventListener('visibilitychange',onReturn);window.clearInterval(refreshTimer);Object.values(pending.current).forEach(clearTimeout)};
+  return ()=>{generation++;listener.subscription.unsubscribe();void supabase.removeChannel(toolChannel);Storage.prototype.setItem=original;window.removeEventListener('dj-cloud-change',save);window.removeEventListener('dj-pull-refresh',manualRefresh);window.removeEventListener('focus',onReturn);document.removeEventListener('visibilitychange',onReturn);window.clearInterval(refreshTimer);Object.values(pending.current).forEach(clearTimeout)};
  },[]);
  async function loadHours():Promise<Record<string,unknown>|null>{
   const sb=clientRef.current,user=personRef.current;if(!sb||!user)throw new Error('Cloud account not ready');
@@ -314,7 +236,7 @@ function AuthenticatedCloudSync({children}:{children:React.ReactNode}){
  async function saveTool(key:'dj_tool_addresses'|'dj_cutting_projects'|'dj_joinery_drawings'|'dj_machining_presets'|'dj_skoda_installations'|'dj_quotation_tasks'|'dj_saved_quotes'|'dj_bulk_quotes'|'dj_quote'|'dj_van_inspections'|'dj_material_collections'|'dj_accepted_jobs',payload:unknown){
   const sb=clientRef.current,user=personRef.current;
   if(!sb||!user)throw new Error('Cloud account not ready');
-  if(!user.canAccessQuotations&&!STAFF_KEYS.includes(key))throw new Error('Quotation access is required');
+  if(!KEYS.includes(key))throw new Error('This data is outside CABTRIX');
   const {data,error}=await sb.from('joinery_data').upsert({user_id:user.id,data_key:key,payload},{onConflict:'user_id,data_key'}).select('data_key,payload').single();
   if(error||!data){const reason=error?.message||'Cloud did not confirm the save';setMessage('Cloud save failed: '+reason);throw new Error(reason)}
   if(data.data_key!==key)throw new Error('Cloud confirmed the wrong data key');
@@ -411,10 +333,10 @@ function AuthenticatedCloudSync({children}:{children:React.ReactNode}){
   if(create&&!res.data.session)setMessage('Confirm your email, then sign in here.');
  }
  if(destination){
-  return <main className="dj-auth-screen"><div className="dj-auth-card"><p role="status">{person?.canAccessQuotations?'Opening your Work Station…':'Opening Delta Joinery Tools…'}</p></div></main>;
+  return <main className="dj-auth-screen"><div className="dj-auth-card"><p role="status">{person?.canAccessQuotations?'Opening your CABTRIX…':'Opening CABTRIX…'}</p></div></main>;
  }
  if(person&&!person.canAccessQuotations&&(languageAccount!==person.id||!language)){
-  return <main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">DJ</div><p className="dj-auth-eyebrow">DELTA JOINERY</p><h1>Work Station</h1><p>Select your language / Alegeți limba / Выберите язык</p><div style={{display:'grid',gap:12}}><button type="button" onClick={()=>chooseLanguage('en')}>English</button><button type="button" onClick={()=>chooseLanguage('ro')}>Română</button><button type="button" onClick={()=>chooseLanguage('ru')}>Русский</button></div></div></main>;
+  return <main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">C</div><p className="dj-auth-eyebrow">CABTRIX</p><h1>CABTRIX</h1><p>Select your language / Alegeți limba / Выберите язык</p><div style={{display:'grid',gap:12}}><button type="button" onClick={()=>chooseLanguage('en')}>English</button><button type="button" onClick={()=>chooseLanguage('ro')}>Română</button><button type="button" onClick={()=>chooseLanguage('ru')}>Русский</button></div></div></main>;
  }
- return <>{person? <DeltaAccountContext.Provider value={{email:person.email||'Signed in',message,signOut:()=>{void client?.auth.signOut()},loadHours,saveHours,saveTool,uploadQuotationImages,removeQuotationImages,getQuotationImageUrl,createAssemblyShare,listAssemblyShares,loadAssemblyShare,revokeAssemblyShare,createStickerShares,listStickerShares,revokeStickerShare}}>{!team&&person.canAccessQuotations&&person.showWelcome&&<DesktopWelcome/>}<StaffLanguageContext.Provider value={person.canAccessQuotations?'en':language||'en'}>{children}</StaffLanguageContext.Provider>{!person.canAccessQuotations&&<div style={{padding:12,textAlign:'center'}}><label>{language==='ro'?'Limba':language==='ru'?'Язык':'Language'} <select aria-label="Language / Limba / Язык" value={language||'en'} onChange={e=>chooseLanguage(e.target.value as 'en'|'ro'|'ru')}><option value="en">English</option><option value="ro">Română</option><option value="ru">Русский</option></select></label></div>}</DeltaAccountContext.Provider>:<main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">DJ</div><p className="dj-auth-eyebrow">DELTA JOINERY</p><h1>Work Station</h1><p>{team?'Sign in to use the workshop tools and record your hours.':'Sign in with your business email to access your quotations, prices and saved jobs on any device.'}</p>{checking?<p>Checking your account...</p>:<><form onSubmit={e=>{e.preventDefault();void login(false)}}><label>Business email<input type="email" required autoComplete="email" placeholder="you@yourbusiness.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" required minLength={6} autoComplete="current-password" placeholder="Enter password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button type="submit">Sign in</button></form>{path!=='/office'&&<button type="button" className="dj-auth-register" onClick={()=>void login(true)}>First time here? Create account</button>}<p role="status" className="dj-auth-message">{message}</p></>}</div></main>}</>;
+ return <>{person? <DeltaAccountContext.Provider value={{email:person.email||'Signed in',message,signOut:()=>{void client?.auth.signOut()},loadHours,saveHours,saveTool,uploadQuotationImages,removeQuotationImages,getQuotationImageUrl,createAssemblyShare,listAssemblyShares,loadAssemblyShare,revokeAssemblyShare,createStickerShares,listStickerShares,revokeStickerShare}}><StaffLanguageContext.Provider value={person.canAccessQuotations?'en':language||'en'}>{children}</StaffLanguageContext.Provider>{!person.canAccessQuotations&&<div style={{padding:12,textAlign:'center'}}><label>{language==='ro'?'Limba':language==='ru'?'Язык':'Language'} <select aria-label="Language / Limba / Язык" value={language||'en'} onChange={e=>chooseLanguage(e.target.value as 'en'|'ro'|'ru')}><option value="en">English</option><option value="ro">Română</option><option value="ru">Русский</option></select></label></div>}</DeltaAccountContext.Provider>:<main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">C</div><p className="dj-auth-eyebrow">CABTRIX</p><h1>CABTRIX</h1><p>{team?'Sign in to access your CABTRIX projects.':'Sign in to access your CABTRIX drawings and saved projects.'}</p>{checking?<p>Checking your account...</p>:<><form onSubmit={e=>{e.preventDefault();void login(false)}}><label>Business email<input type="email" required autoComplete="email" placeholder="you@yourbusiness.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" required minLength={6} autoComplete="current-password" placeholder="Enter password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button type="submit">Sign in</button></form>{path!=='/office'&&<button type="button" className="dj-auth-register" onClick={()=>void login(true)}>First time here? Create account</button>}<p role="status" className="dj-auth-message">{message}</p></>}</div></main>}</>;
 }

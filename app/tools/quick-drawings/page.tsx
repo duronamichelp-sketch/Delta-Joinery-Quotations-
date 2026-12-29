@@ -1468,9 +1468,9 @@ export default function QuickDrawings(){
   <div className="dj-reference-content dj-quick-shell" data-cad-layout="true" data-view={roomPlan?'top':'isometric'} data-has-left={leftRibbonGroups.length>0}>
    <header ref={ribbonRef} className="dj-quick-toolbar">
     <div className="dj-quick-title">
-     <QuickDrawTool icon="back" label="Tools" aria-label="Back to Tools" onClick={()=>{
+     <QuickDrawTool icon="back" label="Home" aria-label="CABTRIX home" onClick={()=>{
       if((dirty||draft||pendingDrawerStack)&&!window.confirm('Leave CABTRIX and discard the unsaved changes?'))return;
-      router.push(isTeamRoute(pathname)?teamHref('/tools'):'/tools');
+      window.location.assign('/');
      }}/>
      <h1 className="dj-cad-wordmark">CABTRIX</h1>
     </div>
@@ -1542,7 +1542,7 @@ export default function QuickDrawings(){
      <button type="button" disabled={busy||!account} aria-label={'Delete '+item.name} onClick={()=>deleteSavedDrawing(item)}>{tr("Delete")}</button>
     </li>)}</ul>:<p>{savedSearch.trim()?'No matching projects.':'No saved projects yet.'}</p>}
     {savedNotice&&<p role="status">{savedNotice}</p>}</>}
-   </ProjectDialog>:projectPrompt&&<CabtrixStart name={projectName} onName={setProjectName} onStart={startCabtrix} onSaved={openSavedProjects} onClose={projectPrompt==='new'?()=>setProjectPrompt(null):undefined} onBack={projectPrompt==='initial'?()=>router.push(isTeamRoute(pathname)?teamHref('/tools'):'/tools'):undefined}/>}
+   </ProjectDialog>:projectPrompt&&<CabtrixStart name={projectName} onName={setProjectName} onStart={startCabtrix} onSaved={openSavedProjects} onClose={projectPrompt==='new'?()=>setProjectPrompt(null):undefined} onBack={undefined}/>}
     <fieldset id="quick-draw-build" ref={buildPanel} className="dj-reference-card dj-reference-controls dj-quick-panel" hidden={workspacePanel!=='build'&&workspacePanel!=='batch'} disabled={busy} aria-label="Build drawing">
      <div className="dj-quick-panel-header"><h2>{workspacePanel==='batch'?'Edit '+batchCount+' pieces':buildTool==='holes'?'Panel holes':buildTool==='insert'?'Saved drawings':buildTools.find(([tool])=>tool===buildTool)?.[2]}</h2><button type="button" onClick={()=>setWorkspacePanel(null)}>{tr("Close")}</button></div>
      {workspacePanel==='batch'?<section className="dj-quick-fields">

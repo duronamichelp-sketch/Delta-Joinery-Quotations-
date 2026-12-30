@@ -3,8 +3,8 @@ import {useState} from 'react';
 import {parseFurnitureProfile} from '../../../lib/furnitureProfiles';
 import {loftFurniture,sweepFurniture} from '../../../lib/furnitureSolids';
 import type {FreePart,Vec3} from '../../../lib/freeBuild';
-export default function FurnitureSolidEditor({part,onApply}:{part:FreePart;onApply:(part:FreePart)=>void}){
- const [mode,setMode]=useState<'loft'|'sweep'>('loft');
+export default function FurnitureSolidEditor({part,onApply,initialMode}:{initialMode?:'loft'|'sweep';part:FreePart;onApply:(part:FreePart)=>void}){
+ const [mode,setMode]=useState<'loft'|'sweep'>(initialMode??'loft');
  const [start,setStart]=useState('-40,-10\n40,-10\n40,10\n-40,10'),[end,setEnd]=useState('-20,-5\n20,-5\n20,5\n-20,5'),[depth,setDepth]=useState('100'),[path,setPath]=useState('0,0,0\n0,0,100\n0,50,175\n0,100,200'),[error,setError]=useState('');
  function apply(){
   try{

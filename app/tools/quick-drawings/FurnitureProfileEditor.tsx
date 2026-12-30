@@ -2,16 +2,16 @@
 import {useState} from 'react';
 import {furnitureProfile,parseFurnitureProfile,rectangleProfile,validFurnitureProfile,type ProfileMode,type ProfilePoint} from '../../../lib/furnitureProfiles';
 import type {ReferenceDesign} from '../../../lib/quickDrawings';
-export default function FurnitureProfileEditor({unit,onChange}:{unit:ReferenceDesign;onChange:(points:ProfilePoint[]|undefined)=>void}){
+export default function FurnitureProfileEditor({unit,onChange,focus}:{focus?:string;unit:ReferenceDesign;onChange:(points:ProfilePoint[]|undefined)=>void}){
  const w=Number(unit.width),h=Number(unit.type==='worktop'?unit.depth:unit.height),initial=unit.type==='worktop'?unit.floorOutline:unit.profileOutline;
- const [mode,setMode]=useState<ProfileMode>('chamfer');
+ const [mode,setMode]=useState<ProfileMode>(focus==='custom-profile'?'custom':focus==='taper'?'taper':focus==='notch'?'notch':'chamfer');
  const [x,setX]=useState(String(Math.round(w/4))),[y,setY]=useState(String(Math.round(h/4)));
  const [side,setSide]=useState<'left'|'right'>('right');
  const [raw,setRaw]=useState((initial??rectangleProfile(w,h)).map(p=>p.join(', ')).join('\n'));
  const selected=mode==='custom'?parseFurnitureProfile(raw):furnitureProfile(mode,w,h,Number(x),Number(y),side);
  const valid=selected&&validFurnitureProfile(selected,w,h);
  const blocked=Boolean(unit.locked||unit.constructionKind||unit.panelShape||unit.panelHoles?.length||Object.keys(unit.panelMachining??{}).length);
- return <details className="dj-quick-fields"><summary>Advanced outline shaping</summary>
+ return <details className="dj-quick-fields" open={['custom-profile','chamfer','taper','notch'].includes(focus??'')||undefined}><summary>Advanced outline shaping</summary>
   {blocked?<p>Unlock this component and use a plain panel without existing radius, holes or machining. Generated construction pieces must be edited in their designer.</p>:<>
   <label>Shape<select value={mode} onChange={e=>setMode(e.target.value as ProfileMode)}><option value="chamfer">Chamfer corner</option><option value="taper">Taper / angled cut</option><option value="notch">Corner cutout</option><option value="curve">Elliptical corner</option><option value="custom">Custom outline / vertices</option></select></label>
   {mode==='custom'?<label>Vertices (X, Y mm), one per line<textarea rows={7} value={raw} onChange={e=>setRaw(e.target.value)}/></label>:<>

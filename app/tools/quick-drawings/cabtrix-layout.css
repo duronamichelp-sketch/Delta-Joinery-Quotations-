@@ -1,0 +1,58 @@
+/* CABTRIX desktop CAD workspace. Keep the tool panels and 3D surface independent. */
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] {
+ --cabtrix-rail:clamp(190px,14.4vw,244px);--quick-overlay-left:var(--cabtrix-rail);--quick-rail-width:var(--cabtrix-rail);
+ --glass:#10151d;--glass-edge:#353e49;background:#0e131a;
+}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] .dj-quick-toolbar:not(.dj-ribbon-measure-probe){
+ display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;align-items:stretch!important;gap:0!important;padding:0!important;min-height:0!important;
+ background:#0d1219!important;border-bottom:1px solid #3b444e!important;box-shadow:none!important;
+}
+.cabtrix-project-bar{display:flex;align-items:center;gap:12px;padding:0 20px;min-height:46px;border-bottom:1px solid #3b444e;overflow-x:auto;flex-shrink:0;white-space:nowrap;color:#ecf0f3}
+.cabtrix-project-bar .dj-quick-title{display:flex;align-items:center;gap:9px;min-width:0!important;padding:0 12px 0 0!important;border-right:1px solid #3b444e}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] .cabtrix-project-bar .dj-quick-title h1{width:148px;flex-basis:148px;height:29px;margin:0!important}
+.cabtrix-project-name,.cabtrix-search{display:flex;align-items:center;gap:9px;min-width:0;color:#e6ebef}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] button.cabtrix-project-name{background:transparent!important;border:0!important;box-shadow:none!important;color:#e9edf0!important;padding:4px 8px!important;min-height:34px!important;font-size:14px!important}
+.cabtrix-project-name span:nth-child(2){max-width:22vw;overflow:hidden;text-overflow:ellipsis}
+.cabtrix-project-name svg,.cabtrix-search svg{width:19px;height:19px;flex:none}
+.cabtrix-project-spacer{flex:1}
+.cabtrix-search input{width:105px;background:transparent!important;color:#edf0f3!important;border:0!important;box-shadow:none!important;font-size:13px!important;padding:3px!important}
+.cabtrix-search input::placeholder{color:#d7dee5}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] .cabtrix-project-bar .dj-ribbon-group{min-height:0!important;padding:0!important;border:0!important;background:transparent!important}
+.cabtrix-project-bar .dj-ribbon-title{display:none!important}
+.cabtrix-project-bar .dj-ribbon-buttons{display:flex!important;align-items:center;gap:5px!important;flex-wrap:nowrap!important}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] .cabtrix-project-bar button.dj-quick-icon{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:center;gap:6px!important;min-height:32px!important;padding:4px 8px!important;font-size:12px!important;font-weight:400!important;border:0!important;background:transparent!important;color:#e1e6eb!important;box-shadow:none!important}
+.cabtrix-project-bar .dj-quick-icon svg{width:17px!important;height:17px!important}
+.cabtrix-tabs{display:grid;grid-template-columns:repeat(6,minmax(max-content,1fr));align-items:center;min-height:47px;padding:4px 14px;overflow-x:auto;gap:9px}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] .cabtrix-tabs button{font-size:14px!important;font-weight:500!important;letter-spacing:0!important;color:#eef1f4!important;background:transparent!important;border:1px solid transparent!important;box-shadow:none!important;border-radius:6px!important;white-space:nowrap;min-height:34px!important;padding:4px 12px!important}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] .cabtrix-tabs button[aria-pressed=true]{background:#334a5a!important;border-color:#485c6b!important;font-weight:650!important}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] .cabtrix-tabs button:hover{background:#26343f!important}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] .dj-quick-body>.dj-quick-drawing{inset:calc(var(--quick-panel-top) - 8px) 0 var(--cad-status-height) var(--cabtrix-rail)!important}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] .dj-cad-sidebar{display:flex!important;flex-direction:column!important;position:absolute!important;top:calc(var(--quick-panel-top) - 8px)!important;left:0!important;bottom:var(--cad-status-height)!important;width:var(--cabtrix-rail)!important;max-height:none!important;max-width:none!important;margin:0!important;padding:14px 12px!important;gap:10px!important;box-sizing:border-box!important;overflow-y:auto!important;overflow-x:hidden!important;background:#0d1219!important;border:0!important;border-right:1px solid #3b444e!important;border-radius:0!important;pointer-events:auto!important;box-shadow:none!important}
+.cabtrix-tool-groups{display:flex;flex-direction:column;width:100%;gap:3px}
+.cabtrix-tool-group{border-bottom:1px solid #252e38;padding-bottom:3px}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] button.cabtrix-group-heading{display:flex!important;gap:10px!important;align-items:center!important;width:100%;background:transparent!important;color:#edf0f4!important;border:1px solid transparent!important;box-shadow:none!important;border-radius:6px!important;padding:10px 8px!important;font-size:13px!important;font-weight:500!important;text-align:left!important;min-height:43px!important}
+.cabtrix-group-heading svg{width:21px;height:21px;flex:none}
+.cabtrix-group-heading .cabtrix-chevron{margin-left:auto;font-size:17px;color:#d9e3eb}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] button.cabtrix-group-heading[aria-expanded=true]{background:#253541!important;border-color:#354958!important}
+.cabtrix-tool-items{display:flex;flex-direction:column;gap:3px;padding:5px 3px 6px 12px;min-width:0}
+.cabtrix-tool-items[hidden]{display:none!important}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] .cabtrix-tool-items button.dj-quick-icon{display:flex!important;flex-direction:row!important;justify-content:flex-start!important;align-items:center!important;gap:10px!important;width:100%!important;min-height:35px!important;padding:7px 8px!important;text-align:left!important;font-size:13px!important;font-weight:400!important;border:1px solid transparent!important;border-radius:6px!important;background:transparent!important;box-shadow:none!important;color:#e3e8ee!important}
+.cabtrix-tool-items .dj-quick-icon svg{width:20px!important;height:20px!important;flex:none}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] .cabtrix-tool-items button.dj-quick-icon:is(:hover,[aria-pressed=true],[aria-expanded=true]):not(:disabled){background:#344a59!important;border-color:#415c70!important}
+.cabtrix-tool-items .dj-ribbon-buttons,.cabtrix-tool-items .dj-ribbon-transform{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:5px!important;width:100%!important}
+.cabtrix-tool-items .dj-ribbon-title{display:none!important}
+.cabtrix-tool-items .dj-ribbon-group{padding:0!important;margin:0!important;background:transparent!important;border:0!important;width:100%}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] .dj-cad-sidebar>.dj-cad-tree{display:block!important;background:transparent!important;border:0!important;border-radius:0!important;padding:0 6px!important;box-shadow:none!important}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] #quick-draw-build:not([hidden]),body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] .dj-cad-inspector.dj-cad-floating-properties{
+ top:calc(var(--quick-panel-top) + 22px)!important;right:16px!important;bottom:auto!important;width:clamp(255px,18vw,320px)!important;max-width:36vw!important;max-height:calc(100% - var(--quick-panel-top) - 94px)!important;overflow-y:auto!important;background:#10151df5!important;border:1px solid #414a55!important;border-radius:9px!important;box-shadow:0 6px 16px #0005!important;
+}
+.dj-quick-shell[data-cabtrix-layout] #quick-draw-build .dj-quick-panel-header{background:#10151d!important;border-color:#414a55!important}
+.cabtrix-connector-settings{display:grid;gap:10px;padding:7px 0 12px;border-bottom:1px solid #414a55}
+.cabtrix-connector-settings label{display:flex!important;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.cabtrix-connector-settings output{color:#e2e8ef;background:#131b24;border:1px solid #414a55;border-radius:5px;padding:5px 8px;white-space:nowrap}
+.cabtrix-connector-settings>button{background:#3a5365!important;color:#f4f7fb!important;border-color:#587181!important}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout]>.dj-glass-view-cube{position:absolute!important;bottom:calc(var(--cad-status-height) + 14px)!important;right:16px!important;top:auto!important;left:auto!important;display:flex!important;gap:7px!important;z-index:15!important;padding:0!important;background:transparent!important}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout]>.dj-glass-view-cube button{font-size:13px!important;padding:5px 11px!important;min-height:32px!important;background:#10151d!important;border:1px solid #46515b!important;border-radius:6px!important;color:#edf3f7!important}
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout]>.dj-glass-view-cube button[aria-pressed=true]{background:#344e62!important;border-color:#637e92!important}
+.dj-quick-shell[data-cabtrix-layout] .dj-reference-axis-compass{left:16px!important;right:auto!important;bottom:20px!important;width:64px!important;height:64px!important}
+@media(max-width:850px){body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout]{--cabtrix-rail:156px}.cabtrix-project-bar{padding-inline:7px;gap:4px}.cabtrix-project-bar .dj-quick-icon span{display:none}.cabtrix-tabs{gap:4px;padding-inline:5px}.cabtrix-tabs button{font-size:12px!important}.cabtrix-tool-group .cabtrix-group-heading{font-size:11px!important}.cabtrix-tool-items{padding-left:2px}.cabtrix-search input{width:78px}.cabtrix-project-name span:nth-child(2){max-width:120px}}

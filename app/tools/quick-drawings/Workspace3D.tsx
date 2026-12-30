@@ -127,7 +127,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  const scene=new THREE.Scene();
  let renderMode=false,renderExposure=1;
  const realisticMaterials=new Map<THREE.Material,THREE.MeshStandardMaterial>();
- scene.background=new THREE.Color('#24272b');
+ scene.background=new THREE.Color('#10151b');
  const unitAxes=new THREE.Group();
  const axes=new THREE.AxesHelper(1);
  axes.setColors(axisDirections[0].color,axisDirections[1].color,axisDirections[2].color);

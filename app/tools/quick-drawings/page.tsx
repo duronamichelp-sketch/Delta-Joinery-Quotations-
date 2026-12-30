@@ -66,6 +66,7 @@ import ReportComposer from './ReportComposer';
 import {assignSection} from '../../../lib/quickDrawReport';
 import {assemblyMembers,assemblyPieces,assignAssembly,moveAssembly,elevateAssembly,snapAssemblyTranslation,type PlacementSnapMode} from '../../../lib/quickDrawGroups';
 import './quick-drawings.css';
+import './cabtrix-layout.css';
 
 type SavedDrawing = JoineryDrawing & {componentPreset?:boolean;reference?:ReferenceDesign; updatedAt?:string; display?:{showDoors:boolean;transparentWalls:boolean;showUnitAxes?:boolean;roomOnly?:boolean}};
 const buildTools=buildToolGroups.flatMap<readonly [BuildTool,QuickIcon,string]>(group=>[...group.tools]);
@@ -507,14 +508,17 @@ export default function QuickDrawings(){
  const specialConstruction=constructionHasSpecial(design);
  const [section,setSection]=useState('Units & Editing');
  const [toolSearch,setToolSearch]=useState('');
+ const [toolGroup,setToolGroup]=useState('Create');
+ const [fixingCategory,setFixingCategory]=useState('');
+ const [fixingChoice,setFixingChoice]=useState('');
  const [sectionCut,setSectionCut]=useState<{axis:'x'|'y'|'z';percent:number;reverse:boolean}|undefined>();
  const furnitureSections=[
-  {name:'Units & Editing',tools:['dimensions','panel','worktop','doors','drawers','shelves','hanging-rail','trim','position','objects','group','insert']},
-  {name:'Materials & Style',tools:['finishes','edging']},
-  {name:'Hardware & Fixings',tools:['handles','legs','fixings']},
-  {name:'Room & Stairs',tools:['room','room-door','stairs-builder','under-stairs']},
-  {name:'Production',tools:['production','details','holes']},
-  {name:'Precision & View',tools:['view']},
+  {name:'Units & Editing',groups:[['Create','dimensions','panel','worktop','free-build'],['Configure','doors','drawers','shelves','hanging-rail','trim','door-motion'],['Modify','position','duplicate','multi-select','group','components','transform'],['Project components','objects','insert']]},
+  {name:'Materials & Style',groups:[['Materials','finishes'],['Edging','edging'],['Design styles','trim','door-motion']]},
+  {name:'Hardware & Fixings',groups:[['Handles','handles'],['Hinges & Runners','doors','drawers'],['Screws & Connectors','assembly','minifix','rafix','bracket','fixings'],['Legs & Supports','legs'],['Hardware Library','free-build']]},
+  {name:'Room & Stairs',groups:[['Floor plan','room'],['Openings','room-door'],['Stair design','stairs-builder','under-stairs']]},
+  {name:'Production',groups:[['Workshop','production','details','file'],['Panel machining','holes','dissect']]},
+  {name:'Precision & View',groups:[['View options','view'],['Precision','precision'],['Design review','test-design']]},
  ] as const;
  const [insertId,setInsertId]=useState('');
  const [roomImportId,setRoomImportId]=useState('');
@@ -1389,10 +1393,10 @@ export default function QuickDrawings(){
    disabled={busy} aria-expanded={tool==='objects'?treeExpanded||workspacePanel==='build'&&buildTool===tool:workspacePanel==='build'&&buildTool===tool}
    aria-pressed={tool==='fixings'?showFixings:undefined} aria-controls={tool==='objects'?undefined:'quick-draw-build'} onClick={()=>{
     if(tool==='objects'&&window.matchMedia('(min-width:1050px) and (pointer:fine)').matches){setTreeExpanded(v=>!v);setTreeFilter('');setTreeSearchOpen(false);return;}
+    if(tool==='fixings')setFixingCategory('');
     openDrawingTool(tool);
    }}/>);
  }
- const visibleTools=buildTools.filter(([tool,,label])=>toolSearch.trim()?label.toLowerCase().includes(toolSearch.trim().toLowerCase()):(furnitureSections.find(g=>g.name===section)?.tools as readonly string[]|undefined)?.includes(tool));
  const [interiorRequest,setInteriorRequest]=useState(0);
  const [reviewHighlight,setReviewHighlight]=useState(false);
  function locateDesignIssue(issue:DesignIssue){setWorkspacePanel(null);if(issue.roomId){setRoomSelection(issue.roomId);openRoomView('top');}else if(issue.unit!==undefined){selectWorkspaceUnit(issue.unit);chooseView('isometric');}setReviewHighlight(true);setNotice(issue.title+' — '+issue.description);}
@@ -1421,39 +1425,54 @@ export default function QuickDrawings(){
   setActiveUnit(i);setRoomSelection(null);setContextDockOpen(true);
   setBuildTool(units[i]?.type==='panel'?'panel':units[i]?.type==='worktop'?'worktop':'dimensions');setWorkspacePanel('build');
  }
+ const categoryGroups=furnitureSections.find(g=>g.name===section)?.groups??[];
+ const hardwareOptions:Record<string,{title:string;kind:string;zone:FixingZone;initial:string}>={assembly:{title:'Assembly screws',kind:'screw',zone:'carcass',initial:'screw-60'},minifix:{title:'Minifixes',kind:'cam',zone:'carcass',initial:'minifix-15'},rafix:{title:'Rafixes',kind:'rafix',zone:'carcass',initial:'rafix-19'},bracket:{title:'Shelf brackets',kind:'bracket',zone:'shelves',initial:'shelf-bracket'}};
+ function openConnector(key:string){const option=hardwareOptions[key];setFixingCategory(key);const current=fixingCatalog.find(f=>f.id===fixingId(active,option.zone));setFixingChoice(current?.kind===option.kind?current.id:option.initial);setBuildTool('fixings');setWorkspacePanel('build');previewFixings(option.zone);}
+ function sidebarTool(key:string){
+  const standard=buildTools.filter(([tool])=>tool===key);if(standard.length)return drawingTools(standard);
+  const option=hardwareOptions[key];if(option)return <QuickDrawTool key={key} icon="fixings" label={option.title} aria-pressed={workspacePanel==='build'&&buildTool==='fixings'&&fixingCategory===key} disabled={busy} onClick={()=>openConnector(key)}/>;
+  switch(key){
+   case 'duplicate':return <QuickDrawTool key={key} icon="copy" label="Duplicate" disabled={busy||emptyLayout||!units[activeUnit]||!!roomSelection} onClick={()=>duplicateObject(activeUnit)}/>;
+   case 'multi-select':return <QuickDrawTool key={key} icon="objects" label={multiMode?'Multi-select ('+batchCount+')':'Multi-select'} disabled={busy||emptyLayout||!!draft} onClick={toggleMulti}/>;
+   case 'free-build':return <QuickDrawTool key={key} icon="new" label="Free Build" disabled={busy} onClick={()=>setFreeBuild({name:'Custom furniture component'})}/>;
+   case 'door-motion':return <QuickDrawTool key={key} icon="door" label="Door styles / motion" disabled={busy||!hardwareCabinet} onClick={()=>{setBuildTool('doors');setWorkspacePanel('build');}}/>;
+   case 'components':return <QuickDrawTool key={key} icon="files" label="Components" disabled={busy} onClick={()=>{setBuildTool('position');setWorkspacePanel('build');}}/>;
+   case 'dissect':return <QuickDrawTool key={key} icon="hole" label="Dissect" disabled={busy||(!selectedRoomDoor&&(emptyLayout||!!draft||!units[activeUnit]))} onClick={()=>selectedRoomDoor?openRoomDoorDissect():openDissect(activeUnit)}/>;
+   case 'test-design':return <QuickDrawTool key={key} icon="dimensions" label="Test design" disabled={busy} onClick={()=>setWorkspacePanel('design-check')}/>;
+   case 'file':return <QuickDrawTool key={key} icon="file" label="Export / file" onClick={()=>setWorkspacePanel('file')}/>;
+  }
+ }
+ const connector=hardwareOptions[fixingCategory];
  return <main ref={workspace} className={'dj-reference dj-quick-workspace'+(expanded?' is-expanded':'')}>
-  <div className="dj-reference-content dj-quick-shell" data-cad-layout="true" data-view={roomPlan?'top':'isometric'} data-has-left={false}>
+  <div className="dj-reference-content dj-quick-shell" data-cad-layout="true" data-cabtrix-layout="true" data-view={roomPlan?'top':'isometric'} data-has-left={true}>
    <header ref={ribbonRef} className="dj-quick-toolbar">
-    <div className="dj-quick-title">
-     <QuickDrawTool icon="back" label="Tools" aria-label="Back to Tools" onClick={()=>{
-      if((dirty||draft||pendingDrawerStack)&&!window.confirm('Leave CABTRIX and discard the unsaved changes?'))return;
-      router.push(isTeamRoute(pathname)?teamHref('/tools'):'/tools');
-     }}/>
-     <h1 className="dj-cad-wordmark">CABTRIX</h1>
-    </div>
-    <nav aria-label="Furniture tool sections" style={{display:'flex',gap:4,flex:'1 1 660px',overflowX:'auto',alignItems:'center',padding:'4px 0'}}>
-     {furnitureSections.map(group=><button type="button" key={group.name} aria-pressed={section===group.name&&!toolSearch} onClick={()=>{setSection(group.name);setToolSearch('');}} style={{whiteSpace:'nowrap',padding:'9px 10px',borderRadius:5,fontSize:12,background:section===group.name&&!toolSearch?'#23465c':'transparent',color:'#e4e9ec',border:'1px solid '+(section===group.name&&!toolSearch?'#4d8cb2':'#343c43')}}>{tr(group.name)}</button>)}
-     <input aria-label="Search furniture tools" placeholder="Search tools" value={toolSearch} onChange={e=>setToolSearch(e.target.value)} style={{width:114,minWidth:90,background:'#1c2024',color:'#e4e9ec',border:'1px solid #44494f',borderRadius:4,padding:7}}/>
-    </nav>
-    <div style={{display:'flex',alignItems:'center',gap:8,flex:'1 0 100%',flexWrap:'wrap'}}>
-     <div className="dj-quick-dock dj-ribbon-group"><span className="dj-ribbon-title">{toolSearch?'Search results':section}</span><div className="dj-ribbon-buttons" style={{flexWrap:'wrap'}}>{drawingTools(visibleTools)}
-      {section==='Units & Editing'&&!toolSearch&&<><QuickDrawTool icon="copy" label="Duplicate" disabled={busy||emptyLayout||!units[activeUnit]||!!roomSelection} onClick={()=>duplicateObject(activeUnit)}/><QuickDrawTool icon="objects" label={multiMode?'Multi-select ('+batchCount+')':'Multi-select'} disabled={busy||emptyLayout||!!draft} onClick={toggleMulti}/><QuickDrawTool icon="new" label="Free Build" disabled={busy} onClick={()=>setFreeBuild({name:'Custom furniture component'})}/><QuickDrawTool icon="door" label="Door styles / motion" disabled={busy||!hardwareCabinet} onClick={()=>{setBuildTool('doors');setWorkspacePanel('build');}}/><QuickDrawTool icon="files" label="Components" disabled={busy} onClick={()=>{setBuildTool('position');setWorkspacePanel('build');}}/></>}
-      {section==='Production'&&!toolSearch&&<QuickDrawTool icon="hole" label="Dissect" disabled={busy||(!selectedRoomDoor&&(emptyLayout||!!draft||!units[activeUnit]))} onClick={()=>selectedRoomDoor?openRoomDoorDissect():openDissect(activeUnit)}/>}
-      {section==='Precision & View'&&!toolSearch&&<QuickDrawTool icon="dimensions" label="Test design" disabled={busy} onClick={()=>setWorkspacePanel('design-check')}/>}
-      <div className="dj-ribbon-transform" style={{display:section==='Units & Editing'&&!toolSearch?'flex':'none'}} ref={setTransformHost}/>
-     </div></div>
-     <div style={{display:section==='Precision & View'&&!toolSearch?'contents':'none'}}>{precisionControls}</div>
+    <div className="cabtrix-project-bar">
+     <div className="dj-quick-title"><h1 className="dj-cad-wordmark">CABTRIX</h1><QuickDrawTool icon="back" label="Tools" aria-label="Back to Tools" onClick={()=>{if((dirty||draft||pendingDrawerStack)&&!window.confirm('Leave CABTRIX and discard the unsaved changes?'))return;router.push(isTeamRoute(pathname)?teamHref('/tools'):'/tools');}}/></div>
+     <button type="button" className="cabtrix-project-name" onClick={openSavedProjects}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3 5h7l3 3h8v12H3z"/></svg><span>{design.name.trim()||'Untitled project'}</span><span>⌄</span></button>
+     <div className="cabtrix-project-spacer"/>
+     <label className="cabtrix-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><input aria-label="Find tool" placeholder="Find tool" value={toolSearch} onChange={e=>setToolSearch(e.target.value)}/></label>
      {projectControls}
     </div>
-    <div className="dj-glass-view-cube" role="group" aria-label="View navigation">
-    <button type="button" className="dj-cube-top" aria-pressed={view==='top'} disabled={emptyLayout&&!hasRoom} onClick={()=>hasRoom?openRoomView('top'):chooseView('top')}>{tr("TOP")}</button>
-    <button type="button" className="dj-cube-front" aria-pressed={view==='front'&&!roomPlan} disabled={emptyLayout&&!hasRoom} onClick={()=>chooseView('front')}>{tr("FRONT")}</button>
-    <button type="button" className="dj-cube-side" aria-pressed={view==='side'&&!roomPlan} disabled={emptyLayout&&!hasRoom} onClick={()=>chooseView('side')}>{tr("SIDE")}</button>
-    <button type="button" className="dj-cube-bottom" aria-pressed={view==='bottom'&&!roomPlan} disabled={emptyLayout&&!hasRoom} onClick={()=>chooseView('bottom')}>{tr("BOTTOM")}</button>
+    <nav className="cabtrix-tabs" aria-label="Furniture tool sections">
+     {furnitureSections.map(group=><button type="button" key={group.name} aria-pressed={section===group.name&&!toolSearch} onClick={()=>{setSection(group.name);setToolGroup(group.name==='Hardware & Fixings'?'Screws & Connectors':group.groups[0][0]);setToolSearch('');}}>{tr(group.name)}</button>)}
+    </nav>
+   </header>
+   <div className="dj-glass-view-cube" role="group" aria-label="View navigation">
+    <button type="button" className="dj-cube-top" aria-pressed={view==='top'} disabled={emptyLayout&&!hasRoom} onClick={()=>hasRoom?openRoomView('top'):chooseView('top')}>Top</button>
+    <button type="button" className="dj-cube-front" aria-pressed={view==='front'&&!roomPlan} disabled={emptyLayout&&!hasRoom} onClick={()=>chooseView('front')}>Front</button>
+    <button type="button" className="dj-cube-side" aria-pressed={view==='side'&&!roomPlan} disabled={emptyLayout&&!hasRoom} onClick={()=>chooseView('side')}>Side</button>
+    <button type="button" className="dj-cube-bottom" aria-pressed={view==='bottom'&&!roomPlan} disabled={emptyLayout&&!hasRoom} onClick={()=>chooseView('bottom')}>Bottom</button>
     <button type="button" className="dj-cube-perspective" aria-pressed={view==='isometric'&&!roomPlan} onClick={()=>chooseView('isometric')}>3D</button>
    </div>
-   </header>
    <aside ref={railRef} className="dj-quick-side-toolbar dj-cad-sidebar" data-tree-open={treeExpanded} aria-label={tr('Project objects and additional tools')}>
+    <div className="cabtrix-tool-groups">
+     {toolSearch.trim()?<div className="cabtrix-tool-items">{drawingTools(buildTools.filter(([, ,label])=>label.toLowerCase().includes(toolSearch.trim().toLowerCase())))}{Object.keys(hardwareOptions).filter(k=>hardwareOptions[k].title.toLowerCase().includes(toolSearch.trim().toLowerCase())).map(sidebarTool)}</div>:categoryGroups.map(([name,...keys])=><section className="cabtrix-tool-group" key={name}>
+      <button type="button" className="cabtrix-group-heading" aria-expanded={toolGroup===name} onClick={()=>setToolGroup(v=>v===name?'':name)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M4 5h16v14H4zM4 10h16M9 10v9"/></svg><span>{tr(name)}</span><span className="cabtrix-chevron">{toolGroup===name?'⌃':'⌄'}</span></button>
+      <div className="cabtrix-tool-items" hidden={toolGroup!==name}>{keys.filter(k=>k!=='transform'&&k!=='precision').map(sidebarTool)}</div>
+     </section>)}
+     <div className="cabtrix-tool-items" hidden={!!toolSearch||section!=='Units & Editing'||toolGroup!=='Modify'}><div className="dj-ribbon-transform" ref={setTransformHost}/></div>
+     <div className="cabtrix-tool-items" hidden={!!toolSearch||section!=='Precision & View'||toolGroup!=='Precision'}>{precisionControls}</div>
+    </div>
     <section className="dj-cad-tree">
      <header><strong>{tr('Objects')}</strong><div className="dj-cad-tree-actions">{treeExpanded&&<button type="button" className="dj-cad-tree-toggle" aria-label="Search objects" aria-expanded={treeSearchOpen} onClick={()=>{setTreeSearchOpen(v=>!v);setTreeFilter('');}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" width="15" height="15"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg></button>}<button type="button" className="dj-cad-tree-toggle" aria-label={treeExpanded?'Close objects':'Open objects'} aria-expanded={treeExpanded} onClick={()=>{setTreeExpanded(v=>!v);setTreeFilter('');setTreeSearchOpen(false);}}>{treeExpanded?'×':'+'}</button></div></header>
      {treeExpanded&&<>{treeSearchOpen&&<input autoFocus aria-label="Search project objects" value={treeFilter} onChange={e=>setTreeFilter(e.target.value)} placeholder={tr('Search objects')}/>}
@@ -1480,7 +1499,7 @@ export default function QuickDrawings(){
        <div className="dj-cad-property-actions"><QuickDrawTool icon="dimensions" label="Edit" onClick={()=>{setBatchSizes({});setWorkspacePanel('batch');}}/><QuickDrawTool icon="finish" label="Material" onClick={()=>{setBuildTool('finishes');setWorkspacePanel('build');}}/></div>
        <button type="button" onClick={clearMulti}>Clear selection</button>
       </div>:selectionItem&&<div className="dj-cad-inspector-content">
-       <dl>{selectedStringer?<><div><dt>Board width</dt><dd>{selectedStringer.boardWidth} mm</dd></div><div><dt>Full blank length</dt><dd>{selectedStringer.blankLength} mm</dd></div><div><dt>Horizontal run</dt><dd>{selectedStringer.horizontalRun} mm</dd></div><div><dt>Thickness</dt><dd>{selectedStringer.thickness} mm</dd></div></>:<><div><dt>{tr('Width')}</dt><dd>{selectionItem.size.width} mm</dd></div><div><dt>{tr('Height')}</dt><dd>{selectionItem.size.height} mm</dd></div><div><dt>{tr('Depth')}</dt><dd>{selectionItem.size.depth} mm</dd></div></>}</dl>
+       <dl>{selectedStringer?<><div><dt>Board width</dt><dd>{selectedStringer.boardWidth} mm</dd></div><div><dt>Full blank length</dt><dd>{selectedStringer.blankLength} mm</dd></div><div><dt>Horizontal run</dt><dd>{selectedStringer.horizontalRun} mm</dd></div><div><dt>Thickness</dt><dd>{selectedStringer.thickness} mm</dd></div></>:<><div><dt>{tr('Width')}</dt><dd>{shelfMm(selectionItem.size.width)} mm</dd></div><div><dt>{tr('Height')}</dt><dd>{shelfMm(selectionItem.size.height)} mm</dd></div><div><dt>{tr('Depth')}</dt><dd>{shelfMm(selectionItem.size.depth)} mm</dd></div></>}</dl>
        <div className="dj-cad-property-actions"><QuickDrawTool icon="dimensions" label="Edit" onClick={()=>selectTreeUnit(activeUnit)}/><QuickDrawTool icon="finish" label="Material" onClick={()=>{setBuildTool('finishes');setWorkspacePanel('build');}}/></div>
       </div>}
     </aside>}
@@ -1505,7 +1524,7 @@ export default function QuickDrawings(){
     {savedNotice&&<p role="status">{savedNotice}</p>}</>}
    </ProjectDialog>:projectPrompt&&<CabtrixStart name={projectName} onName={setProjectName} onStart={startCabtrix} onSaved={openSavedProjects} onClose={projectPrompt==='new'?()=>setProjectPrompt(null):undefined} onBack={projectPrompt==='initial'?()=>router.push(isTeamRoute(pathname)?teamHref('/tools'):'/tools'):undefined}/>}
     <fieldset id="quick-draw-build" ref={buildPanel} className="dj-reference-card dj-reference-controls dj-quick-panel" hidden={workspacePanel!=='build'&&workspacePanel!=='batch'} disabled={busy} aria-label="Build drawing">
-     <div className="dj-quick-panel-header"><h2>{workspacePanel==='batch'?'Edit '+batchCount+' pieces':buildTool==='holes'?'Panel holes':buildTool==='insert'?'Saved drawings':buildTools.find(([tool])=>tool===buildTool)?.[2]}</h2><button type="button" onClick={()=>setWorkspacePanel(null)}>{tr("Close")}</button></div>
+     <div className="dj-quick-panel-header"><h2>{workspacePanel==='batch'?'Edit '+batchCount+' pieces':buildTool==='holes'?'Panel holes':buildTool==='insert'?'Saved drawings':buildTool==='fixings'&&connector?connector.title:buildTools.find(([tool])=>tool===buildTool)?.[2]}</h2><button type="button" onClick={()=>setWorkspacePanel(null)}>{tr("Close")}</button></div>
      {workspacePanel==='batch'?<section className="dj-quick-fields">
       <small>Apply a size to all selected pieces. Leave fields blank to keep their individual values.</small>
       {!batchCanResize?<p>Locked or generated shaped pieces cannot be resized together. Use the Stair designer for generated stairs, or edit the individual profiles.</p>:<><div className="dj-reference-dimensions">{(['width','height','depth','thickness'] as const).map(field=><label key={field}>{field[0].toUpperCase()+field.slice(1)} (mm)<input type="number" min=".05" step=".05" placeholder="Keep existing" value={batchSizes[field]??''} onChange={e=>setBatchSizes(v=>({...v,[field]:e.target.value}))}/></label>)}</div><button type="button" onClick={applyBatchSizes}>Apply to {batchCount} pieces</button></>}
@@ -1669,6 +1688,7 @@ export default function QuickDrawings(){
      {buildTool==='fixings'&&<section className="dj-quick-fields" aria-label="Component fixings">
       <label className="dj-reference-check dj-animated-switch"><input type="checkbox" role="switch" checked={showFixings} onChange={event=>{setShowFixings(event.target.checked);if(event.target.checked)setView('isometric');}}/> Show orange fixings (X-ray)</label>
       <label className="dj-reference-check dj-animated-switch"><input type="checkbox" role="switch" checked={fixingsAllUnits} onChange={event=>{setFixingsAllUnits(event.target.checked);if(event.target.checked)previewFixings(fixingFocus);}}/> Show all units and panels</label>
+      {connector&&hardwareCabinet&&<section className="cabtrix-connector-settings"><label>{connector.kind==='screw'?'Length / diameter':'Connector'}<select value={fixingChoice} onChange={e=>setFixingChoice(e.target.value)}>{fixingCatalog.filter(f=>f.kind===connector.kind&&f.zones.includes(connector.zone)).map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select></label>{connector.kind==='screw'&&<><label>Corner offset <output>60 mm</output></label><label>Countersink <output>2 mm</output></label></>}<button type="button" disabled={!fixingChoice} onClick={()=>changeFixings({[connector.zone]:fixingChoice},connector.zone)}>Apply to unit</button></section>}
       <small>All screw heads are countersunk 2 mm. Screw rows are not staggered.</small><label>Highlight<select value={fixingFocus} onChange={event=>previewFixings(event.target.value as 'all'|FixingZone)}>
        <option value="all">All fixings equally</option>
        {fixingZones.map(zone=><option key={zone.id} value={zone.id}>{zone.label}</option>)}

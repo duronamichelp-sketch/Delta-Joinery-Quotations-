@@ -1,5 +1,7 @@
 'use client';
 import DesignCheck from './DesignCheck';
+import FurnitureProfileEditor from './FurnitureProfileEditor';
+import type {ProfilePoint} from '../../../lib/furnitureProfiles';
 import {autoFitWallSpan,wallFitSpans,type DesignIssue} from '../../../lib/cabtrixDesignCheck';
 import {useStaffTranslation} from '../../staffLanguage';
 
@@ -25,7 +27,7 @@ import {toolAllowed,contextAllowed,productionAllowed,furnitureEligible,insertFur
 import {importSavedRoom} from '../../../lib/cabtrixRoomImport';
 import PrecisionCalculator from './PrecisionCalculator';
 import {applyDrivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
-import {buildToolGroups,defaultContextTools,normalizeContextTools,ribbonOverflowGroups,type BuildTool} from '../../../lib/quickDrawTools';
+import {buildToolGroups,defaultContextTools,normalizeContextTools,type BuildTool} from '../../../lib/quickDrawTools';
 import ContextOptions from './ContextOptions';
 import PanelHoles from './PanelHoles';
 import DissectUnit from './DissectUnit';
@@ -499,10 +501,16 @@ export default function QuickDrawings(){
  const design=history.present;
  const category=design.workspaceCategory;
  const specialConstruction=constructionHasSpecial(design);
- const [expandedTools,setExpandedTools]=useState(false);
- const showAllTools=expandedTools||specialConstruction||category==='floor-plan'||category==='doors';
- const essentials:BuildTool[]=['dimensions','panel','worktop','doors','drawers','shelves','hanging-rail','finishes','position'];
- const availableGroups=buildToolGroups.filter(g=>(showAllTools||g.tools.some(([tool])=>essentials.includes(tool)))&&g.tools.some(([tool])=>toolAllowed(undefined,tool)));
+ const [section,setSection]=useState('Units & Editing');
+ const [toolSearch,setToolSearch]=useState('');
+ const furnitureSections=[
+  {name:'Units & Editing',tools:['dimensions','panel','worktop','doors','drawers','shelves','hanging-rail','trim','position','objects','group','insert']},
+  {name:'Materials & Style',tools:['finishes','edging']},
+  {name:'Hardware & Fixings',tools:['handles','legs','fixings']},
+  {name:'Room & Stairs',tools:['room','room-door','stairs-builder','under-stairs']},
+  {name:'Production',tools:['production','details','holes']},
+  {name:'Precision & View',tools:['view']},
+ ] as const;
  const [insertId,setInsertId]=useState('');
  const [roomImportId,setRoomImportId]=useState('');
  const [includePlanUnits,setIncludePlanUnits]=useState(true);
@@ -539,7 +547,7 @@ export default function QuickDrawings(){
  const [treeSearchOpen,setTreeSearchOpen]=useState(false);
  const [contextDockOpen,setContextDockOpen]=useState(true);
  const [expandedTreeUnit,setExpandedTreeUnit]=useState<number|null>(null);
- const [moreToolsOpen,setMoreToolsOpen]=useState(false);
+
  const savedProjects=useMemo(()=>Object.values(saved)
   .filter(item=>item.reference&&item.name.toLowerCase().includes(savedSearch.trim().toLowerCase()))
   .sort((a,b)=>(b.updatedAt??'').localeCompare(a.updatedAt??'')||a.name.localeCompare(b.name)),[saved,savedSearch]);
@@ -550,69 +558,14 @@ export default function QuickDrawings(){
  const workspace=useRef<HTMLElement>(null);
  const ribbonRef=useRef<HTMLElement>(null);
  const railRef=useRef<HTMLElement>(null);
- const [leftRibbonGroups,setLeftRibbonGroups]=useState<string[]>([]);
  useLayoutEffect(()=>{
-  const root=workspace.current,header=ribbonRef.current,rail=railRef.current,shell=header?.parentElement;
-  if(!root||!header||!rail||!shell)return;
-  let frame=0,stopped=false;
-  const ids=[...availableGroups.map(g=>g.title),'Project','Precision'];
-  const measure=()=>{
-   if(stopped||!header.clientWidth)return;
-   // On desktop, every tool belongs to the top ribbon. Let the ribbon
-   // wrap rather than moving any group into the drawing area.
-   if(window.matchMedia('(min-width:1050px) and (pointer:fine)').matches){
-    setLeftRibbonGroups(current=>current.length?[]:current);
-    shell.style.setProperty('--quick-panel-top',Math.ceil(header.offsetTop+header.offsetHeight+8)+'px');
-    return;
-   }
-   // Measure each real group's intrinsic top-ribbon width, including its
-   // translated labels and any live Three.js controls. Temporary inert DOM
-   // clones are laid out under the existing top-ribbon styles. There are no
-   // duplicate React controls or persistent measurement elements.
-   const byId=new Map<string,HTMLElement>();
-   for(const container of [header,rail])container.querySelectorAll<HTMLElement>('[data-ribbon-group]').forEach(node=>{
-    if(node.dataset.ribbonGroup)byId.set(node.dataset.ribbonGroup,node);
-   });
-   const back=header.querySelector<HTMLElement>('.dj-quick-title');
-   const navigation=header.querySelector<HTMLElement>('.dj-glass-view-cube');
-   if(!back||!navigation||ids.some(id=>!byId.has(id)))return;
-   const probe=document.createElement('header');
-   probe.className='dj-quick-toolbar dj-ribbon-measure-probe';
-   probe.setAttribute('aria-hidden','true');probe.setAttribute('inert','');
-   probe.style.cssText='position:absolute;left:0;right:auto;top:0;width:max-content;max-width:none;flex-flow:row nowrap;visibility:hidden;pointer-events:none;overflow:visible;';
-   function clone(element:HTMLElement){
-    const copy=element.cloneNode(true) as HTMLElement;
-    copy.removeAttribute('id');copy.querySelectorAll('[id]').forEach(node=>node.removeAttribute('id'));
-    probe.appendChild(copy);return copy;
-   }
-   const backProbe=clone(back);
-   const widths=ids.map(id=>({id,element:clone(byId.get(id)!)}));
-   const navigationProbe=clone(navigation);
-   shell.appendChild(probe);
-   try{
-    const style=getComputedStyle(header);
-    const number=(value:string)=>parseFloat(value)||0;
-    const gap=number(style.columnGap);
-    // Reserve the Back button and view selector. One gap connects the
-    // fixed controls; each fitted group consumes one further gap.
-    const available=header.clientWidth-number(style.paddingLeft)-number(style.paddingRight)-backProbe.offsetWidth-navigationProbe.offsetWidth-gap-2;
-    const next=ribbonOverflowGroups(widths.map(g=>({id:g.id,width:g.element.offsetWidth})),available,gap);
-    setLeftRibbonGroups(current=>current.length===next.length&&current.every((id,i)=>id===next[i])?current:next);
-   }finally{probe.remove();}
-   shell.style.setProperty('--quick-panel-top',Math.ceil(header.offsetTop+header.offsetHeight+8)+'px');
-  };
-  const schedule=()=>{if(!stopped&&!frame)frame=requestAnimationFrame(()=>{frame=0;measure();});};
-  // Resizing, translations and portals entering/leaving a group all trigger
-  // a fresh measurement. Only update React state when placement changes.
-  const observer=typeof ResizeObserver==='undefined'?undefined:new ResizeObserver(schedule);
-  observer?.observe(root);observer?.observe(header);observer?.observe(rail);
-  const mutations=new MutationObserver(schedule);
-  for(const node of [header,rail])mutations.observe(node,{childList:true,subtree:true,characterData:true});
-  window.addEventListener('resize',schedule);
-  document.fonts?.ready.then(schedule);
-  measure();
-  return()=>{stopped=true;if(frame)cancelAnimationFrame(frame);observer?.disconnect();mutations.disconnect();window.removeEventListener('resize',schedule);shell.style.removeProperty('--quick-panel-top');};
- },[category,showAllTools]);
+  const header=ribbonRef.current,shell=header?.parentElement;
+  if(!header||!shell)return;
+  const measure=()=>shell.style.setProperty('--quick-panel-top',Math.ceil(header.offsetTop+header.offsetHeight+8)+'px');
+  const observer=typeof ResizeObserver==='undefined'?undefined:new ResizeObserver(measure);
+  observer?.observe(header);window.addEventListener('resize',measure);measure();
+  return()=>{observer?.disconnect();window.removeEventListener('resize',measure);shell.style.removeProperty('--quick-panel-top');};
+ },[]);
  const [expanded,setExpanded]=useState(false);
  useEffect(()=>{
   const mobile=window.matchMedia('(pointer: coarse) and (max-width: 1024px), (pointer: coarse) and (max-height: 600px)');
@@ -1092,7 +1045,7 @@ export default function QuickDrawings(){
   if((dirty||draft||pendingDrawerStack)&&!window.confirm('Discard the unsaved changes to this drawing?'))return false;
   setPendingDrawerStack(null);setDrawerDesigner(null);
   clearMulti();setHiddenIndices([]);
-  setTreeExpanded(false);setTreeFilter('');setTreeSearchOpen(false);setContextDockOpen(true);setExpandedTreeUnit(null);setMoreToolsOpen(false);
+  setTreeExpanded(false);setTreeFilter('');setTreeSearchOpen(false);setContextDockOpen(true);setExpandedTreeUnit(null);
   const upgraded=startEmpty?next:upgradeLegacyHousedFlights(next);
   const repaired=upgraded!==next;
   next=upgraded;
@@ -1423,17 +1376,14 @@ export default function QuickDrawings(){
   }
  }
  function drawingTools(entries:readonly (readonly [BuildTool,QuickIcon,string])[]){
-  return entries.filter(([tool])=>(showAllTools||essentials.includes(tool))&&toolAllowed(undefined,tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={tool==='insert'?'Saved drawings':label}
+  return entries.filter(([tool])=>toolAllowed(undefined,tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={tool==='insert'?'Saved drawings':label}
    disabled={busy} aria-expanded={tool==='objects'?treeExpanded||workspacePanel==='build'&&buildTool===tool:workspacePanel==='build'&&buildTool===tool}
    aria-pressed={tool==='fixings'?showFixings:undefined} aria-controls={tool==='objects'?undefined:'quick-draw-build'} onClick={()=>{
     if(tool==='objects'&&window.matchMedia('(min-width:1050px) and (pointer:fine)').matches){setTreeExpanded(v=>!v);setTreeFilter('');setTreeSearchOpen(false);return;}
     openDrawingTool(tool);
    }}/>);
  }
- function ribbonGroup(group:(typeof buildToolGroups)[number]){return <div key={group.title} className="dj-quick-dock dj-ribbon-group" data-ribbon-group={group.title} role="group" aria-label={group.title}><span className="dj-ribbon-title">{tr(group.title)}</span><div className="dj-ribbon-buttons">{drawingTools(group.tools)}{group.title==='Workspace'&&<QuickDrawTool icon="objects" label={multiMode?'Multi-select ('+batchCount+')':'Multi-select'} title="Select multiple pieces (Ctrl / Command + click)" aria-pressed={multiMode} disabled={busy||emptyLayout||!!draft} onClick={toggleMulti}/>}{group.title==='Construct'&&<QuickDrawTool icon="copy" label="Duplicate" title="Duplicate selected object (Ctrl+D)" disabled={busy||emptyLayout||!units[activeUnit]||!!roomSelection} onClick={()=>duplicateObject(activeUnit)}/>} {group.title==='Machining'&&<QuickDrawTool icon="hole" label="Dissect" disabled={busy||(!selectedRoomDoor&&(emptyLayout||!!draft||!units[activeUnit]))} onClick={()=>selectedRoomDoor?openRoomDoorDissect():openDissect(activeUnit)}/>} {group.title==='Rotations & position'&&<div className="dj-ribbon-transform" ref={setTransformHost}/>}</div></div>;}
- const topGroups=availableGroups.filter(g=>!leftRibbonGroups.includes(g.title));
- const leftGroups=availableGroups.filter(g=>leftRibbonGroups.includes(g.title));
- const projectOnLeft=leftRibbonGroups.includes('Project');
+ const visibleTools=buildTools.filter(([tool,,label])=>toolSearch.trim()?label.toLowerCase().includes(toolSearch.trim().toLowerCase()):(furnitureSections.find(g=>g.name===section)?.tools as readonly string[]|undefined)?.includes(tool));
  const [interiorRequest,setInteriorRequest]=useState(0);
  const [reviewHighlight,setReviewHighlight]=useState(false);
  function locateDesignIssue(issue:DesignIssue){setWorkspacePanel(null);if(issue.roomId){setRoomSelection(issue.roomId);openRoomView('top');}else if(issue.unit!==undefined){selectWorkspaceUnit(issue.unit);chooseView('isometric');}setReviewHighlight(true);setNotice(issue.title+' — '+issue.description);}
@@ -1465,7 +1415,7 @@ export default function QuickDrawings(){
   setBuildTool(units[i]?.type==='panel'?'panel':units[i]?.type==='worktop'?'worktop':'dimensions');setWorkspacePanel('build');
  }
  return <main ref={workspace} className={'dj-reference dj-quick-workspace'+(expanded?' is-expanded':'')}>
-  <div className="dj-reference-content dj-quick-shell" data-cad-layout="true" data-view={roomPlan?'top':'isometric'} data-has-left={leftRibbonGroups.length>0}>
+  <div className="dj-reference-content dj-quick-shell" data-cad-layout="true" data-view={roomPlan?'top':'isometric'} data-has-left={false}>
    <header ref={ribbonRef} className="dj-quick-toolbar">
     <div className="dj-quick-title">
      <QuickDrawTool icon="back" label="Tools" aria-label="Back to Tools" onClick={()=>{
@@ -1474,10 +1424,20 @@ export default function QuickDrawings(){
      }}/>
      <h1 className="dj-cad-wordmark">CABTRIX</h1>
     </div>
-    {!specialConstruction&&category!=='floor-plan'&&category!=='doors'&&<QuickDrawTool icon="objects" label={expandedTools?'Essentials':'More tools'} title="Show or hide hardware, machining, room and production tools" aria-expanded={expandedTools} onClick={()=>setExpandedTools(v=>!v)}/>}
-    {topGroups.map(ribbonGroup)}
-    {!projectOnLeft&&projectControls}
-    {!leftRibbonGroups.includes('Precision')&&precisionControls}
+    <nav aria-label="Furniture tool sections" style={{display:'flex',gap:4,flex:'1 1 660px',overflowX:'auto',alignItems:'center',padding:'4px 0'}}>
+     {furnitureSections.map(group=><button type="button" key={group.name} aria-pressed={section===group.name&&!toolSearch} onClick={()=>{setSection(group.name);setToolSearch('');}} style={{whiteSpace:'nowrap',padding:'9px 10px',borderRadius:5,fontSize:12,background:section===group.name&&!toolSearch?'#23465c':'transparent',color:'#e4e9ec',border:'1px solid '+(section===group.name&&!toolSearch?'#4d8cb2':'#343c43')}}>{tr(group.name)}</button>)}
+     <input aria-label="Search furniture tools" placeholder="Search tools" value={toolSearch} onChange={e=>setToolSearch(e.target.value)} style={{width:114,minWidth:90,background:'#1c2024',color:'#e4e9ec',border:'1px solid #44494f',borderRadius:4,padding:7}}/>
+    </nav>
+    <div style={{display:'flex',alignItems:'center',gap:8,flex:'1 0 100%',flexWrap:'wrap'}}>
+     <div className="dj-quick-dock dj-ribbon-group"><span className="dj-ribbon-title">{toolSearch?'Search results':section}</span><div className="dj-ribbon-buttons" style={{flexWrap:'wrap'}}>{drawingTools(visibleTools)}
+      {section==='Units & Editing'&&!toolSearch&&<><QuickDrawTool icon="copy" label="Duplicate" disabled={busy||emptyLayout||!units[activeUnit]||!!roomSelection} onClick={()=>duplicateObject(activeUnit)}/><QuickDrawTool icon="objects" label={multiMode?'Multi-select ('+batchCount+')':'Multi-select'} disabled={busy||emptyLayout||!!draft} onClick={toggleMulti}/><QuickDrawTool icon="new" label="Free Build" disabled={busy} onClick={()=>setFreeBuild({name:'Custom furniture component'})}/></>}
+      {section==='Production'&&!toolSearch&&<QuickDrawTool icon="hole" label="Dissect" disabled={busy||(!selectedRoomDoor&&(emptyLayout||!!draft||!units[activeUnit]))} onClick={()=>selectedRoomDoor?openRoomDoorDissect():openDissect(activeUnit)}/>}
+      {section==='Precision & View'&&!toolSearch&&<QuickDrawTool icon="dimensions" label="Test design" disabled={busy} onClick={()=>setWorkspacePanel('design-check')}/>}
+      <div className="dj-ribbon-transform" style={{display:section==='Units & Editing'&&!toolSearch?'flex':'none'}} ref={setTransformHost}/>
+     </div></div>
+     <div style={{display:section==='Precision & View'&&!toolSearch?'contents':'none'}}>{precisionControls}</div>
+     {projectControls}
+    </div>
     <div className="dj-glass-view-cube" role="group" aria-label="View navigation">
     <button type="button" className="dj-cube-top" aria-pressed={view==='top'} disabled={emptyLayout&&!hasRoom} onClick={()=>hasRoom?openRoomView('top'):chooseView('top')}>{tr("TOP")}</button>
     <button type="button" className="dj-cube-front" aria-pressed={view==='front'&&!roomPlan} disabled={emptyLayout&&!hasRoom} onClick={()=>chooseView('front')}>{tr("FRONT")}</button>
@@ -1504,12 +1464,6 @@ export default function QuickDrawings(){
       {hasRoom&&<details className="dj-cad-room-tree" open={treeFilter.trim()?true:undefined}><summary>{tr('Room')}</summary>{room.floor&&treeMatch('Floor')&&<button type="button" className="dj-cad-node" aria-pressed={roomSelection==='floor'} onClick={()=>{selectRoomPart('floor');openRoomView('top');}}>Floor</button>}{activeWalls(room).map((w,i)=>treeMatch('Wall '+(i+1))&&<button key={w.id} type="button" className="dj-cad-node" aria-pressed={roomSelection===w.id} onClick={()=>{selectRoomPart(w.id);openRoomView('top');}}>Wall {i+1}</button>)}{activeObjects(room).map(o=>treeMatch(o.label??o.kind)&&<button key={o.id} type="button" className="dj-cad-node" aria-pressed={roomSelection===o.id} onClick={()=>selectRoomPart(o.id)}>{o.label??o.kind}</button>)}</details>}
       {!units.length&&!hasRoom&&<small>{tr('Add a unit or room from the toolbar.')}</small>}<button type="button" className="dj-cad-manage-objects" onClick={()=>{setTreeExpanded(false);openDrawingTool('objects');}}>{tr('Manage objects')}</button></>}
     </section>
-    {leftRibbonGroups.length>0&&<button type="button" className="dj-cad-overflow-toggle" aria-expanded={moreToolsOpen} onClick={()=>setMoreToolsOpen(v=>!v)}><span>{tr('More tools')}</span><span>{moreToolsOpen?'−':'+'}</span></button>}
-    <div className="dj-cad-overflow-content" data-open={moreToolsOpen}>
-     {leftGroups.map(ribbonGroup)}
-     {projectOnLeft&&projectControls}
-     {leftRibbonGroups.includes('Precision')&&precisionControls}
-    </div>
    </aside>
    <div className="dj-quick-body">
     {!workspacePanel&&contextDockOpen&&(selectedRoomPart||selectionItem)&&<aside className="dj-cad-inspector dj-cad-floating-properties" aria-label="Selected object properties">
@@ -1624,6 +1578,12 @@ export default function QuickDrawings(){
         setActiveUnit(units.length);setShowDoors(true);setView('isometric');
        }}>Start open wardrobe</button>
       </details>}
+      {(buildTool==='panel'||buildTool==='worktop')&&active.type===buildTool&&<FurnitureProfileEditor key={active.id+':'+active.width+':'+active.height+':'+active.depth} unit={active} onChange={(points:ProfilePoint[]|undefined)=>{
+       if(active.locked||active.constructionKind)return;
+       const next={...active,...(active.type==='worktop'?{floorOutline:points}:{profileOutline:points})};
+       if(!unitDimensions(next)){setNotice('Invalid outline.');return;}
+       editActive(unit=>({...unit,...(unit.type==='worktop'?{floorOutline:points}:{profileOutline:points})}));setView('isometric');setNotice(points?'Outline applied.':'Rectangular outline restored.');
+      }}/>}
       {(buildTool==='panel'||buildTool==='worktop')&&!editingDraft&&<button type="button" onClick={()=>buildSolid(buildTool)}>Add {buildTool}</button>}
      <label>{active.type==='panel'?'Panel name':active.type==='worktop'?'Worktop name':'Unit name'}<input value={active.componentName??''} maxLength={100} placeholder={active.type==='panel'?'e.g. Left end panel':active.type==='worktop'?'e.g. Island worktop':'e.g. Wall cabinet'} onChange={event=>editActive(unit=>({...unit,componentName:event.target.value}))}/></label>
       {(active.type==='panel'||active.type==='worktop')&&<label>{tr("Material")}<input value={active.material??''} placeholder="e.g. Oak, MFC, MDF" onChange={event=>editActive(unit=>({...unit,material:event.target.value}))}/></label>}

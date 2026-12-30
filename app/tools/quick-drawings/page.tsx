@@ -1,6 +1,8 @@
 'use client';
 import DesignCheck from './DesignCheck';
 import FurnitureProfileEditor from './FurnitureProfileEditor';
+import FurnitureReuseTools from './FurnitureReuseTools';
+import {repeatFurniture,pasteFurnitureComponent} from '../../../lib/furnitureReuse';
 import type {ProfilePoint} from '../../../lib/furnitureProfiles';
 import {autoFitWallSpan,wallFitSpans,type DesignIssue} from '../../../lib/cabtrixDesignCheck';
 import {useStaffTranslation} from '../../staffLanguage';
@@ -797,6 +799,7 @@ export default function QuickDrawings(){
  function flipUpsideDown(index:number){
   if(units[index]?.locked)return;
   const unit=units[index];if(!unit||(unit.type!=='panel'&&unit.type!=='worktop'))return;
+  if(unit.profileOutline||unit.floorOutline){setNotice('Use Mirror outline or edit the coordinates in Advanced outline shaping.');return;}
   const shape=unit.panelShape;
   if(shape?.type==='round'){const corners={'top-left':'bottom-left','top-right':'bottom-right','bottom-left':'top-left','bottom-right':'top-right'} as const;const face=unit.type==='worktop'?Number(unit.depth):Number(unit.height);const fields={panelShape:{...shape,corner:corners[shape.corner],corners:shape.corners?.map(corner=>corners[corner])},panelHoles:unit.panelHoles?.map(hole=>({...hole,y:face-hole.y}))};setDesign(current=>index===0?{...current,...fields}:{...current,adjacentUnits:current.adjacentUnits?.map((row,i)=>i===index-1?{...row,...fields}:row)});setDirty(true);return;}
   if(shape?.type==='bend'){changeRadius(index,flippedPanelShape(shape));return;}
@@ -807,6 +810,7 @@ export default function QuickDrawings(){
  function flipUnit(index:number,sideways=false){
   if(units[index]?.locked)return;
   const unit=units[index];
+  if(unit?.profileOutline||unit?.floorOutline){setNotice('Use Advanced outline shaping to edit this profile.');return;}
   if(sideways&&unit&&(unit.type==='panel'||unit.type==='worktop')&&!unit.panelShape&&!unit.panelHoles?.length){
    if(!plan)return;
    const fields:Partial<ReferenceDesign>=unit.type==='panel'?{type:'worktop',depth:unit.height,height:unit.thickness}:{type:'panel',height:unit.depth,depth:unit.thickness};
@@ -834,6 +838,7 @@ export default function QuickDrawings(){
   if(units[index]?.locked)return false;
   const unit=units[index],dimensions=unit&&unitDimensions(unit);
   if(!dimensions||!dimensions.solid&&(unit.custom||dimensions.raked||shape?.type==='bend'))return false;
+  if(unit.profileOutline||unit.floorOutline){setNotice('Restore the rectangular outline in Advanced outline shaping before setting a bend or radius.');return false;}
   const updated={...unit,panelShape:shape};
   if(!unitDimensions(updated))return false;
   setDesign(current=>index===0?{...current,panelShape:shape}:{...current,adjacentUnits:current.adjacentUnits?.map((row,i)=>i===index-1?{...row,panelShape:shape}:row)});
@@ -1390,8 +1395,6 @@ export default function QuickDrawings(){
  const projectControls=<div className="dj-quick-dock dj-quick-file-dock dj-ribbon-group" data-ribbon-group="Project" role="group" aria-label="Workspace controls"><span className="dj-ribbon-title">{tr("Project")}</span><div className="dj-ribbon-buttons">
      <button type="button" className="dj-quick-icon" disabled={busy||(emptyLayout&&!hasRoom)||!!draft&&!hasRoom||!history.past.length} onClick={undo} aria-label="Undo">↶<span>{tr("Undo")}</span></button>
      <button type="button" className="dj-quick-icon" disabled={busy||!!draft&&!hasRoom||!history.future.length} onClick={redo} aria-label="Redo">↷<span>{tr("Redo")}</span></button>
-     <QuickDrawTool icon="new" label="Free Build" disabled={busy} onClick={()=>setFreeBuild({name:'New hardware'})}/>
-     <QuickDrawTool icon="dimensions" label="Test design" disabled={busy} onClick={()=>setWorkspacePanel('design-check')}/>
      <QuickDrawTool icon="save" label="Save" disabled={busy||(emptyLayout&&!hasRoom)||!size||!validWall||invalidPiece||!account} onClick={save}/>
      <QuickDrawTool icon="files" label="Saved" onClick={openSavedProjects} aria-haspopup="dialog"/>
      <QuickDrawTool icon="file" label="File" aria-expanded={workspacePanel==='file'} onClick={()=>setWorkspacePanel(current=>current==='file'?null:'file')}/>
@@ -1430,7 +1433,7 @@ export default function QuickDrawings(){
     </nav>
     <div style={{display:'flex',alignItems:'center',gap:8,flex:'1 0 100%',flexWrap:'wrap'}}>
      <div className="dj-quick-dock dj-ribbon-group"><span className="dj-ribbon-title">{toolSearch?'Search results':section}</span><div className="dj-ribbon-buttons" style={{flexWrap:'wrap'}}>{drawingTools(visibleTools)}
-      {section==='Units & Editing'&&!toolSearch&&<><QuickDrawTool icon="copy" label="Duplicate" disabled={busy||emptyLayout||!units[activeUnit]||!!roomSelection} onClick={()=>duplicateObject(activeUnit)}/><QuickDrawTool icon="objects" label={multiMode?'Multi-select ('+batchCount+')':'Multi-select'} disabled={busy||emptyLayout||!!draft} onClick={toggleMulti}/><QuickDrawTool icon="new" label="Free Build" disabled={busy} onClick={()=>setFreeBuild({name:'Custom furniture component'})}/></>}
+      {section==='Units & Editing'&&!toolSearch&&<><QuickDrawTool icon="copy" label="Duplicate" disabled={busy||emptyLayout||!units[activeUnit]||!!roomSelection} onClick={()=>duplicateObject(activeUnit)}/><QuickDrawTool icon="objects" label={multiMode?'Multi-select ('+batchCount+')':'Multi-select'} disabled={busy||emptyLayout||!!draft} onClick={toggleMulti}/><QuickDrawTool icon="new" label="Free Build" disabled={busy} onClick={()=>setFreeBuild({name:'Custom furniture component'})}/><QuickDrawTool icon="files" label="Components" disabled={busy} onClick={()=>{setBuildTool('position');setWorkspacePanel('build');}}/></>}
       {section==='Production'&&!toolSearch&&<QuickDrawTool icon="hole" label="Dissect" disabled={busy||(!selectedRoomDoor&&(emptyLayout||!!draft||!units[activeUnit]))} onClick={()=>selectedRoomDoor?openRoomDoorDissect():openDissect(activeUnit)}/>}
       {section==='Precision & View'&&!toolSearch&&<QuickDrawTool icon="dimensions" label="Test design" disabled={busy} onClick={()=>setWorkspacePanel('design-check')}/>}
       <div className="dj-ribbon-transform" style={{display:section==='Units & Editing'&&!toolSearch?'flex':'none'}} ref={setTransformHost}/>
@@ -1552,6 +1555,10 @@ export default function QuickDrawings(){
      </div>}
      
      <section className="dj-quick-fields" hidden={buildTool!=='position'}>
+     {buildTool==='position'&&workspacePanel==='build'&&<FurnitureReuseTools key={account?.email??'local'} storageKey={'cabtrix.componentLibrary.v1.'+(account?.email?.toLowerCase()??'local')} unit={!editingDraft&&!emptyLayout?units[activeUnit]:undefined}
+      onRepeat={(count,step,axis)=>{if(busy||draft||pendingDrawerStack)return;const result=repeatFurniture(design,activeUnit,count,step,axis,()=>crypto.randomUUID());if(!result){setNotice('Pattern would overlap another component or has invalid spacing.');return;}setDesign(result.design);setActiveUnit(result.index);setDirty(true);setView('isometric');setNotice(count+' components repeated.');}}
+      onInsert={component=>{if(busy||draft||pendingDrawerStack){setNotice('Place or discard the unfinished draft first.');return;}const result=pasteFurnitureComponent(design,component,emptyLayout,()=>crypto.randomUUID());if(!result){setNotice('Cannot insert this saved component.');return;}setDesign(result.design);setActiveUnit(result.index);setRoomSelection(null);setDirty(true);setView('isometric');setNotice('Component inserted. Move it into position.');}}/>}
+
      {!editingDraft&&plan&&plan.items.length>1&&<label>Align finished front with
       <select value="" disabled={Boolean(active.locked)} onChange={e=>{if(e.target.value!=='')alignFronts(Number(e.target.value));}}>
        <option value="">Choose a unit or door face</option>

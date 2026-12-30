@@ -7,7 +7,7 @@ import type {ReferenceDesign} from '../../../lib/quickDrawings';
 
 type Target=keyof DrawingFinishes;
 
-export default function FinishPicker({unit,onChange,onImageChange,initialTarget='body'}:{unit:ReferenceDesign;onChange:(target:Target,id:string)=>void;onImageChange:(target:Target,image?:FinishImage)=>void;initialTarget?:Target}){
+export default function FinishPicker({unit,onChange,onImageChange,onNameChange,initialTarget='body'}:{unit:ReferenceDesign;onNameChange?:(target:Target,name:string)=>void;onChange:(target:Target,id:string)=>void;onImageChange:(target:Target,image?:FinishImage)=>void;initialTarget?:Target}){
  const [target,setTarget]=useState<Target>(initialTarget);
  const [search,setSearch]=useState('');
  const [category,setCategory]=useState(initialTarget==='handle'?'Metal':'MFC / melamine-faced boards');
@@ -45,10 +45,11 @@ export default function FinishPicker({unit,onChange,onImageChange,initialTarget=
 
  return <>
   {!solid&&<label>Apply to<select value={activeTarget} onChange={event=>{cancelPending();setTarget(event.currentTarget.value as Target);}}>
-   <option value="body">Cabinet body and shelves</option>
-   <option value="front">Doors and drawer fronts</option>
-   <option value="handle">Handles</option>
+   <option value="body">Carcass / internal (shelves and panels)</option>
+   <option value="front">External (doors, drawer fronts and plinth)</option>
+   <option value="handle">Handle colour</option>
   </select></label>}
+  {onNameChange&&<label>Material / product name<input value={unit.finishNames?.[activeTarget]??''} placeholder={selected?.name??'Enter supplier and material name'} onChange={e=>onNameChange(activeTarget,e.target.value)}/></label>}
   {activeTarget!=='handle'&&<TextureImagePicker key={activeTarget} image={unit.finishImages?.[activeTarget]}
    onChange={image=>{cancelPending();onImageChange(activeTarget,image);}}/>}
   <label>Material type<select value={category} onChange={event=>{setCategory(event.currentTarget.value);setSearch('');setLimit(48);}}><option>All materials</option>{finishGroups.map(g=><option key={g.label} value={g.label}>{g.label} ({g.finishes.length})</option>)}</select></label>

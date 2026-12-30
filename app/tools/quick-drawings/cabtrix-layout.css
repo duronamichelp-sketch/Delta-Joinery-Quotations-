@@ -71,3 +71,6 @@ body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] h
  clip-path:polygon(74% 0,83% 0,83% 19%,81.6% 28%,80.5% 50%,79.5% 74%,78.8% 82%,77% 86%,75.6% 76%,75.7% 28%,74% 22%);
 }
 @media(max-width:850px){body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] .cabtrix-project-bar label.cabtrix-search{flex-basis:112px!important;width:112px!important;max-width:112px!important;padding:0 7px!important}}
+
+/* Distinct sidebar images for the five furniture sections. */
+body main.dj-reference.dj-quick-workspace .dj-quick-shell[data-cabtrix-layout] .cabtrix-group-heading svg{width:22px;height:22px;flex-shrink:0;stroke-linecap:round;stroke-linejoin:round}

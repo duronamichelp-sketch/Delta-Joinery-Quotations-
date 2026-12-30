@@ -1223,6 +1223,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
        for(let i=1;i<cells;i++)hardwareBox(drawer,left+sideT+inner*i/cells-2,base+sideT,z,4,height,run,material('#bdaf98'));
        for(let i=0;i<cells;i++)hardwareBox(drawer,left+sideT+inner*i/cells+(i?2:0),base+sideT,z+run/2-2,inner/cells-(i?2:0)-(i===cells-1?0:2),height,4,material('#bdaf98'));
       }
+      if(fitting==='shoe'&&inner>40&&run>40){const railHeight=Math.min(35,Math.max(8,boxH*.25));for(let j=0;j<4;j++)hardwareBox(drawer,left+sideT,base+sideT+railHeight*(j%2),z+run*(j+1)/5,inner,6,9,material('#adb5ba'));}
+      if(fitting==='basket'&&inner>40&&run>40){const h=Math.max(15,boxH-sideT),wire=material('#a9b1b8');for(let j=0;j<5;j++){const y=base+sideT+h*(j+1)/6;for(const dx of [0,inner-4])hardwareBox(drawer,left+sideT+dx,y,z,4,4,run,wire);hardwareBox(drawer,left+sideT,y,z+run-4,inner,4,4,wire);}for(let j=1;j<6;j++){const at=z+run*j/6;for(const dx of [0,inner-4])hardwareBox(drawer,left+sideT+dx,base+sideT,at,4,h,4,wire);}}
       if(fitting==='rack'&&inner>40){
        const count=Math.max(2,Math.floor(inner/85));
        for(let i=0;i<count;i++){

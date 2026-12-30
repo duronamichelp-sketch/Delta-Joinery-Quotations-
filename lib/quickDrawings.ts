@@ -88,7 +88,7 @@ export type ReferenceDesign = {
   drawerExternalFlush?: boolean; // External face sits inside the opening, coplanar with the carcass front.
   drawerZone?: string;
   drawerOffset?: string;
-  drawerInserts?: ('plain'|'tray'|'rack'|'glass')[];
+  drawerInserts?: ('plain'|'tray'|'rack'|'glass'|'shoe'|'basket'|'clothes')[];
   drawerFaces?: DrawerFace[]; // Per drawer, top to bottom.
   drawerCapShelf?: boolean; // Derived closing shelf directly above the installed stack.
   drawerHeights?: number[]; // Exact front heights, top to bottom, for a designed stack.
@@ -100,6 +100,7 @@ export type ReferenceDesign = {
   fillerFixingDepth?: string; // Full-height fixing returns behind the visible corner filler.
   material?: string;
   finishes?: DrawingFinishes;
+  finishNames?: Partial<Record<'body'|'front'|'handle',string>>;
   finishImages?: FinishImages;
   edging?: Record<string,EdgeBanding>;
   elevation?: string;
@@ -410,7 +411,7 @@ export function openWardrobe():ReferenceDesign{
 function insertNote(unit:ReferenceDesign,id:string){
  const index=Number(id.split('-')[1]),insert=unit.drawerInserts?.[index],face=drawerFace(unit,index);
  const style=face.style==='glass'?'; glass front blank only — confirm frame and glazing before machining':face.style==='notch'?'; centred top-edge CNC pull notch — outline in DXF; verify cutter radius':face.style==='push'?'; push-to-open, confirm suitable runners':face.style==='handleless'?'; no applied handle':'';
- return style+(insert==='tray'?'; divided tray insert, supplied separately':insert==='rack'?'; pull-out trouser rack, supplied separately':'');
+ return style+(insert==='tray'?'; divided tray insert, supplied separately':insert==='rack'?'; pull-out trouser rack, supplied separately':insert==='shoe'?'; pull-out shoe rack, supplied separately':insert==='basket'?'; laundry basket insert, supplied separately':insert==='clothes'?'; clothes drawer':'');
 }
 export function drawerSection(unit:ReferenceDesign,size:UnitDimensions){
  const count=Math.max(0,Math.min(12,Math.floor(Number(unit.drawers)||0)));
@@ -517,7 +518,8 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
   const grainAxis=isFinishImage(image)
    ?image.turned?(axis==='length'?'width':'length'):axis
    :drawingFinish(finish)?.pattern==='wood'?axis:undefined;
-  if(quantity)parts.push({name,quantity,length,width,thickness:boardThickness,note,edgeKey,edgingSizes:unit.edging?.[edgeKey],grainAxis});
+  const specified=unit.finishNames?.[front?'front':'body']||(front?unit.finishNames?.body:undefined);const documentation=specified?[specified,drawingFinish(finish)?.name,drawingFinish(finish)?.code,drawingFinish(finish)?.texture].filter(Boolean).join(' · '):'';
+  if(quantity)parts.push({name,quantity,length,width,thickness:boardThickness,note:documentation?[note,'Material: '+documentation].filter(Boolean).join('; '):note,edgeKey,edgingSizes:unit.edging?.[edgeKey],grainAxis});
  };
  if(size.raked){
   for(const p of rakedBoards(size))add(p.label,1,p.blankLength,p.blankWidth,p.note,p.thickness);
@@ -525,7 +527,7 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
   const bank=internalDrawerBank(unit,size);
   if(bank?.valid)for(const f of bank.fillers)add(f.side+' drawer hinge filler',1,f.height,f.depth,'Internal drawer runner spacer',f.width);
   for(const p of drawerFronts(unit,size))add('Drawer front',1,p.width,p.height,(unit.drawerMode==='internal'?'Internal':flushExternalDrawers(unit)?'External; flush with carcass face':'External' )+insertNote(unit,p.id),thickness,'width',true);
-  const plinth=plinthGeometry(unit,size);if(plinth?.draw)add('Plinth',1,plinth.length,plinth.height,'Front plinth',plinth.thickness);
+  const plinth=plinthGeometry(unit,size);if(plinth?.draw)add('Plinth',1,plinth.length,plinth.height,'Front plinth',plinth.thickness,'length',true);
  for(const f of fillers)add(f.fixingReturn?'Corner filler fixing return':'Corner filler',1,f.height,f.width,f.fixingReturn?'Rear fixing board against cabinet gable; excludes legs':f.auto?'Automatic gap filler; excludes legs':'Carcass height; excludes legs',f.thickness);
   return parts;
  }

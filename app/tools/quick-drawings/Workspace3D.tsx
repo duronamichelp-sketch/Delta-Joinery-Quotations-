@@ -54,6 +54,7 @@ const axisDirections=[
  {label:'Z',color:'#72a9ff',direction:new THREE.Vector3(0,0,1)},
 ] as const;
 type Props={
+ radiusRequest?:{index:number;type:'bend'|'round';id:number};
  placementSnap?:PlacementSnapMode;
  sectionCut?:{axis:"x"|"y"|"z";percent:number;reverse:boolean};
  seamOffset?:number;
@@ -2115,6 +2116,8 @@ export default function Workspace3D(props:Props){
   });
   setRadiusError('');
  }
+ const processedRadiusRequest=useRef<number|undefined>(undefined);
+ useEffect(()=>{const req=props.radiusRequest;if(req&&processedRadiusRequest.current!==req.id){processedRadiusRequest.current=req.id;openRadius(req.index,undefined,req.type);}},[props.radiusRequest]);
  function openDimensions(index:number){
   const item=events.current.plan.items[index];
   if(!item)return;

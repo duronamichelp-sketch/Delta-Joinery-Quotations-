@@ -1,4 +1,5 @@
 import {multiArcStrip,type BendArc} from './furnitureProfiles';
+import type {FurnitureDoorPreview} from './furnitureDoorPreview';
 import type {FreeBuildAsset,FreeBuildPlacement} from './freeBuild';
 import type {FloorOpening,PowerPlan} from './roomArchitect';
 import {rakeMetrics,rakedBoards,rakeDoorHeights} from './rakeGeometry';
@@ -69,6 +70,7 @@ export type ReferenceDesign = {
   sectionName?: string;
   cuttingSetup?: DrawingCutSetup;
   assemblyGroup?: {id:string;name:string};
+  keepAssemblyFlush?: boolean;
   // Per-physical-panel overrides keyed by the same identifiers used in Dissect.
   panelEdging?: Record<string,EdgeBanding>;
   // Display names only: never use these to identify geometry or machining.
@@ -105,6 +107,7 @@ export type ReferenceDesign = {
   fixings?: FixingSettings;
   motion?: MotionSettings;
   // Visual CAD models are separate from physical hardware and CNC settings.
+  furnitureDoorPreview?:FurnitureDoorPreview;
   hardwareModels?: {doors?:Record<string,string|undefined>;drawers?:Record<string,string|undefined>;locks?:Record<string,string|undefined>};
   upsideDown?: boolean;
   shelves: string;
@@ -337,14 +340,30 @@ export function resizeDrawingUnit(design:ReferenceDesign,plan:NonNullable<Return
 
 export function updateDrawingDimensions(design:ReferenceDesign,plan:NonNullable<ReturnType<typeof floorPlan>>,index:number,dimensions:Partial<Record<UnitSizeField,number>>){
  const item=plan.items[index];
- if(!item||Object.values(dimensions).some(value=>!Number.isFinite(value)))return design;
- const fields=Object.fromEntries(Object.entries(dimensions).map(([field,value])=>[field,shelfMm(value)]));
+ if(!item||item.unit.locked||Object.values(dimensions).some(value=>!Number.isFinite(value)))return design;
+ const fields=Object.fromEntries(Object.entries(dimensions).map(([field,value])=>[field,shelfMm(value)])) as Partial<ReferenceDesign>;
+ if(item.unit.profileOutline&&!item.unit.constructionKind){const sx=Number(fields.width??item.unit.width)/item.size.width,sy=Number(fields.height??item.unit.height)/item.size.height;fields.profileOutline=item.unit.profileOutline.map(([x,y])=>[x*sx,y*sy]);}
+ if(item.unit.floorOutline&&!item.unit.constructionKind){const sx=Number(fields.width??item.unit.width)/item.size.width,sy=Number(fields.depth??item.unit.depth)/item.size.depth;fields.floorOutline=item.unit.floorOutline.map(([x,y])=>[x*sx,y*sy]);}
  const updated={...item.unit,...fields};
  const size=unitDimensions(updated);
  if(!size||updated.custom&&updated.pieces?.some(piece=>!pieceFits(piece,size)))return design;
  const fixed=placeUnit(design,plan,-1,{x:0,y:0},undefined,false);
- if(index===0)return {...fixed,...fields};
- return {...fixed,adjacentUnits:fixed.adjacentUnits.map((unit,i)=>i===index-1?{...unit,...fields}:unit)};
+ let next:ReferenceDesign=index===0?{...fixed,...fields}:{...fixed,adjacentUnits:fixed.adjacentUnits.map((unit,i)=>i===index-1?{...unit,...fields}:unit)};
+ if(item.unit.assemblyGroup&&plan.items.some(p=>p.unit.assemblyGroup?.id===item.unit.assemblyGroup?.id&&p.unit.keepAssemblyFlush)){
+  const group=item.unit.assemblyGroup.id,previousFace=finishedFace(item),deltaW=size.width-item.size.width,newPlan=floorPlan(next);if(!newPlan)return design;
+  const updatedItem=newPlan.items[index],moves=new Map<number,DrawingPoint>();
+  for(const other of plan.items){
+   if(other.index===index||other.unit.assemblyGroup?.id!==group||other.angle!==item.angle||Math.abs(finishedFace(other)-previousFace)>.1)continue;
+   const along=(other.origin[0]-item.origin[0])*item.u[0]+(other.origin[1]-item.origin[1])*item.u[1];
+   const shift=finishedFace(updatedItem)-finishedFace(other),dw=along>=item.size.width-.1?deltaW:0;
+   const dx=other.u[0]*dw+other.v[0]*shift,dy=other.u[1]*dw+other.v[1]*shift;
+   if(Math.hypot(dx,dy)>.01){if(other.unit.locked)return design;moves.set(other.index,{x:dx,y:dy});}
+  }
+  const apply=(u:ReferenceDesign,i:number)=>{const shift=moves.get(i),old=u.placement;return shift&&old?{...u,placement:{...old,x:old.x+shift.x,y:old.y+shift.y}}:u;};
+  next={...apply(next,0),adjacentUnits:next.adjacentUnits?.map((u,i)=>apply(u,i+1))};
+  const verified=floorPlan(next);if(!verified||verified.collisions.some(c=>!plan.collisions.includes(c)))return design;
+ }
+ return next;
 }
 
 export function flippedPanelShape(shape:PanelShape):PanelShape {

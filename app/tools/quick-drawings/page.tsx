@@ -4,6 +4,7 @@ import FurnitureProfileEditor from './FurnitureProfileEditor';
 import MultiBendEditor from './MultiBendEditor';
 import FurnitureReuseTools from './FurnitureReuseTools';
 import {repeatFurniture,pasteFurnitureComponent} from '../../../lib/furnitureReuse';
+import type {FurnitureDoorMode,FurnitureDoorStyle} from '../../../lib/furnitureDoorPreview';
 import type {ProfilePoint} from '../../../lib/furnitureProfiles';
 import {autoFitWallSpan,wallFitSpans,type DesignIssue} from '../../../lib/cabtrixDesignCheck';
 import {useStaffTranslation} from '../../staffLanguage';
@@ -850,6 +851,7 @@ export default function QuickDrawings(){
  function previewMotion(){setView('isometric');setShowDoors(true);}
  function toggleMovingPart(index:number,id:string){
   if(busy||!units[index])return;
+  if(id.startsWith('door-')&&units[index].furnitureDoorPreview){setDesign(current=>{const apply=(u:ReferenceDesign)=>({...u,furnitureDoorPreview:{...u.furnitureDoorPreview!,open:u.furnitureDoorPreview!.open>0?0:100}});return index===0?apply(current):{...current,adjacentUnits:current.adjacentUnits?.map((u,i)=>i===index-1?apply(u):u)};});setDirty(true);setShowDoors(true);return;}
   const apply=(unit:ReferenceDesign)=>{
    const size=unitDimensions(unit);if(!size)return unit;
    const parts=movingParts(unit,size),part=parts.find(p=>p.id===id);if(!part)return unit;
@@ -1227,7 +1229,7 @@ export default function QuickDrawings(){
   setActiveUnit(index);setWorkspacePanel('door-designer');
  }
  function installDoorDesign(unit:ReferenceDesign,holes:number){
-  editActive(current=>({...current,doors:unit.doors,doorLayout:unit.doorLayout,doorHardware:unit.doorHardware,doorHandles:unit.doorHandles,motion:unit.motion,panelMachining:unit.panelMachining}));setShowDoors(true);setRoomPlan(false);chooseView('isometric');
+  editActive(current=>({...current,doors:unit.doors,furnitureDoorPreview:undefined,doorLayout:unit.doorLayout,doorHardware:unit.doorHardware,doorHandles:unit.doorHandles,motion:unit.motion,panelMachining:unit.panelMachining}));setShowDoors(true);setRoomPlan(false);chooseView('isometric');
   setBuildTool('doors');setWorkspacePanel('build');setNotice((unit.doorLayout?.frame?'Door and frame installed':'Door design installed')+' — '+holes+' drilling operation(s). Use Open / Close to test in 3D.');
  }
  function openDrawerDesigner(index:number){
@@ -1435,7 +1437,7 @@ export default function QuickDrawings(){
     </nav>
     <div style={{display:'flex',alignItems:'center',gap:8,flex:'1 0 100%',flexWrap:'wrap'}}>
      <div className="dj-quick-dock dj-ribbon-group"><span className="dj-ribbon-title">{toolSearch?'Search results':section}</span><div className="dj-ribbon-buttons" style={{flexWrap:'wrap'}}>{drawingTools(visibleTools)}
-      {section==='Units & Editing'&&!toolSearch&&<><QuickDrawTool icon="copy" label="Duplicate" disabled={busy||emptyLayout||!units[activeUnit]||!!roomSelection} onClick={()=>duplicateObject(activeUnit)}/><QuickDrawTool icon="objects" label={multiMode?'Multi-select ('+batchCount+')':'Multi-select'} disabled={busy||emptyLayout||!!draft} onClick={toggleMulti}/><QuickDrawTool icon="new" label="Free Build" disabled={busy} onClick={()=>setFreeBuild({name:'Custom furniture component'})}/><QuickDrawTool icon="files" label="Components" disabled={busy} onClick={()=>{setBuildTool('position');setWorkspacePanel('build');}}/></>}
+      {section==='Units & Editing'&&!toolSearch&&<><QuickDrawTool icon="copy" label="Duplicate" disabled={busy||emptyLayout||!units[activeUnit]||!!roomSelection} onClick={()=>duplicateObject(activeUnit)}/><QuickDrawTool icon="objects" label={multiMode?'Multi-select ('+batchCount+')':'Multi-select'} disabled={busy||emptyLayout||!!draft} onClick={toggleMulti}/><QuickDrawTool icon="new" label="Free Build" disabled={busy} onClick={()=>setFreeBuild({name:'Custom furniture component'})}/><QuickDrawTool icon="door" label="Door styles / motion" disabled={busy||!hardwareCabinet} onClick={()=>{setBuildTool('doors');setWorkspacePanel('build');}}/><QuickDrawTool icon="files" label="Components" disabled={busy} onClick={()=>{setBuildTool('position');setWorkspacePanel('build');}}/></>}
       {section==='Production'&&!toolSearch&&<QuickDrawTool icon="hole" label="Dissect" disabled={busy||(!selectedRoomDoor&&(emptyLayout||!!draft||!units[activeUnit]))} onClick={()=>selectedRoomDoor?openRoomDoorDissect():openDissect(activeUnit)}/>}
       {section==='Precision & View'&&!toolSearch&&<QuickDrawTool icon="dimensions" label="Test design" disabled={busy} onClick={()=>setWorkspacePanel('design-check')}/>}
       <div className="dj-ribbon-transform" style={{display:section==='Units & Editing'&&!toolSearch?'flex':'none'}} ref={setTransformHost}/>
@@ -1559,7 +1561,7 @@ export default function QuickDrawings(){
       <button type="button" onClick={()=>{setDraft(null);setActiveUnit(index=>Math.max(0,Math.min(index,units.length-1)));}}>Discard new unit</button>
      </div>}
      
-     <section className="dj-quick-fields" hidden={buildTool!=='position'}>
+     <section className="dj-quick-fields" hidden={buildTool!=='position'}>{!editingDraft&&active.assemblyGroup&&<label className="dj-reference-check"><input type="checkbox" checked={!!active.keepAssemblyFlush} onChange={e=>editActive(u=>({...u,keepAssemblyFlush:e.target.checked}))}/> Keep aligned group members flush when resizing</label>}
      {buildTool==='position'&&workspacePanel==='build'&&<FurnitureReuseTools key={account?.email??'local'} presets={Object.values(saved).flatMap(item=>item.componentPreset&&item.reference?[{id:item.id,name:item.name,unit:item.reference}]:[])} onSave={async(name,unit)=>{if(!account)throw Error('Sign in before saving a component.');const id=crypto.randomUUID(),record:SavedDrawing={id,name,panels:[],hardware:[],componentPreset:true,reference:{...unit,id,name,componentName:name},updatedAt:new Date().toISOString()};const next={...read<Record<string,SavedDrawing>>(drawingsKey,{}),[id]:record};await account.saveTool(drawingsKey,next);setSaved(next);}} onRemove={async id=>{if(!account)throw Error('Sign in before editing your library.');const next=read<Record<string,SavedDrawing>>(drawingsKey,{});if(!next[id]?.componentPreset)throw Error('Component not found.');delete next[id];await account.saveTool(drawingsKey,next);setSaved(next);}} unit={!editingDraft&&!emptyLayout?units[activeUnit]:undefined}
       onRepeat={(count,step,axis)=>{if(busy||draft||pendingDrawerStack)return;const result=repeatFurniture(design,activeUnit,count,step,axis,()=>crypto.randomUUID());if(!result){setNotice('Pattern would overlap another component or has invalid spacing.');return;}setDesign(result.design);setActiveUnit(result.index);setDirty(true);setView('isometric');setNotice(count+' components repeated.');}}
       onInsert={component=>{if(busy||draft||pendingDrawerStack){setNotice('Place or discard the unfinished draft first.');return;}const result=pasteFurnitureComponent(design,component,emptyLayout,()=>crypto.randomUUID());if(!result){setNotice('Cannot insert this saved component.');return;}setDesign(result.design);setActiveUnit(result.index);setRoomSelection(null);setDirty(true);setView('isometric');setNotice('Component inserted. Move it into position.');}}/>}
@@ -1726,7 +1728,15 @@ export default function QuickDrawings(){
       </>}
      </section>
      <section className="dj-quick-fields" hidden={buildTool!=='doors'}>
-     {buildTool==='doors'&&hardwareCabinet&&activeSize&&<FrontOperation unit={active} size={activeSize} kind="door" onChange={editActive} onPreview={previewMotion}/>}
+     {buildTool==='doors'&&hardwareCabinet&&!active.custom&&!active.rakedTop&&!active.doorLayout?.frame&&Number(active.doors)>0&&<details className="dj-quick-fields"><summary>Custom door style and movement</summary>
+      <label className="dj-reference-check"><input type="checkbox" checked={!!active.furnitureDoorPreview} onChange={e=>{editActive(u=>({...u,furnitureDoorPreview:e.target.checked?{mode:'swing',style:'flat',open:0}:undefined}));previewMotion();}}/> Use custom geometric door preview</label>
+      {active.furnitureDoorPreview&&<><label>Front style<select value={active.furnitureDoorPreview.style} onChange={e=>{editActive(u=>({...u,furnitureDoorPreview:{...u.furnitureDoorPreview!,style:e.target.value as FurnitureDoorStyle}}));previewMotion();}}><option value="flat">Flat</option><option value="glass">Glass frame</option><option value="fluted">Fluted</option><option value="curved">Curved</option></select></label>
+       {active.furnitureDoorPreview.style==='curved'&&<label>Curve radius (mm)<input type="number" step=".05" min="1" defaultValue={active.furnitureDoorPreview.curveRadius??Number(active.width)} onBlur={e=>{const radius=Number(e.target.value);if(Number.isFinite(radius)&&radius>0)editActive(u=>({...u,furnitureDoorPreview:{...u.furnitureDoorPreview!,curveRadius:radius}}));}}/></label>}
+       <label>Mechanism<select value={active.furnitureDoorPreview.mode} onChange={e=>{editActive(u=>({...u,furnitureDoorPreview:{...u.furnitureDoorPreview!,mode:e.target.value as FurnitureDoorMode,open:0}}));previewMotion();}}><option value="swing">Swing</option><option value="slide">Sliding</option><option value="fold">Bi-fold</option><option value="pocket">Pocket</option><option value="lift">Lift-up</option></select></label>
+       <label>Open {active.furnitureDoorPreview.open}%<input type="range" min="0" max="100" value={active.furnitureDoorPreview.open} onChange={e=>{editActive(u=>({...u,furnitureDoorPreview:{...u.furnitureDoorPreview!,open:Number(e.target.value)}}));previewMotion();}}/></label>
+       <small>Geometric movement only. Tracks, hardware clearance and production machining require separate validation. Switch off to restore the normal hinged design.</small></>}
+     </details>}
+     {buildTool==='doors'&&hardwareCabinet&&activeSize&&!active.furnitureDoorPreview&&<FrontOperation unit={active} size={activeSize} kind="door" onChange={editActive} onPreview={previewMotion}/>}
      {hardwareCabinet&&!active.doorLayout&&(doorCount===1||doorCount===2)&&<div className="dj-reference-dimensions">
       {Array.from({length:doorCount},(_,index)=><label key={index}>
        {doorCount===1?'Door opening side':index===0?'Left door opening side':'Right door opening side'}

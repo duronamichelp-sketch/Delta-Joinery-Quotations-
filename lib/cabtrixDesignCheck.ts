@@ -10,6 +10,7 @@ export function checkDesign(d:ReferenceDesign):DesignIssue[]{
  const issues:DesignIssue[]=[],units=d.workspaceEmpty?[]:[d,...(d.adjacentUnits??[])],plan=floorPlan(d);
  units.forEach((u,i)=>{
   const size=unitDimensions(u);if(!size){issues.push({id:'dimensions:'+i,title:'Invalid cabinet or panel dimensions',description:'Check thickness, overall dimensions, shelves and cutouts. The current dimensions cannot produce valid geometry.',unit:i});return;}
+  if(u.furnitureDoorPreview)issues.push({id:'special-door:'+i,title:'Custom door clearances require review',description:'The style and movement are geometric previews. Check mounting, door tracks, pocket space and full motion against the actual hardware before manufacture.',unit:i});
   if(Number(u.drawers)>0){
    const fronts=drawerFronts(u,size),parts=movingParts(u,size).filter(p=>p.kind==='drawer');
    if(fronts.length!==Number(u.drawers))issues.push({id:'drawer:'+i,title:'Drawer fronts do not fit',description:'The drawer stack does not fit its opening. Review the gap, height, shelves and cabinet doors in Drawers.',unit:i});
@@ -21,6 +22,7 @@ export function checkDesign(d:ReferenceDesign):DesignIssue[]{
  for(const item of d.workspaceEmpty?[]:plan?.items??[]){
   for(const conflict of unitRoomConflicts(room,item))issues.push({...conflict,id:'unit:'+item.index+':'+conflict.id,unit:item.index});
   for(const part of movingParts(item.unit,item.size)){
+   if(part.kind==='door'&&item.unit.furnitureDoorPreview)continue;
    const sweep=part.kind==='drawer'?localPolygon(item,part.x,part.frontZ-(part.boxDepth??item.size.depth),part.width,part.boxDepth??item.size.depth):localPolygon(item,part.x,part.frontZ-part.width,part.width,part.width);
    const y=item.size.elevation+item.size.legHeight+part.y;
    for(const other of plan!.items){if(other.index===item.index||item.unit.assemblyGroup?.id&&item.unit.assemblyGroup.id===other.unit.assemblyGroup?.id)continue;if(verticalOverlap(y,y+part.height,other.size.elevation,other.size.totalHeight)&&polygonsOverlap(sweep,other.corners)){issues.push({id:'motion:'+item.index+':'+part.id+':'+other.index,title:part.kind==='drawer'?'Drawer opening clearance':'Cabinet door opening clearance',description:'The opening clearance envelope intersects unit '+(other.index+1)+'. Check the actual motion before manufacture.',unit:item.index});break;}}
@@ -79,3 +81,4 @@ export function autoFitWallSpan(d:ReferenceDesign,index:number,wall:RoomWall,sta
  const fittedPlan=floorPlan(changed);if(!fittedPlan)return {error:'The fitted layout is invalid. No changes were made.'};
  return {design:changed};
 }
+

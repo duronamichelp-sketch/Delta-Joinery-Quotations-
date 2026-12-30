@@ -1,4 +1,5 @@
 'use client';
+import {furnitureDoorLeaves} from '../../../lib/furnitureDoorPreview';
 import {allFloors,activeWalls,activeObjects,powerPreview} from '../../../lib/roomArchitect';
 import {rakedBoards} from '../../../lib/rakeGeometry';
 
@@ -1088,6 +1089,30 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    };
     if(!events.current.showDoors&&p.kind==='door')continue;
     if(!events.current.showDoors&&p.kind==='drawer'&&unit.drawerMode!=='internal')continue;
+    if(p.kind==='door'&&unit.furnitureDoorPreview&&!p.rakeHeights&&!unit.doorLayout?.frame&&!unit.custom){
+     const preview=unit.furnitureDoorPreview,leaves=furnitureDoorLeaves(size,p,doorIds.indexOf(p.id),doorIds.length,preview),finish=unit.finishes?.front??unit.finishes?.body;
+     for(const data of leaves){
+      const leaf=new THREE.Group();leaf.name=p.id;leaf.position.set(data.x,data.y,data.z);leaf.rotation.set(data.rx,data.ry,0);
+      const x=data.left,y=data.bottom,ww=data.width,hh=data.height;
+      const board=(a:number,b:number,z:number,c:number,f:number,g:number)=>panel(a,b,z,c,f,g,'#ffffff',p.id,leaf,p.id,finish,frontImage,true);
+      if(preview.style==='glass'){
+       const rail=Math.min(50,ww*.2,hh*.2);
+       board(x,y,0,rail,hh,t);board(x+ww-rail,y,0,rail,hh,t);board(x+rail,y,0,ww-2*rail,rail,t);board(x+rail,y+hh-rail,0,ww-2*rail,rail,t);
+       hardwareBox(leaf,x+rail,y+rail,t/2-2,ww-2*rail,hh-2*rail,4,surface('#b9e8e0','clear-glass'));
+      }else if(preview.style==='fluted'){
+       board(x,y,Math.min(4,t*.3),ww,hh,t-Math.min(4,t*.3));const n=Math.max(2,Math.min(100,Math.floor(ww/18))),pitch=ww/n;
+       for(let i=0;i<n;i++)board(x+i*pitch,y,0,pitch*.68,hh,Math.min(4,t*.3));
+      }else if(preview.style==='curved'){
+       const r=Math.max(ww/2+1,preview.curveRadius??ww),span=Math.asin(ww/(2*r));
+       const a=Array.from({length:33},(_,i)=>{const a=-span+2*span*i/32;return new THREE.Vector2(x+ww/2+r*Math.sin(a),-(r*Math.cos(span)-r*Math.cos(a)));});
+       const b=a.slice().reverse().map(v=>new THREE.Vector2(v.x,v.y-t));
+       const geometry=new THREE.ExtrudeGeometry(new THREE.Shape([...a,...b]),{depth:hh,bevelEnabled:false});geometry.rotateX(-Math.PI/2);geometry.userData.machiningOwned=true;
+       const mesh=new THREE.Mesh(geometry,surface('#ffffff',finish));mesh.position.y=y;mesh.userData={measureUnit:index,measurePart:p.id,motionPart:p.id};leaf.add(mesh);
+      }else board(x,y,0,ww,hh,t);
+      group.add(leaf);
+     }
+     continue;
+    }
     if(p.kind==='door'){
      const m=doorMotion(unit,p),right=p.hingeSide==='right',pivotX=right?p.x+p.width:p.x,pose=doorSwingPose(size,p,m.angle),frame=size.doorLayout?.frame;
      const leaf=new THREE.Group();leaf.name=p.id;leaf.position.set(pose.x,p.y,pose.z);leaf.rotation.y=pose.rotation;

@@ -37,3 +37,29 @@ export function parseFurnitureProfile(value:string):ProfilePoint[]|null{
  for(const line of lines){const parts=line.trim().split(/[,;\s]+/);if(parts.length!==2||parts.some(p=>!p.trim()||!Number.isFinite(Number(p))))return null;result.push([Number(parts[0]),Number(parts[1])]);}
  return result;
 }
+
+export type BendArc={length:number;radius:number};
+export function multiArcStrip(arcs:BendArc[],width:number,thickness:number,reverse=false){
+ if(arcs.length<2||arcs.length>6||!Number.isFinite(width)||width<=0||!Number.isFinite(thickness)||thickness<=0||arcs.some(a=>!Number.isFinite(a.length)||a.length<=0||!Number.isFinite(a.radius)||Math.abs(a.radius)<=thickness/2))return null;
+ const sum=arcs.reduce((s,a)=>s+a.length,0);if(!Number.isFinite(sum)||sum<=0)return null;
+ let x=0,z=thickness/2,heading=0;
+ const a:ProfilePoint[]=[[0,0]],b:ProfilePoint[]=[[0,thickness]];
+ for(const arc of arcs){
+  const length=arc.length*width/sum,r=arc.radius*(reverse?-1:1),angle=length/r;
+  if(Math.abs(angle)>Math.PI)return null;
+  const steps=Math.max(2,Math.ceil(Math.abs(angle)*8));
+  for(let i=1;i<=steps;i++){
+   const h=heading+angle*i/steps,cx=x+r*(Math.sin(h)-Math.sin(heading)),cz=z+r*(Math.cos(heading)-Math.cos(h));
+   a.push([cx+thickness/2*Math.sin(h),cz-thickness/2*Math.cos(h)]);
+   b.push([cx-thickness/2*Math.sin(h),cz+thickness/2*Math.cos(h)]);
+  }
+  x+=r*(Math.sin(heading+angle)-Math.sin(heading));z+=r*(Math.cos(heading)-Math.cos(heading+angle));heading+=angle;
+ }
+ const points=[...a,...b.slice().reverse()];
+ // Check non-adjacent edges, including curves doubling back through themselves.
+ for(let i=0;i<points.length;i++)for(let j=i+2;j<points.length;j++){
+  if(i===0&&j===points.length-1)continue;
+  if(intersects(points[i],points[(i+1)%points.length],points[j],points[(j+1)%points.length]))return null;
+ }
+ return {points,corners:[0,a.length-1,a.length,points.length-1]};
+}

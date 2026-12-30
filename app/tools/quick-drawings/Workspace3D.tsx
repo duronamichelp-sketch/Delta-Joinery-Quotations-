@@ -54,6 +54,7 @@ const axisDirections=[
 ] as const;
 type Props={
  placementSnap?:PlacementSnapMode;
+ sectionCut?:{axis:"x"|"y"|"z";percent:number;reverse:boolean};
  seamOffset?:number;
  toolbarHost:HTMLDivElement|null;
  transformHost?:HTMLDivElement|null;
@@ -360,6 +361,12 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
 
  function render(){
   build.updateMatrixWorld(true);
+  const cut=events.current.sectionCut,plan=events.current.plan;
+  if(cut&&plan.items.length){
+   const axis=cut.axis,lo=axis==='x'?plan.minX:axis==='z'?plan.minZ:Math.min(...plan.items.map(i=>i.size.elevation)),hi=axis==='x'?plan.maxX:axis==='z'?plan.maxZ:Math.max(...plan.items.map(i=>i.size.totalHeight));
+   const position=lo+(hi-lo)*THREE.MathUtils.clamp(cut.percent/100,0,1),normal=new THREE.Vector3(axis==='x'?1:0,axis==='y'?1:0,axis==='z'?1:0).multiplyScalar(cut.reverse?-1:1);
+   renderer.clippingPlanes=[new THREE.Plane(normal,-position*(cut.reverse?-1:1))];
+  }else renderer.clippingPlanes=[];
   camera.updateMatrixWorld(true);
   // Looking from underneath must not be obscured by the cosmetic room floor.
   if(grid)grid.visible=camera.position.y>=grid.position.y;
@@ -558,7 +565,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    focus.add(reportPanOffset(direction,distance,view.fov,view.aspect,orbit));
    view.position.copy(focus).addScaledVector(direction,distance/THREE.MathUtils.clamp(orbit.zoom,.45,3));
    if(roomFloorMesh)roomFloorMesh.visible=view.position.y>=roomFloorMesh.position.y;
-   view.lookAt(focus);view.updateMatrixWorld(true);renderer.render(scene,view);
+   view.lookAt(focus);view.updateMatrixWorld(true);const oldClipping=renderer.clippingPlanes;renderer.clippingPlanes=[];try{renderer.render(scene,view);}finally{renderer.clippingPlanes=oldClipping;}
    if(target){
     if(target.width!==width)target.width=width;if(target.height!==height)target.height=height;
     const ctx=target.getContext('2d');if(!ctx)throw new Error('Preview canvas unavailable.');
@@ -978,7 +985,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    const stringerProfile=unit.constructionKind==='stairs'&&unit.componentName?.toLowerCase().includes('stringer')&&unit.profileOutline;
    const geometry=stringerProfile?shape.geometry.clone():textured?imageGeometry(shape.geometry,bodyImage,(position,_,i)=>{
     const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
-    if(bend){
+    if(bend&&!bend.arcs){
      const dir=bend.reverse?-1:1;
      return [bend.radius*Math.atan2(x,dir*(t/2+dir*bend.radius-z)),y];
     }
@@ -2143,6 +2150,7 @@ export default function Workspace3D(props:Props){
   };
  },[captureRef]);
  useEffect(()=>{runtime.current?.refresh();},[plan,activeUnit,props.selectedIndices,props.multiSelect,props.showDoors,props.transparentWalls,props.showUnitAxes,props.measurements,props.room,props.roomSelection,props.showFixings,props.fixingFocus,props.fixingsAllUnits,props.assemblyView,props.hiddenIndices,props.pieceFocus,props.reviewHighlight]);
+ useEffect(()=>{runtime.current?.render();},[props.sectionCut]);
  useEffect(()=>{if(!props.drawerStage)runtime.current?.cancelDrawerStack();},[props.drawerStage]);
  useEffect(()=>{if(props.assemblyView)runtime.current?.fit();},[props.assemblyView]);
  useEffect(()=>{if(props.cameraAngle)runtime.current?.fit(props.cameraAngle);},[props.cameraAngle,props.cameraRequest]);

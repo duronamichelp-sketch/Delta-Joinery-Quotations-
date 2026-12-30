@@ -1,3 +1,4 @@
+import {multiArcStrip,type BendArc} from './furnitureProfiles';
 import type {FreeBuildAsset,FreeBuildPlacement} from './freeBuild';
 import type {FloorOpening,PowerPlan} from './roomArchitect';
 import {rakeMetrics,rakedBoards,rakeDoorHeights} from './rakeGeometry';
@@ -37,7 +38,7 @@ export type DrawingPoint = { x:number; y:number };
 export type CornerAnchor={unit:number;part:string;vertex:number;mesh?:number;local?:[number,number,number];boxLocal?:boolean};
 export type DrawingMeasure={id:string;from:CornerAnchor;to:CornerAnchor};
 export type PanelCorner='top-left'|'top-right'|'bottom-left'|'bottom-right';
-export type PanelShape={type:'bend';radius:number;reverse?:boolean}|{type:'round';radius:number;corner:PanelCorner;corners?:PanelCorner[]};
+export type PanelShape={type:'bend';radius:number;reverse?:boolean;arcs?:BendArc[]}|{type:'round';radius:number;corner:PanelCorner;corners?:PanelCorner[]};
 export type PanelHole={id:string;x:number;y:number;diameter:number};
 export type CabtrixCategory='cabinets'|'furniture'|'stairs'|'under-stairs'|'doors'|'floor-plan';
 export type RoomWall={measurement?:'inside'|'centre';curveSweep?:number;id:string;x:number;z:number;length:number;height:number;thickness:number;angle:number;elevation?:number};
@@ -148,6 +149,7 @@ export function unitDimensions(design: ReferenceDesign) {
    const faceHeight=design.type==='worktop'?d:h;
    if(design.floorOutline&&(design.type!=='worktop'||design.floorOutline.length<3||design.floorOutline.length>128||design.floorOutline.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)||p[0]<-.001||p[0]>width+.051||p[1]<-.001||p[1]>d+.051)))return null;
    if(design.profileOutline&&(design.type!=='panel'||design.profileOutline.length<3||design.profileOutline.length>64||design.profileOutline.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)||p[0]<0||p[0]>width+.01||p[1]<0||p[1]>h+.01)))return null;
+   if(design.panelShape?.type==='bend'&&design.panelShape.arcs&&(design.profileOutline||design.floorOutline||design.panelHoles?.length||Object.keys(design.panelMachining??{}).length))return null;
    if(design.panelShape&&(!validPanelShape(design.panelShape,width,faceHeight,thickness)||design.type==='worktop'&&design.panelShape.type==='bend'))return null;
    if(design.panelHoles?.length&&!panelHolesFit(design.panelHoles,width,faceHeight,design.panelShape))return null;
    return {width,height:h,depth:d,thickness,backThickness:0,shelfDepth:d,shelves:0,doors:0,legHeight:0,totalHeight:h+elevation,doorHandles:design.doorHandles,doorLayout:undefined,doorHardware:undefined,shelfLevels:[] as number[],solid:true,raked:false,elevation,leftHeight:h,rightHeight:h};
@@ -269,6 +271,7 @@ function roundHoleFits(x:number,y:number,r:number,w:number,h:number,shape:Extrac
  });
 }
 function validPanelShape(shape:PanelShape,width:number,height:number,thickness:number){
+ if(shape.type==='bend'&&shape.arcs)return !!multiArcStrip(shape.arcs,width,thickness,shape.reverse);
  const r=shape.radius;
  return Number.isFinite(r)&&r>0&&(shape.type==='bend'
   ?r>thickness/2&&width/r<=Math.PI
@@ -294,6 +297,7 @@ export function panelProfile(unit:ReferenceDesign,size:UnitDimensions){
  if(!shape||!validPanelShape(shape,w,h,t))return null;
  const r=shape.radius;
  if(shape.type==='bend'){
+  if(shape.arcs){const profile=multiArcStrip(shape.arcs,w,t,shape.reverse);return profile?{plane:'floor' as const,...profile,thickness:h}:null;}
   const direction=shape.reverse?-1:1;
   const path=(offset:number)=>Array.from({length:49},(_,i):Point=>{
    const a=w/r*i/48;
@@ -513,7 +517,7 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
   if(unit.profileOutline){add(unit.componentName||'Profiled panel',1,width,height,'Profile cut; outline (X,Y mm) '+unit.profileOutline.map(p=>p.join(',')).join(' / '),thickness,'width');return parts;}
 
   const note=(shape?.type==='round'?'Round '+(shape.corners?.length?shape.corners:[shape.corner]).join(', ')+' R'+shape.radius+' mm'
-   :shape?.type==='bend'?'Developed width; centreline R'+shape.radius+' mm':'Solid component')+(unit.panelHoles?.length?'; '+unit.panelHoles.length+' through hole(s); see drilling schedule':'');
+   :shape?.type==='bend'?(shape.arcs?'Multi-radius curved panel; geometry only':'Developed width; centreline R'+shape.radius+' mm'):'Solid component')+(unit.panelHoles?.length?'; '+unit.panelHoles.length+' through hole(s); see drilling schedule':'');
   add(unit.type==='worktop'?'Worktop':shape?.type==='bend'?'Bent panel blank':shape?.type==='round'?'Rounded panel blank':'Single panel',1,width,unit.type==='worktop'?depth:height,note,thickness,'width');
   return parts;
  }

@@ -99,7 +99,7 @@ export function constructionComponents(spec:ConstructionSpec,id:()=>string):{uni
  out[0].constructionSpec=spec;
  return {units:out,message:steps+' risers / '+(steps-1)+' treads · '+mm(r)+' mm rise · '+mm(g)+' mm going · '+mm(Math.atan2(r,g)*180/Math.PI)+'° pitch'};
 }
-export function constructionHasSpecial(design:ReferenceDesign){return [design,...(design.adjacentUnits??[])].some(u=>u.rakedTop||u.profileOutline||u.floorOutline||u.constructionKind==='stairs');}
+export function constructionHasSpecial(design:ReferenceDesign){return [design,...(design.adjacentUnits??[])].some(u=>u.rakedTop||u.profileOutline||u.floorOutline||u.panelShape?.type==='bend'&&u.panelShape.arcs||u.constructionKind==='stairs');}
 export function constructionFitSummary(p:UnderstairsSpec){const m=rakeMetrics(p.width,p.low,p.high,p.thickness);return Number.isFinite(m.angle)?mm(m.angle):0;}
 
 /** Match a straight stair to its actual lower stringer edge, including its placed orientation. */
@@ -168,3 +168,4 @@ export function stringerDimensions(unit:ReferenceDesign){
  const xs=points.map(p=>p[0]);
  return {boardWidth:mm(Math.max(...across)-Math.min(...across)),blankLength:mm(Math.max(...along)-Math.min(...along)),slopeLength:mm(length),horizontalRun:mm(Math.max(...xs)-Math.min(...xs)),thickness:Number(unit.thickness)};
 }
+

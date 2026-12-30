@@ -332,9 +332,6 @@ function AuthenticatedCloudSync({children}:{children:React.ReactNode}){
   if(res.error){setMessage(res.error.message);return}
   if(create&&!res.data.session)setMessage('Confirm your email, then sign in here.');
  }
- if(destination){
-  return <main className="dj-auth-screen"><div className="dj-auth-card"><p role="status">{person?.canAccessQuotations?'Opening your CABTRIX…':'Opening CABTRIX…'}</p></div></main>;
- }
  if(person&&!person.canAccessQuotations&&(languageAccount!==person.id||!language)){
   return <main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">C</div><p className="dj-auth-eyebrow">CABTRIX</p><h1>CABTRIX</h1><p>Select your language / Alegeți limba / Выберите язык</p><div style={{display:'grid',gap:12}}><button type="button" onClick={()=>chooseLanguage('en')}>English</button><button type="button" onClick={()=>chooseLanguage('ro')}>Română</button><button type="button" onClick={()=>chooseLanguage('ru')}>Русский</button></div></div></main>;
  }

@@ -555,6 +555,7 @@ export default function QuickDrawings(){
  const [dissectPanelKey,setDissectPanelKey]=useState<string|undefined>();
  const [treeFilter,setTreeFilter]=useState('');
  const [treeExpanded,setTreeExpanded]=useState(false);
+ function toggleSidebarObjects(){if(!treeExpanded){setToolGroup('');setToolSearch('');}setTreeExpanded(!treeExpanded);setTreeFilter('');setTreeSearchOpen(false);}
  const [treeSearchOpen,setTreeSearchOpen]=useState(false);
  const [contextDockOpen,setContextDockOpen]=useState(true);
  const [expandedTreeUnit,setExpandedTreeUnit]=useState<number|null>(null);
@@ -1394,7 +1395,7 @@ export default function QuickDrawings(){
   return entries.filter(([tool])=>toolAllowed(undefined,tool)).map(([tool,icon,label])=><QuickDrawTool key={tool} icon={icon} label={tool==='insert'?'Saved drawings':label}
    disabled={busy} aria-expanded={tool==='objects'?treeExpanded||workspacePanel==='build'&&buildTool===tool:workspacePanel==='build'&&buildTool===tool}
    aria-pressed={tool==='fixings'?showFixings:undefined} aria-controls={tool==='objects'?undefined:'quick-draw-build'} onClick={()=>{
-    if(tool==='objects'&&window.matchMedia('(min-width:1050px) and (pointer:fine)').matches){setTreeExpanded(v=>!v);setTreeFilter('');setTreeSearchOpen(false);return;}
+    if(tool==='objects'&&window.matchMedia('(min-width:1050px) and (pointer:fine)').matches){toggleSidebarObjects();return;}
     setToolFocus('');
     if(tool==='fixings')setFixingCategory('');
     openDrawingTool(tool);
@@ -1477,11 +1478,11 @@ export default function QuickDrawings(){
      <div className="dj-quick-title"><h1 className="dj-cad-wordmark">CABTRIX</h1><QuickDrawTool icon="back" label="Tools" aria-label="Back to Tools" onClick={()=>{if((dirty||draft||pendingDrawerStack)&&!window.confirm('Leave CABTRIX and discard the unsaved changes?'))return;router.push(isTeamRoute(pathname)?teamHref('/tools'):'/tools');}}/></div>
      <button type="button" className="cabtrix-project-name" onClick={openSavedProjects}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3 5h7l3 3h8v12H3z"/></svg><span>{design.name.trim()||'Untitled project'}</span><span>⌄</span></button>
      <div className="cabtrix-project-spacer"/>
-     <label className="cabtrix-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><input aria-label="Find tool" placeholder="Find tool" value={toolSearch} onChange={e=>setToolSearch(e.target.value)}/></label>
+     <label className="cabtrix-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><input aria-label="Find tool" placeholder="Find tool" value={toolSearch} onChange={e=>{setToolSearch(e.target.value);if(e.target.value.trim()){setTreeExpanded(false);setTreeSearchOpen(false);}}}/></label>
      {projectControls}
     </div>
     <nav className="cabtrix-tabs" aria-label="Furniture tool sections">
-     {furnitureSections.map(group=><button type="button" key={group.name} aria-pressed={section===group.name&&!toolSearch} onClick={()=>{setSection(group.name);setToolGroup(group.name==='Hardware & Fixings'?'Screws & Connectors':group.name==='Units & Editing'?'Panel shaping':group.groups[0][0]);setToolSearch('');}}>{tr(group.name)}</button>)}
+     {furnitureSections.map(group=><button type="button" key={group.name} aria-pressed={section===group.name&&!toolSearch} onClick={()=>{setSection(group.name);setTreeExpanded(false);setTreeSearchOpen(false);setToolGroup(group.name==='Hardware & Fixings'?'Screws & Connectors':group.name==='Units & Editing'?'Panel shaping':group.groups[0][0]);setToolSearch('');}}>{tr(group.name)}</button>)}
     </nav>
    </header>
    <div className="dj-glass-view-cube" role="group" aria-label="View navigation">
@@ -1494,13 +1495,13 @@ export default function QuickDrawings(){
    <aside ref={railRef} className="dj-quick-side-toolbar dj-cad-sidebar" data-tree-open={treeExpanded} aria-label={tr('Project objects and additional tools')}>
     <div className="cabtrix-tool-groups">
      {toolSearch.trim()?<div className="cabtrix-tool-items">{drawingTools(buildTools.filter(([, ,label])=>label.toLowerCase().includes(toolSearch.trim().toLowerCase())))}{[...Object.keys(hardwareOptions),...Object.keys(namedTools)].filter(k=>((hardwareOptions[k]?.title??namedTools[k]?.title??'')+' '+(namedTools[k]?.keywords??'')).toLowerCase().includes(toolSearch.trim().toLowerCase())).map(sidebarTool)}</div>:categoryGroups.map(([name,...keys])=><section className="cabtrix-tool-group" key={name}>
-      <button type="button" className="cabtrix-group-heading" aria-expanded={toolGroup===name} onClick={()=>setToolGroup(v=>v===name?'':name)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M4 5h16v14H4zM4 10h16M9 10v9"/></svg><span>{tr(name)}</span><span className="cabtrix-chevron">{toolGroup===name?'⌃':'⌄'}</span></button>
+      <button type="button" className="cabtrix-group-heading" aria-expanded={toolGroup===name} onClick={()=>{setTreeExpanded(false);setTreeSearchOpen(false);setToolGroup(v=>v===name?'':name);}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M4 5h16v14H4zM4 10h16M9 10v9"/></svg><span>{tr(name)}</span><span className="cabtrix-chevron">{toolGroup===name?'⌃':'⌄'}</span></button>
       <div className="cabtrix-tool-items" hidden={toolGroup!==name}>{keys.filter(k=>k!=='transform'&&k!=='precision').map(sidebarTool)}{name==='Position & Alignment'&&<div className="dj-ribbon-transform" ref={setTransformHost}/>}{name==='Precision'&&precisionControls}</div>
      </section>)}
 
     </div>
     <section className="dj-cad-tree">
-     <header><strong>{tr('Objects')}</strong><div className="dj-cad-tree-actions">{treeExpanded&&<button type="button" className="dj-cad-tree-toggle" aria-label="Search objects" aria-expanded={treeSearchOpen} onClick={()=>{setTreeSearchOpen(v=>!v);setTreeFilter('');}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" width="15" height="15"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg></button>}<button type="button" className="dj-cad-tree-toggle" aria-label={treeExpanded?'Close objects':'Open objects'} aria-expanded={treeExpanded} onClick={()=>{setTreeExpanded(v=>!v);setTreeFilter('');setTreeSearchOpen(false);}}>{treeExpanded?'×':'+'}</button></div></header>
+     <header><strong>{tr('Objects')}</strong><div className="dj-cad-tree-actions">{treeExpanded&&<button type="button" className="dj-cad-tree-toggle" aria-label="Search objects" aria-expanded={treeSearchOpen} onClick={()=>{setTreeSearchOpen(v=>!v);setTreeFilter('');}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" width="15" height="15"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg></button>}<button type="button" className="dj-cad-tree-toggle" aria-label={treeExpanded?'Close objects':'Open objects'} aria-expanded={treeExpanded} onClick={()=>{toggleSidebarObjects();}}>{treeExpanded?'×':'+'}</button></div></header>
      {treeExpanded&&<>{treeSearchOpen&&<input autoFocus aria-label="Search project objects" value={treeFilter} onChange={e=>setTreeFilter(e.target.value)} placeholder={tr('Search objects')}/>}
       {(['Staircase','Cabinets','Fillers','Panels','Worktops','Other'] as const).map(folder=>{
        const members=units.map((u,i)=>({u,i})).filter(({u})=>{

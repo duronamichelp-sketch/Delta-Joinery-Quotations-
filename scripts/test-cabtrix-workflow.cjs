@@ -24,4 +24,18 @@ for(const [shape,preset] of Object.entries(freeShapes)){if(shape==='mesh')contin
 const drilled=newAsset(id(),'Drilled plate');drilled.parts[0].holes=[{id:id(),x:0,y:0,diameter:10,depth:0}];assert.equal(freeBuildPrintData(drilled).warnings.length,0);
 const g=new THREE.BoxGeometry(20,30,40),mesh=meshPartFromGeometry(g,id(),'Mesh');g.dispose();assert.deepEqual(mesh.size,[20,30,40]);assert.ok(freeBuildPrintData({...newAsset(id(),'Mesh'),parts:[mesh]}).triangles===12);
 assert.throws(()=>parseCabtrixAsset('{"parts":[]}'));
+for(const [file,expected] of [
+ ['box-cutter-prototype',[102,118.08,11]],['aaa-battery-holder',[75,60,20]],['door-positioner',[57,37,48]]
+]){
+ const b=fs.readFileSync(require('node:path').join(__dirname,'../public/tool-templates',file+'.stl')),count=b.readUInt32LE(80);
+ assert.ok(count>0&&count<=200000);assert.equal(b.length,84+50*count);
+ const xyz=[];
+ for(let i=0;i<count;i++)for(let v=0;v<3;v++)for(let j=0;j<3;j++)xyz.push(b.readFloatLE(84+i*50+12+v*12+j*4));
+ const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));geometry.rotateX(-Math.PI/2);
+ const p=meshPartFromGeometry(geometry,id(),file);geometry.dispose();p.position=[0,p.size[1]/2,0];
+ const a={...newAsset(id(),file),parts:[p]},out=freeBuildPrintData(a,{bed:[220,220,250],scale:1,zUp:true});
+ assert.ok(out.triangles>0);out.dimensions.forEach((v,i)=>assert.ok(Math.abs(v-expected[i])<.001,file+' dimension '+i));
+}
+console.log('PASS: tool-template STL files import and export at original scale and print orientation.');
+
 console.log('PASS: framed doors, adjustable windows and sill boards, exact internal print dimensions, opening overlap rejection, auto-fit, opt-in design fixes, editable file round trips and watertight primitive STL topology.');

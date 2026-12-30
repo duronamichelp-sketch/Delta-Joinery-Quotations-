@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState,useReducer} from 'react';
 import MeshTools,{ProfileDesigner} from './FreeBuildMeshTools';
 import FurnitureSolidEditor from './FurnitureSolidEditor';
+import {trimFurniture} from '../../../lib/furnitureSolids';
 import {geometryTriangles,meshForPart,pickMesh,type MeshSelection} from '../../../lib/freeBuildMesh';
 import {solidBoolean,type BooleanOperation} from '../../../lib/freeBuildBoolean';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -95,6 +96,14 @@ export default function FreeBuild({name,initial,library,installed,drivers,canUni
  useEffect(()=>{if(tab!=='mesh'){setMeshMode('object');setMeshSelection(null);}},[tab]);
  function replacePart(p:FreePart){setPlaying(false);setProgress(0);setAsset(a=>({...a,parts:a.parts.map(q=>q.id===p.id?p:q)}));setMeshSelection(null);}
  function meshPick(id:string,face:number,point:Vec3){const p=asset.parts.find(p=>p.id===id);if(!p||p.shape!=='mesh'||meshMode==='object')return;setSelected(id);setMeshSelection(pickMesh(meshForPart(p),face,point,meshMode,region));}
+ function trimIntersections(){
+  if(!part)return;
+  if(part.weldTo||asset.parts.some(p=>p.weldTo===part.id)){setStatus('Unlink the selected part before trimming.');return;}
+  if(!window.confirm('Trim the selected solid against overlapping independent solids? The other solids stay unchanged.'))return;
+  try{const tools=asset.parts.filter(p=>p.id!==part.id&&p.moving===part.moving&&!p.weldTo&&!asset.parts.some(q=>q.weldTo===p.id));const result=trimFurniture(part,tools);
+   if(!result.count){setStatus('No intersecting solid volume to trim.');return;}replacePart(result.part);setStatus('Trimmed against '+result.count+' solid(s). Undo restores the original.');
+  }catch(e){setStatus(e instanceof Error?e.message:'Trim failed; originals retained.');}
+ }
  function applyBoolean(tool:string,op:BooleanOperation){try{const other=asset.parts.find(p=>p.id===tool);if(!part||!other)throw Error('Select two solids.');if(part.moving!==other.moving||part.weldTo||other.weldTo||asset.parts.some(p=>p.weldTo===other.id||p.weldTo===part.id))throw Error('Unlink the two mechanism objects before solid operations.');const result=solidBoolean(part,other,op);setAsset(a=>({...a,parts:a.parts.filter(p=>p.id!==other.id).map(p=>p.id===part.id?result:p)}));setMeshMode('object');setMeshSelection(null);setStatus('Solid operation completed and topology checked. Undo restores both originals.');}catch(e){setStatus(e instanceof Error?e.message:'Solid operation failed.');}}
 
  useEffect(()=>{if(!playing)return;const start=performance.now();const t=setInterval(()=>setProgress((1-Math.cos((performance.now()-start)/700))/2),40);return()=>clearInterval(t);},[playing]);
@@ -129,7 +138,7 @@ export default function FreeBuild({name,initial,library,installed,drivers,canUni
    {part.shape==='rounded'&&<Num label="Corner radius (mm)" value={part.radius??Math.min(part.size[0],part.size[1])*.15} min={.025} onChange={radius=>edit({radius})}/>}
    {part.shape==='thread'&&<Num label="Pitch (mm)" value={part.pitch??1.5} min={.2} onChange={pitch=>edit({pitch})}/>}
    {part.shape==='thread'&&<small>Printable approximate external thread; verify fit and tolerance in your slicer.</small>}
-   </>}{tab==='mesh'&&<MeshTools part={part} parts={asset.parts} mode={meshMode} selection={meshSelection} region={region} onMode={m=>{setMeshMode(m);setMeshSelection(null);}} onRegion={setRegion} onApply={replacePart} onBoolean={applyBoolean} onMessage={setStatus}/>}
+   </>}{tab==='mesh'&&<button type="button" onClick={trimIntersections} disabled={asset.parts.length<2}>Trim selected at intersections</button>}{tab==='mesh'&&<MeshTools part={part} parts={asset.parts} mode={meshMode} selection={meshSelection} region={region} onMode={m=>{setMeshMode(m);setMeshSelection(null);}} onRegion={setRegion} onApply={replacePart} onBoolean={applyBoolean} onMessage={setStatus}/>}
    {tab==='solids'&&<FurnitureSolidEditor key={part.id} part={part} onApply={replacePart}/>}{tab==='profile'&&<ProfileDesigner key={part.id} part={part} onApply={p=>{if(part.holes.length&&!window.confirm('Replace this shape and its bores with the sketched solid?'))return;replacePart(p);}}/>}{tab==='position'&&<><Vector label="Position (mm)" value={part.position} onChange={position=>edit({position})}/><Vector label="Rotation (°)" value={part.rotation} onChange={rotation=>edit({rotation})}/>
    </>}{tab==='mechanism'&&<><label>Weld to<select value={part.weldTo??''} onChange={e=>edit({weldTo:e.target.value||undefined})}><option value="">Independent solid</option>{asset.parts.filter(p=>p.id!==part.id&&canWeld(asset,part.id,p.id)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
    <label className="fb-check"><input type="checkbox" checked={part.moving} disabled={!!part.weldTo} onChange={e=>edit({moving:e.target.checked})}/> Moving component</label>

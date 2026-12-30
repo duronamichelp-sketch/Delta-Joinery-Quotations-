@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import {validFurnitureProfile,type ProfilePoint} from './furnitureProfiles';
-import {inspectMesh,repairMesh,commitMesh,type MeshEdit,type Face} from './freeBuildMesh';
-import type {FreePart,Vec3} from './freeBuild';
+import {inspectMesh,repairMesh,commitMesh,meshForPart,type MeshEdit,type Face} from './freeBuildMesh';
+import {degrees,type FreePart,type Vec3} from './freeBuild';
+import {solidBoolean} from './freeBuildBoolean';
 function ring(points:ProfilePoint[]){
  const minX=Math.min(...points.map(p=>p[0])),minY=Math.min(...points.map(p=>p[1])),maxX=Math.max(...points.map(p=>p[0])),maxY=Math.max(...points.map(p=>p[1]));
  if(!validFurnitureProfile(points.map(([x,y])=>[x-minX,y-minY]),maxX-minX,maxY-minY))throw Error('Use a simple, non-crossing profile with 3–64 vertices.');
@@ -41,4 +42,22 @@ export function sweepFurniture(part:FreePart,profile:ProfilePoint[],path:Vec3[])
   return a.map(([x,y])=>p.clone().addScaledVector(normal,x).addScaledVector(binormal,y).toArray() as Vec3);
  });
  return commitMesh(part,solidFromRings(rings,a,a));
+}
+
+function partBounds(p:FreePart){
+ const box=new THREE.Box3(),euler=new THREE.Euler(...p.rotation.map(degrees) as Vec3),position=new THREE.Vector3(...p.position);
+ for(const vertex of meshForPart(p).vertices)box.expandByPoint(new THREE.Vector3(...vertex).applyEuler(euler).add(position));
+ return box;
+}
+export function trimFurniture(target:FreePart,tools:FreePart[]){
+ let current=target,count=0;
+ for(const tool of tools){
+  if(tool.id===target.id)continue;
+  const overlap=partBounds(current).intersect(partBounds(tool)).getSize(new THREE.Vector3());
+  if(Math.min(overlap.x,overlap.y,overlap.z)<.001)continue;
+  const before=Math.abs(inspectMesh(meshForPart(current)).volume);
+  const next=solidBoolean(current,tool,'subtract'),after=Math.abs(inspectMesh(meshForPart(next)).volume);
+  if(before-after>.001){current=next;count++;}
+ }
+ return {part:current,count};
 }

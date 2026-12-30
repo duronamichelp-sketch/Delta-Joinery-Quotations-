@@ -862,7 +862,7 @@ export default function QuickDrawings(){
  }
  const selectedRoomDoor=room.objects?.find(o=>o.id===roomSelection&&o.roomDoor);
  function openRoomDoorDissect(){if(!busy&&selectedRoomDoor?.roomDoor)setWorkspacePanel('room-door-dissect');}
- function openDissect(index:number,panelKey?:string){const shape=units[index]?.panelShape;if(shape?.type==='bend'&&shape.arcs||units[index]?.floorOutline||units[index]?.rakedTop||units[index]?.profileOutline||units[index]?.constructionKind==='stairs'){setNotice('Use the reference cut schedule in the construction designer. Shaped machining is not validated.');return;}if(busy||!plan?.items[index])return;setActiveUnit(index);setDissectIndex(index);setDissectPanelKey(panelKey);setWorkspacePanel('dissect');}
+ function openDissect(index:number,panelKey?:string){const shape=units[index]?.panelShape;if(units[index]?.furnitureDoorPreview||shape?.type==='bend'&&shape.arcs||units[index]?.floorOutline||units[index]?.rakedTop||units[index]?.profileOutline||units[index]?.constructionKind==='stairs'){setNotice('Use the reference cut schedule in the construction designer. Shaped machining is not validated.');return;}if(busy||!plan?.items[index])return;setActiveUnit(index);setDissectIndex(index);setDissectPanelKey(panelKey);setWorkspacePanel('dissect');}
  function changeDissectEdging(key:string,edge:PartEdge,size?:EdgeBandSize){
   setDesign(current=>{
    const layout=floorPlan(current),item=layout?.items[dissectIndex];if(!layout||!item)return current;

@@ -35,12 +35,12 @@ function StackPreview({draft,item}:{draft:DrawerStackDesign;item:PlanUnit}){
  </div>;
 }
 export default function DrawerDesigner({items,initialIndex,sourceIndex,initialDraft,onCancel,onStage,onInstall}:Props){
- const preset=initialDraft?.independent===true,source=items.find(i=>i.index===sourceIndex);
- const eligible=items.filter(i=>!i.size.solid&&!i.unit.custom&&!i.unit.locked&&(preset||source?.unit.drawerGroups?.length?Boolean(preset||i.index===sourceIndex):!Number(i.unit.drawers)||i.index===sourceIndex));
+ const preset=initialDraft?.preset===true,source=items.find(i=>i.index===sourceIndex);
+ const eligible=items.filter(i=>!i.size.solid&&!i.unit.custom&&!i.unit.locked&&(preset||sourceIndex===undefined||(source?.unit.drawerGroups?.length?i.index===sourceIndex:!Number(i.unit.drawers)||i.index===sourceIndex)));
  const start=eligible.find(i=>i.index===initialIndex)??eligible[0];
  const [installError,setInstallError]=useState<string|undefined>();
  const [target,setTarget]=useState(start?.index??-1);
- const [draft,setDraft]=useState<DrawerStackDesign>(()=>initialDraft??(start?initialDrawerStack(start.unit,start.size):{mode:'internal',heights:[150,150,150,150],gap:3,setback:defaultDrawerSetback,offset:0}));
+ const [draft,setDraft]=useState<DrawerStackDesign>(()=>{const initial=initialDraft??(start?initialDrawerStack(start.unit,start.size):{mode:'internal' as const,heights:[150,150,150,150],gap:3,setback:defaultDrawerSetback,offset:0});return sourceIndex===undefined?{...initial,independent:true,sourceSlots:undefined,groupIndex:undefined}:initial;});
  const [equal,setEqual]=useState(()=>!preset&&!draft.accessoryPosition&&draft.heights.every(h=>Math.abs(h-draft.heights[0])<.05));
  const item=eligible.find(i=>i.index===target)??start;
  const result=item?drawerStackPlacement(item.unit,draft):{error:'Place a cabinet before adding drawers.'};
@@ -54,8 +54,8 @@ export default function DrawerDesigner({items,initialIndex,sourceIndex,initialDr
   const newIndex=draft.independent?0:Math.max(0,draft.sourceSlots?.indexOf(null)??0);
   const height=draft.heights[newIndex]??initialDraft.heights[0],insert=draft.inserts?.[newIndex]??'plain',face=drawerFace({drawerFaces:draft.faces,drawerInserts:draft.inserts},newIndex);
   setEqual(false);
-  if(connect)patch({...addDrawerFitting(initialDrawerStack(item.unit,item.size,groupIndex),height,insert,face,'above'),independent:false});
-  else patch({...initialDraft,independent:true,groupIndex:undefined,sourceSlots:undefined,accessoryPosition:undefined,heights:[height],inserts:[insert],faces:[face]});
+  if(connect)patch({...addDrawerFitting(initialDrawerStack(item.unit,item.size,groupIndex),height,insert,face,'above'),preset:true,independent:false});
+  else patch({...initialDraft,preset:true,independent:true,groupIndex:undefined,sourceSlots:undefined,accessoryPosition:undefined,heights:[height],inserts:[insert],faces:[face]});
  };
  const add=(position:'above'|'below')=>{
   setEqual(false);

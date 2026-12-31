@@ -29,3 +29,16 @@ for(const mode of ['internal','flush','overlay'])for(const capShelf of [true,fal
  }
 }
 console.log('PASS:',cases,'independent above/below installs and reloads; original fitting unchanged, independent depth/cap/fillers, optional connection, no overlap.');
+const {prepareDrawerStage,separateNewDrawerStage}=require('../lib/quickDrawDrawerBank.ts');
+const wardrobe={...fromTemplate('wardrobe'),id:'selected-cabinet',width:'405.42',height:'2300',depth:'600',doors:'0',shelves:'0'};
+const first=applyDrawerStack(wardrobe,{design:{mode:'external',externalFlush:true,heights:[150],inserts:['rack'],gap:3,setback:85,capShelf:true,offset:0}},0,0);
+assert.ok(first.design,first.error);
+const raw={design:{mode:'external',externalFlush:true,heights:[100,100,100,100],inserts:['shoe','shoe','shoe','shoe'],gap:3,setback:85,capShelf:true,offset:0}};
+const staged=prepareDrawerStage(raw);assert.equal(staged.design.independent,true);
+const installed=applyDrawerStack(first.design,staged,0,500);assert.ok(installed.design,installed.error);assert.deepEqual(installed.placement.frontIds,['drawer-1','drawer-2','drawer-3','drawer-4']);
+assert.equal(installed.design.drawerGroups.length,2);
+const connected=addDrawerFitting(initialDrawerStack(first.design,unitDimensions(first.design)),200,'shoe',{style:'handle'},'above');
+const separated=separateNewDrawerStage({design:connected,sourceIndex:0,sourceId:wardrobe.id});
+assert.deepEqual(separated.design.heights,[200]);assert.deepEqual(separated.design.inserts,['shoe']);assert.equal(separated.sourceIndex,undefined);
+const addSingle=applyDrawerStack(first.design,separated,0,300);assert.ok(addSingle.design,addSingle.error);assert.equal(addSingle.design.drawerGroups.length,2);
+console.log('PASS: new four-drawer stage placed in occupied selected cabinet; connected draft separates only the new accessory.');

@@ -34,7 +34,7 @@ import {movingParts,doorMotion,doorHingeModel,drawerMotion,drawerBoxGeometry,dra
 import {pulloutKind,pulloutParts,pulloutNames} from '../../../lib/quickDrawPullouts';
 import {blumHingeCad,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,blumHingePreviewGeometry} from '../../../lib/blumHardware';
 import {machiningPanels,hasBoardGeometryOverrides,requiresMachinedBoard,type MachiningPanel} from '../../../lib/quickDrawMachining';
-import {drawerStackPlacement,drawerStackHeight,drawerStackUsesOpening,type StagedDrawerStack} from '../../../lib/quickDrawDrawerBank';
+import {drawerStackPlacement,drawerStackHeight,drawerStackUsesOpening,prepareDrawerStage,separateNewDrawerStage,type StagedDrawerStack} from '../../../lib/quickDrawDrawerBank';
 import {assemblyMembers,snapAssemblyTranslation,type PlacementSnapMode} from '../../../lib/quickDrawGroups';
 import {buildMachinedBoard,boardPoint,mapGeometry,machiningReferences,createBoardCoreMaterial,applyCoreGroups,coreUV,type BoardFrame,type ReferenceLine} from './machining3D';
 
@@ -83,6 +83,7 @@ type Props={
  onDrawerStageError?:(error:string)=>void;
  onCancelDrawerStage?:()=>void;
  onEditDrawerStage?:()=>void;
+ onSeparateDrawerStage?:()=>void;
  onPlaceDrawerStackSelected?:()=>void;
  showDoors:boolean;
  transparentWalls:boolean;
@@ -1689,12 +1690,13 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  function clearDrawerGhost(){disposeImageGeometry(drawerGhost);drawerGhost.clear();}
  function cancelDrawerStack(){if(!drawerGhostKey)return;drawerGhostKey='';clearDrawerGhost();render();}
  function insertDrawerStack(clientX:number,clientY:number,commit:boolean){
-  const stage=events.current.drawerStage;
-  if(!stage)return cancelDrawerStack();
+  const pending=events.current.drawerStage;
+  if(!pending)return cancelDrawerStack();
+  const stage=prepareDrawerStage(pending);
   const hit=aim(clientX,clientY)?ray.intersectObjects(targets.filter(t=>!events.current.hiddenIndices?.includes(Number(t.userData.index))),false)[0]:undefined;
   const index=Number(hit?.object.userData.index),group=groups[index],item=events.current.plan.items[index];
   if(!hit||!group||!item){cancelDrawerStack();if(commit)events.current.onDrawerStageError?.('Drop the stack inside a visible cabinet opening.');return;}
-  if(Number(item.unit.drawers)>0&&stage.sourceIndex!==index&&!stage.design.independent){cancelDrawerStack();if(commit)events.current.onDrawerStageError?.('That cabinet already has a drawer bank. Choose an empty cabinet.');return;}
+  if(Number(item.unit.drawers)>0&&stage.sourceIndex!==index&&!stage.design.independent){cancelDrawerStack();if(commit)events.current.onDrawerStageError?.('This is a connected or moving bank from another unit. Separate the new fitting first, or place the bank in its original unit.');return;}
   const local=group.worldToLocal(hit.point.clone()),offset=local.y-item.size.legHeight-(drawerStackUsesOpening(stage.design)?item.size.thickness:0)-drawerStackHeight(stage.design)/2;
   const result=drawerStackPlacement(item.unit,stage.design,offset),placement=result.placement;
   if(!placement){cancelDrawerStack();if(commit)events.current.onDrawerStageError?.(result.error??'Stack does not fit here.');return;}
@@ -2286,10 +2288,10 @@ export default function Workspace3D(props:Props){
  }
  return <>
   {props.drawerStage&&<div className="dj-drawer-stage">
-   <strong>{props.drawerStage.design.independent?'Independent fitting':props.drawerStage.design.heights.length+' drawer stack'} · {shelfMm(drawerStackHeight(props.drawerStage.design))} mm</strong>
+   <strong>{prepareDrawerStage(props.drawerStage).design.independent?'Independent fitting':props.drawerStage.design.heights.length+' drawer stack'} · {shelfMm(drawerStackHeight(props.drawerStage.design))} mm</strong>
    <small>Drag onto a cabinet at the desired height. The outline snaps into an available opening.</small>
-   <button type="button" className="dj-drawer-stage-grip" disabled={unavailable||!props.editable} onPointerDown={event=>{if(event.button!==0)return;drawerPointer.current={id:event.pointerId,x:event.clientX,y:event.clientY};event.currentTarget.setPointerCapture(event.pointerId);}} onPointerMove={event=>{if(drawerPointer.current?.id===event.pointerId)runtime.current?.insertDrawerStack(event.clientX,event.clientY,false);}} onPointerUp={endDrawerDrag} onPointerCancel={endDrawerDrag} onLostPointerCapture={endDrawerDrag}><span className="dj-drawer-grip-icon" aria-hidden="true">{props.drawerStage.design.heights.map((_,i)=><i key={i}/>)}</span>{props.drawerStage.design.independent?'Drag fitting to place':'Drag stack to place'}</button>
-   <div className="dj-drawer-stage-actions"><button type="button" onClick={props.onPlaceDrawerStackSelected}>Place in selected unit</button><button type="button" onClick={props.onEditDrawerStage}>Edit</button><button type="button" onClick={props.onCancelDrawerStage}>Cancel</button></div>
+   <button type="button" className="dj-drawer-stage-grip" disabled={unavailable||!props.editable} onPointerDown={event=>{if(event.button!==0)return;drawerPointer.current={id:event.pointerId,x:event.clientX,y:event.clientY};event.currentTarget.setPointerCapture(event.pointerId);}} onPointerMove={event=>{if(drawerPointer.current?.id===event.pointerId)runtime.current?.insertDrawerStack(event.clientX,event.clientY,false);}} onPointerUp={endDrawerDrag} onPointerCancel={endDrawerDrag} onLostPointerCapture={endDrawerDrag}><span className="dj-drawer-grip-icon" aria-hidden="true">{props.drawerStage.design.heights.map((_,i)=><i key={i}/>)}</span>{prepareDrawerStage(props.drawerStage).design.independent?'Drag fitting to place':'Drag stack to place'}</button>
+   <div className="dj-drawer-stage-actions"><button type="button" onClick={props.onPlaceDrawerStackSelected}>Place in selected unit</button>{props.drawerStage.sourceIndex!==undefined&&separateNewDrawerStage(props.drawerStage)&&<button type="button" onClick={props.onSeparateDrawerStage}>Separate new fitting</button>}<button type="button" onClick={props.onEditDrawerStage}>Edit</button><button type="button" onClick={props.onCancelDrawerStage}>Cancel</button></div>
   </div>}
   {draft&&<div className="dj-reference-stage">
    <div><strong>New unit</strong><p>Set its dimensions, then drag it into the 3D layout below.</p></div>

@@ -2,8 +2,22 @@ import {drawerFace,drawerFronts,drawerSection,drawerGroupUnits,drawerUsesOpening
 import {drawerBoxGeometry,movingParts} from './quickDrawMotion';
 import {blumRunnerPair} from './blumHardware';
 
-export type DrawerStackDesign={independent?:boolean;groupIndex?:number;sourceSlots?:(number|null)[];accessoryPosition?:'above'|'below';faces?:ReferenceDesign['drawerFaces'];capShelf?:boolean;inserts?:ReferenceDesign['drawerInserts'];mode:'internal'|'external';externalFlush?:boolean;heights:number[];gap:number;setback:number;leftFiller?:number;rightFiller?:number;boxDepth?:number;offset:number};
+export type DrawerStackDesign={preset?:boolean;independent?:boolean;groupIndex?:number;sourceSlots?:(number|null)[];accessoryPosition?:'above'|'below';faces?:ReferenceDesign['drawerFaces'];capShelf?:boolean;inserts?:ReferenceDesign['drawerInserts'];mode:'internal'|'external';externalFlush?:boolean;heights:number[];gap:number;setback:number;leftFiller?:number;rightFiller?:number;boxDepth?:number;offset:number};
 export type StagedDrawerStack={design:DrawerStackDesign;sourceIndex?:number;sourceId?:string};
+/** New staged installs are always independent unless they explicitly edit a source bank. */
+export function prepareDrawerStage(stage:StagedDrawerStack):StagedDrawerStack{
+ return stage.sourceIndex===undefined?{...stage,design:{...stage.design,independent:true,sourceSlots:undefined,groupIndex:undefined}}:stage;
+}
+/** Detach only newly added fronts from a connected draft, leaving the installed source untouched. */
+export function separateNewDrawerStage(stage:StagedDrawerStack):StagedDrawerStack|undefined{
+ if(stage.sourceIndex===undefined)return prepareDrawerStage(stage);
+ const slots=stage.design.sourceSlots;
+ if(!slots)return undefined;
+ const indices=slots.flatMap((slot,i)=>slot===null?[i]:[]);
+ if(!indices.length)return undefined;
+ const d=stage.design;
+ return prepareDrawerStage({design:{...d,heights:indices.map(i=>d.heights[i]),inserts:indices.map(i=>d.inserts?.[i]??'plain'),faces:indices.map(i=>drawerFace({drawerFaces:d.faces,drawerInserts:d.inserts},i)),accessoryPosition:undefined,offset:d.offset}});
+}
 export type DrawerPlacement={unit:ReferenceDesign;offset:number;height:number;frontWidth:number;frontZ:number;boxDepth:number;warnings:string[];snapped:boolean;frontIds?:string[];sourceSlots?:(number|null)[]};
 export const defaultDrawerSetback=85;
 const near=(a:number,b:number)=>Math.abs(a-b)<.05;
@@ -157,7 +171,7 @@ export function applyDrawerStack(design:ReferenceDesign,stage:StagedDrawerStack,
  const units=[design,...(design.adjacentUnits??[])],target=units[targetIndex],source=stage.sourceIndex===undefined?undefined:units[stage.sourceIndex];
  if(!target)return {error:'Choose a cabinet.'};
  if(stage.sourceIndex!==undefined&&(!source||source.id!==stage.sourceId||!Number(source.drawers)))return {error:'The source drawer bank has changed. Open the designer again.'};
- if(Number(target.drawers)>0&&targetIndex!==stage.sourceIndex&&!stage.design.independent)return {error:'That cabinet already has drawers. Edit its drawer bank or choose another cabinet.'};
+ if(Number(target.drawers)>0&&targetIndex!==stage.sourceIndex&&!stage.design.independent)return {error:'This stack is linked to another cabinet. Separate the new fitting or use the original unit.'};
  if(source?.drawerGroups?.length&&targetIndex!==stage.sourceIndex)return {error:'Move this fitting within its own cabinet.'};
  if(source&&targetIndex!==stage.sourceIndex&&Object.entries(source.panelMachining??{}).some(([k,r])=>drawerKey(k)&&r.operations.length))return {error:'This bank has saved CNC machining. Review its machining in Dissect before moving it to another unit.'};
  const result=drawerStackPlacement(target,stage.design,offset);if(!result.placement)return result;

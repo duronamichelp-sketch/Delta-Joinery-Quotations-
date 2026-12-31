@@ -39,3 +39,8 @@ for(const mode of ['internal','flush','overlay'])for(const offset of [0,400]){
  }
 }
 console.log('PASS: Blum model selection and 12 above/below accessory placements preserve original fronts, hardware, names and equal shelves.');
+const old=drawerStackPlacement(base,{mode:'internal',heights:[120,150,180],gap:3,setback:85,offset:0}).placement.unit;
+const oldNamed={...old,panelNames:{'drawer-front:0':'Top drawer'},adjacentUnits:[{...base,id:'second'}]};
+const moved=applyDrawerStack(oldNamed,{design:initialDrawerStack(oldNamed,unitDimensions(oldNamed)),sourceIndex:0,sourceId:oldNamed.id},1,0);
+assert.ok(moved.design,moved.error);assert.equal(moved.design.adjacentUnits[0].panelNames['drawer-front:0'],'Top drawer');
+console.log('PASS: legacy zero-based drawer metadata survives moving the existing stack.');

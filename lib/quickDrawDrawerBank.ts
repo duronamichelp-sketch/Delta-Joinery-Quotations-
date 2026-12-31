@@ -107,10 +107,12 @@ export function applyDrawerStack(design:ReferenceDesign,stage:StagedDrawerStack,
  const remapFronts=<T>(map:Record<string,T>|undefined)=>Object.fromEntries(Object.entries(map??{}).flatMap(([key,value])=>{
   const match=/^drawer-front:(\d+)$/.exec(key);
   if(!match)return [[key,value]];
-  const index=slots.indexOf(Number(match[1])-1);
-  return index<0?[]:[['drawer-front:'+(index+1),value]];
+  // Some older drawings used zero-based drawer metadata keys.
+  const keyBase=map?.['drawer-front:0']!==undefined?0:1;
+  const index=slots.indexOf(Number(match[1])-keyBase);
+  return index<0?[]:[['drawer-front:'+(index+keyBase),value]];
  }));
- if(source&&stage.design.sourceSlots&&Object.entries(source.panelMachining??{}).some(([key,record])=>{const match=/^drawer-front:(\d+)$/.exec(key);return match&&record.operations.length&&!slots.includes(Number(match[1])-1);}))return {error:'Review the saved drawer machining in Dissect before removing that front.'};
+ if(source&&stage.design.sourceSlots&&Object.entries(source.panelMachining??{}).some(([key,record])=>{const match=/^drawer-front:(\d+)$/.exec(key);return match&&record.operations.length&&!slots.includes(Number(match[1])-(source.panelMachining?.['drawer-front:0']!==undefined?0:1));}))return {error:'Review the saved drawer machining in Dissect before removing that front.'};
  if(source&&targetIndex===stage.sourceIndex&&stage.design.sourceSlots){
   next={...next,panelNames:remapFronts(source.panelNames),panelEdging:remapFronts(source.panelEdging),panelMachining:remapFronts(source.panelMachining)};
  }

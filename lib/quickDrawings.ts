@@ -83,6 +83,7 @@ export type ReferenceDesign = {
   backThickness?: string;
   legHeight?: string;
   drawers?: string;
+  drawerGroups?: DrawerGroup[]; // Separately installed banks in stable front-ID order.
   drawerGap?: string;
   drawerMode?: 'internal'|'external';
   drawerExternalFlush?: boolean; // External face sits inside the opening, coplanar with the carcass front.
@@ -141,6 +142,22 @@ export function fromTemplate(type: UnitType): ReferenceDesign {
     depth: String(size.depth), thickness: type==='worktop'?'38':'18.5', shelves: String(size.shelves), doors: String(size.doors), notes: '' };
 }
 
+export type DrawerGroup={count:number;zone:number;offset:number;gap:number;capShelf:boolean;mode:'internal'|'external';externalFlush?:boolean;boxDepth?:number;internalDrawers?:ReferenceDesign['internalDrawers']};
+/** Existing single-bank drawings remain valid; separate banks project the same
+ * geometry functions onto independent vertical spans, with stable front IDs. */
+export function drawerGroupUnits(design:ReferenceDesign){
+ if(!design.drawerGroups?.length)return [{unit:design,start:0,index:0}];
+ let start=0;
+ return design.drawerGroups.map((g,index)=>{
+  const at=start;start+=g.count;
+  const unit:ReferenceDesign={...design,drawerGroups:undefined,drawers:String(g.count),drawerZone:String(g.zone),drawerOffset:String(g.offset),drawerGap:String(g.gap),drawerCapShelf:g.capShelf,drawerMode:g.mode,drawerExternalFlush:g.externalFlush,drawerBoxDepth:g.boxDepth,internalDrawers:g.internalDrawers,drawerHeights:design.drawerHeights?.slice(at,start),drawerInserts:design.drawerInserts?.slice(at,start),drawerFaces:design.drawerFaces?.slice(at,start)};
+  return {unit,start:at,index};
+ });
+}
+export function drawerGroupForPart(unit:ReferenceDesign,id:string){
+ const slot=Number(id.split('-')[1]);
+ const groups=drawerGroupUnits(unit);return groups.find(g=>slot>=g.start&&slot<g.start+Number(g.unit.drawers))?.unit??groups[0].unit;
+}
 export function unitDimensions(design: ReferenceDesign) {
   const { width, height, depth, thickness, shelves, doors } = Object.fromEntries(
     (['width', 'height', 'depth', 'thickness', 'shelves', 'doors'] as const).map(key => [key, Number(design[key])]),
@@ -156,7 +173,7 @@ export function unitDimensions(design: ReferenceDesign) {
    if(design.panelShape?.type==='bend'&&design.panelShape.arcs&&(design.profileOutline||design.floorOutline||design.panelHoles?.length||Object.keys(design.panelMachining??{}).length))return null;
    if(design.panelShape&&(!validPanelShape(design.panelShape,width,faceHeight,thickness)||design.type==='worktop'&&design.panelShape.type==='bend'))return null;
    if(design.panelHoles?.length&&!panelHolesFit(design.panelHoles,width,faceHeight,design.panelShape))return null;
-   return {width,height:h,depth:d,thickness,backThickness:0,shelfDepth:d,shelves:0,doors:0,legHeight:0,totalHeight:h+elevation,doorHandles:design.doorHandles,doorLayout:undefined,doorHardware:undefined,shelfLevels:[] as number[],shelfBase:0,drawerCapLevel:undefined as number|undefined,shelvesAboveDrawers:false,solid:true,raked:false,elevation,leftHeight:h,rightHeight:h};
+   return {width,height:h,depth:d,thickness,backThickness:0,shelfDepth:d,shelves:0,doors:0,legHeight:0,totalHeight:h+elevation,doorHandles:design.doorHandles,doorLayout:undefined,doorHardware:undefined,shelfLevels:[] as number[],shelfBase:0,drawerCapLevel:undefined as number|undefined,drawerCapLevels:[] as number[],shelvesAboveDrawers:false,solid:true,raked:false,elevation,leftHeight:h,rightHeight:h};
   }
   if(design.panelShape&&(design.custom||design.rakedTop||design.panelShape.type!=='round'||!validPanelShape(design.panelShape,width,height,thickness)||design.panelShape.radius>thickness||Number(design.sideHeights?.left||height)!==height||Number(design.sideHeights?.right||height)!==height))return null;
   if (!design.custom && (!design.shelves.trim() || !Number.isInteger(shelves) || shelves < 0 || shelves > 20 || ![0, 1, 2].includes(doors))) return null;
@@ -174,7 +191,7 @@ export function unitDimensions(design: ReferenceDesign) {
   const doorShelfRecess=innerDoor?Math.max(5,doorLayout.setback-(frame?.depth??0)+thickness+5):5;
  const hasDrawers=!design.custom&&Number(design.drawers)>0;
  // Shelves must finish behind the visible recessed drawer front, including the derived cap.
- const drawerRecess=hasDrawers&&design.drawerMode==='internal'?Math.min(Math.max(0,design.internalDrawers?.setback??50),Math.max(0,depth-backThickness-thickness-5))+5:5;
+ const drawerRecess=hasDrawers?Math.max(5,...drawerGroupUnits(design).filter(g=>g.unit.drawerMode==='internal').map(g=>Math.min(Math.max(0,g.unit.internalDrawers?.setback??50),Math.max(0,depth-backThickness-thickness-5))+5)):5;
  const shelfRecess=Math.max(doorShelfRecess,drawerRecess);
   const shelfDepth=depth-backThickness-shelfRecess;
   if(shelfDepth<=0)return null;
@@ -185,14 +202,22 @@ export function unitDimensions(design: ReferenceDesign) {
   const usableTop=raked?Math.min(rk.at(thickness),rk.at(width-thickness))-rk.vertical:height-thickness;
   if(raked&&(Math.abs(height-Math.max(leftHeight,rightHeight))>.06||design.custom||design.doorLayout?.frame||design.doorLayout?.mode==='internal'||usableTop<=(count+1)*thickness||doors>0&&Math.min(leftHeight,rightHeight)<25))return null;
   // Determine the drawer bank's top and optional closing shelf before spacing shelves.
-  let bankTop=thickness,cap:number|undefined;
+  let bankTop=thickness;
+  const caps:number[]=[],occupied:{start:number;end:number}[]=[];
   if(hasDrawers){
-   const opening=drawerUsesOpening(design),base=opening?thickness:0,available=height-(opening?2*thickness:0);
-   const zone=Math.min(available,Math.max(1,Number(design.drawerZone)||(design.drawerMode==='internal'?Math.min(600,available):available)));
-   const offset=Math.min(available-zone,Math.max(0,Number(design.drawerOffset)||0));
-   bankTop=base+offset+zone;
-   const candidate=height-bankTop-thickness;
-   if(design.drawerCapShelf&&candidate>=height-usableTop-.051&&candidate+thickness<=height-thickness+.051&&(!design.hangingRail||design.hangingRail.fromTop+20<=candidate||design.hangingRail.fromTop-20>=candidate+thickness))cap=candidate;
+   if(design.drawerGroups?.length&&(design.drawerGroups.reduce((n,g)=>n+g.count,0)!==Number(design.drawers)||design.drawerGroups.some(g=>!Number.isInteger(g.count)||g.count<1||![g.zone,g.offset,g.gap].every(Number.isFinite)||g.offset<0||g.zone<=0||g.gap<0)))return null;
+   for(const {unit:group} of drawerGroupUnits(design)){
+    const opening=drawerUsesOpening(group),base=opening?thickness:0,available=height-(opening?2*thickness:0);
+    const zone=Math.min(available,Math.max(1,Number(group.drawerZone)||(group.drawerMode==='internal'?Math.min(600,available):available)));
+    const offset=Math.min(available-zone,Math.max(0,Number(group.drawerOffset)||0));
+    if(design.drawerGroups&&(Math.abs(zone-Number(group.drawerZone))>.05||Math.abs(offset-Number(group.drawerOffset))>.05))return null;
+    const top=base+offset+zone,candidate=height-top-thickness;
+    const capFits=group.drawerCapShelf&&candidate>=height-usableTop-.051&&candidate+thickness<=height-thickness+.051&&(!design.hangingRail||design.hangingRail.fromTop+20<=candidate||design.hangingRail.fromTop-20>=candidate+thickness);
+    if(capFits)caps.push(candidate);
+    const end=top+(capFits?thickness:0);
+    occupied.push({start:base+offset,end});bankTop=Math.max(bankTop,end);
+   }
+   if(design.drawerGroups&&occupied.some((a,i)=>occupied.slice(i+1).some(b=>a.start<b.end-.05&&a.end>b.start+.05)))return null;
   }
   // Manual positions are anchors. Automatically divide the clear space, starting
   // at the top of the drawer bank (or its cap), not the bottom of the carcass.
@@ -211,7 +236,7 @@ export function unitDimensions(design: ReferenceDesign) {
    }
    return centres;
   };
-  const aboveBase=cap===undefined?bankTop:height-cap;
+  const aboveBase=bankTop;
   const above=hasDrawers&&count>0?distribute(aboveBase):null;
   // Retain legacy explicitly positioned shelving if it cannot be moved above
   // the bank. The shelf editor rejects new counts that don't fit above it.
@@ -223,10 +248,11 @@ export function unitDimensions(design: ReferenceDesign) {
   if(!Number.isFinite(elevation)||elevation<0)return null;
  const shelfLevels=centres.map(c=>height-c-thickness/2).reverse();
  // Closing panel is derived, so resizing/removing the bank never leaves orphaned shelves.
- const drawerCapLevel=cap!==undefined&&!shelfLevels.some(y=>y<cap!+thickness-.05&&y+thickness>cap!+.05)?cap:undefined;
- if(drawerCapLevel!==undefined)shelfLevels.push(drawerCapLevel);
+ const drawerCapLevels=caps.filter(cap=>!shelfLevels.some(y=>y<cap+thickness-.05&&y+thickness>cap+.05));
+ const drawerCapLevel=drawerCapLevels.length?Math.min(...drawerCapLevels):undefined;
+ shelfLevels.push(...drawerCapLevels);
  shelfLevels.sort((a,b)=>a-b);
- return {solid:false,raked,elevation,width,height,leftHeight,rightHeight,legHeight,totalHeight:Math.max(height,leftHeight,rightHeight)+legHeight+elevation,depth,thickness,backThickness,shelfDepth,shelves:shelfLevels.length,doors:design.custom?0:doors,doorHandles:design.doorHandles,doorLayout,doorHardware:design.doorHardware,shelfLevels,shelfBase,drawerCapLevel,shelvesAboveDrawers:!!above};
+ return {solid:false,raked,elevation,width,height,leftHeight,rightHeight,legHeight,totalHeight:Math.max(height,leftHeight,rightHeight)+legHeight+elevation,depth,thickness,backThickness,shelfDepth,shelves:shelfLevels.length,doors:design.custom?0:doors,doorHandles:design.doorHandles,doorLayout,doorHardware:design.doorHardware,shelfLevels,shelfBase,drawerCapLevel,drawerCapLevels,shelvesAboveDrawers:!!above};
 }
 
 type PlinthGeometry={start:number;length:number;height:number;thickness:number;setback:number;draw:boolean};
@@ -409,11 +435,11 @@ export function drawerFaceOutline(face:DrawerFace,width:number,height:number):[n
 }
 export function flushExternalDrawers(unit:Pick<ReferenceDesign,'drawerMode'|'drawerExternalFlush'>){return unit.drawerMode==='external'&&unit.drawerExternalFlush===true;}
 export function drawerUsesOpening(unit:Pick<ReferenceDesign,'drawerMode'|'drawerExternalFlush'>){return unit.drawerMode==='internal'||flushExternalDrawers(unit);}
-export function drawerFrontZ(unit:ReferenceDesign,size:UnitDimensions){return unit.drawerMode==='internal'?(internalDrawerBank(unit,size)?.frontZ??Math.min(50,Math.max(0,size.depth-size.backThickness-size.thickness-5))):flushExternalDrawers(unit)?0:-size.thickness;}
+export function drawerFrontZ(unit:ReferenceDesign,size:UnitDimensions,id?:string):number{if(unit.drawerGroups?.length)return id?drawerFrontZ(drawerGroupForPart(unit,id),size):Math.min(...drawerGroupUnits(unit).map(g=>drawerFrontZ(g.unit,size)));return unit.drawerMode==='internal'?(internalDrawerBank(unit,size)?.frontZ??Math.min(50,Math.max(0,size.depth-size.backThickness-size.thickness-5))):flushExternalDrawers(unit)?0:-size.thickness;}
 // Signed depth of the visible front, measured along each unit's own plan normal.
 export function finishedFace(item:PlanUnit){
  const {unit,size,origin,v}=item;
- const face=doorFronts(size)[0]?.frontZ??(Number(unit.drawers)>0&&unit.drawerMode!=='internal'?drawerFrontZ(unit,size):0);
+ const face=doorFronts(size)[0]?.frontZ??(Number(unit.drawers)>0?Math.min(0,drawerFrontZ(unit,size)):0);
  return origin[0]*v[0]+origin[1]*v[1]+Math.min(0,face);
 }
 export function faceShift(item:PlanUnit,reference:PlanUnit){
@@ -443,7 +469,7 @@ export function drawerSection(unit:ReferenceDesign,size:UnitDimensions){
  const offset=Math.min(available-zone,Math.max(0,Number(unit.drawerOffset)||0));
  return {count,gap,internal,opening,inset,zone,offset,top:size.height-(opening?size.thickness:0)-offset-zone};
 }
-export function internalDrawerBank(unit:ReferenceDesign,size:UnitDimensions){
+function singleInternalDrawerBank(unit:ReferenceDesign,size:UnitDimensions){
  if(size.solid||unit.custom||unit.drawerMode!=='internal'||!unit.internalDrawers)return null;
  const section=drawerSection(unit,size);
  if(!section.count)return null;
@@ -469,8 +495,15 @@ export function internalDrawerBank(unit:ReferenceDesign,size:UnitDimensions){
  const shelfConflict=size.shelfLevels.some(y=>y<top+zone-.05&&y+t>top+.05);
  return {...section,left,right,frontZ,frontWidth,valid,fillers,shelfConflict};
 }
+export function internalDrawerBank(unit:ReferenceDesign,size:UnitDimensions):ReturnType<typeof singleInternalDrawerBank>{
+ if(!unit.drawerGroups?.length)return singleInternalDrawerBank(unit,size);
+ const banks=drawerGroupUnits(unit).map(g=>singleInternalDrawerBank(g.unit,size)).filter((b):b is NonNullable<typeof b>=>!!b);
+ if(!banks.length)return null;
+ return {...banks[0],valid:banks.every(b=>b.valid),shelfConflict:banks.some(b=>b.shelfConflict),fillers:banks.flatMap(b=>b.fillers)};
+}
 export function drawerFronts(unit:ReferenceDesign,size:UnitDimensions):LayoutPiece[]{
  if(size.solid||unit.custom)return [];
+ if(unit.drawerGroups?.length)return drawerGroupUnits(unit).flatMap(g=>drawerFronts(g.unit,size).map((p,i)=>({...p,id:'drawer-'+(g.start+i)})));
  const {count,gap,opening,inset,zone,top,offset}=drawerSection(unit,size);
  const bank=internalDrawerBank(unit,size);
  const height=(zone-(opening?count+1:count)*gap)/count;
@@ -582,7 +615,7 @@ export function drawingCutParts(unit:ReferenceDesign,size:UnitDimensions,fillers
  if(doors.length)add('Doors',doors.length,doors[0].width,doors[0].height,unit.doorLayout?(unit.doorLayout.mode==='internal'?'Inset':'External')+'; '+shelfMm(unit.doorLayout.widthClearance)+' × '+shelfMm(unit.doorLayout.heightClearance)+' mm clearance per dimension':'5 mm clearance per dimension',thickness,'width',true);
  const bank=internalDrawerBank(unit,size);
  if(bank?.valid)for(const filler of bank.fillers)add(filler.side==='left'?'Left drawer hinge filler':'Right drawer hinge filler',1,filler.height,filler.depth,'Internal drawer runner spacer; '+shelfMm(filler.width)+' mm hinge clearance; depth from recessed drawer front to inset back',filler.width);
- for(const part of drawerFronts(unit,size))add('Drawer front',1,part.width,part.height,(unit.drawerMode==='internal'?'Internal; '+shelfMm(bank?.frontZ??50)+' mm front recess'+(bank?'; hinge-clearance fillers included':''):flushExternalDrawers(unit)?'External; flush with carcass face':'External; bottom edge flush when offset is zero' )+insertNote(unit,part.id),thickness,'width',true);
+ for(const part of drawerFronts(unit,size)){const group=drawerGroupForPart(unit,part.id);add('Drawer front',1,part.width,part.height,(group.drawerMode==='internal'?'Internal; '+shelfMm(drawerFrontZ(unit,size,part.id))+' mm front recess'+(group.internalDrawers?'; hinge-clearance fillers included':''):flushExternalDrawers(group)?'External; flush with carcass face':'External; bottom edge flush when offset is zero')+insertNote(unit,part.id),thickness,'width',true);}
  for(const f of fillers)add(f.fixingReturn?'Corner filler fixing return':'Corner filler',1,f.height,f.width,f.fixingReturn?'Rear fixing board against cabinet gable; excludes legs':f.auto?'Automatic gap filler; excludes legs':'Carcass height; excludes legs',f.thickness);
  if(unit.custom)for(const part of unit.pieces??[]){
   if(part.type==='shelf')add('Fixed shelves',1,part.width,shelfDepth,'5 mm front recess');
@@ -1101,7 +1134,7 @@ function cornerIsometric(plan:NonNullable<ReturnType<typeof floorPlan>>,showDoor
   if(unit.custom)for(const p of unit.pieces??[]){if(pieceFits(p,s)&&(p.type!=='door'||showDoors))panel(p.x,p.y,p.type==='door'?-t:p.type==='shelf'?5:0,p.width,p.height,p.type==='door'||p.type==='drawer'?t:p.type==='shelf'?sd:d-bt,'#d7e5df');}
   const bank=internalDrawerBank(unit,s);
   if(bank?.valid)for(const f of bank.fillers)panel(f.x,f.y,f.z,f.width,f.height,f.depth,'#c7dde1');
-  if(showDoors||unit.drawerMode==='internal')for(const p of drawerFronts(unit,s))panel(p.x,p.y,drawerFrontZ(unit,s),p.width,p.height,t,'#dce4ef');
+  for(const p of drawerFronts(unit,s))if(showDoors||drawerGroupForPart(unit,p.id).drawerMode==='internal')panel(p.x,p.y,drawerFrontZ(unit,s,p.id),p.width,p.height,t,'#dce4ef');
   for(const f of doorFrameParts(s))panel(f.x,h-f.y-f.height,f.z,f.width,f.height,f.depth,'#b8c2c7');
   if(showDoors)for(const {left,right,handleLeft,handleRight,handleBottom,handleTop,hasHandle,bottom,height,frontZ} of doorFronts(s)){
    panel(left,h-bottom-height,frontZ,right-left,height,t,'#d7e5df',hasHandle?[handleLeft,handleRight,h-handleTop,h-handleBottom]:undefined);
@@ -1150,7 +1183,7 @@ export function wallView(design:ReferenceDesign,view:View,showDoors:boolean,tran
  if(view==='side')order.splice(0,order.length,valid.length-1);
  for(const i of order){
   const size=valid[i],x=positions[i],unit=units[i];
-  const image=unitView(size,view,showDoors,unit.custom?unit.pieces:showDoors||unit.drawerMode==='internal'?drawerFronts(unit,size):[],transparentWalls,hangingRailLayout(unit,size),unit);
+  const image=unitView(size,view,showDoors,unit.custom?unit.pieces:drawerFronts(unit,size).filter(p=>showDoors||drawerGroupForPart(unit,p.id).drawerMode==='internal'),transparentWalls,hangingRailLayout(unit,size),unit);
   const dx=view==='front'?x:0;
   const dy=height-size.totalHeight;
   const profile=panelProfile(unit,size);
@@ -1193,7 +1226,7 @@ export function panelHoleAnnotations(design:ReferenceDesign){
 export function shelfMeasurements(design:ReferenceDesign,includeDrawerCap=true){
  const size=unitDimensions(design);
  if(!size||design.custom)return [];
- const levels=[...size.shelfLevels].filter(y=>includeDrawerCap||y!==size.drawerCapLevel).reverse();
+ const levels=[...size.shelfLevels].filter(y=>includeDrawerCap||!size.drawerCapLevels.includes(y)).reverse();
  return levels.map((y,i)=>{
   const centre=size.height-y-size.thickness/2;
   const base=includeDrawerCap?size.thickness:size.shelfBase;
@@ -1246,5 +1279,6 @@ export function duplicateDrawingUnit(design:ReferenceDesign,index:number,id:stri
  const check=floorPlan(next);if(!check)return null;
  return {design:next,index:check.items.length-1,omittedFillerMachining:omitted.reduce((n,[,r])=>n+r.operations.length,0)};
 }
+
 
 

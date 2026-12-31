@@ -10,7 +10,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {floorPlan,panelProfile,unitGableProfile,plinthGeometry,doorFrameParts,drawerFace,drawerFaceOutline,drawerFronts,internalDrawerBank,hangingRailLayout,HANGING_RAIL_PLATE_THICKNESS,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
+import {floorPlan,panelProfile,unitGableProfile,plinthGeometry,doorFrameParts,drawerFace,drawerFaceOutline,drawerFronts,drawerGroupForPart,internalDrawerBank,hangingRailLayout,HANGING_RAIL_PLATE_THICKNESS,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
 import {createCornerMeasure,type CornerDistance,type MeasureMode} from './cornerMeasure';
 import {drivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
@@ -788,7 +788,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    else if(dividers.includes(part)){key='divider:'+(dividers.indexOf(part)+1);frame='gable';}
    else if(doorIds.includes(part))key='doors:'+(doorIds.indexOf(part)+1);
    else if(drawerIds.includes(part))key='drawer-front:'+(drawerIds.indexOf(part)+1);
-   else if(part==='left-drawer-hinge-filler'||part==='right-drawer-hinge-filler'){key=part+':1';frame='gable';aHigh=part.startsWith('left');}
+   else if(/^(left|right)-drawer-hinge-filler(?:-\d+)?$/.test(part)){const m=/^((?:left|right)-drawer-hinge-filler)(?:-(\d+))?$/.exec(part)!;key=m[1]+':'+(m[2]??'1');frame='gable';aHigh=part.startsWith('left');}
    else if(part==='plinth'||part==='cornice'||part.startsWith('door-frame-'))key=part+':1';
    else if(part==='solid'){key='solid:1';frame=unit.type==='worktop'?'horizontal':'front';}
    const panel=machiningMap.get(key);return panel?{panel,frame,aHigh}:undefined;
@@ -1074,7 +1074,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
    }
    for(const f of doorFrameParts(size))panel(f.x,f.y,f.z,f.width,f.height,f.depth,'#ffffff',f.id,group,undefined,unit.finishes?.front??unit.finishes?.body,frontImage);
    const bank=internalDrawerBank(unit,size);
-   if(bank?.valid)for(const f of bank.fillers)panel(f.x,h-f.y-f.height,f.z,f.width,f.height,f.depth,'#ffffff',f.side+'-drawer-hinge-filler');
+   if(bank?.valid){const seen={left:0,right:0};for(const f of bank.fillers){const number=++seen[f.side];panel(f.x,h-f.y-f.height,f.z,f.width,f.height,f.depth,'#ffffff',f.side+'-drawer-hinge-filler'+(number>1?'-'+number:''));}}
    for(const p of movingParts(unit,size)){
     const panelKey=visualPanelKey(unit,size,p.id);
     const side=p.hingeSide==='right'?'right':'left';
@@ -1090,7 +1090,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
     parent.add(mesh);
    };
     if(!events.current.showDoors&&p.kind==='door')continue;
-    if(!events.current.showDoors&&p.kind==='drawer'&&unit.drawerMode!=='internal')continue;
+    if(!events.current.showDoors&&p.kind==='drawer'&&drawerGroupForPart(unit,p.id).drawerMode!=='internal')continue;
     if(p.kind==='door'&&unit.furnitureDoorPreview&&!p.rakeHeights&&!unit.doorLayout?.frame&&!unit.custom){
      const preview=unit.furnitureDoorPreview,leaves=furnitureDoorLeaves(size,p,doorIds.indexOf(p.id),doorIds.length,preview),finish=unit.finishes?.front??unit.finishes?.body;
      for(const data of leaves){
@@ -1694,14 +1694,14 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const hit=aim(clientX,clientY)?ray.intersectObjects(targets.filter(t=>!events.current.hiddenIndices?.includes(Number(t.userData.index))),false)[0]:undefined;
   const index=Number(hit?.object.userData.index),group=groups[index],item=events.current.plan.items[index];
   if(!hit||!group||!item){cancelDrawerStack();if(commit)events.current.onDrawerStageError?.('Drop the stack inside a visible cabinet opening.');return;}
-  if(Number(item.unit.drawers)>0&&stage.sourceIndex!==index){cancelDrawerStack();if(commit)events.current.onDrawerStageError?.('That cabinet already has a drawer bank. Choose an empty cabinet.');return;}
+  if(Number(item.unit.drawers)>0&&stage.sourceIndex!==index&&!stage.design.independent){cancelDrawerStack();if(commit)events.current.onDrawerStageError?.('That cabinet already has a drawer bank. Choose an empty cabinet.');return;}
   const local=group.worldToLocal(hit.point.clone()),offset=local.y-item.size.legHeight-(drawerStackUsesOpening(stage.design)?item.size.thickness:0)-drawerStackHeight(stage.design)/2;
   const result=drawerStackPlacement(item.unit,stage.design,offset),placement=result.placement;
   if(!placement){cancelDrawerStack();if(commit)events.current.onDrawerStageError?.(result.error??'Stack does not fit here.');return;}
   if(commit){cancelDrawerStack();events.current.onPlaceDrawerStack?.(index,placement.offset);return;}
   const key=index+':'+placement.offset+':'+JSON.stringify(stage.design.faces??[]);if(key===drawerGhostKey)return;drawerGhostKey=key;
   clearDrawerGhost();drawerGhost.position.copy(group.getWorldPosition(new THREE.Vector3()));drawerGhost.quaternion.copy(group.getWorldQuaternion(new THREE.Quaternion()));
-  const shapes=drawerFronts(placement.unit,unitDimensions(placement.unit)??item.size);
+  const shapes=drawerFronts(placement.unit,unitDimensions(placement.unit)??item.size).filter(p=>!placement.frontIds||placement.frontIds.includes(p.id));
   for(const p of shapes){
    const face=drawerFace(placement.unit,Number(p.id.split('-')[1])),profile=drawerFaceOutline(face,p.width,p.height);
    const notched=face.style==='notch'&&profile.length>4,t=item.size.thickness;
@@ -2286,9 +2286,9 @@ export default function Workspace3D(props:Props){
  }
  return <>
   {props.drawerStage&&<div className="dj-drawer-stage">
-   <strong>{props.drawerStage.design.heights.length} drawer stack · {shelfMm(drawerStackHeight(props.drawerStage.design))} mm</strong>
+   <strong>{props.drawerStage.design.independent?'Independent fitting':props.drawerStage.design.heights.length+' drawer stack'} · {shelfMm(drawerStackHeight(props.drawerStage.design))} mm</strong>
    <small>Drag onto a cabinet at the desired height. The outline snaps into an available opening.</small>
-   <button type="button" className="dj-drawer-stage-grip" disabled={unavailable||!props.editable} onPointerDown={event=>{if(event.button!==0)return;drawerPointer.current={id:event.pointerId,x:event.clientX,y:event.clientY};event.currentTarget.setPointerCapture(event.pointerId);}} onPointerMove={event=>{if(drawerPointer.current?.id===event.pointerId)runtime.current?.insertDrawerStack(event.clientX,event.clientY,false);}} onPointerUp={endDrawerDrag} onPointerCancel={endDrawerDrag} onLostPointerCapture={endDrawerDrag}><span className="dj-drawer-grip-icon" aria-hidden="true">{props.drawerStage.design.heights.map((_,i)=><i key={i}/>)}</span>Drag stack to place</button>
+   <button type="button" className="dj-drawer-stage-grip" disabled={unavailable||!props.editable} onPointerDown={event=>{if(event.button!==0)return;drawerPointer.current={id:event.pointerId,x:event.clientX,y:event.clientY};event.currentTarget.setPointerCapture(event.pointerId);}} onPointerMove={event=>{if(drawerPointer.current?.id===event.pointerId)runtime.current?.insertDrawerStack(event.clientX,event.clientY,false);}} onPointerUp={endDrawerDrag} onPointerCancel={endDrawerDrag} onLostPointerCapture={endDrawerDrag}><span className="dj-drawer-grip-icon" aria-hidden="true">{props.drawerStage.design.heights.map((_,i)=><i key={i}/>)}</span>{props.drawerStage.design.independent?'Drag fitting to place':'Drag stack to place'}</button>
    <div className="dj-drawer-stage-actions"><button type="button" onClick={props.onPlaceDrawerStackSelected}>Place in selected unit</button><button type="button" onClick={props.onEditDrawerStage}>Edit</button><button type="button" onClick={props.onCancelDrawerStage}>Cancel</button></div>
   </div>}
   {draft&&<div className="dj-reference-stage">
@@ -2463,6 +2463,7 @@ export default function Workspace3D(props:Props){
   </div>}
  </>;
 }
+
 
 
 

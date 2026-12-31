@@ -1,4 +1,4 @@
-import {doorFronts,doorFrameParts,doorHandleSide,drawerFronts,drawerFrontZ,internalDrawerBank,pieceFits,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
+import {doorFronts,doorFrameParts,doorHandleSide,drawerFronts,drawerFrontZ,drawerGroupForPart,internalDrawerBank,pieceFits,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
 import {blumHingeCad,blumDrawerLock,blumRunnerPair,runnerCadFits} from './blumHardware';
 import {pulloutKind,pulloutBase,pulloutNames} from './quickDrawPullouts';
 
@@ -62,7 +62,7 @@ const finite=(value:unknown,fallback:number)=>typeof value==='number'&&Number.is
 const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
 
 export function drawerHardwareModels(unit:ReferenceDesign,part:MovingPart){
- const bank=unit.drawerMode==='internal'&&!unit.custom&&!!unit.internalDrawers;
+ const group=drawerGroupForPart(unit,part.id),bank=group.drawerMode==='internal'&&!unit.custom&&!!group.internalDrawers;
  const settings=unit.motion?.drawers?.[part.id],system=settings?.system,choice=settings?.runner;
  const enabled=Boolean(system)||choice!=='none';
  // Keep the existing imported Blum pair and clips when a Blum system is
@@ -77,7 +77,7 @@ export function drawerHardwareModels(unit:ReferenceDesign,part:MovingPart){
 }
 // An original-scale visual envelope, not manufacturer-certified machining data.
 export function drawerBoxGeometry(unit:ReferenceDesign,size:UnitDimensions,part:MovingPart){
- const models=drawerHardwareModels(unit,part),bank=internalDrawerBank(unit,size);
+ const models=drawerHardwareModels(unit,part),bank=internalDrawerBank(drawerGroupForPart(unit,part.id),size);
  const boxW=Math.max(0,Math.min(part.width-(bank?24:0),size.width-2*size.thickness-24));
  const boxD=part.boxDepth??0;
  const pair=models.runner===blumRunnerPair.id;
@@ -105,7 +105,7 @@ export function drawerRunnerMechanism(unit:ReferenceDesign,size:UnitDimensions,p
  const box=drawerBoxGeometry(unit,size,part),motion=drawerMotion(unit,part);
  const length=box.boxD,travel=Math.max(0,Math.min(length,motion.travel));
  if(part.kind!=='drawer'||!box.enabled||length<=0||box.boxW<=0||box.boxH<=0)return null;
- const bank=internalDrawerBank(unit,size),t=size.thickness;
+ const bank=internalDrawerBank(drawerGroupForPart(unit,part.id),size),t=size.thickness;
  const front=part.frontZ+t,drawerFront=front-travel,centreFront=front-travel/2;
  const outerLeft=part.x+box.left,outerRight=outerLeft+box.boxW;
  const under=box.underslung;
@@ -148,7 +148,7 @@ export function movingParts(unit:ReferenceDesign,size:UnitDimensions):MovingPart
   const id='door-'+i,side=doorHandleSide(unit,i),hardware=unit.doorHardware?.[id],handle=hardware?.handle;
   parts.push({id,kind:'door',label:size.doors===1?'Door':'Door '+(i+1),x:door.left,y:door.bottom,width:door.width,height:door.height,rakeHeights:door.rakeHeights,frontZ:door.frontZ,hingeSide:side==='left'?'right':'left',handleX:handle&&handle.count?(side==='left'?handle.edgeOffset:door.width-handle.edgeOffset):(door.handleLeft+door.handleRight)/2-door.left,handleY:door.rakeHeights?Math.min(...door.rakeHeights)/2:handle?.centreY,handlePitch:handle?.pitch,handleOrientation:handle?.orientation,handleCount:handle?.count,cupOffset:hardware?.hinge.cupOffset,cupDiameter:hardware?.hinge.enabled?hardware.hinge.cupDiameter:undefined});
  });
- drawerFronts(unit,size).forEach((p,i)=>parts.push({id:p.id,kind:'drawer',label:'Drawer '+(i+1),x:p.x,y:h-p.y-p.height,width:p.width,height:p.height,frontZ:drawerZ,boxDepth:depth(drawerZ)}));
+ drawerFronts(unit,size).forEach((p,i)=>{const group=drawerGroupForPart(unit,p.id),z=drawerFrontZ(unit,size,p.id),available=Math.max(0,d-bt-z-t-5);parts.push({id:p.id,kind:'drawer',label:'Drawer '+(i+1),x:p.x,y:h-p.y-p.height,width:p.width,height:p.height,frontZ:z,boxDepth:Math.min(available,Math.max(0,group.drawerBoxDepth??available))});});
  if(unit.custom)for(const p of unit.pieces??[]){
   if(!pieceFits(p,size)||(p.type!=='door'&&p.type!=='drawer'))continue;
   const frontZ=p.type==='drawer'?drawerZ:-t;
@@ -250,4 +250,5 @@ export function movingHardwareSchedule(unit:ReferenceDesign,size:UnitDimensions)
  }
  return result;
 }
+
 

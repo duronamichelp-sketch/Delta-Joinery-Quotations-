@@ -1,4 +1,4 @@
-import {doorFronts,doorHandleSide,drawerFronts,internalDrawerBank,unitDimensions,type DoorHardwareDesign,type DoorLayout,type HandleSide,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
+import {doorFronts,doorHandleSide,drawerFronts,drawerGroupUnits,drawerFrontZ,internalDrawerBank,unitDimensions,type DoorHardwareDesign,type DoorLayout,type HandleSide,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
 import {doorMotion,hingeTypes,movingParts,isBlumHingeType,type HingeType} from './quickDrawMotion';
 import {featurePlacementIssue,machiningPanels,type MachiningOperation,type PanelMachiningMap} from './quickDrawMachining';
 import {parseDrillRows} from './quickDrawHardwareDrilling';
@@ -32,7 +32,7 @@ export function applyDoorDesign(unit:ReferenceDesign,design:DoorDesign,fillers:{
   const frame=layout.frame;
   if(![0,1,2].includes(count)||!['external','internal'].includes(layout.mode)||![layout.widthClearance,layout.heightClearance,layout.setback].every(Number.isFinite)||layout.widthClearance<=0||layout.heightClearance<=0||layout.setback<0)throw Error('Enter positive door clearances and a non-negative setback.');
   if(count&&frame&&count===2&&(leaves[0]?.handleSide!=='right'||leaves[1]?.handleSide!=='left'))throw Error('A double door frame needs the hinges on the outer jambs: left door hinged left, right door hinged right.');
-  if(count&&Number(unit.drawers)>0&&unit.drawerMode!=='internal')throw Error('Full-height doors would overlap the external drawer fronts. Remove or convert the external drawers first.');
+  if(count&&Number(unit.drawers)>0&&drawerGroupUnits(unit).some(g=>g.unit.drawerMode!=='internal'))throw Error('Full-height doors would overlap the external drawer fronts. Remove or convert the external drawers first.');
   const models={...unit.hardwareModels?.doors},motion={...unit.motion?.doors},hardware:NonNullable<ReferenceDesign['doorHardware']>={},sides:NonNullable<ReferenceDesign['doorHandles']>=[];
   for(let i=0;i<count;i++){
    const leaf=leaves[i],id='door-'+i;if(!leaf)throw Error('Missing door settings.');
@@ -49,7 +49,7 @@ export function applyDoorDesign(unit:ReferenceDesign,design:DoorDesign,fillers:{
   const size=unitDimensions(next);if(!size||doorFronts(size).length!==count)throw Error(frame?'The frame, door clearances or setback do not fit. For inset doors the frame depth must accommodate both setback and leaf thickness.':'The doors or inset setback do not fit this cabinet.');
   if(count&&layout.mode==='internal'&&Number(next.drawers)>0){
    const bank=internalDrawerBank(next,size);
-   if(!drawerFronts(next,size).length||(bank?.frontZ??50)<layout.setback-(frame?.depth??0)+size.thickness+5)throw Error('Internal doors need extra clearance in front of the drawer stack. Increase its setback before fitting these doors.');
+   if(!drawerFronts(next,size).length||drawerFrontZ(next,size)<layout.setback-(frame?.depth??0)+size.thickness+5)throw Error('Internal doors need extra clearance in front of the drawer stack. Increase its setback before fitting these doors.');
   }
   if(count&&frame&&Number(next.drawers)>0){
    const fronts=drawerFronts(next,size);
@@ -101,3 +101,4 @@ export function applyDoorDesign(unit:ReferenceDesign,design:DoorDesign,fillers:{
   return {unit:{...next,panelMachining:map},count:total};
  }catch(error){return {error:error instanceof Error?error.message:'Door configuration could not be applied.'};}
 }
+

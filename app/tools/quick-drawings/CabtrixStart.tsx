@@ -2,6 +2,8 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {useStaffTranslation} from '../../staffLanguage';
+import {useDeltaAccount} from '../../CloudSync';
+import CabtrixAccount from './CabtrixAccount';
 export type ProjectCategory='workspace'|'free-build'|'floor-plan';
 export type StartShortcut='units'|'materials'|'fixings'|'cnc';
 type Props={name:string;onName:(name:string)=>void;onStart:(category:ProjectCategory,name:string)=>void;onSaved:()=>void;onClose?:()=>void;onBack?:()=>void;onSettings:()=>void;onShortcut:(shortcut:StartShortcut,name:string)=>void;email?:string;onSignOut?:()=>void};
@@ -24,8 +26,8 @@ const choices:{category:ProjectCategory;image:string;title:string;description:st
  {category:'free-build',image:'free-build',title:'Free Build',description:'Create any custom part, bracket or assembly. Export for 3D printing.'},
  {category:'floor-plan',image:'room-builder',title:'Room Builder',description:'Draw rooms, floors and openings. Plan in 2D and 3D.'}
 ];
-export default function CabtrixStart({name,onName,onStart,onSaved,onClose,onBack,onSettings,email,onSignOut}:Props){
- const tr=useStaffTranslation(),dialog=useRef<HTMLDialogElement>(null),nameInput=useRef<HTMLInputElement>(null);
+export default function CabtrixStart({name,onName,onStart,onSaved,onClose,onBack,onSettings}:Props){
+ const account=useDeltaAccount(),tr=useStaffTranslation(),dialog=useRef<HTMLDialogElement>(null),nameInput=useRef<HTMLInputElement>(null);
  const [profile,setProfile]=useState(false),[nameError,setNameError]=useState(false),[mounted,setMounted]=useState(false);
  const back=onClose??onBack;
  useEffect(()=>{setMounted(true);},[]);
@@ -33,7 +35,7 @@ export default function CabtrixStart({name,onName,onStart,onSaved,onClose,onBack
  function validName(){if(name.trim())return name.trim();setNameError(true);nameInput.current?.focus();return '';}
  function start(category:ProjectCategory){const title=validName();if(title)onStart(category,title);}
  if(!mounted)return null;
- return createPortal(<dialog ref={dialog} id="cbx-start-dialog" className="cbx-start" aria-labelledby="cbx-title" onCancel={event=>{event.preventDefault();if(profile)setProfile(false);else back?.();}}>
+ return <>{createPortal(<dialog ref={dialog} id="cbx-start-dialog" className="cbx-start" aria-labelledby="cbx-title" onCancel={event=>{event.preventDefault();if(profile)setProfile(false);else back?.();}}>
   <style>{styles}</style>
   <div className="cbx-content">
    <header className="cbx-header">
@@ -42,8 +44,7 @@ export default function CabtrixStart({name,onName,onStart,onSaved,onClose,onBack
      <button type="button" className="cbx-nav" onClick={onSaved}><Icon kind="folder"/><span>{tr('My Projects')}</span></button>
      <button type="button" className="cbx-nav" onClick={onSettings}><Icon kind="settings"/><span>{tr('Settings')}</span></button>
      <div className="cbx-profile-wrap">
-      <button type="button" className="cbx-nav cbx-profile" aria-label={tr('Account')} aria-expanded={profile} onClick={()=>setProfile(v=>!v)}><Icon kind="user"/></button>
-      {profile&&<div className="cbx-profile-menu">{email&&<span className="cbx-email">{email}</span>}{back&&<button type="button" onClick={back}>{tr(onClose?'Close':'Back to Tools')}</button>}<button type="button" onClick={onSaved}>{tr('My Projects')}</button>{onSignOut&&<button type="button" onClick={onSignOut}>{tr('Sign out')}</button>}</div>}
+      <button type="button" className="cbx-nav cbx-profile" aria-label={tr('Account')} aria-haspopup="dialog" aria-expanded={profile} onClick={()=>setProfile(true)}>{account?.profilePhoto?<img className="cbx-profile-avatar" src={account.profilePhoto} alt=""/>:<Icon kind="user"/>}</button>
      </div>
     </nav>
    </header>
@@ -65,7 +66,7 @@ export default function CabtrixStart({name,onName,onStart,onSaved,onClose,onBack
     </div>
    </div>
   </div>
- </dialog>,document.body);
+ </dialog>,document.body)}{profile&&<CabtrixAccount onClose={()=>setProfile(false)} onBackToTools={back?()=>{setProfile(false);back();}:undefined}/>}</>;
 }
 const styles=`
 #cbx-start-dialog{--s:min(1vw,1.77778vh);color-scheme:dark!important;box-sizing:border-box;position:fixed;inset:0;margin:0;padding:0;width:100%;height:100dvh;max-width:none;max-height:none;overflow:auto;border:0;border-radius:0;background:radial-gradient(ellipse at 50% 49%,#161719 0%,#0b0c0e 50%,#060708 100%);color:#f6f6f6;box-shadow:none;font-family:Arial,Helvetica,sans-serif}
@@ -81,10 +82,8 @@ const styles=`
 #cbx-start-dialog button.cbx-nav svg{width:calc(var(--s)*1.8);height:calc(var(--s)*1.8);min-width:19px;min-height:19px}
 #cbx-start-dialog button.cbx-profile{width:calc(var(--s)*3.19);min-width:38px;padding:0!important;border-radius:50%!important}
 .cbx-profile-wrap{position:relative}
-.cbx-profile-menu{position:absolute;z-index:5;right:0;top:calc(100% + 10px);min-width:210px;border:1px solid #4d4d4d;border-radius:12px;padding:8px;background:#19191b;box-shadow:0 12px 30px #000b}
-.cbx-email{display:block;color:#a6a6a6;font-size:13px;padding:10px;overflow-wrap:anywhere;max-width:280px}
-#cbx-start-dialog .cbx-profile-menu button{display:block;width:100%;text-align:left;background:transparent!important;color:#fff!important;padding:10px!important;border:0!important;border-radius:6px!important;font-size:14px!important}
-#cbx-start-dialog .cbx-profile-menu button:hover{background:#333!important}
+#cbx-start-dialog .cbx-profile-avatar{height:100%;width:100%;object-fit:cover;border-radius:50%;display:block}
+#cbx-start-dialog button.cbx-profile{overflow:hidden}
 #cbx-start-dialog .cbx-main{padding:calc(var(--s)*1.75) calc(var(--s)*3.30) calc(var(--s)*2.0);max-width:2000px;margin:auto}
 #cbx-start-dialog h1{font-size:clamp(31px,calc(var(--s)*3.72),74px)!important;line-height:1.12!important;text-align:center;outline:none!important;margin:0 0 calc(var(--s)*1.95)!important;letter-spacing:-.025em;font-weight:730!important;color:#f7f7f7!important}
 .cbx-form{position:relative;width:74.3%;margin:0 auto calc(var(--s)*2.2)}

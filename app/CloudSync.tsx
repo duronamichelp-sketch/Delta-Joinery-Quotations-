@@ -12,8 +12,10 @@ const KEYS=['dj_units','dj_hardware','dj_labour','dj_electrics','dj_finishes','d
 const STAFF_TOOL_KEYS=['dj_tool_addresses','dj_cutting_projects','dj_joinery_drawings','dj_machining_presets','dj_van_inspections','dj_material_collections'];
 const STAFF_KEYS=['dj_timesheets',...STAFF_TOOL_KEYS];
 const isToolPath=(path:string)=>path==='/hours'||path==='/tools'||path.startsWith('/tools/');
-type Profile={id:string;email?:string;canAccessQuotations:boolean;showWelcome:boolean};
-export const DeltaAccountContext=createContext<{email:string;message:string;signOut:()=>void;loadHours:()=>Promise<Record<string,unknown>|null>;saveHours:(hours:Record<string,unknown>)=>Promise<void>;saveTool:(key:'dj_tool_addresses'|'dj_cutting_projects'|'dj_joinery_drawings'|'dj_machining_presets'|'dj_skoda_installations'|'dj_quotation_tasks'|'dj_saved_quotes'|'dj_bulk_quotes'|'dj_quote'|'dj_van_inspections'|'dj_material_collections'|'dj_accepted_jobs',payload:unknown)=>Promise<void>;uploadQuotationImages:(quotationId:string,files:File[])=>Promise<{path:string;name:string}[]>;removeQuotationImages:(paths:string[])=>Promise<void>;getQuotationImageUrl:(path:string)=>Promise<string>;createAssemblyShare:(drawingId:string,email:string,drawing:AssemblySnapshot)=>Promise<AssemblyShareMeta>;listAssemblyShares:(drawingId:string)=>Promise<AssemblyShareMeta[]>;loadAssemblyShare:(id:string)=>Promise<AssemblyShareRecord|null>;revokeAssemblyShare:(id:string)=>Promise<void>;createStickerShares:(drawingId:string,snapshots:StickerAssemblySnapshot[])=>Promise<StickerShare[]>;listStickerShares:()=>Promise<StickerShare[]>;revokeStickerShare:(id:string)=>Promise<void>}|null>(null);
+type AccountIdentity={id:string;email?:string;user_metadata?:Record<string,unknown>};
+const profilePhotoFrom=(u:AccountIdentity)=>{const photo=u.user_metadata?.cabtrix_profile_photo;return typeof photo==='string'&&photo.length<=3800&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(photo)?photo:'';};
+type Profile={id:string;email?:string;profilePhoto:string;canAccessQuotations:boolean;showWelcome:boolean};
+export const DeltaAccountContext=createContext<{email:string;loginEmail:string;profilePhoto:string;updateProfilePhoto:(photo:string)=>Promise<void>;updateLoginEmail:(email:string)=>Promise<boolean>;updateLoginPassword:(currentPassword:string,newPassword:string)=>Promise<void>;message:string;signOut:()=>void;loadHours:()=>Promise<Record<string,unknown>|null>;saveHours:(hours:Record<string,unknown>)=>Promise<void>;saveTool:(key:'dj_tool_addresses'|'dj_cutting_projects'|'dj_joinery_drawings'|'dj_machining_presets'|'dj_skoda_installations'|'dj_quotation_tasks'|'dj_saved_quotes'|'dj_bulk_quotes'|'dj_quote'|'dj_van_inspections'|'dj_material_collections'|'dj_accepted_jobs',payload:unknown)=>Promise<void>;uploadQuotationImages:(quotationId:string,files:File[])=>Promise<{path:string;name:string}[]>;removeQuotationImages:(paths:string[])=>Promise<void>;getQuotationImageUrl:(path:string)=>Promise<string>;createAssemblyShare:(drawingId:string,email:string,drawing:AssemblySnapshot)=>Promise<AssemblyShareMeta>;listAssemblyShares:(drawingId:string)=>Promise<AssemblyShareMeta[]>;loadAssemblyShare:(id:string)=>Promise<AssemblyShareRecord|null>;revokeAssemblyShare:(id:string)=>Promise<void>;createStickerShares:(drawingId:string,snapshots:StickerAssemblySnapshot[])=>Promise<StickerShare[]>;listStickerShares:()=>Promise<StickerShare[]>;revokeStickerShare:(id:string)=>Promise<void>}|null>(null);
 export const useDeltaAccount=()=>useContext(DeltaAccountContext);
 export default function CloudSync({children}:{children:React.ReactNode}){
  const path=usePathname()||'/';
@@ -63,6 +65,14 @@ function AuthenticatedCloudSync({children}:{children:React.ReactNode}){
   if(destination)router.replace(destination);
  },[destination,router]);
  const personRef=useRef<Profile|null>(null),clientRef=useRef<SupabaseClient|null>(null),pause=useRef(false),pending=useRef<Record<string,ReturnType<typeof setTimeout>>>({});
+ function syncAccountIdentity(u:AccountIdentity){
+  const existing=personRef.current;
+  if(!existing||existing.id!==u.id)return;
+  const profilePhoto=profilePhotoFrom(u);
+  if(existing.email===u.email&&existing.profilePhoto===profilePhoto)return;
+  const updated={...existing,email:u.email,profilePhoto};
+  personRef.current=updated;setPerson(updated);
+ }
  useEffect(()=>{
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if(!url||!key){setMessage('Cloud connection is not configured');return}
@@ -130,8 +140,9 @@ function AuthenticatedCloudSync({children}:{children:React.ReactNode}){
   let initialised=false;
   let generation=0;
   let activatingUser:string|undefined;
-  const activate=async(u:{id:string;email?:string})=>{
-   if(personRef.current?.id===u.id||activatingUser===u.id)return;
+  const activate=async(u:AccountIdentity)=>{
+   if(personRef.current?.id===u.id){syncAccountIdentity(u);return;}
+   if(activatingUser===u.id)return;
    if(personRef.current)clearAccount();
    activatingUser=u.id;
    const attempt=++generation;
@@ -147,6 +158,7 @@ function AuthenticatedCloudSync({children}:{children:React.ReactNode}){
     const profile={
      id:u.id,
      email:u.email,
+     profilePhoto:profilePhotoFrom(u),
      canAccessQuotations:role.data,
      showWelcome:!initialised&&!isTeamRoute(window.location.pathname),
     };
@@ -167,6 +179,8 @@ function AuthenticatedCloudSync({children}:{children:React.ReactNode}){
    if(event==='SIGNED_IN'&&u&&initialised){
     const attempt=generation;
     window.setTimeout(()=>{if(attempt===generation)void activate(u)},0);
+   }else if((event==='USER_UPDATED'||event==='TOKEN_REFRESHED')&&u){
+    syncAccountIdentity(u);
    }else if(event==='SIGNED_OUT'){
     generation++;
     activatingUser=undefined;
@@ -396,6 +410,37 @@ function AuthenticatedCloudSync({children}:{children:React.ReactNode}){
   if(error||!data?.signedUrl)throw error||new Error('Could not load image');
   return data.signedUrl;
  }
+ async function updateProfilePhoto(photo:string){
+  const sb=clientRef.current,user=personRef.current;
+  if(!sb||!user)throw new Error('Sign in to update your account.');
+  if(photo&&(!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(photo)||photo.length>3800))throw new Error('Choose a smaller profile photo.');
+  const {data,error}=await sb.auth.updateUser({data:{cabtrix_profile_photo:photo||null}});
+  if(error)throw error;
+  if(!data.user||data.user.id!==user.id)throw new Error('Could not update your photo.');
+  syncAccountIdentity(data.user);
+ }
+ async function updateLoginEmail(email:string){
+  const sb=clientRef.current,user=personRef.current;
+  if(!sb||!user)throw new Error('Sign in to update your account.');
+  const value=email.trim();
+  if(!value||value.toLowerCase()===user.email?.toLowerCase())throw new Error('Enter a different email address.');
+  const {data,error}=await sb.auth.updateUser({email:value},{emailRedirectTo:new URL(TEAM_HOME,window.location.origin).href});
+  if(error)throw error;
+  if(!data.user||data.user.id!==user.id)throw new Error('Could not update your email.');
+  syncAccountIdentity(data.user);
+  return data.user.email?.toLowerCase()===value.toLowerCase();
+ }
+ async function updateLoginPassword(currentPassword:string,newPassword:string){
+  const sb=clientRef.current,user=personRef.current;
+  if(!sb||!user?.email)throw new Error('Sign in with an email to change your password.');
+  if(!currentPassword||newPassword.length<8||currentPassword===newPassword)throw new Error('Enter your current password and a different password of at least 8 characters.');
+  const verified=await sb.auth.signInWithPassword({email:user.email,password:currentPassword});
+  if(verified.error)throw new Error('Could not verify your current password. Check it and try again.');
+  if(verified.data.user?.id!==user.id||personRef.current?.id!==user.id)throw new Error('Your session has changed. Sign in again.');
+  const {data,error}=await sb.auth.updateUser({password:newPassword});
+  if(error)throw error;
+  if(data.user?.id!==user.id)throw new Error('Could not change your password.');
+ }
  async function login(create:boolean){
   if(!client)return;
   if(!email.trim()||password.length<6){setMessage('Enter an email and a password of at least 6 characters');return}
@@ -416,5 +461,5 @@ function AuthenticatedCloudSync({children}:{children:React.ReactNode}){
  if(person&&!person.canAccessQuotations&&(languageAccount!==person.id||!language)){
   return <main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">DJ</div><p className="dj-auth-eyebrow">DELTA JOINERY</p><h1>Work Station</h1><p>Select your language / Alegeți limba / Выберите язык</p><div style={{display:'grid',gap:12}}><button type="button" onClick={()=>chooseLanguage('en')}>English</button><button type="button" onClick={()=>chooseLanguage('ro')}>Română</button><button type="button" onClick={()=>chooseLanguage('ru')}>Русский</button></div></div></main>;
  }
- return <>{person? <DeltaAccountContext.Provider value={{email:person.email||'Signed in',message,signOut:()=>{void client?.auth.signOut()},loadHours,saveHours,saveTool,uploadQuotationImages,removeQuotationImages,getQuotationImageUrl,createAssemblyShare,listAssemblyShares,loadAssemblyShare,revokeAssemblyShare,createStickerShares,listStickerShares,revokeStickerShare}}>{!team&&person.canAccessQuotations&&person.showWelcome&&<DesktopWelcome/>}<StaffLanguageContext.Provider value={person.canAccessQuotations?'en':language||'en'}>{children}</StaffLanguageContext.Provider>{!person.canAccessQuotations&&<div style={{padding:12,textAlign:'center'}}><label>{language==='ro'?'Limba':language==='ru'?'Язык':'Language'} <select aria-label="Language / Limba / Язык" value={language||'en'} onChange={e=>chooseLanguage(e.target.value as 'en'|'ro'|'ru')}><option value="en">English</option><option value="ro">Română</option><option value="ru">Русский</option></select></label></div>}</DeltaAccountContext.Provider>:<main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">DJ</div><p className="dj-auth-eyebrow">DELTA JOINERY</p><h1>Work Station</h1><p>{team?'Sign in to use the workshop tools and record your hours.':'Sign in with your business email to access your quotations, prices and saved jobs on any device.'}</p>{checking?<p>Checking your account...</p>:<><form onSubmit={e=>{e.preventDefault();void login(false)}}><label>Business email<input type="email" required autoComplete="email" placeholder="you@yourbusiness.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" required minLength={6} autoComplete="current-password" placeholder="Enter password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button type="submit">Sign in</button></form>{path!=='/office'&&<button type="button" className="dj-auth-register" onClick={()=>void login(true)}>First time here? Create account</button>}<p role="status" className="dj-auth-message">{message}</p></>}</div></main>}</>;
+ return <>{person? <DeltaAccountContext.Provider value={{email:person.email||'Signed in',loginEmail:person.email||'',profilePhoto:person.profilePhoto,updateProfilePhoto,updateLoginEmail,updateLoginPassword,message,signOut:()=>{void client?.auth.signOut()},loadHours,saveHours,saveTool,uploadQuotationImages,removeQuotationImages,getQuotationImageUrl,createAssemblyShare,listAssemblyShares,loadAssemblyShare,revokeAssemblyShare,createStickerShares,listStickerShares,revokeStickerShare}}>{!team&&person.canAccessQuotations&&person.showWelcome&&<DesktopWelcome/>}<StaffLanguageContext.Provider value={person.canAccessQuotations?'en':language||'en'}>{children}</StaffLanguageContext.Provider>{!person.canAccessQuotations&&<div style={{padding:12,textAlign:'center'}}><label>{language==='ro'?'Limba':language==='ru'?'Язык':'Language'} <select aria-label="Language / Limba / Язык" value={language||'en'} onChange={e=>chooseLanguage(e.target.value as 'en'|'ro'|'ru')}><option value="en">English</option><option value="ro">Română</option><option value="ru">Русский</option></select></label></div>}</DeltaAccountContext.Provider>:<main className="dj-auth-screen"><div className="dj-auth-card"><div className="dj-auth-symbol">DJ</div><p className="dj-auth-eyebrow">DELTA JOINERY</p><h1>Work Station</h1><p>{team?'Sign in to use the workshop tools and record your hours.':'Sign in with your business email to access your quotations, prices and saved jobs on any device.'}</p>{checking?<p>Checking your account...</p>:<><form onSubmit={e=>{e.preventDefault();void login(false)}}><label>Business email<input type="email" required autoComplete="email" placeholder="you@yourbusiness.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" required minLength={6} autoComplete="current-password" placeholder="Enter password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button type="submit">Sign in</button></form>{path!=='/office'&&<button type="button" className="dj-auth-register" onClick={()=>void login(true)}>First time here? Create account</button>}<p role="status" className="dj-auth-message">{message}</p></>}</div></main>}</>;
 }

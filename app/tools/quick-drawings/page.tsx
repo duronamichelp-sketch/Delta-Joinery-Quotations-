@@ -20,7 +20,7 @@ import {drawingsKey,type JoineryDrawing} from '../../../lib/joineryDrawings';
 import {faceShift,openWardrobe,panelHoleAnnotations,panelProfile,duplicateDrawingUnit,resizeDrawingUnit,updateDrawingDimensions,flippedPanelShape,doorHandleSide,fromTemplate,layoutTools,makePiece,pieceFits,placeUnit,templates,unitDimensions,unitView,wallView,floorPlan,hangingRailLayout,defaultHangingRail,HANGING_RAIL_DIAMETER,HANGING_RAIL_MOUNT_PITCH,HANGING_RAIL_PILOT_DIAMETER,HANGING_RAIL_PILOT_DEPTH,shelfMeasurements,shelfAnnotations,shelfMm,type RoomLayout,type DrawingPoint,type CornerAnchor,type PanelShape,type HandleSide,type LayoutPiece,type PieceType,type ReferenceDesign,type UnitDimensions,type UnitSizeField,type UnitType,type Turn,type View} from '../../../lib/quickDrawings';
 import {QuickDrawTool,type QuickIcon} from './QuickDrawTool';
 import ArchitecturalPlan from './ArchitecturalPlan';
-import CabtrixStart,{type ProjectCategory} from './CabtrixStart';
+import CabtrixStart,{type ProjectCategory,type StartShortcut} from './CabtrixStart';
 import StairBuilder from './StairBuilder';
 import FreeBuild,{type Installed} from './FreeBuild';
 import {Box3} from 'three';
@@ -1056,6 +1056,13 @@ export default function QuickDrawings(){
   // Choose construction tools when needed rather than staging a cabinet automatically.
   setDraft(null);setRoomSelection(null);setBuildTool('dimensions');setWorkspacePanel(null);chooseView('isometric');
  }
+ function openStartShortcut(shortcut:StartShortcut,name:string){
+  if(shortcut==='cnc'){openSavedProjects();setSavedNotice('Open a saved drawing, then use File to choose CNC XML, BPP or DXF export.');return;}
+  if(!open({...fromTemplate('cabinet'),name,workspaceCategory:undefined},true))return;
+  setBuildTool(shortcut==='units'?'dimensions':shortcut==='materials'?'finishes':'fixings');
+  setWorkspacePanel('build');chooseView('isometric');
+  if(shortcut==='fixings')setShowFixings(true);
+ }
  function open(next:ReferenceDesign,startEmpty=false,display?:SavedDrawing['display']){
   if(next.freeBuildAsset){setFreeBuild({name:next.name,initial:next.freeBuildAsset});return true;}
   if((dirty||draft||pendingDrawerStack)&&!window.confirm('Discard the unsaved changes to this drawing?'))return false;
@@ -1565,7 +1572,7 @@ export default function QuickDrawings(){
      <button type="button" disabled={busy||!account} aria-label={'Delete '+item.name} onClick={()=>deleteSavedDrawing(item)}>{tr("Delete")}</button>
     </li>)}</ul>:<p>{savedSearch.trim()?'No matching projects.':'No saved projects yet.'}</p>}
     {savedNotice&&<p role="status">{savedNotice}</p>}</>}
-   </ProjectDialog>:projectPrompt&&<CabtrixStart name={projectName} onName={setProjectName} onStart={startCabtrix} onSaved={openSavedProjects} onClose={projectPrompt==='new'?()=>setProjectPrompt(null):undefined} onBack={projectPrompt==='initial'?()=>router.push(isTeamRoute(pathname)?teamHref('/tools'):'/tools'):undefined}/>}
+   </ProjectDialog>:projectPrompt&&<CabtrixStart name={projectName} onName={setProjectName} onStart={startCabtrix} onSaved={openSavedProjects} onSettings={()=>setWorkspacePanel('context-options')} onShortcut={openStartShortcut} email={account?.email} onSignOut={account?.signOut} onClose={projectPrompt==='new'?()=>setProjectPrompt(null):undefined} onBack={projectPrompt==='initial'?()=>router.push(isTeamRoute(pathname)?teamHref('/tools'):'/tools'):undefined}/>}
     <fieldset id="quick-draw-build" ref={buildPanel} className="dj-reference-card dj-reference-controls dj-quick-panel" hidden={workspacePanel!=='build'&&workspacePanel!=='batch'} disabled={busy} aria-label="Build drawing">
      <div className="dj-quick-panel-header"><h2>{workspacePanel==='batch'?'Edit '+batchCount+' pieces':buildTool==='holes'?'Panel holes':buildTool==='insert'?'Saved drawings':buildTool==='fixings'&&connector?connector.title:toolFocus&&namedTools[toolFocus]&&(['panel','worktop','position'].includes(buildTool))?namedTools[toolFocus].title:buildTools.find(([tool])=>tool===buildTool)?.[2]}</h2><button type="button" onClick={()=>{if(draft){setDraft(null);setActiveUnit(index=>Math.max(0,Math.min(index,units.length-1)));}setToolFocus('');setWorkspacePanel(null);}}>{tr("Close")}</button></div>
      {workspacePanel==='batch'?<section className="dj-quick-fields">

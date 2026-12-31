@@ -101,28 +101,28 @@ const styles=`
 #cbx-account-dialog::backdrop{background:#08090a}
 #cbx-account-dialog *{box-sizing:border-box}
 #cbx-account-dialog .cbxa-shell{min-height:100%}
-#cbx-account-dialog .cbxa-header{min-height:82px;padding:14px 3%;display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:1px solid #444;background:#0d0e10}
-#cbx-account-dialog .cbxa-header>img{display:block;width:clamp(135px,21vw,370px);max-width:48%;object-fit:contain}
-#cbx-account-dialog .cbxa-header>div,#cbx-account-dialog .cbxa-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-#cbx-account-dialog .cbxa-main{max-width:1060px;padding:38px 26px 52px;margin:0 auto}
-#cbx-account-dialog h1{font-size:clamp(32px,3.8vw,48px)!important;font-weight:750!important;line-height:1.16!important;letter-spacing:-.03em;color:#fff!important;margin:0 0 26px!important;outline:none!important}
-#cbx-account-dialog h2{color:#fff!important;font-size:21px!important;font-weight:700!important;line-height:1.25!important;margin:0 0 8px!important;letter-spacing:-.02em}
-#cbx-account-dialog p{color:#b4b5b8!important;font-size:14px!important;font-weight:400!important;line-height:1.45!important;margin:0 0 12px!important;overflow-wrap:anywhere}
-#cbx-account-dialog .cbxa-panel{padding:26px;border:1px solid #444549;border-radius:17px;background:linear-gradient(145deg,#222326,#151619)!important;box-shadow:0 12px 30px #0003;min-width:0}
-#cbx-account-dialog .cbxa-photo{display:flex;align-items:center;gap:24px;margin-bottom:20px}
-#cbx-account-dialog .cbxa-avatar{display:grid;place-items:center;flex:none;width:108px;height:108px;overflow:hidden;border:1px solid #d5a659;color:#facb76;border-radius:50%;background:#101113}
+#cbx-account-dialog .cbxa-header{height:64px;min-height:64px;padding:0 28px;display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:1px solid #444;background:#0d0e10}
+#cbx-account-dialog .cbxa-header>img{display:block;width:196px;height:auto;max-width:42%;max-height:38px;object-fit:contain}
+#cbx-account-dialog .cbxa-header>div,#cbx-account-dialog .cbxa-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#cbx-account-dialog .cbxa-main{max-width:900px;padding:30px 26px 36px;margin:0 auto}
+#cbx-account-dialog h1{font-size:34px!important;font-weight:750!important;line-height:1.16!important;letter-spacing:-.03em;color:#fff!important;margin:0 0 20px!important;outline:none!important}
+#cbx-account-dialog h2{color:#fff!important;font-size:18px!important;font-weight:700!important;line-height:1.25!important;margin:0 0 8px!important;letter-spacing:-.02em}
+#cbx-account-dialog p{color:#b4b5b8!important;font-size:13px!important;font-weight:400!important;line-height:1.45!important;margin:0 0 9px!important;overflow-wrap:anywhere}
+#cbx-account-dialog .cbxa-panel{padding:20px;border:1px solid #444549;border-radius:12px;background:linear-gradient(145deg,#222326,#151619)!important;box-shadow:0 12px 30px #0003;min-width:0}
+#cbx-account-dialog .cbxa-photo{display:flex;align-items:center;gap:17px;margin-bottom:16px}
+#cbx-account-dialog .cbxa-avatar{display:grid;place-items:center;flex:none;width:80px;height:80px;overflow:hidden;border:1px solid #d5a659;color:#facb76;border-radius:50%;background:#101113}
 #cbx-account-dialog .cbxa-avatar img{width:100%;height:100%;object-fit:cover}
-#cbx-account-dialog .cbxa-avatar svg{width:52px;height:52px}
+#cbx-account-dialog .cbxa-avatar svg{width:39px;height:39px}
 #cbx-account-dialog .cbxa-profile-details{flex:1;min-width:0}
-#cbx-account-dialog .cbxa-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
-#cbx-account-dialog .cbxa-description{margin-bottom:20px!important}
-#cbx-account-dialog form{display:flex;flex-direction:column;gap:15px;margin:0}
-#cbx-account-dialog label{display:flex;flex-direction:column;gap:7px;color:#e3e3e5!important;font-size:14px!important;font-weight:550!important;margin:0!important}
-#cbx-account-dialog input:not([type=file]),#cbx-account-dialog .cbxa-current{background:#101113!important;border:1px solid #4a4b50!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border-radius:9px!important;min-height:45px;padding:12px!important;font-size:15px!important;font-family:inherit!important;outline:none;box-shadow:none!important;width:100%;overflow-wrap:anywhere}
+#cbx-account-dialog .cbxa-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+#cbx-account-dialog .cbxa-description{margin-bottom:14px!important}
+#cbx-account-dialog form{display:flex;flex-direction:column;gap:11px;margin:0}
+#cbx-account-dialog label{display:flex;flex-direction:column;gap:5px;color:#e3e3e5!important;font-size:13px!important;font-weight:550!important;margin:0!important}
+#cbx-account-dialog input:not([type=file]),#cbx-account-dialog .cbxa-current{background:#101113!important;border:1px solid #4a4b50!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border-radius:7px!important;min-height:39px;padding:9px 11px!important;font-size:14px!important;font-family:inherit!important;outline:none;box-shadow:none!important;width:100%;overflow-wrap:anywhere}
 #cbx-account-dialog .cbxa-current{color:#b4b5b8!important;-webkit-text-fill-color:#b4b5b8!important}
 #cbx-account-dialog input::placeholder{color:#909195!important;-webkit-text-fill-color:#909195!important;opacity:1}
 #cbx-account-dialog input:focus{border-color:#f7c874!important}
-#cbx-account-dialog button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 15px!important;min-height:40px;border-radius:9px!important;line-height:1.2!important;font-size:14px!important;font-family:inherit!important;text-transform:none!important;letter-spacing:normal!important;cursor:pointer;box-shadow:none!important;width:auto!important;min-width:0!important;text-align:center}
+#cbx-account-dialog button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 13px!important;min-height:36px;border-radius:8px!important;line-height:1.2!important;font-size:13px!important;font-family:inherit!important;text-transform:none!important;letter-spacing:normal!important;cursor:pointer;box-shadow:none!important;width:auto!important;min-width:0!important;text-align:center}
 #cbx-account-dialog button.cbxa-gold{background:linear-gradient(145deg,#ffe09a,#d39b43)!important;color:#14110b!important;border:1px solid #ffdc91!important;font-weight:700!important}
 #cbx-account-dialog button.cbxa-outline{background:#18191c!important;color:#fff!important;border:1px solid #515257!important;font-weight:500!important}
 #cbx-account-dialog button:hover:not(:disabled){filter:brightness(1.13)}
@@ -133,16 +133,19 @@ const styles=`
 #cbx-account-dialog small{display:block;color:#a8a9ad!important;font-size:12px!important;margin-top:8px;line-height:1.5}
 #cbx-account-dialog .cbxa-feedback{color:#a7e4ba!important;margin:8px 0 0!important}
 #cbx-account-dialog .cbxa-error{color:#ffb5a7!important}
+#cbx-account-dialog .cbxa-header button{min-height:38px;font-size:14px!important}
 #cbx-account-dialog button.cbxa-tools{background:transparent!important;border:0!important;color:#b5b5b8!important;padding:18px 0 0!important}
 @media(max-width:680px){
- #cbx-account-dialog .cbxa-header{min-height:68px;padding:12px 14px;gap:8px}
+ #cbx-account-dialog .cbxa-header{height:58px;min-height:58px;padding:0 14px;gap:8px}
+ #cbx-account-dialog .cbxa-header>img{width:150px;max-width:38%;max-height:34px}
  #cbx-account-dialog .cbxa-header>div{gap:6px;flex-wrap:nowrap}
  #cbx-account-dialog .cbxa-header button{font-size:12px!important;padding:8px!important;min-height:36px}
- #cbx-account-dialog .cbxa-main{padding:24px 14px 32px}
+ #cbx-account-dialog .cbxa-main{padding:22px 14px 30px}
+ #cbx-account-dialog h1{font-size:30px!important;margin-bottom:16px!important}
  #cbx-account-dialog .cbxa-grid{grid-template-columns:1fr;gap:14px}
  #cbx-account-dialog .cbxa-panel{padding:18px}
  #cbx-account-dialog .cbxa-photo{align-items:flex-start;gap:14px;margin-bottom:14px}
- #cbx-account-dialog .cbxa-avatar{width:74px;height:74px}
+ #cbx-account-dialog .cbxa-avatar{width:66px;height:66px}
  #cbx-account-dialog .cbxa-avatar svg{width:36px;height:36px}
  #cbx-account-dialog .cbxa-actions{gap:7px}
 }

@@ -4,6 +4,7 @@ import {createPortal} from 'react-dom';
 import {useStaffTranslation} from '../../staffLanguage';
 import {useDeltaAccount} from '../../CloudSync';
 import CabtrixAccount from './CabtrixAccount';
+import CabtrixNews from './CabtrixNews';
 export type ProjectCategory='workspace'|'free-build'|'floor-plan';
 export type StartShortcut='units'|'materials'|'fixings'|'cnc';
 type Props={name:string;onName:(name:string)=>void;onStart:(category:ProjectCategory,name:string)=>void;onSaved:()=>void;onClose?:()=>void;onBack?:()=>void;onSettings:()=>void;onShortcut:(shortcut:StartShortcut,name:string)=>void;email?:string;onSignOut?:()=>void};
@@ -64,6 +65,7 @@ export default function CabtrixStart({name,onName,onStart,onSaved,onClose,onBack
        <span className="cbx-arrow"><Icon kind="arrow"/></span>
      </button>)}
     </div>
+    <CabtrixNews/>
    </div>
   </div>
  </dialog>,document.body)}{profile&&<CabtrixAccount onClose={()=>setProfile(false)} onBackToTools={back?()=>{setProfile(false);back();}:undefined}/>}</>;

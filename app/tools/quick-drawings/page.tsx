@@ -949,7 +949,12 @@ export default function QuickDrawings(){
  }
  function change(key:'name'|'notes'|'width'|'height'|'depth'|'thickness'|'shelves'|'doors',value:string){
   if(key==='name'||key==='notes')setDesign(current=>({...current,[key]:value}));
-  else editActive(unit=>({...unit,[key]:value}));
+  else if(key==='shelves'&&Number(active.drawers)>0){
+   const next={...active,shelves:value||'0'};
+   const size=unitDimensions(next);
+   if(!size||(Number(next.shelves)>0&&!size.shelvesAboveDrawers)){setNotice('Not enough clear space above the drawer bank for that many shelves.');return;}
+   editActive(unit=>({...unit,shelves:next.shelves}));setNotice('');
+  }else editActive(unit=>({...unit,[key]:value}));
   setDirty(true);
  }
  function toggleLock(index:number){
@@ -1872,16 +1877,16 @@ export default function QuickDrawings(){
       <div className="dj-reference-dimensions">{Array.from({length:Number(active.shelves)},(_,i)=>{
        const count=Number(active.shelves),slot=count-1-i,t=Number(active.thickness);
        const stored=active.shelfHeights?.[slot]??'';
-       const rows=shelfMeasurements(active),actual=rows[i];
+       const rows=shelfMeasurements(active,false),actual=rows[i];
        const previous=i?rows[i-1]?.centre:0;
        const commit=(value:string,spacing:boolean,ground=false)=>{
         if(value&&!Number.isFinite(Number(value)))return;
         if(value&&spacing&&(Number(value)<0||previous===undefined))return;
-        const centre=spacing?previous!+Number(value)+(i?t:1.5*t):Number(value)-(ground?carcassBase:0);
+        const centre=spacing?(actual?actual.centre-actual.clearGap+Number(value):previous!+Number(value)+(i?t:1.5*t)):Number(value)-(ground?carcassBase:0);
         if(value&&(!Number.isFinite(centre)||centre<0))return;
         if(value&&actual&&Math.abs(centre-actual.centre)<.011)return;
         const shelfHeights=Array.from({length:Number(active.shelves)},(_,j)=>j===slot?(value?String(centre+t/2):''):active.shelfHeights?.[j]??'');
-        if(!unitDimensions({...active,shelfHeights})){setNotice('That shelf position does not fit within the cabinet or existing shelf spacing.');return;}
+        const nextSize=unitDimensions({...active,shelfHeights});if(!nextSize||(activeSize?.shelvesAboveDrawers&&!nextSize.shelvesAboveDrawers)){setNotice('That shelf position does not fit within the cabinet or existing shelf spacing.');return;}
         editActive(unit=>({...unit,shelfHeights}));setNotice('');
        };
        return <div key={i} className="dj-reference-shelf-row">

@@ -156,7 +156,7 @@ export function unitDimensions(design: ReferenceDesign) {
    if(design.panelShape?.type==='bend'&&design.panelShape.arcs&&(design.profileOutline||design.floorOutline||design.panelHoles?.length||Object.keys(design.panelMachining??{}).length))return null;
    if(design.panelShape&&(!validPanelShape(design.panelShape,width,faceHeight,thickness)||design.type==='worktop'&&design.panelShape.type==='bend'))return null;
    if(design.panelHoles?.length&&!panelHolesFit(design.panelHoles,width,faceHeight,design.panelShape))return null;
-   return {width,height:h,depth:d,thickness,backThickness:0,shelfDepth:d,shelves:0,doors:0,legHeight:0,totalHeight:h+elevation,doorHandles:design.doorHandles,doorLayout:undefined,doorHardware:undefined,shelfLevels:[] as number[],solid:true,raked:false,elevation,leftHeight:h,rightHeight:h};
+   return {width,height:h,depth:d,thickness,backThickness:0,shelfDepth:d,shelves:0,doors:0,legHeight:0,totalHeight:h+elevation,doorHandles:design.doorHandles,doorLayout:undefined,doorHardware:undefined,shelfLevels:[] as number[],shelfBase:0,drawerCapLevel:undefined as number|undefined,shelvesAboveDrawers:false,solid:true,raked:false,elevation,leftHeight:h,rightHeight:h};
   }
   if(design.panelShape&&(design.custom||design.rakedTop||design.panelShape.type!=='round'||!validPanelShape(design.panelShape,width,height,thickness)||design.panelShape.radius>thickness||Number(design.sideHeights?.left||height)!==height||Number(design.sideHeights?.right||height)!==height))return null;
   if (!design.custom && (!design.shelves.trim() || !Number.isInteger(shelves) || shelves < 0 || shelves > 20 || ![0, 1, 2].includes(doors))) return null;
@@ -171,7 +171,11 @@ export function unitDimensions(design: ReferenceDesign) {
   const innerW=width-(innerDoor?2*(frame?.jambWidth??thickness):0),innerH=height-(innerDoor?(frame?frame.headWidth+frame.bottomWidth:2*thickness):0);
   if(doorLayout&&(![doorLayout.widthClearance,doorLayout.heightClearance,doorLayout.setback].every(n=>Number.isFinite(n)&&n>=0)||doorLayout.widthClearance<=0||doorLayout.heightClearance<=0||innerW/doors<=doorLayout.widthClearance||innerH<=doorLayout.heightClearance))return null;
   if(innerDoor&&frame&&doorLayout.setback+thickness>frame.depth+1e-8)return null;
-  const shelfRecess=innerDoor?Math.max(5,doorLayout.setback-(frame?.depth??0)+thickness+5):5;
+  const doorShelfRecess=innerDoor?Math.max(5,doorLayout.setback-(frame?.depth??0)+thickness+5):5;
+ const hasDrawers=!design.custom&&Number(design.drawers)>0;
+ // Shelves must finish behind the visible recessed drawer front, including the derived cap.
+ const drawerRecess=hasDrawers&&design.drawerMode==='internal'?Math.min(Math.max(0,design.internalDrawers?.setback??50),Math.max(0,depth-backThickness-thickness-5))+5:5;
+ const shelfRecess=Math.max(doorShelfRecess,drawerRecess);
   const shelfDepth=depth-backThickness-shelfRecess;
   if(shelfDepth<=0)return null;
   const count=design.custom?0:shelves;
@@ -180,34 +184,49 @@ export function unitDimensions(design: ReferenceDesign) {
   const raked=Boolean(design.rakedTop),rk=rakeMetrics(width,leftHeight,rightHeight,thickness);
   const usableTop=raked?Math.min(rk.at(thickness),rk.at(width-thickness))-rk.vertical:height-thickness;
   if(raked&&(Math.abs(height-Math.max(leftHeight,rightHeight))>.06||design.custom||design.doorLayout?.frame||design.doorLayout?.mode==='internal'||usableTop<=(count+1)*thickness||doors>0&&Math.min(leftHeight,rightHeight)<25))return null;
-  // Stored heights reference the top face, in top-to-bottom order.
-  // Manual positions are anchors. Equal clear gaps fill every span between anchors.
-  const anchors:{i:number;centre:number}[]=[{i:-1,centre:thickness/2}];
-  for(let i=0;i<count;i++){
-   const stored=design.shelfHeights?.[count-1-i]?.trim();
-   if(stored)anchors.push({i,centre:Number(stored)-thickness/2});
+  // Determine the drawer bank's top and optional closing shelf before spacing shelves.
+  let bankTop=thickness,cap:number|undefined;
+  if(hasDrawers){
+   const opening=drawerUsesOpening(design),base=opening?thickness:0,available=height-(opening?2*thickness:0);
+   const zone=Math.min(available,Math.max(1,Number(design.drawerZone)||(design.drawerMode==='internal'?Math.min(600,available):available)));
+   const offset=Math.min(available-zone,Math.max(0,Number(design.drawerOffset)||0));
+   bankTop=base+offset+zone;
+   const candidate=height-bankTop-thickness;
+   if(design.drawerCapShelf&&candidate>=height-usableTop-.051&&candidate+thickness<=height-thickness+.051&&(!design.hangingRail||design.hangingRail.fromTop+20<=candidate||design.hangingRail.fromTop-20>=candidate+thickness))cap=candidate;
   }
-  anchors.push({i:count,centre:usableTop+thickness/2});
-  const centres:number[]=[];
-  for(let k=1;k<anchors.length;k++){
-   const low=anchors[k-1],high=anchors[k],step=(high.centre-low.centre)/(high.i-low.i);
-   if(!Number.isFinite(step)||step<thickness-1e-8)return null;
-   for(let i=low.i+1;i<=high.i&&i<count;i++)centres[i]=low.centre+(i-low.i)*step;
-  }
+  // Manual positions are anchors. Automatically divide the clear space, starting
+  // at the top of the drawer bank (or its cap), not the bottom of the carcass.
+  const distribute=(floor:number)=>{
+   const anchors:{i:number;centre:number}[]=[{i:-1,centre:floor-thickness/2}];
+   for(let i=0;i<count;i++){
+    const stored=design.shelfHeights?.[count-1-i]?.trim();
+    if(stored)anchors.push({i,centre:Number(stored)-thickness/2});
+   }
+   anchors.push({i:count,centre:usableTop+thickness/2});
+   const centres:number[]=[];
+   for(let k=1;k<anchors.length;k++){
+    const low=anchors[k-1],high=anchors[k],step=(high.centre-low.centre)/(high.i-low.i);
+    if(!Number.isFinite(step)||step<thickness-1e-8)return null;
+    for(let i=low.i+1;i<=high.i&&i<count;i++)centres[i]=low.centre+(i-low.i)*step;
+   }
+   return centres;
+  };
+  const aboveBase=cap===undefined?bankTop:height-cap;
+  const above=hasDrawers&&count>0?distribute(aboveBase):null;
+  // Retain legacy explicitly positioned shelving if it cannot be moved above
+  // the bank. The shelf editor rejects new counts that don't fit above it.
+  const centres=above??distribute(thickness);
+  if(!centres)return null;
+  const shelfBase=above?aboveBase:thickness;
   const legHeight=Math.max(0,Math.min(1000,Number(design.legHeight)||0));
   const elevation=Number(design.elevation??0);
   if(!Number.isFinite(elevation)||elevation<0)return null;
  const shelfLevels=centres.map(c=>height-c-thickness/2).reverse();
- // Closing panel is derived, so resizing/removing the drawer stack never leaves orphaned shelves.
- if(!design.custom&&design.drawerCapShelf&&Number(design.drawers)>0){
-  const opening=drawerUsesOpening(design),base=opening?thickness:0,available=height-(opening?2*thickness:0);
-  const zone=Math.min(available,Math.max(1,Number(design.drawerZone)||(design.drawerMode==='internal'?Math.min(600,available):available)));
-  const offset=Math.min(available-zone,Math.max(0,Number(design.drawerOffset)||0));
-  const cap=height-base-offset-zone-thickness;
-  if(cap>=height-usableTop-.051&&cap+thickness<=height-thickness+.051&&!shelfLevels.some(y=>y<cap+thickness-.05&&y+thickness>cap+.05)&&(!design.hangingRail||design.hangingRail.fromTop+20<=cap||design.hangingRail.fromTop-20>=cap+thickness))shelfLevels.push(cap);
-  shelfLevels.sort((a,b)=>a-b);
- }
- return {solid:false,raked,elevation,width,height,leftHeight,rightHeight,legHeight,totalHeight:Math.max(height,leftHeight,rightHeight)+legHeight+elevation,depth,thickness,backThickness,shelfDepth,shelves:shelfLevels.length,doors:design.custom?0:doors,doorHandles:design.doorHandles,doorLayout,doorHardware:design.doorHardware,shelfLevels};
+ // Closing panel is derived, so resizing/removing the bank never leaves orphaned shelves.
+ const drawerCapLevel=cap!==undefined&&!shelfLevels.some(y=>y<cap!+thickness-.05&&y+thickness>cap!+.05)?cap:undefined;
+ if(drawerCapLevel!==undefined)shelfLevels.push(drawerCapLevel);
+ shelfLevels.sort((a,b)=>a-b);
+ return {solid:false,raked,elevation,width,height,leftHeight,rightHeight,legHeight,totalHeight:Math.max(height,leftHeight,rightHeight)+legHeight+elevation,depth,thickness,backThickness,shelfDepth,shelves:shelfLevels.length,doors:design.custom?0:doors,doorHandles:design.doorHandles,doorLayout,doorHardware:design.doorHardware,shelfLevels,shelfBase,drawerCapLevel,shelvesAboveDrawers:!!above};
 }
 
 type PlinthGeometry={start:number;length:number;height:number;thickness:number;setback:number;draw:boolean};
@@ -1171,13 +1190,16 @@ export function panelHoleAnnotations(design:ReferenceDesign){
   return (unit.panelHoles??[]).map(hole=>{const shape=unit.panelShape;const profile=shape?.type==='bend'?panelProfile(unit,size):null;const minX=profile?Math.min(...profile.points.map(p=>p[0])):0;return {...hole,index,cx:x+(shape?.type==='bend'?shape.radius*Math.sin(hole.x/shape.radius)-minX:hole.x),cy:height-size.elevation-hole.y,rx:hole.diameter/2*(shape?.type==='bend'?Math.max(.001,Math.abs(Math.cos(hole.x/shape.radius))):1)};});
  });
 }
-export function shelfMeasurements(design:ReferenceDesign){
+export function shelfMeasurements(design:ReferenceDesign,includeDrawerCap=true){
  const size=unitDimensions(design);
  if(!size||design.custom)return [];
- return [...size.shelfLevels].reverse().map((y,i,levels)=>{
+ const levels=[...size.shelfLevels].filter(y=>includeDrawerCap||y!==size.drawerCapLevel).reverse();
+ return levels.map((y,i)=>{
   const centre=size.height-y-size.thickness/2;
-  const previous=i?size.height-levels[i-1]-size.thickness/2:0;
-  return {centre,spacing:centre-previous,clearGap:centre-previous-(i?size.thickness:1.5*size.thickness),y:y+size.thickness/2};
+  const base=includeDrawerCap?size.thickness:size.shelfBase;
+  const previous=i?size.height-levels[i-1]-size.thickness/2:base-size.thickness;
+  const floor=i?previous+size.thickness/2:base;
+  return {centre,spacing:centre-previous,clearGap:centre-floor-size.thickness/2,y:y+size.thickness/2};
  });
 }
 export function shelfAnnotations(design:ReferenceDesign){

@@ -24,8 +24,7 @@ const choices:{category:ProjectCategory;image:string;title:string;description:st
  {category:'free-build',image:'free-build',title:'Free Build',description:'Create any custom part, bracket or assembly. Export for 3D printing.'},
  {category:'floor-plan',image:'room-builder',title:'Room Builder',description:'Draw rooms, floors and openings. Plan in 2D and 3D.'}
 ];
-const shortcuts:{id:StartShortcut;icon:IconName;label:string}[]=[{id:'units',icon:'units',label:'Units Library'},{id:'materials',icon:'materials',label:'Materials'},{id:'fixings',icon:'fixings',label:'Fixings'},{id:'cnc',icon:'cnc',label:'CNC Export'}];
-export default function CabtrixStart({name,onName,onStart,onSaved,onClose,onBack,onSettings,onShortcut,email,onSignOut}:Props){
+export default function CabtrixStart({name,onName,onStart,onSaved,onClose,onBack,onSettings,email,onSignOut}:Props){
  const tr=useStaffTranslation(),dialog=useRef<HTMLDialogElement>(null),nameInput=useRef<HTMLInputElement>(null);
  const [profile,setProfile]=useState(false),[nameError,setNameError]=useState(false),[mounted,setMounted]=useState(false);
  const back=onClose??onBack;
@@ -33,7 +32,6 @@ export default function CabtrixStart({name,onName,onStart,onSaved,onClose,onBack
  useEffect(()=>{if(!mounted)return;const el=dialog.current;if(el&&!el.open){el.showModal();el.querySelector<HTMLElement>('#cbx-title')?.focus({preventScroll:true});}return()=>el?.close();},[mounted]);
  function validName(){if(name.trim())return name.trim();setNameError(true);nameInput.current?.focus();return '';}
  function start(category:ProjectCategory){const title=validName();if(title)onStart(category,title);}
- function shortcut(id:StartShortcut){if(id==='cnc'){onShortcut(id,name.trim());return;}const title=validName();if(title)onShortcut(id,title);}
  if(!mounted)return null;
  return createPortal(<dialog ref={dialog} id="cbx-start-dialog" className="cbx-start" aria-labelledby="cbx-title" onCancel={event=>{event.preventDefault();if(profile)setProfile(false);else back?.();}}>
   <style>{styles}</style>
@@ -65,9 +63,6 @@ export default function CabtrixStart({name,onName,onStart,onSaved,onClose,onBack
        <span className="cbx-arrow"><Icon kind="arrow"/></span>
      </button>)}
     </div>
-    <footer className="cbx-footer">
-     {shortcuts.map(item=><button key={item.id} type="button" className="cbx-shortcut" onClick={()=>shortcut(item.id)}><Icon kind={item.icon}/><span>{tr(item.label)}</span></button>)}
-    </footer>
    </div>
   </div>
  </dialog>,document.body);
@@ -113,11 +108,6 @@ const styles=`
 .cbx-arrow svg{width:62%;height:75%;stroke-width:1.8}
 #cbx-start-dialog button.cbx-choice:hover{border-color:#ffd479!important}
 .cbx-choice:hover .cbx-art img{filter:brightness(1.055)}
-.cbx-footer{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:71.9%;margin:calc(var(--s)*2.65) auto 0;align-items:stretch}
-#cbx-start-dialog button.cbx-shortcut{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--s)*.47);padding:0 calc(var(--s)*.8)!important;min-height:calc(var(--s)*4.42);border:0!important;border-radius:0!important;background:transparent!important;color:#f5f5f5!important;font-size:clamp(13px,calc(var(--s)*1.23),23px)!important;font-weight:400!important}
-#cbx-start-dialog button.cbx-shortcut+button.cbx-shortcut{border-left:1px solid #414145!important}
-.cbx-shortcut svg{width:calc(var(--s)*2.85);height:calc(var(--s)*2.85);color:#f8cc77;stroke-width:1.45}
-#cbx-start-dialog button.cbx-shortcut:hover,#cbx-start-dialog button.cbx-nav:hover{color:#f8cc77!important}
 #cbx-start-dialog button:focus-visible{outline:2px solid #ffcc70!important;outline-offset:3px}
 @media(min-width:821px) and (max-aspect-ratio:4/3){#cbx-start-dialog .cbx-main{padding-top:calc(var(--s)*3)}}
 @media(max-width:820px){
@@ -141,9 +131,5 @@ const styles=`
  #cbx-start-dialog .cbx-choice strong{font-size:clamp(22px,6.1vw,33px)!important;margin-bottom:4px!important}
  #cbx-start-dialog .cbx-choice small{font-size:clamp(13px,3.8vw,19px)!important}
  .cbx-arrow{border-radius:10px}
- .cbx-footer{width:100%;max-width:530px;grid-template-columns:repeat(2,1fr);gap:12px;margin:26px auto 0}
- #cbx-start-dialog button.cbx-shortcut{min-height:65px;font-size:15px!important;gap:7px}
- #cbx-start-dialog button.cbx-shortcut:nth-child(3){border-left:0!important}
- .cbx-shortcut svg{width:29px;height:29px}
 }
 `;

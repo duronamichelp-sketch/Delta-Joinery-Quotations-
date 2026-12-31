@@ -1,5 +1,6 @@
 import {doorFronts,doorFrameParts,doorHandleSide,drawerFronts,drawerFrontZ,internalDrawerBank,pieceFits,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
 import {blumDrawerLock,blumRunnerPair,runnerCadFits} from './blumHardware';
+import {pulloutKind,pulloutBase,pulloutNames} from './quickDrawPullouts';
 
 export const hingeTypes = [
  {id:'none',label:'No hinge hardware',angle:110},
@@ -61,7 +62,7 @@ export function drawerHardwareModels(unit:ReferenceDesign,part:MovingPart){
  // selected, including saved internal banks and named Blum choices.
  // A different manufacturer's named system does not inherit the Blum CAD.
  const selectedBlum=Boolean(system?.startsWith('blum-')||(!system&&choice?.startsWith('blum-')));
- const defaultBlum=selectedBlum||(bank&&!system&&(!choice||['standard','full','soft-close'].includes(choice)));
+ const defaultBlum=selectedBlum||(!pulloutKind(unit,part.id)&&bank&&!system&&(!choice||['standard','full','soft-close'].includes(choice)));
  const runner=enabled?(unit.hardwareModels?.drawers?.[part.id]??(defaultBlum?blumRunnerPair.id:'')):'';
  const lock=enabled?(unit.hardwareModels?.locks?.[part.id]??(defaultBlum?blumDrawerLock.id:'')):'';
  const underslung=runner===blumRunnerPair.id||lock===blumDrawerLock.id||Boolean(choice?.startsWith('blum-')||system?.startsWith('blum-'));
@@ -76,7 +77,7 @@ export function drawerBoxGeometry(unit:ReferenceDesign,size:UnitDimensions,part:
  const lock=models.lock===blumDrawerLock.id;
  const desiredBase=models.underslung?Math.max(34,pair?blumRunnerPair.height+2:0,lock?blumDrawerLock.height+2:0):4;
  // A short front retains a box; oversized supplied CAD falls back to a visible schematic.
- const base=Math.min(desiredBase,Math.max(4,part.height-18));
+ const base=Math.min(pulloutBase(pulloutKind(unit,part.id),part.height,desiredBase),Math.max(4,part.height-18));
  const boxH=Math.max(0,Math.min(part.height-base-4,part.height*.8));
  const sideT=Math.min(12,boxW/4,boxH/2,boxD/4);
  const left=(part.width-boxW)/2;
@@ -229,6 +230,8 @@ export function movingHardwareSchedule(unit:ReferenceDesign,size:UnitDimensions)
   }else{
    const motion=drawerMotion(unit,p);
    const system=drawerSystems.find(item=>item.id===motion.system),models=drawerHardwareModels(unit,p);
+   const accessory=pulloutKind(unit,p.id);
+   if(accessory)result.push({label:pulloutNames[accessory]+' assembly (bought-in; verify size)',quantity:1,component:p.label});
    if(models.runner===blumRunnerPair.id)result.push({label:blumRunnerPair.label+' (pair)',quantity:1,component:p.label});
    else if(system)result.push({label:system.label+' drawer system',quantity:1,component:p.label});
    else{

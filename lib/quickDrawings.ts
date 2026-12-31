@@ -411,7 +411,7 @@ export function openWardrobe():ReferenceDesign{
 function insertNote(unit:ReferenceDesign,id:string){
  const index=Number(id.split('-')[1]),insert=unit.drawerInserts?.[index],face=drawerFace(unit,index);
  const style=face.style==='glass'?'; glass front blank only — confirm frame and glazing before machining':face.style==='notch'?'; centred top-edge CNC pull notch — outline in DXF; verify cutter radius':face.style==='push'?'; push-to-open, confirm suitable runners':face.style==='handleless'?'; no applied handle':'';
- return style+(insert==='tray'?'; divided tray insert, supplied separately':insert==='rack'?'; pull-out trouser rack, supplied separately':insert==='shoe'?'; pull-out shoe rack, supplied separately':insert==='basket'?'; laundry basket insert, supplied separately':insert==='clothes'?'; clothes drawer':'');
+ return style+(insert==='tray'?'; divided tray insert, supplied separately':insert==='rack'?'; pull-out trouser rack assembly, supplied separately':insert==='shoe'?'; pull-out shoe tray assembly, supplied separately':insert==='basket'?'; pull-out ventilated laundry basket assembly, supplied separately':insert==='clothes'?'; clothes drawer':'');
 }
 export function drawerSection(unit:ReferenceDesign,size:UnitDimensions){
  const count=Math.max(0,Math.min(12,Math.floor(Number(unit.drawers)||0)));

@@ -31,6 +31,7 @@ import {placedFreeAsset,buildFreeAsset,disposeFreeAsset,type FreeBuildPlacement}
 import {floorThickness,roomHasGeometry,roomObjectPose,openingInsideSign,windowBoardOffset,pointInFloor,roomWallBlocks,wallCorners,wallUsesInternalFace,floorCorners} from '../../../lib/quickDrawRoom';
 import {fixingPoints,panelFixingPoints,panelFixingFrame,screwHeadPosition,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
 import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,drawerRunnerMechanism,hingeCupOffset,doorSwingPose} from '../../../lib/quickDrawMotion';
+import {pulloutKind,pulloutParts,pulloutNames} from '../../../lib/quickDrawPullouts';
 import {blumHingeCad,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,blumHingePreviewGeometry} from '../../../lib/blumHardware';
 import {machiningPanels,type MachiningPanel} from '../../../lib/quickDrawMachining';
 import {drawerStackPlacement,drawerStackHeight,drawerStackUsesOpening,type StagedDrawerStack} from '../../../lib/quickDrawDrawerBank';
@@ -1210,9 +1211,32 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
       hardwareBox(drawer,rail,rail,t/2-2,p.width-2*rail,p.height-2*rail,4,surface('#b9e8e0','clear-glass'));
      }else panel(0,0,0,p.width,p.height,t,'#ffffff',p.id,drawer,p.id,unit.finishes?.front??unit.finishes?.body,frontImage);
      if(face.style==='handle'||face.style==='glass')panel(p.width*.35,(face.style==='glass'||fitting!=='plain'?p.height-12:p.height*.5)-5,-12,p.width*.3,10,12,'#353535','handle-'+p.id,drawer,p.id,unit.finishes?.handle);
-     const {boxW,boxH,boxD,left,sideT,base,realLock,lock}=drawerBoxGeometry(unit,size,p),z=t;
-     if(boxW>0&&boxH>sideT&&boxD>sideT){
-      if(fitting!=='rack')panel(left,base,z,boxW,sideT,boxD,'#dcdcdc',p.id+'-bottom',drawer,p.id,unit.finishes?.body,bodyImage);
+     const envelope=drawerBoxGeometry(unit,size,p),{boxW,boxH,boxD,left,sideT,base,realLock,lock}=envelope,z=t;
+     const accessory=pulloutKind(unit,p.id);
+     if(accessory){
+      // These inserts replace the ordinary drawer box entirely. The existing
+      // material-matched drawer front and telescopic runner groups remain.
+      const insert=new THREE.Group();insert.name=pulloutNames[accessory];drawer.add(insert);
+      const finishes={timber:surface('#9f7651',unit.finishes?.body),steel:surface('#b9c3cf','stainless-steel'),bronze:material('#946540'),plastic:material('#e5e5e2')};
+      pulloutParts(accessory,envelope,t).forEach((part,i)=>{
+       const mat=hardwareVisible?hardwareMaterial:xray?xrayMaterial:finishes[part.finish];
+       const mesh=new THREE.Mesh(part.kind==='box'?box:fixingCylinder,mat);
+       mesh.name=part.name;
+       if(part.kind==='box'){
+        mesh.position.set(part.x+part.width/2,part.y+part.height/2,part.z+part.depth/2);
+        mesh.scale.set(part.width,part.height,part.depth);
+       }else{
+        mesh.position.set(part.x,part.y,part.z);
+        mesh.scale.set(part.radius,part.length,part.radius);
+        if(part.axis==='z')mesh.rotation.x=Math.PI/2;
+        else if(part.axis==='x')mesh.rotation.z=-Math.PI/2;
+       }
+       mesh.userData={measureUnit:index,measurePart:p.id+'-pullout-'+i,motionPart:p.id,measureSurfaceOnly:true};
+       if(hardwareVisible)mesh.renderOrder=101;
+       insert.add(mesh);
+      });
+     }else if(boxW>0&&boxH>sideT&&boxD>sideT){
+      panel(left,base,z,boxW,sideT,boxD,'#dcdcdc',p.id+'-bottom',drawer,p.id,unit.finishes?.body,bodyImage);
       panel(left,base+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-left',drawer,p.id,unit.finishes?.body,bodyImage);
       panel(left+boxW-sideT,base+sideT,z,sideT,boxH-sideT,boxD,'#ffffff',p.id+'-right',drawer,p.id,unit.finishes?.body,bodyImage);
       panel(left+sideT,base+sideT,z+boxD-sideT,boxW-2*sideT,boxH-sideT,sideT,'#ffffff',p.id+'-back',drawer,p.id,unit.finishes?.body,bodyImage);
@@ -1222,15 +1246,6 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
        const height=Math.min(35,boxH-sideT),cells=Math.max(2,Math.round(inner/110));
        for(let i=1;i<cells;i++)hardwareBox(drawer,left+sideT+inner*i/cells-2,base+sideT,z,4,height,run,material('#bdaf98'));
        for(let i=0;i<cells;i++)hardwareBox(drawer,left+sideT+inner*i/cells+(i?2:0),base+sideT,z+run/2-2,inner/cells-(i?2:0)-(i===cells-1?0:2),height,4,material('#bdaf98'));
-      }
-      if(fitting==='shoe'&&inner>40&&run>40){const railHeight=Math.min(35,Math.max(8,boxH*.25));for(let j=0;j<4;j++)hardwareBox(drawer,left+sideT,base+sideT+railHeight*(j%2),z+run*(j+1)/5,inner,6,9,material('#adb5ba'));}
-      if(fitting==='basket'&&inner>40&&run>40){const h=Math.max(15,boxH-sideT),wire=material('#a9b1b8');for(let j=0;j<5;j++){const y=base+sideT+h*(j+1)/6;for(const dx of [0,inner-4])hardwareBox(drawer,left+sideT+dx,y,z,4,4,run,wire);hardwareBox(drawer,left+sideT,y,z+run-4,inner,4,4,wire);}for(let j=1;j<6;j++){const at=z+run*j/6;for(const dx of [0,inner-4])hardwareBox(drawer,left+sideT+dx,base+sideT,at,4,h,4,wire);}}
-      if(fitting==='rack'&&inner>40){
-       const count=Math.max(2,Math.floor(inner/85));
-       for(let i=0;i<count;i++){
-        const rod=new THREE.Mesh(fixingCylinder,material('#8e989e'));rod.rotation.x=Math.PI/2;
-        rod.scale.set(6,run,6);rod.position.set(left+sideT+inner*(i+.5)/count,base+boxH-9,z+run/2);drawer.add(rod);
-       }
       }
      }
      const mechanism=drawerRunnerMechanism(unit,size,p);

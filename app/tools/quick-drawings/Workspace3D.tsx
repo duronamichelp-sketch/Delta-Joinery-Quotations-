@@ -27,7 +27,7 @@ import {roomDoorGeometry,roomDoorIssue} from '../../../lib/quickDrawRoomDoor';
 import {hardwarePrimitives} from '../../../lib/quickDrawRoomDoorHardware';
 import {roomDoorPartGeometry} from './roomDoorLeafGeometry';
 import {roomDoorMachining} from '../../../lib/quickDrawRoomDoorMachining';
-import {placedFreeAsset,type FreeBuildPlacement} from '../../../lib/freeBuild';
+import {placedFreeAsset,buildFreeAsset,disposeFreeAsset,type FreeBuildPlacement} from '../../../lib/freeBuild';
 import {floorThickness,roomHasGeometry,roomObjectPose,openingInsideSign,windowBoardOffset,pointInFloor,roomWallBlocks,wallCorners,wallUsesInternalFace,floorCorners} from '../../../lib/quickDrawRoom';
 import {fixingPoints,panelFixingPoints,panelFixingFrame,screwHeadPosition,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
 import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,drawerRunnerMechanism,hingeCupOffset,doorSwingPose} from '../../../lib/quickDrawMotion';
@@ -2036,7 +2036,16 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
  resize();
  refresh();
  fit();
- return {refresh,fit,navigate,enterRoom,setRenderMode,saveRender,zoomRoom,setRoomCameraMode,insert,cancelInsert,insertDrawerStack,cancelDrawerStack,capture,visibleCornerOrder,clearMeasure(){
+ return {refresh,fit,navigate,enterRoom,setRenderMode,saveRender,zoomRoom,setRoomCameraMode,insert,cancelInsert,insertDrawerStack,cancelDrawerStack,capture,thumbnail(){
+  if(!canvas.width||!canvas.height||!build.children.length)return null;
+  scene.background=new THREE.Color('#0b1118');
+  fit('isometric');
+  const target=document.createElement('canvas');target.width=canvas.width;target.height=canvas.height;const ctx=target.getContext('2d');
+  if(!ctx)return canvas.toDataURL('image/webp',.86);
+  ctx.drawImage(canvas,0,0);const scale=target.width/640,ox=42*scale,oy=target.height-40*scale;
+  axisDirections.forEach(({label,color},index)=>{const end=compassLines[index],text=compassLabels[index];ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2*scale;ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(ox+(Number(end.getAttribute('x2'))-40)*scale,oy+(Number(end.getAttribute('y2'))-40)*scale);ctx.stroke();ctx.font=(12*scale)+'px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,ox+(Number(text.getAttribute('x'))-40)*scale,oy+(Number(text.getAttribute('y'))-40)*scale);});
+  return target.toDataURL('image/webp',.86);
+ },visibleCornerOrder,clearMeasure(){
   measure.clear();
   render();
  },setMeasureCursor(enabled:boolean){
@@ -2076,6 +2085,47 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   renderer.forceContextLoss();
   canvas.remove();
  }};
+}
+
+// Generate read-only previews from the same saved geometry and CAD renderer as the editor.
+export async function renderSavedProjectThumbnail(host:HTMLDivElement,reference:ReferenceDesign,display?:{showDoors:boolean;transparentWalls:boolean;roomOnly?:boolean},signal?:AbortSignal):Promise<string|null>{
+ if(signal?.aborted)return null;
+ if(reference.freeBuildAsset){
+  const scene=new THREE.Scene();scene.background=new THREE.Color('#0b1118');
+  const model=buildFreeAsset(reference.freeBuildAsset),bounds=new THREE.Box3().setFromObject(model);
+  if(bounds.isEmpty()){disposeFreeAsset(model);return null;}
+  let renderer:THREE.WebGLRenderer|undefined,grid:THREE.GridHelper|undefined,pmrem:THREE.PMREMGenerator|undefined,environment:THREE.WebGLRenderTarget|undefined;
+  try{
+   renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(1);renderer.setSize(640,480,false);
+   const env=new RoomEnvironment();pmrem=new THREE.PMREMGenerator(renderer);environment=pmrem.fromScene(env,.04);env.dispose();scene.environment=environment.texture;
+   scene.add(model,new THREE.HemisphereLight('#ffffff','#445063',2.2));
+   const light=new THREE.DirectionalLight('#ffffff',2.2);light.position.set(1,2,2);scene.add(light);
+   const size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3()),span=Math.max(1,size.x,size.y,size.z);
+   grid=new THREE.GridHelper(span*5,30,'#35424c','#222c36');grid.position.set(center.x,bounds.min.y-.05,center.z);scene.add(grid);
+   const camera=new THREE.PerspectiveCamera(42,4/3,.01,span*100+100);
+   const direction=new THREE.Vector3(1,.8,1).normalize();
+   camera.position.copy(center).addScaledVector(direction,fitCameraDistance(size,direction,camera.fov,camera.aspect)*1.03);
+   camera.lookAt(center);renderer.render(scene,camera);
+   return signal?.aborted?null:renderer.domElement.toDataURL('image/webp',.86);
+  }finally{grid?.dispose();disposeFreeAsset(model);environment?.dispose();pmrem?.dispose();renderer?.dispose();renderer?.forceContextLoss();}
+ }
+ const raw=floorPlan(reference);if(!raw)return null;
+ const roomOnly=display?.roomOnly??Boolean(reference.workspaceEmpty);
+ const plan=roomOnly?{...raw,items:[],fillers:[],collisions:[],runs:[],minX:0,maxX:0,minZ:0,maxZ:0,width:0,depth:0}:raw;
+ const room=reference.room&&(roomOnly||reference.workspaceCategory==='floor-plan')?{...reference.room,visible:true}:reference.room;
+ if(!plan.items.length&&(!room?.visible||!roomHasGeometry(room)))return null;
+ const overlay=document.createElement('div'),compass=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ for(let i=0;i<3;i++){compass.append(document.createElementNS('http://www.w3.org/2000/svg','line'),document.createElementNS('http://www.w3.org/2000/svg','text'));}
+ host.append(overlay,compass);
+ const noop=()=>{},reject=()=>false;
+ const props:Props={toolbarHost:null,plan,room,activeUnit:-1,draft:null,showDoors:display?.showDoors??true,transparentWalls:false,showFixings:false,fixingFocus:'all',fixingsAllUnits:false,showUnitAxes:false,editable:false,cameraAngle:'isometric',measurements:[],fallback:null,onToggleLock:noop,onOpenLegs:noop,onToggleMovingPart:noop,onOpenMovingFittings:noop,onDissect:noop,onDeleteObject:noop,onToggleUnitAxes:noop,onSelect:noop,onMove:noop,onRotate:noop,onEditDimensions:reject,onFlip:noop,onElevate:noop,onPlaceOnTop:noop,onUpsideDown:noop,onPlace:noop,onPlaceBeside:noop,onAddMeasurement:noop,onDeleteMeasurement:noop,onResize:noop,onRadius:reject};
+ let runtime:Runtime|undefined;
+ try{
+  runtime=createWorkspace(host,overlay,compass,{current:props},{enabled:()=>false,mode:()=> 'smart',resize:()=>false,moveMode:()=>false,openRadius:noop,menu:noop,editDimension:noop,update:noop});
+  // Let cabinet surfaces and lightweight room assets settle without keeping extra WebGL contexts alive.
+  await new Promise<void>(resolve=>window.setTimeout(resolve,200));
+  return signal?.aborted?null:runtime.thumbnail();
+ }finally{runtime?.dispose();overlay.remove();compass.remove();host.replaceChildren();}
 }
 
 export default function Workspace3D(props:Props){

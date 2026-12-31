@@ -42,3 +42,14 @@ const separated=separateNewDrawerStage({design:connected,sourceIndex:0,sourceId:
 assert.deepEqual(separated.design.heights,[200]);assert.deepEqual(separated.design.inserts,['shoe']);assert.equal(separated.sourceIndex,undefined);
 const addSingle=applyDrawerStack(first.design,separated,0,300);assert.ok(addSingle.design,addSingle.error);assert.equal(addSingle.design.drawerGroups.length,2);
 console.log('PASS: new four-drawer stage placed in occupied selected cabinet; connected draft separates only the new accessory.');
+const {drawerCabinetEligible}=require('../lib/quickDrawDrawerBank.ts');
+const locked={...first.design,locked:true,placement:{x:1200,y:0,z:100,angle:90}};
+assert.equal(drawerCabinetEligible(locked,unitDimensions(locked)),true);
+const lockedInstall=applyDrawerStack(locked,prepareDrawerStage({design:{mode:'external',externalFlush:true,heights:[200],inserts:['shoe'],gap:3,setback:85,capShelf:true,offset:350}}),0,350);
+assert.ok(lockedInstall.design,lockedInstall.error);
+assert.equal(lockedInstall.design.locked,true);
+assert.deepEqual(lockedInstall.design.placement,locked.placement);
+assert.equal(lockedInstall.design.width,locked.width);
+assert.equal(lockedInstall.design.drawerGroups.length,2);
+assert.equal(movingParts(lockedInstall.design,unitDimensions(lockedInstall.design)).find(p=>p.id==='drawer-0').y,movingParts(locked,unitDimensions(locked)).find(p=>p.id==='drawer-0').y);
+console.log('PASS: locked selected cabinet accepts a separate fitting without moving, unlocking or resizing the carcass.');

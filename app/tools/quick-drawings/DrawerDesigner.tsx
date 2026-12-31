@@ -1,7 +1,7 @@
 'use client';
 import {useState} from 'react';
 import {drawerFace,drawerFaceOutline,doorHandleSide,shelfMm,unitDimensions,drawerGroupUnits,type DrawerFaceStyle,type PlanUnit,type ReferenceDesign,type UnitDimensions} from '../../../lib/quickDrawings';
-import {defaultDrawerSetback,drawerStackHeight,drawerStackUsesOpening,drawerOpenings,drawerStackPlacement,initialDrawerStack,addDrawerFitting,positionAddedFitting,type DrawerStackDesign,type StagedDrawerStack} from '../../../lib/quickDrawDrawerBank';
+import {defaultDrawerSetback,drawerCabinetEligible,drawerStackHeight,drawerStackUsesOpening,drawerOpenings,drawerStackPlacement,initialDrawerStack,addDrawerFitting,positionAddedFitting,type DrawerStackDesign,type StagedDrawerStack} from '../../../lib/quickDrawDrawerBank';
 import {drawerBoxGeometry,movingParts,drawerMotion,updateMotion} from '../../../lib/quickDrawMotion';
 import {blumRunnerPair} from '../../../lib/blumHardware';
 
@@ -36,7 +36,7 @@ function StackPreview({draft,item}:{draft:DrawerStackDesign;item:PlanUnit}){
 }
 export default function DrawerDesigner({items,initialIndex,sourceIndex,initialDraft,onCancel,onStage,onInstall}:Props){
  const preset=initialDraft?.preset===true,source=items.find(i=>i.index===sourceIndex);
- const eligible=items.filter(i=>!i.size.solid&&!i.unit.custom&&!i.unit.locked&&(preset||sourceIndex===undefined||(source?.unit.drawerGroups?.length?i.index===sourceIndex:!Number(i.unit.drawers)||i.index===sourceIndex)));
+ const eligible=items.filter(i=>drawerCabinetEligible(i.unit,i.size)&&(preset||sourceIndex===undefined||(source?.unit.drawerGroups?.length?i.index===sourceIndex:!Number(i.unit.drawers)||i.index===sourceIndex)));
  const start=eligible.find(i=>i.index===initialIndex)??eligible[0];
  const [installError,setInstallError]=useState<string|undefined>();
  const [target,setTarget]=useState(start?.index??-1);
@@ -71,7 +71,7 @@ export default function DrawerDesigner({items,initialIndex,sourceIndex,initialDr
  const fittingNames={plain:'Drawer',tray:'Accessory tray',glass:'Glass drawer',rack:'Trouser rack',shoe:'Shoe rack',basket:'Laundry basket',clothes:'Clothes drawer'} as const;
  const sourceItem=preset?item:source,singleAddition=draft.sourceSlots?.filter(i=>i===null).length===1&&draft.sourceSlots.some(i=>i!==null)&&draft.accessoryPosition;
 
- if(!item)return <div className="dj-quick-fields"><p>Place a cabinet or wardrobe first. If it already has a drawer bank, select that cabinet and open Drawers to edit it.</p><button type="button" onClick={onCancel}>Close</button></div>;
+ if(!item)return <div className="dj-quick-fields"><p>No compatible cabinet is available for this fitting. Select a standard wardrobe or cabinet rather than a loose panel or custom layout.</p><button type="button" onClick={onCancel}>Close</button></div>;
  return <div className="dj-drawer-designer">
   <section className="dj-drawer-preview">
    <div className="dj-drawer-preview-title"><strong>{draft.heights.length} drawers</strong><span>{n(drawerStackHeight(draft))} mm stack height</span></div>

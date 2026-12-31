@@ -20,6 +20,8 @@ export function separateNewDrawerStage(stage:StagedDrawerStack):StagedDrawerStac
 }
 export type DrawerPlacement={unit:ReferenceDesign;offset:number;height:number;frontWidth:number;frontZ:number;boxDepth:number;warnings:string[];snapped:boolean;frontIds?:string[];sourceSlots?:(number|null)[]};
 export const defaultDrawerSetback=85;
+// Cabinet locks restrict carcass position/dimensions, not fitting installation.
+export const drawerCabinetEligible=(unit:ReferenceDesign,size:UnitDimensions|null|undefined)=>Boolean(size&&!size.solid&&!unit.custom);
 const near=(a:number,b:number)=>Math.abs(a-b)<.05;
 const round=(n:number)=>Math.round(n*20)/20;
 export const drawerStackUsesOpening=(draft:Pick<DrawerStackDesign,'mode'|'externalFlush'>)=>draft.mode==='internal'||draft.mode==='external'&&draft.externalFlush===true;
@@ -74,7 +76,7 @@ export function positionAddedFitting(draft:DrawerStackDesign,position:'above'|'b
 }
 function singleDrawerStackPlacement(target:ReferenceDesign,draft:DrawerStackDesign,requestedOffset=draft.offset):{placement?:DrawerPlacement;error?:string}{
  const size=unitDimensions({...target,drawerCapShelf:false});
- if(!size||size.solid||target.custom)return {error:'Choose a placed cabinet or wardrobe.'};
+ if(!size||!drawerCabinetEligible(target,size))return {error:'Choose a placed cabinet or wardrobe.'};
  if(!draft.heights.length||draft.heights.length>12||draft.heights.some(h=>!Number.isFinite(h)||h<65)||!Number.isFinite(draft.gap)||draft.gap<0||draft.gap>15)return {error:'Use 1–12 drawer fronts, at least 65 mm high, with gaps of 0–15 mm.'};
  if(!Number.isFinite(draft.setback)||draft.setback<0||[draft.leftFiller,draft.rightFiller].some(v=>v!==undefined&&(!Number.isFinite(v)||v<0)))return {error:'Use non-negative setback and filler dimensions.'};
  const height=drawerStackHeight(draft),bays=drawerOpenings(target,size,draft.mode,draft.externalFlush);
@@ -109,7 +111,7 @@ function groupRecord(unit:ReferenceDesign,size:UnitDimensions):DrawerGroup{
  * retain their exact offsets, fronts, gaps and hardware configuration. */
 function separateDrawerPlacement(target:ReferenceDesign,draft:DrawerStackDesign,requestedOffset:number):{placement?:DrawerPlacement;error?:string}{
  const size=unitDimensions(target);
- if(!size||size.solid||target.custom||target.locked)return {error:'Choose an unlocked placed cabinet.'};
+ if(!size||!drawerCabinetEligible(target,size))return {error:'Select a standard cabinet or wardrobe to install the fitting.'};
  const existing=drawerGroupUnits(target),replace=draft.independent?-1:draft.groupIndex??-1,oldCount=existing.reduce((n,g)=>n+Number(g.unit.drawers),0);
  if(!draft.heights.length||oldCount-(replace>=0?Number(existing[replace]?.unit.drawers??0):0)+draft.heights.length>12||draft.heights.some(h=>!Number.isFinite(h)||h<65)||!Number.isFinite(draft.gap)||draft.gap<0||draft.gap>15)return {error:'Use 1–12 total fronts, each at least 65 mm high, and gaps of 0–15 mm.'};
  if(!Number.isFinite(draft.setback)||draft.setback<0||[draft.leftFiller,draft.rightFiller].some(v=>v!==undefined&&(!Number.isFinite(v)||v<0)))return {error:'Use non-negative setback and filler dimensions.'};

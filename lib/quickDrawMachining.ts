@@ -41,6 +41,14 @@ export function hangingRailDrilling(unit:ReferenceDesign,size:UnitDimensions,key
  const depth=unit.hangingRail.pilotDepth??HANGING_RAIL_PILOT_DEPTH;
  return [-1,1].map((side,i)=>({id:'hanging-rail-pilot:'+key+':'+i,kind:'circle',face:'A',purpose:'Hanging rail end mount pilot '+(i+1),x:rail.y,y:rail.fromFront+side*HANGING_RAIL_MOUNT_PITCH/2,diameter,depth,width:0,height:0,through:false,edged:false}));
 }
+// A routed drawer pull lives in the board's outline, not in the manual
+// drilling operation list. Include it even on a newly installed drawer.
+export function hasBoardGeometryOverrides(unit:ReferenceDesign,size:UnitDimensions){
+ return Boolean(unit.panelMachining||(size.solid&&unit.panelHoles?.length)||(!size.solid&&unit.drawerFaces?.some(face=>face?.style==='notch')));
+}
+export function requiresMachinedBoard(panel:MachiningPanel){
+ return panel.operations.length>0||panel.legacyHoles.length>0||(panel.part.name==='Drawer front'&&panel.outline.length>4);
+}
 export function machiningPanels(unit:ReferenceDesign,size:UnitDimensions,fillers:Filler[]=[]):MachiningPanel[]{
  const rows=drawingCutParts(unit,size,fillers),totals:Record<string,number>={},seen:Record<string,number>={};
  for(const p of rows){const g=groupKey(p,size.solid);totals[g]=(totals[g]??0)+p.quantity;}

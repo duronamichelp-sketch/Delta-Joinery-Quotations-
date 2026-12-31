@@ -703,8 +703,11 @@ export function unitView(size:UnitDimensions, view: View, showDoors: boolean, pi
       const right=x+width,bottom=y+height;
       if(view==='isometric'&&type==='shelf')face('#d8e6e8',[[x,y,5],[right,y,5],[right,y,sd+5],[x,y,sd+5]]);
       if(view==='isometric'&&type==='divider')face('#d8e6e8',[[right,y,0],[right,y,d],[right,bottom,d],[right,bottom,0]]);
-      if(type==='shelf')face('#c7dde1',[[x,y,5],[right,y,5],[right,bottom,5],[x,bottom,5]]);else front(x,y,right,bottom,type==='drawer'?'#dce4ef':type==='door'?'#d7e5df':'#c7dde1');
-      if(type==='drawer')front(x+width*.38,y+height*.43,x+width*.62,y+height*.57,'#46615c');
+      const drawerStyle=type==='drawer'&&unit?drawerFace(unit,Number(piece.id.split('-')[1])):undefined;
+      if(type==='shelf')face('#c7dde1',[[x,y,5],[right,y,5],[right,bottom,5],[x,bottom,5]]);
+      else if(type==='drawer'&&drawerStyle?.style==='notch')face('#dce4ef',drawerFaceOutline(drawerStyle,width,height).map(([px,py])=>[x+px,y+height-py,0]));
+      else front(x,y,right,bottom,type==='drawer'?'#dce4ef':type==='door'?'#d7e5df':'#c7dde1');
+      if(type==='drawer'&&(!drawerStyle||drawerStyle.style==='handle'||drawerStyle.style==='glass'))front(x+width*.38,y+height*.43,x+width*.62,y+height*.57,'#46615c');
       if(type==='door')front(x+width*.84,y+height*.42,x+width*.89,y+height*.58,'#46615c');
     }
     // The visible gable must cover shelf geometry behind it in solid mode.

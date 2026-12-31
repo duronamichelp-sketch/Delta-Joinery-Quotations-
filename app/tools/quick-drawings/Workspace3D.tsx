@@ -10,7 +10,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {floorPlan,panelProfile,unitGableProfile,plinthGeometry,doorFrameParts,drawerFace,drawerFronts,internalDrawerBank,hangingRailLayout,HANGING_RAIL_PLATE_THICKNESS,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
+import {floorPlan,panelProfile,unitGableProfile,plinthGeometry,doorFrameParts,drawerFace,drawerFaceOutline,drawerFronts,internalDrawerBank,hangingRailLayout,HANGING_RAIL_PLATE_THICKNESS,pieceFits,unitDimensions,unitView,type RoomLayout,type DrawingPoint,type DrawingMeasure,type CornerAnchor,type PanelCorner,type PanelShape,type ReferenceDesign,type UnitDimensions,type UnitSizeField,shelfMm} from '../../../lib/quickDrawings';
 
 import {createCornerMeasure,type CornerDistance,type MeasureMode} from './cornerMeasure';
 import {drivingMeasurement,type MeasuredSpan} from '../../../lib/quickDrawDimensionEdit';
@@ -33,7 +33,7 @@ import {fixingPoints,panelFixingPoints,panelFixingFrame,screwHeadPosition,legCen
 import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,drawerRunnerMechanism,hingeCupOffset,doorSwingPose} from '../../../lib/quickDrawMotion';
 import {pulloutKind,pulloutParts,pulloutNames} from '../../../lib/quickDrawPullouts';
 import {blumHingeCad,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,blumHingePreviewGeometry} from '../../../lib/blumHardware';
-import {machiningPanels,type MachiningPanel} from '../../../lib/quickDrawMachining';
+import {machiningPanels,hasBoardGeometryOverrides,requiresMachinedBoard,type MachiningPanel} from '../../../lib/quickDrawMachining';
 import {drawerStackPlacement,drawerStackHeight,drawerStackUsesOpening,type StagedDrawerStack} from '../../../lib/quickDrawDrawerBank';
 import {assemblyMembers,snapAssemblyTranslation,type PlacementSnapMode} from '../../../lib/quickDrawGroups';
 import {buildMachinedBoard,boardPoint,mapGeometry,machiningReferences,createBoardCoreMaterial,applyCoreGroups,coreUV,type BoardFrame,type ReferenceLine} from './machining3D';
@@ -774,8 +774,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const bodyImage=unit.finishImages?.body;
   const frontImage=unit.finishImages?.front??(unit.finishes?.front?undefined:bodyImage);
   const customShelves=new Set(unit.custom?unit.pieces?.filter(piece=>piece.type==='shelf').map(piece=>piece.id):[]);
-  const individual=unit.panelMachining||size.solid&&unit.panelHoles?.length?machiningPanels(unit,size,index<0?[]:events.current.plan.fillers.filter(f=>f.owner===index)):[];
-  const machiningMap=new Map(individual.filter(p=>p.operations.length||p.legacyHoles.length).map(p=>[p.key,p]));
+  const individual=hasBoardGeometryOverrides(unit,size)?machiningPanels(unit,size,index<0?[]:events.current.plan.fillers.filter(f=>f.owner===index)):[];
+  const machiningMap=new Map(individual.filter(requiresMachinedBoard).map(p=>[p.key,p]));
   const fronts=movingParts(unit,size),doorIds=fronts.filter(p=>p.kind==='door').map(p=>p.id),drawerIds=fronts.filter(p=>p.kind==='drawer').map(p=>p.id);
   const dividers=(unit.pieces??[]).filter(p=>p.type==='divider').map(p=>p.id),shelfIds=Array.from(customShelves);
   function referenceFor(part:string):{panel:MachiningPanel;frame:BoardFrame;aHigh:boolean}|undefined{
@@ -1686,7 +1686,8 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   ray.setFromCamera(cursor,camera);
   return Math.abs(cursor.x)<=1&&Math.abs(cursor.y)<=1;
  }
- function cancelDrawerStack(){if(!drawerGhostKey)return;drawerGhostKey='';drawerGhost.clear();render();}
+ function clearDrawerGhost(){disposeImageGeometry(drawerGhost);drawerGhost.clear();}
+ function cancelDrawerStack(){if(!drawerGhostKey)return;drawerGhostKey='';clearDrawerGhost();render();}
  function insertDrawerStack(clientX:number,clientY:number,commit:boolean){
   const stage=events.current.drawerStage;
   if(!stage)return cancelDrawerStack();
@@ -1698,12 +1699,19 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   const result=drawerStackPlacement(item.unit,stage.design,offset),placement=result.placement;
   if(!placement){cancelDrawerStack();if(commit)events.current.onDrawerStageError?.(result.error??'Stack does not fit here.');return;}
   if(commit){cancelDrawerStack();events.current.onPlaceDrawerStack?.(index,placement.offset);return;}
-  const key=index+':'+placement.offset;if(key===drawerGhostKey)return;drawerGhostKey=key;
-  drawerGhost.clear();drawerGhost.position.copy(group.getWorldPosition(new THREE.Vector3()));drawerGhost.quaternion.copy(group.getWorldQuaternion(new THREE.Quaternion()));
+  const key=index+':'+placement.offset+':'+JSON.stringify(stage.design.faces??[]);if(key===drawerGhostKey)return;drawerGhostKey=key;
+  clearDrawerGhost();drawerGhost.position.copy(group.getWorldPosition(new THREE.Vector3()));drawerGhost.quaternion.copy(group.getWorldQuaternion(new THREE.Quaternion()));
   const shapes=drawerFronts(placement.unit,item.size);
-  for(const p of shapes){const mesh=new THREE.Mesh(box,drawerGhostMaterial),outline=new THREE.LineSegments(edges,drawerGhostEdges);
-   mesh.position.set(p.x+p.width/2,item.size.height-p.y-p.height/2+item.size.legHeight,placement.frontZ+item.size.thickness/2);
-   mesh.scale.set(p.width,p.height,item.size.thickness);mesh.renderOrder=990;outline.position.copy(mesh.position);outline.scale.copy(mesh.scale);outline.renderOrder=991;drawerGhost.add(mesh,outline);}
+  for(const p of shapes){
+   const face=drawerFace(placement.unit,Number(p.id.split('-')[1])),profile=drawerFaceOutline(face,p.width,p.height);
+   const notched=face.style==='notch'&&profile.length>4,t=item.size.thickness;
+   const geometry=notched?new THREE.ExtrudeGeometry(new THREE.Shape(profile.map(([x,y])=>new THREE.Vector2(x,y))),{depth:t,bevelEnabled:false}):box;
+   if(notched)geometry.userData.machiningOwned=true;
+   const mesh=new THREE.Mesh(geometry,drawerGhostMaterial),outline=notched?machiningEdges(geometry,drawerGhostEdges):new THREE.LineSegments(edges,drawerGhostEdges);
+   if(notched)mesh.position.set(p.x,item.size.height-p.y-p.height+item.size.legHeight,placement.frontZ);
+   else{mesh.position.set(p.x+p.width/2,item.size.height-p.y-p.height/2+item.size.legHeight,placement.frontZ+t/2);mesh.scale.set(p.width,p.height,t);}
+   mesh.renderOrder=990;outline.position.copy(mesh.position);outline.scale.copy(mesh.scale);outline.renderOrder=991;drawerGhost.add(mesh,outline);
+  }
   render();
  }
  function floorPoint(){
@@ -2086,7 +2094,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   axisLabels.forEach(sprite=>{sprite.material.map?.dispose();sprite.material.dispose();});
   box.dispose();
   crossGrainBox.dispose();
-  drawerGhostMaterial.dispose();drawerGhostEdges.dispose();drawerGhost.clear();
+  drawerGhostMaterial.dispose();drawerGhostEdges.dispose();clearDrawerGhost();
   edges.dispose();
   lines.dispose();
   activeLines.dispose();

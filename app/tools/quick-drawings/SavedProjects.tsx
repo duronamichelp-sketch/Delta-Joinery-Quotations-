@@ -33,7 +33,7 @@ export default function SavedProjects<T extends ProjectSummary>({projects,search
  const tr=useStaffTranslation(),dialog=useRef<HTMLDialogElement>(null),stage=useRef<HTMLDivElement>(null);
  const [mounted,setMounted]=useState(false),[filter,setFilter]=useState<ProjectKind>('all'),[layout,setLayout]=useState<'grid'|'list'>('grid'),[menu,setMenu]=useState<string|null>(null);
  const [visible,setVisible]=useState<Set<string>>(()=>new Set()),[previews,setPreviews]=useState<Record<string,string|null>>({});
- const markVisible=useCallback((key:string)=>setVisible(prev=>prev.has(key)?prev:new Set([...prev,key])),[]);
+ const markVisible=useCallback((key:string)=>setVisible(prev=>prev.has(key)?prev:new Set([...Array.from(prev),key])),[]);
  useEffect(()=>setMounted(true),[]);
  useEffect(()=>{if(mounted)stage.current?.setAttribute('inert','');},[mounted]);
  useEffect(()=>{if(!mounted)return;const el=dialog.current;if(el&&!el.open){el.showModal();el.querySelector<HTMLElement>('#cbxp-title')?.focus({preventScroll:true});}return()=>el?.close();},[mounted]);

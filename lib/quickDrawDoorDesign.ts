@@ -1,7 +1,8 @@
 import {doorFronts,doorHandleSide,drawerFronts,internalDrawerBank,unitDimensions,type DoorHardwareDesign,type DoorLayout,type HandleSide,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
-import {doorMotion,hingeTypes,movingParts,type HingeType} from './quickDrawMotion';
+import {doorMotion,hingeTypes,movingParts,isBlumHingeType,type HingeType} from './quickDrawMotion';
 import {featurePlacementIssue,machiningPanels,type MachiningOperation,type PanelMachiningMap} from './quickDrawMachining';
 import {parseDrillRows} from './quickDrawHardwareDrilling';
+import {blumHingeCad} from './blumHardware';
 
 export type DoorLeafDesign=DoorHardwareDesign & {handleSide:HandleSide;hingeType:HingeType;hingeCount:number;hingeInset:number};
 export type DoorDesign={count:0|1|2;layout:DoorLayout;leaves:DoorLeafDesign[]};
@@ -32,15 +33,19 @@ export function applyDoorDesign(unit:ReferenceDesign,design:DoorDesign,fillers:{
   if(![0,1,2].includes(count)||!['external','internal'].includes(layout.mode)||![layout.widthClearance,layout.heightClearance,layout.setback].every(Number.isFinite)||layout.widthClearance<=0||layout.heightClearance<=0||layout.setback<0)throw Error('Enter positive door clearances and a non-negative setback.');
   if(count&&frame&&count===2&&(leaves[0]?.handleSide!=='right'||leaves[1]?.handleSide!=='left'))throw Error('A double door frame needs the hinges on the outer jambs: left door hinged left, right door hinged right.');
   if(count&&Number(unit.drawers)>0&&unit.drawerMode!=='internal')throw Error('Full-height doors would overlap the external drawer fronts. Remove or convert the external drawers first.');
-  const motion={...unit.motion?.doors},hardware:NonNullable<ReferenceDesign['doorHardware']>={},sides:NonNullable<ReferenceDesign['doorHandles']>=[];
+  const models={...unit.hardwareModels?.doors},motion={...unit.motion?.doors},hardware:NonNullable<ReferenceDesign['doorHardware']>={},sides:NonNullable<ReferenceDesign['doorHandles']>=[];
   for(let i=0;i<count;i++){
    const leaf=leaves[i],id='door-'+i;if(!leaf)throw Error('Missing door settings.');
    if(!['left','right'].includes(leaf.handleSide)||!hingeTypes.some(h=>h.id===leaf.hingeType)||!Number.isInteger(leaf.hingeCount)||leaf.hingeCount<1||leaf.hingeCount>8||!Number.isFinite(leaf.hingeInset)||leaf.hingeInset<0)throw Error('Check hinge side, count and top/bottom offset.');
    sides[i]=leaf.handleSide;hardware[id]={handle:{...leaf.handle},hinge:{...leaf.hinge}};
-   motion[id]={...motion[id],angle:0,hinge:leaf.hingeType,count:leaf.hingeCount,inset:leaf.hingeInset};
+   const blum=isBlumHingeType(leaf.hingeType)&&!frame;
+   if(blum)models[id]=blumHingeCad.id;
+   else if(leaf.hingeType==='none'||frame||unit.motion?.doors?.[id]?.hinge!==leaf.hingeType)delete models[id];
+   motion[id]={...motion[id],angle:blum?90:0,hinge:leaf.hingeType,count:leaf.hingeCount,inset:leaf.hingeInset};
   }
   for(const id of Object.keys(motion))if(/^door-[01]$/.test(id)&&!hardware[id])delete motion[id];
-  const next:ReferenceDesign={...unit,doors:String(count),doorLayout:count?{...layout}:undefined,doorHandles:sides,doorHardware:hardware,motion:{...unit.motion,doors:motion}};
+  for(const id of Object.keys(models))if(/^door-[01]$/.test(id)&&!hardware[id])delete models[id];
+  const next:ReferenceDesign={...unit,doors:String(count),doorLayout:count?{...layout}:undefined,doorHandles:sides,doorHardware:hardware,hardwareModels:{...unit.hardwareModels,doors:models},motion:{...unit.motion,doors:motion}};
   const size=unitDimensions(next);if(!size||doorFronts(size).length!==count)throw Error(frame?'The frame, door clearances or setback do not fit. For inset doors the frame depth must accommodate both setback and leaf thickness.':'The doors or inset setback do not fit this cabinet.');
   if(count&&layout.mode==='internal'&&Number(next.drawers)>0){
    const bank=internalDrawerBank(next,size);

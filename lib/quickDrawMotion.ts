@@ -1,5 +1,5 @@
 import {doorFronts,doorFrameParts,doorHandleSide,drawerFronts,drawerFrontZ,internalDrawerBank,pieceFits,type ReferenceDesign,type UnitDimensions} from './quickDrawings';
-import {blumDrawerLock,blumRunnerPair,runnerCadFits} from './blumHardware';
+import {blumHingeCad,blumDrawerLock,blumRunnerPair,runnerCadFits} from './blumHardware';
 import {pulloutKind,pulloutBase,pulloutNames} from './quickDrawPullouts';
 
 export const hingeTypes = [
@@ -17,6 +17,13 @@ export const hingeTypes = [
  {id:'salice-silentia-110',label:'Salice Silentia+ (110°)',angle:110},
 ] as const;
 export type HingeType=(typeof hingeTypes)[number]['id'];
+export const isBlumHingeType=(hinge?:HingeType)=>hinge==='blum-clip-top-110'||hinge==='blum-clip-top-155';
+// One supplied Blum reference CAD is available; it is not a verified exact model for each selected hinge family.
+export function doorHingeModel(unit:ReferenceDesign,id:string){
+ const hinge=unit.motion?.doors?.[id]?.hinge;
+ if(hinge==='none'||unit.doorLayout?.frame)return '';
+ return unit.hardwareModels?.doors?.[id]??(isBlumHingeType(hinge)?blumHingeCad.id:'');
+}
 export const runnerTypes=[
  {id:'none',label:'No runner hardware',fraction:1},
  {id:'standard',label:'Standard partial extension',fraction:.75},

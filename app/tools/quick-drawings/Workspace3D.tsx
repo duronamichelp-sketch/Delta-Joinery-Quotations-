@@ -30,7 +30,7 @@ import {roomDoorMachining} from '../../../lib/quickDrawRoomDoorMachining';
 import {placedFreeAsset,buildFreeAsset,disposeFreeAsset,type FreeBuildPlacement} from '../../../lib/freeBuild';
 import {floorThickness,roomHasGeometry,roomObjectPose,openingInsideSign,windowBoardOffset,pointInFloor,roomWallBlocks,wallCorners,wallUsesInternalFace,floorCorners} from '../../../lib/quickDrawRoom';
 import {fixingPoints,panelFixingPoints,panelFixingFrame,screwHeadPosition,legCentres,type FixingZone} from '../../../lib/quickDrawFixings';
-import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,drawerRunnerMechanism,hingeCupOffset,doorSwingPose} from '../../../lib/quickDrawMotion';
+import {movingParts,doorMotion,doorHingeModel,drawerMotion,drawerBoxGeometry,drawerRunnerMechanism,hingeCupOffset,doorSwingPose} from '../../../lib/quickDrawMotion';
 import {pulloutKind,pulloutParts,pulloutNames} from '../../../lib/quickDrawPullouts';
 import {blumHingeCad,blumRunnerNegative,blumRunnerPositive,blumDrawerLock,blumHingePreviewGeometry} from '../../../lib/blumHardware';
 import {machiningPanels,hasBoardGeometryOverrides,requiresMachinedBoard,type MachiningPanel} from '../../../lib/quickDrawMachining';
@@ -1166,7 +1166,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
        const side=right?Math.min(w-t-2,pivotX-10):Math.max(t-2,pivotX+3);
        hardwareBox(mount,side,p.y+y-12,p.frontZ+t+8,4,24,40);
       }
-      if(!hideHardware&&!frame&&unit.hardwareModels?.doors?.[p.id]===blumHingeCad.id){
+      if(!hideHardware&&!frame&&doorHingeModel(unit,p.id)===blumHingeCad.id){
        // Do not transform individual unverified CAD links around different
        // guessed pivots. That separated the arm and caused intersecting faces.
        const pose=blumHingePreviewGeometry({width:w,thickness:t,pivotX,cupX,leafX:leaf.position.x,frontZ:p.frontZ+t,angle:m.angle,right});
@@ -1701,7 +1701,7 @@ function createWorkspace(host:HTMLDivElement,overlay:HTMLElement,compass:SVGSVGE
   if(commit){cancelDrawerStack();events.current.onPlaceDrawerStack?.(index,placement.offset);return;}
   const key=index+':'+placement.offset+':'+JSON.stringify(stage.design.faces??[]);if(key===drawerGhostKey)return;drawerGhostKey=key;
   clearDrawerGhost();drawerGhost.position.copy(group.getWorldPosition(new THREE.Vector3()));drawerGhost.quaternion.copy(group.getWorldQuaternion(new THREE.Quaternion()));
-  const shapes=drawerFronts(placement.unit,item.size);
+  const shapes=drawerFronts(placement.unit,unitDimensions(placement.unit)??item.size);
   for(const p of shapes){
    const face=drawerFace(placement.unit,Number(p.id.split('-')[1])),profile=drawerFaceOutline(face,p.width,p.height);
    const notched=face.style==='notch'&&profile.length>4,t=item.size.thickness;

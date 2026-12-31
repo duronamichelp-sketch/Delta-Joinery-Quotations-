@@ -1,7 +1,7 @@
 'use client';
 import {useState} from 'react';
 import {doorFronts,doorFrameParts,shelfMm,unitDimensions,type PlanUnit,type ReferenceDesign} from '../../../lib/quickDrawings';
-import {hingeTypes,doorMotion,doorSwingPose,doorSwingFootprint,doorSwingInterference,movingParts,type HingeType} from '../../../lib/quickDrawMotion';
+import {hingeTypes,isBlumHingeType,doorMotion,doorSwingPose,doorSwingFootprint,doorSwingInterference,movingParts,type HingeType} from '../../../lib/quickDrawMotion';
 import {machiningPanels} from '../../../lib/quickDrawMachining';
 import {initialDoorDesign,applyDoorDesign,type DoorDesign,type DoorLeafDesign} from '../../../lib/quickDrawDoorDesign';
 

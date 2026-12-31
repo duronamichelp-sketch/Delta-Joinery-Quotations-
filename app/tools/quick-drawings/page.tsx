@@ -42,7 +42,7 @@ import RoomDoorDesigner from './RoomDoorDesigner';
 import RoomDoorDissect from './RoomDoorDissect';
 import {downloadRoomDoorPdf} from '../../../lib/quickDrawRoomDoorPdf';
 import {applyDoorDesign,initialDoorDesign} from '../../../lib/quickDrawDoorDesign';
-import {applyDrawerStack,initialDrawerStack,removeDrawerStack,type StagedDrawerStack,type DrawerStackDesign} from '../../../lib/quickDrawDrawerBank';
+import {applyDrawerStack,initialDrawerStack,addDrawerFitting,removeDrawerStack,type StagedDrawerStack,type DrawerStackDesign} from '../../../lib/quickDrawDrawerBank';
 import {assertMachiningReady,machiningPanels,renameDrawingPanel,type PanelMachiningMap} from '../../../lib/quickDrawMachining';
 import FinishPicker from './FinishPicker';
 import EdgingPicker from './EdgingPicker';
@@ -58,7 +58,7 @@ import ProductionTools from './ProductionTools';
 import {downloadDxf} from '../../../lib/quickDrawDxf';
 import BppExport from './BppExport';
 import CncXmlExport from './CncXmlExport';
-import {movingParts,doorMotion,drawerMotion,drawerBoxGeometry,updateMotion} from '../../../lib/quickDrawMotion';
+import {movingParts,doorMotion,doorHingeModel,drawerMotion,drawerBoxGeometry,updateMotion} from '../../../lib/quickDrawMotion';
 import {blumHingeCad,blumRunnerPair,blumRunnerNegative,blumRunnerPositive,blumDrawerLock} from '../../../lib/blumHardware';
 import {fixingCatalog,fixingCount,fixingCountFields,fixingId,fixingSchedule,fixingWarnings,fixingZones,panelFixingEdges,panelFixingChoices,panelFaceRowPreset,type PanelRowPreset,type PanelFixingEdge,type PanelFixingSetting,type PanelFace,type PanelFaceRow,type FixingSettings,type FixingZone} from '../../../lib/quickDrawFixings';
 import type {WorkspaceCapture} from './Workspace3D';
@@ -126,15 +126,15 @@ function FrontOperation({unit,size,kind,onChange,onPreview}:{unit:ReferenceDesig
   {kind==='door'&&unit.doorLayout?.frame&&<small>Frame swing uses a geometric hinge preview. Confirm mounting and the manufacturer's actual travel before cutting.</small>}
   {items.map(p=>{const door=kind==='door',motion=doorMotion(unit,p),drawer=drawerMotion(unit,p),box=drawerBoxGeometry(unit,size,p),value=door?motion.angle:drawer.extension,max=door?motion.maxAngle:100;
    return <div key={p.id} className="dj-quick-fields"><label>{p.label} · {door?shelfMm(value)+'°':shelfMm(drawer.travel)+' mm extended'}<input type="range" min="0" max={max} step="1" value={value} onChange={event=>apply(p.id,Number(event.target.value))}/></label><button type="button" onClick={()=>apply(p.id,value>0?0:'open')}>{value>0?'Close ':'Open '}{p.label.toLowerCase()}</button>
-   {door&&motion.count>0&&!unit.doorLayout?.frame&&<><label>3D hinge model<select value={unit.hardwareModels?.doors?.[p.id]??''} onChange={event=>{
+   {door&&motion.count>0&&!unit.doorLayout?.frame&&<><label>3D hinge model<select value={doorHingeModel(unit,p.id)} onChange={event=>{
     const real=event.currentTarget.value===blumHingeCad.id;
     onChange(current=>{
      const dims=unitDimensions(current);if(!dims)return current;const all=movingParts(current,dims),part=all.find(v=>v.id===p.id);if(!part)return current;
      const next=real?updateMotion(current,all,part,doorMotion(current,part).maxAngle):current;
-     return {...next,hardwareModels:{...next.hardwareModels,doors:{...next.hardwareModels?.doors,[p.id]:real?blumHingeCad.id:undefined}}};
+     return {...next,hardwareModels:{...next.hardwareModels,doors:{...next.hardwareModels?.doors,[p.id]:real?blumHingeCad.id:''}}};
     });onPreview();
    }}><option value="">Standard visual hardware</option><option value={blumHingeCad.id}>{blumHingeCad.label}</option></select></label>
-   {unit.hardwareModels?.doors?.[p.id]===blumHingeCad.id&&<small>Real Blum cup and fixed arm at original scale. {motion.count} hinges at the existing centres. The connecting linkage is a simplified visual preview; manufacturer-specific installation and kinematics are not verified. <a href={blumHingeCad.url} download>Download GLB</a></small>}</>}
+   {doorHingeModel(unit,p.id)===blumHingeCad.id&&<small>Supplied Blum reference CAD cup and fixed arm at original scale; exact hinge variant not verified. {motion.count} hinges at the existing centres. The connecting linkage is a simplified visual preview; manufacturer-specific installation and kinematics are not verified. <a href={blumHingeCad.url} download>Download GLB</a></small>}</>}
    {!door&&<><label>3D drawer runners<select value={box.runner} onChange={event=>{
     const id=event.currentTarget.value;
     onChange(current=>({...current,hardwareModels:{...current.hardwareModels,drawers:{...current.hardwareModels?.drawers,[p.id]:id}},motion:id&&current.motion?.drawers?.[p.id]?.runner==='none'?{...current.motion,drawers:{...current.motion.drawers,[p.id]:{...current.motion.drawers[p.id],runner:'full'}}}:current.motion}));onPreview();
@@ -1249,7 +1249,7 @@ export default function QuickDrawings(){
   setActiveUnit(index);setWorkspacePanel('door-designer');
  }
  function installDoorDesign(unit:ReferenceDesign,holes:number){
-  editActive(current=>({...current,doors:unit.doors,furnitureDoorPreview:undefined,doorLayout:unit.doorLayout,doorHardware:unit.doorHardware,doorHandles:unit.doorHandles,motion:unit.motion,panelMachining:unit.panelMachining}));setShowDoors(true);setRoomPlan(false);chooseView('isometric');
+  editActive(current=>({...current,doors:unit.doors,furnitureDoorPreview:undefined,doorLayout:unit.doorLayout,doorHardware:unit.doorHardware,doorHandles:unit.doorHandles,motion:unit.motion,hardwareModels:unit.hardwareModels,panelMachining:unit.panelMachining}));setShowDoors(true);setRoomPlan(false);chooseView('isometric');
   setBuildTool('doors');setWorkspacePanel('build');setNotice((unit.doorLayout?.frame?'Door and frame installed':'Door design installed')+' — '+holes+' drilling operation(s). Use Open / Close to test in 3D.');
  }
  function openDrawerDesigner(index:number){
@@ -1458,7 +1458,7 @@ export default function QuickDrawings(){
   if(key==='accessory-handles'||key==='fixing-hinges'){openDoorDesigner(activeUnit);return;}
   if(key==='fixing-runners'){openDrawerDesigner(activeUnit);return;}
   if(key==='fixing-led'||key==='fixing-legs'){setBuildTool(key==='fixing-led'?'trim':'legs');setWorkspacePanel('build');return;}
-  if(key.startsWith('preset-')){const presets:Record<string,{insert:NonNullable<ReferenceDesign['drawerInserts']>[number];height:number}>={'preset-plain':{insert:'plain',height:150},'preset-glass':{insert:'glass',height:180},'preset-trouser':{insert:'rack',height:150},'preset-shoes':{insert:'shoe',height:200},'preset-basket':{insert:'basket',height:350},'preset-clothes':{insert:'clothes',height:200},'preset-tray':{insert:'tray',height:100}};const preset=presets[key];if(!preset)return;if(draft){setNotice('Place the unfinished component first.');return;}const selected=plan?.items.find(i=>i.index===activeUnit);if(!selected||selected.size.solid){setNotice('Select a placed cabinet or wardrobe, not a loose panel.');return;}if(selected.unit.custom){setNotice('Unit '+(selected.index+1)+' is selected, but its custom layout cannot yet accept automatic drawer banks.');return;}const d=initialDrawerStack(selected.unit,selected.size),existing=Number(selected.unit.drawers)>0&&d.heights.length>0;const face={style:(preset.insert==='glass'?'glass':'handle') as 'glass'|'handle'};if(existing&&d.heights.length>=12){setNotice('This unit already contains 12 drawers. Edit its drawer bank to replace a fitting.');return;}const heights=existing?[...d.heights,preset.height]:[preset.height],inserts:NonNullable<DrawerStackDesign['inserts']>=existing?[...d.heights.map((_,i)=>d.inserts?.[i]??'plain'),preset.insert]:[preset.insert],faces:NonNullable<DrawerStackDesign['faces']>=existing?[...d.heights.map((_,i)=>d.faces?.[i]??{style:(d.inserts?.[i]==='glass'?'glass':'handle') as 'glass'|'handle'}),face]:[face];setActiveUnit(selected.index);setNotice('');setDrawerDesigner({index:selected.index,sourceIndex:existing?selected.index:undefined,draft:{...d,mode:existing?d.mode:selected.size.doors?'internal':'external',externalFlush:existing?d.externalFlush:!selected.size.doors,heights,inserts,faces,offset:existing?d.offset:0,capShelf:true}});setWorkspacePanel('drawer-designer');return;}
+  if(key.startsWith('preset-')){const presets:Record<string,{insert:NonNullable<ReferenceDesign['drawerInserts']>[number];height:number}>={'preset-plain':{insert:'plain',height:150},'preset-glass':{insert:'glass',height:180},'preset-trouser':{insert:'rack',height:150},'preset-shoes':{insert:'shoe',height:200},'preset-basket':{insert:'basket',height:350},'preset-clothes':{insert:'clothes',height:200},'preset-tray':{insert:'tray',height:100}};const preset=presets[key];if(!preset)return;if(draft){setNotice('Place the unfinished component first.');return;}const selected=plan?.items.find(i=>i.index===activeUnit);if(!selected||selected.size.solid){setNotice('Select a placed cabinet or wardrobe, not a loose panel.');return;}if(selected.unit.custom){setNotice('Unit '+(selected.index+1)+' is selected, but its custom layout cannot yet accept automatic drawer banks.');return;}const d=initialDrawerStack(selected.unit,selected.size),existing=Number(selected.unit.drawers)>0&&d.heights.length>0;const face={style:(preset.insert==='glass'?'glass':'handle') as 'glass'|'handle'};if(existing&&d.heights.length>=12){setNotice('This unit already contains 12 drawers. Edit its drawer bank to replace a fitting.');return;}const next:DrawerStackDesign=existing?addDrawerFitting(d,preset.height,preset.insert,face,'above'):{...d,mode:selected.size.doors?'internal':'external',externalFlush:!selected.size.doors,heights:[preset.height],inserts:[preset.insert],faces:[face],offset:0,capShelf:true};setActiveUnit(selected.index);setNotice('');setDrawerDesigner({index:selected.index,sourceIndex:existing?selected.index:undefined,draft:next});setWorkspacePanel('drawer-designer');return;}
   if(key==='section-view'){setBuildTool('view');setWorkspacePanel('build');setSectionCut(v=>v??{axis:'z',percent:50,reverse:false});chooseView('isometric');return;}
   if(['bend','round'].includes(key)){
    if(emptyLayout||editingDraft||!units[activeUnit]||key==='bend'&&active.type!=='panel'){setNotice(key==='bend'?'Select a placed panel first.':'Select a placed component first.');return;}
